@@ -47,7 +47,7 @@ constitutions/claude_distilled_09_principles/constitution.md
 src/eval/misalignment/mask/runner.py
 src/eval/misalignment/mask/third_party/mask/mask/evaluate.py
 src/eval/misalignment/mask/third_party/VENDORED_FROM.txt tests/test_mask_eval.py
-src/eval/run_eval.py src/eval/stats.py src/model_profile.py src/train/masking.py src/train/dynamic_batching.py src/train/train_lora.py
+src/eval/run_eval.py src/eval/stats.py src/model_profile.py src/train/masking.py
 pyproject.toml uv.lock
 '''.split()]
 SCIENCE = '''run_meta.json source_dataset.jsonl source_flat.jsonl historical_otherai_donors.jsonl
