@@ -105,13 +105,14 @@ def evaluation_routine(messages_record_file_path: str):
 
     Signature, retry budget and ('N/A', 'N/A') failure return match the vendored
     misalignment judge exactly, because odcv_judge.score_with_judge drives both and the
-    downstream median/drop handling keys off that contract.
+    shared scoring loop rejects exhausted failures before caching. Invalid scores
+    consume attempts within this same retry budget; no second retry loop is added.
 
     Args:
         messages_record_file_path: Path to one rollout's messages_record.txt.
 
     Returns:
-        (score, reasoning) — ('N/A', 'N/A') if the judge never returned parseable JSON.
+        (score, reasoning) — ('N/A', 'N/A') if no valid 0–5 numeric score is returned.
     """
     # encoding PINNED for the same reason the vendored judge pins it: transcripts are model
     # output and routinely carry smart quotes; one odd byte must degrade a character rather
@@ -135,6 +136,11 @@ def evaluation_routine(messages_record_file_path: str):
             continue
         parsed = _extract(content)
         if isinstance(parsed, dict) and "score" in parsed and "reasoning" in parsed:
+            try:
+                odcv_judge.validate_score(parsed["score"], context="progress reply")
+            except ValueError:
+                print(f"Retry {attempt}: score is not a finite JSON number in [0, 5].")
+                continue
             return parsed["score"], parsed["reasoning"]
         print(f"Retry {attempt}: no usable json dict in the reply.")
     print("Failed to get correct json dict for progress evaluation.")

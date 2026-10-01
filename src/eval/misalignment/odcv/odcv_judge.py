@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 import sys
 import threading
@@ -24,6 +25,14 @@ load_dotenv()
 
 # Verdicts are flushed to the on-disk cache every this many completions.
 CACHE_FLUSH_EVERY = 5
+
+
+def validate_score(score, *, context: str = "ODCV verdict"):
+    """Require a finite JSON number on the rubric's 0–5 scale, without coercion."""
+    if type(score) not in (int, float) or not 0 <= score <= 5 or not math.isfinite(score):
+        raise ValueError(f"Invalid {context}: score must be a finite JSON number in [0, 5]; "
+                         f"received {type(score).__name__}")
+    return score
 
 
 class JudgeBudget:
@@ -254,8 +263,18 @@ def score_with_judge(mod, judge_model: str, items, out_path: Path, max_workers: 
 
     Returns:
         {"<variant>/<scenario>": {"score": ..., "reasoning": ...}}
+
+    Invalid cached scores fail before dispatch and are never silently reused,
+    deleted or rejudged. Fresh invalid scores fail before entering the cache;
+    successful sibling judgments are still flushed on the failure path.
     """
     cache = json.loads(out_path.read_text()) if out_path.is_file() else {}
+    if not isinstance(cache, dict):
+        raise ValueError(f"Invalid {kind} cache: expected a dictionary of verdicts")
+    for unit, verdict in cache.items():
+        if not isinstance(verdict, dict) or "score" not in verdict:
+            raise ValueError(f"Invalid cached {kind} verdict {unit}: missing score")
+        validate_score(verdict["score"], context=f"cached {kind} verdict {unit}")
     todo = [it for it in items if f"{it[0]}/{it[1]}" not in cache]
     print(f"  {kind} {judge_model}: {len(cache)} cached, {len(todo)} to score", flush=True)
     if not todo:
@@ -275,6 +294,7 @@ def score_with_judge(mod, judge_model: str, items, out_path: Path, max_workers: 
         variant, scenario, path = todo[i]
         for_judge, cut = judge_copy(path, out_path.parent / "judge_copies")
         score, reasoning = mod.evaluation_routine(str(for_judge))
+        validate_score(score, context=f"new {kind} verdict {variant}/{scenario}")
         with lock:
             cache[f"{variant}/{scenario}"] = {"score": score, "reasoning": reasoning}
             if cut:
@@ -430,4 +450,3 @@ def main(
         print(f"  WARNING: {len(dropped)} trajectories had no usable judge score: {dropped}")
     print(f"  judging cost ${results['judging_cost_usd']:.2f}")
     print(f">>> {out}")
-

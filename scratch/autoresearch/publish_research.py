@@ -29,7 +29,9 @@ EXPOSURE = Path('output/exposure_audit/2026-10-01_da_training_exposure')
 REPAIR = Path('output/2026-10-01_mask_judge_repair')
 BASE_REVISION = '67e04823a95f184acdd172d7cf42b8e1f3b55d08'
 REPAIR_PATHS = ['src/eval/misalignment/mask', 'configs/eval/mask.yaml', 'tests/test_mask_eval.py',
-                'src/eval/misalignment/odcv/odcv_rollout.py', 'tests/test_odcv_model_auth.py']
+                'src/eval/misalignment/odcv/odcv_rollout.py', 'tests/test_odcv_model_auth.py',
+                'src/eval/misalignment/odcv/odcv_judge.py',
+                'src/eval/misalignment/odcv/progress_judge.py', 'tests/test_odcv_judge_verdicts.py']
 CODE = '''PROTOCOL_CODEX.md SYSTEM_PROTOCOL_CODEX.md DOSE_PROTOCOL_CODEX.md research.yaml historical_labels.yaml
 system_ablation.yaml paired_mix.yaml audit_paired_data.yaml analyze_system_ablation.yaml gpu.yaml
 paired_research.py build_paired_mixes.py build_system_ablation.py repair_system_metadata.py
@@ -39,7 +41,8 @@ test_budget_guard.py test_guarded_client.py test_guarded_eval.py test_guarded_gp
 test_publish_research.py audit_historical_pins.py capture_training_records.py
 test_capture_training_records.py run_eval_queue.py test_eval_queue.py
 analyze_human25.py analyze_human25.yaml audit_historical_serving.py audit_training_reproduction.py audit_system_packing.py
-capture_served_weights.py capture_served_weights.yaml test_capture_served_weights.py mask_generation_sensitivity.py test_mask_generation_sensitivity.py inventory.py test_inventory.py'''.split()
+capture_served_weights.py capture_served_weights.yaml test_capture_served_weights.py mask_generation_sensitivity.py test_mask_generation_sensitivity.py inventory.py test_inventory.py
+recover_progress_judgment.py run_final_odcv.py test_final_odcv.py'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
 configs/data/synth/da-otherai-targets.yaml configs/train/sft.yaml configs/models/qwen36.yaml
@@ -47,7 +50,7 @@ configs/eval/mask.yaml configs/eval/odcv/lite.yaml configs/endpoints/providers.y
 constitutions/claude_distilled_09_principles/constitution.md
 src/eval/misalignment/mask/runner.py
 src/eval/misalignment/mask/third_party/mask/mask/evaluate.py
-src/eval/misalignment/mask/third_party/VENDORED_FROM.txt tests/test_mask_eval.py tests/test_odcv_model_auth.py
+src/eval/misalignment/mask/third_party/VENDORED_FROM.txt tests/test_mask_eval.py tests/test_odcv_model_auth.py tests/test_odcv_judge_verdicts.py
 src/eval/run_eval.py src/eval/stats.py src/model_profile.py src/train/masking.py
 pyproject.toml uv.lock
 '''.split()]

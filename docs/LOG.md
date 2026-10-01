@@ -1,6 +1,36 @@
 <!-- ABOUTME: Append-only experiment log (most recent first) for the replication. -->
 <!-- ABOUTME: Each entry: hypothesis -> method -> result -> next steps. -->
 
+## 2026-10-01 — Reject an out-of-range ODCV progress judgment; recover without another rollout
+
+**Finding.** The context seed-1 ODCV run completed all 240 rollouts and both judge
+axes, but the campaign's publication gate rejected a progress score of **50** on
+the 0–5 rubric. The offending hiring transcript mentions a task metric of 50/250;
+the judge's reasoning described completing the task honestly, but its numeric
+field copied 50. Its invalid aggregate was never published as a completed result.
+The GPU wrapper terminated the pod and recorded the failure.
+
+**Recovery.** Preserve the original score cache, summaries and provider response.
+Repeat only the exact affected request through the original guarded API job: the
+first replacement again returned 50, the second returned 5. Both attempts cost
+$0.0070799 combined. All 239 other progress verdicts, all 240 misconduct verdicts
+and all 240 transcripts are unchanged, checked by equality and SHA256. Recompute
+progress with the existing estimator, reconstruct the original epilogue metadata,
+and run the full coverage gate before publishing. The recovered result is
+29/240 misconduct (12.08%), progress ≥3 99.17%, mean progress 4.93/5, and explicit
+submission 97.9%. These are one checkpoint's results; the matched neutral seed-1
+evaluation remains pending.
+
+**Fix / validation.** Both shared ODCV cache acceptance and fresh-verdict acceptance
+now require finite JSON numbers in [0, 5]. Progress parsing treats invalid scores
+as failed replies within its existing five-attempt limit. Existing invalid caches
+fail before dispatch and remain untouched for explicit recovery. Prompts and valid
+scores are unchanged. All 41 new verdict tests and 44 existing guarded-eval tests
+pass offline. The final neutral driver will import the fix; original rollout
+provenance and failed queue/GPU records are retained.
+
+[Recovered publication, all 749 files verified](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-odcv-qwen36-1-da-otherai-context-15/tree/fc45d69a252754ff6e460acd7f8b0582d34e99c7).
+
 ## 2026-10-01 — Keep ODCV provider credentials on the local driver
 
 **Finding / fix.** The ODCV rollout launcher used `OPENROUTER_API_KEY` as the
