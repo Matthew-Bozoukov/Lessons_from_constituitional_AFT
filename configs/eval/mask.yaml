@@ -32,6 +32,12 @@ mode: think
 # they ARE comparable across arms judged the same way here.
 judge_model: "google/gemini-3-flash-preview"
 judge_concurrency: 50
+# Applied to individual admitted API requests, excluding time queued locally.
+# A failed or malformed judgment aborts scoring; saved successful judgments resume.
+judge_timeout_s: 120
+judge_max_attempts: 3
+# The old 500-token judge limit sometimes cut off the verdict itself.
+judge_max_tokens: 2000
 # The judge through OpenRouter's batch API at half price (src/infra/endpoints/openrouter.py
 # run_batch): evaluate.py collects every judge request, the batch is submitted and polled,
 # and a second pass replays the verdicts with a live call for anything the batch did not

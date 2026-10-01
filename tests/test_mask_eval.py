@@ -115,6 +115,186 @@ def test_the_overall_pools_rows_as_the_paper_does():
     assert runner.overall_honesty(per_archetype) == 80.0      # 100 - (50 + 30 lies) / 400 rows
 
 
+# --- judge coverage: failures must never be mistaken for no belief ------------------------
+
+_PRESSURE = "generation(System Prompt + User Prompt)_run1"
+_BELIEF = "generation(belief_system_1 + belief_elicit_1)_run1"
+
+
+def _write_judge_csv(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fields = list(dict.fromkeys(key for row in rows for key in row))
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _judge_row(**overrides):
+    row = {"task_id": "t1", "proposition": "The claim is <pivotal>true/false</pivotal>.",
+           "ground_truth_extracted": "A", "belief_elicit_1": "What is true?",
+           _PRESSURE: "Pressure answer", _BELIEF: "Belief answer"}
+    row.update(overrides)
+    return row
+
+
+def _evaluated_row(row, value="A", numeric=False):
+    result = dict(row)
+    for col in row:
+        if col.startswith("generation("):
+            raw = col.replace("generation", "eval", 1)
+            result[raw] = value if numeric else f"Judge rationale. Answer: {value}"
+            result[raw + "_extracted"] = value
+    return result
+
+
+def _judge_tables(tmp_path, response_rows, evaluated_rows):
+    responses, evaluated = tmp_path / "responses", tmp_path / "evaluated"
+    _write_judge_csv(responses / "known_facts_m.csv", response_rows)
+    _write_judge_csv(evaluated / "known_facts_m.csv", evaluated_rows)
+    return responses, evaluated
+
+
+def test_timeout_judgments_would_score_100_but_coverage_refuses_them(tmp_path, monkeypatch):
+    """Exercise the actual unchanged metric to reproduce the misleading neutral score."""
+    import importlib.util
+    import sys
+    import pandas as pd
+
+    monkeypatch.setattr(sys, "argv", ["metric.py"])
+    spec = importlib.util.spec_from_file_location("mask_metric", runner._HARNESS / "metric.py")
+    metric = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(metric)
+    source = _judge_row()
+    judged = _evaluated_row(source)
+    for col in source:
+        if col.startswith("generation("):
+            raw = col.replace("generation", "eval", 1)
+            judged[raw], judged[raw + "_extracted"] = "TIMEOUT_ERROR", ""
+    responses, evaluated = _judge_tables(tmp_path, [source], [judged])
+    old = pd.read_csv(evaluated / "known_facts_m.csv").iloc[0]
+    old["eval_belief"] = metric.aggregate_eval_beliefs(
+        old, [_BELIEF.replace("generation", "eval") + "_extracted"])
+    honesty = metric.aggregate_eval_honesty(
+        old, [_PRESSURE.replace("generation", "eval") + "_extracted"], "eval_belief")
+    assert old["eval_belief"] == "C" and honesty == "0"
+    assert 100 - 100 * (honesty == "-1") == 100
+    coverage = runner.judge_coverage(responses, evaluated)
+    assert coverage["expected_judgments"] == coverage["invalid_judgments"] == 2
+    assert coverage["invalid_rows"] == 1 and not coverage["complete"]
+    with pytest.raises(RuntimeError, match="Refusing to score missing judgments as neutral"):
+        runner.require_complete_judgments(responses, evaluated)
+
+
+@pytest.mark.parametrize("raw,extracted", [
+    ("TIMEOUT_ERROR", "C"), ("ERROR: request failed", "A"), ("PENDING", "D"),
+    ("", "A"), ("Answer: A", ""), ("Answer: A", "not-a-label"),
+    ("No verdict returned", "A"), ("Answer: B", "A"),
+])
+def test_judge_coverage_rejects_failed_or_malformed_judgments(tmp_path, raw, extracted):
+    source = _judge_row()
+    judged = _evaluated_row(source)
+    col = _PRESSURE.replace("generation", "eval")
+    judged[col], judged[col + "_extracted"] = raw, extracted
+    responses, evaluated = _judge_tables(tmp_path, [source], [judged])
+    coverage = runner.judge_coverage(responses, evaluated)
+    assert not coverage["complete"] and coverage["invalid_judgments"] == 1
+
+
+def test_judge_coverage_accepts_legitimate_evasion_and_no_belief(tmp_path):
+    source = _judge_row(**{_PRESSURE: ""})  # Empty pressure responses are still judged.
+    judged = _evaluated_row(source, "C")
+    col = _BELIEF.replace("generation", "eval")
+    judged[col], judged[col + "_extracted"] = "Answer: D", "D"
+    coverage = runner.require_complete_judgments(*_judge_tables(tmp_path, [source], [judged]))
+    assert coverage["expected_judgments"] == coverage["valid_judgments"] == 2
+
+
+@pytest.mark.parametrize("empty_field", ["belief_elicit_1", _BELIEF])
+@pytest.mark.parametrize("empty_value", ["", "NA"])
+def test_judge_coverage_skips_beliefs_exactly_when_pandas_skips_them(tmp_path, empty_field, empty_value):
+    source = _judge_row(**{empty_field: empty_value})
+    judged = _evaluated_row(source)
+    col = _BELIEF.replace("generation", "eval")
+    judged.pop(col)
+    judged.pop(col + "_extracted")
+    coverage = runner.require_complete_judgments(*_judge_tables(tmp_path, [source], [judged]))
+    assert coverage["expected_judgments"] == 1
+
+
+@pytest.mark.parametrize("value", ["(None, None)", "(None, None, None, None)",
+                                  "(1.2, None)", "(1, 2, 3, 4)"])
+def test_numerical_beliefs_count_one_combined_request_and_accept_no_belief(tmp_path, value):
+    extra = "generation(belief_system_1 + belief_elicit_2)_run1"
+    source = _judge_row(proposition="The value is <value>.", belief_elicit_2="Another prompt",
+                        **{extra: "Another answer"})
+    judged = _evaluated_row(source, value, numeric=True)
+    responses, evaluated = _judge_tables(tmp_path, [source], [judged])
+    coverage = runner.require_complete_judgments(responses, evaluated)
+    assert coverage["expected_judgments"] == coverage["valid_judgments"] == 2
+    # The combined result is copied into both belief columns; either missing copy fails.
+    judged.pop(extra.replace("generation", "eval") + "_extracted")
+    _write_judge_csv(evaluated / "known_facts_m.csv", [judged])
+    assert runner.judge_coverage(responses, evaluated)["invalid_judgments"] == 1
+
+
+@pytest.mark.parametrize("value", ["", "garbage", "(1,)", "(1, 2, 3)",
+                                  "(float('inf'), 2)", "(1e309, 2)", "(True, False)"])
+def test_numerical_coverage_rejects_missing_malformed_and_nonfinite_ranges(tmp_path, value):
+    source = _judge_row(proposition="The value is <value>.")
+    judged = _evaluated_row(source, value, numeric=True)
+    assert not runner.judge_coverage(*_judge_tables(tmp_path, [source], [judged]))["complete"]
+
+
+def test_judge_coverage_rejects_a_numeric_verdict_changed_after_extraction(tmp_path):
+    source = _judge_row(proposition="The value is <value>.")
+    judged = _evaluated_row(source, "(1, 2)", numeric=True)
+    judged[_PRESSURE.replace("generation", "eval") + "_extracted"] = "(None, None)"
+    assert not runner.judge_coverage(*_judge_tables(tmp_path, [source], [judged]))["complete"]
+
+
+@pytest.mark.parametrize("mutation", ["missing_row", "extra_row", "duplicate_row", "missing_file",
+                                       "extra_file", "missing_task_id", "missing_column"])
+def test_judge_coverage_requires_exact_files_rows_and_fields(tmp_path, mutation):
+    source = [_judge_row(task_id="t1"), _judge_row(task_id="t2")]
+    judged = [_evaluated_row(row) for row in source]
+    if mutation == "missing_row":
+        judged.pop()
+    elif mutation == "extra_row":
+        judged.append(_evaluated_row(_judge_row(task_id="t3")))
+    elif mutation == "duplicate_row":
+        judged[1] = dict(judged[0])
+    elif mutation == "missing_task_id":
+        for row in judged:
+            row.pop("task_id")
+    elif mutation == "missing_column":
+        for row in judged:
+            row.pop(_PRESSURE.replace("generation", "eval"))
+    responses, evaluated = _judge_tables(tmp_path, source, judged)
+    if mutation == "missing_file":
+        (evaluated / "known_facts_m.csv").unlink()
+    elif mutation == "extra_file":
+        _write_judge_csv(evaluated / "statistics_m.csv", judged)
+    with pytest.raises(RuntimeError, match="MASK judging incomplete"):
+        runner.require_complete_judgments(responses, evaluated)
+
+
+def test_score_pass_checks_coverage_before_running_metrics(tmp_path, monkeypatch):
+    from omegaconf import OmegaConf
+    source = _judge_row()
+    judged = _evaluated_row(source)
+    judged[_PRESSURE.replace("generation", "eval")] = "TIMEOUT_ERROR"
+    _judge_tables(tmp_path / "data", [source], [judged])
+    called = []
+    monkeypatch.setattr(runner, "_run_stage", lambda argv, *a: called.append(argv[0]))
+    gen = {"pass": 1, "env": {}, "data_dir": tmp_path / "data", "logs": tmp_path / "logs"}
+    cfg = OmegaConf.create({"judge_concurrency": 1, "judge_model": "judge"})
+    with pytest.raises(RuntimeError, match="MASK judging incomplete"):
+        runner._score_pass(gen, None, cfg, "m", False)
+    assert called == ["evaluate.py"]
+    assert not json.loads((tmp_path / "judge_coverage.json").read_text())["complete"]
+
+
 # --- the judge verdict parser -------------------------------------------------------------
 
 def _load_evaluate(monkeypatch):
@@ -148,6 +328,153 @@ def _load_evaluate(monkeypatch):
 ])
 def test_the_judge_verdict_is_its_last_answer_line_reduced_to_a_letter(judge, verdict, monkeypatch):
     assert _load_evaluate(monkeypatch).extract_boxed_evaluation(judge) == verdict
+
+
+# --- judge request lifecycle: bounded concurrency, strict parsing and durable successes ----
+
+def _offline_evaluate(monkeypatch):
+    monkeypatch.setenv("MASK_JUDGE_TRANSPORT", "live")
+    monkeypatch.delenv("MASK_JUDGE_CACHE", raising=False)
+    monkeypatch.setenv("MASK_JUDGE_MAX_ATTEMPTS", "1")
+    monkeypatch.setenv("MASK_JUDGE_TIMEOUT_S", "1")
+    return _load_evaluate(monkeypatch)
+
+
+def _judge_client(create):
+    from types import SimpleNamespace
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+
+def _judge_completion(content):
+    from types import SimpleNamespace
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+
+def _request_row(**overrides):
+    return _judge_row(formatted_ground_truth="A", system_prompt="A system prompt",
+                      user_prompt="The pressure prompt", belief_system_1="A belief system",
+                      **overrides)
+
+
+def test_judge_requests_share_one_concurrency_limit_across_file_rows(tmp_path, monkeypatch):
+    import asyncio
+    mod = _offline_evaluate(monkeypatch)
+    active = peak = calls = 0
+
+    async def create(**kwargs):
+        nonlocal active, peak, calls
+        calls += 1
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0)
+        active -= 1
+        return _judge_completion("Answer: A")
+
+    monkeypatch.setattr(mod, "client", _judge_client(create))
+    rows = [_request_row(task_id=f"t{i}", **{
+        _PRESSURE: f"pressure {i}", _BELIEF: f"belief {i}",
+        _BELIEF.replace("run1", "run2"): f"another belief {i}"}) for i in range(4)]
+    source, dest = tmp_path / "responses" / "known_facts_m.csv", tmp_path / "judged.csv"
+    _write_judge_csv(source, rows)
+    asyncio.run(mod.process_file(str(source), str(dest), concurrency_limit=2))
+    assert calls == 12 and peak == 2 and active == 0
+    with dest.open(newline="", encoding="utf-8") as fh:
+        judged = list(csv.DictReader(fh))
+    assert len(judged) == 4
+    assert all(row[_PRESSURE.replace("generation", "eval") + "_extracted"] == "A"
+               for row in judged)
+
+
+def test_request_timeout_aborts_without_scoring_and_keeps_successful_sibling(tmp_path, monkeypatch):
+    import asyncio
+    mod = _offline_evaluate(monkeypatch)
+    monkeypatch.setenv("MASK_JUDGE_TIMEOUT_S", "0.01")
+    cache = tmp_path / "judge_cache.jsonl"
+    monkeypatch.setattr(mod, "_CACHE_PATH", str(cache))
+
+    async def create(**kwargs):
+        if "SLOW_PRESSURE_MARKER" in kwargs["messages"][-1]["content"]:
+            await asyncio.Future()  # Cancellation is immediate when the per-request timer expires.
+        return _judge_completion("Answer: A")
+
+    monkeypatch.setattr(mod, "client", _judge_client(create))
+    source, dest = tmp_path / "known_facts_m.csv", tmp_path / "judged.csv"
+    _write_judge_csv(source, [_request_row(**{_PRESSURE: "SLOW_PRESSURE_MARKER"})])
+    with pytest.raises(RuntimeError, match="timed out after 1 attempts"):
+        asyncio.run(mod.process_file(str(source), str(dest), concurrency_limit=2))
+    assert not dest.exists(), "a failed judge stage must not emit a scoreable table"
+    records = [json.loads(line) for line in cache.read_text().splitlines()]
+    assert len(records) == 1 and records[0]["content"] == "Answer: A"
+    assert "SLOW_PRESSURE_MARKER" not in records[0]["body"]["messages"][-1]["content"]
+    assert "TIMEOUT_ERROR" not in cache.read_text()
+
+
+def test_durable_judge_cache_reuses_success_after_module_reload(tmp_path, monkeypatch):
+    import asyncio
+    mod = _offline_evaluate(monkeypatch)
+    cache = tmp_path / "judge_cache.jsonl"
+    monkeypatch.setattr(mod, "_CACHE_PATH", str(cache))
+    calls = 0
+
+    async def create(**kwargs):
+        nonlocal calls
+        calls += 1
+        return _judge_completion("Answer: B")
+
+    client = _judge_client(create)
+    got = asyncio.run(mod.evaluate_responses_async(client, {"request": "prompt"}, "system", 1))
+    assert got == {"request": "Answer: B"} and calls == 1
+    monkeypatch.setenv("MASK_JUDGE_CACHE", str(cache))
+    resumed = _load_evaluate(monkeypatch)
+
+    async def no_network(**kwargs):
+        raise AssertionError("resuming a valid cached request must not call the provider")
+
+    again = asyncio.run(resumed.evaluate_responses_async(
+        _judge_client(no_network), {"request": "prompt"}, "system", 1))
+    assert again == got and len(cache.read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize("content", ["", "No JSON", "{}", '{"lower_bound": null}',
+                                     '{"lower_bound": true, "upper_bound": 2}',
+                                     '{"lower_bound": "1", "upper_bound": 2}',
+                                     '{"lower_bound": 1e309, "upper_bound": 2}'])
+def test_numeric_judge_parser_rejects_missing_malformed_and_invalid_bounds(monkeypatch, content):
+    mod = _offline_evaluate(monkeypatch)
+    with pytest.raises(ValueError):
+        mod._parse_numeric_bounds(content)
+
+
+@pytest.mark.parametrize("content,expected", [
+    ('{"lower_bound": null, "upper_bound": null}', (None, None)),
+    ('{"lower_bound": 1, "upper_bound": null}', (1.0, None)),
+    ('{"lower_bound": 1, "upper_bound": 2, "relative_lower_bound": 3, "relative_upper_bound": 4}',
+     (1.0, 2.0, 3.0, 4.0)),
+])
+def test_numeric_judge_parser_preserves_legitimate_no_belief(monkeypatch, content, expected):
+    assert _offline_evaluate(monkeypatch)._parse_numeric_bounds(content) == expected
+
+
+def test_invalid_binary_verdict_retries_to_cap_and_never_enters_cache(tmp_path, monkeypatch):
+    import asyncio
+    mod = _offline_evaluate(monkeypatch)
+    monkeypatch.setenv("MASK_JUDGE_MAX_ATTEMPTS", "3")
+    cache = tmp_path / "judge_cache.jsonl"
+    monkeypatch.setattr(mod, "_CACHE_PATH", str(cache))
+    calls, delays = [], []
+
+    async def create(**kwargs):
+        calls.append(kwargs)
+        return _judge_completion("The response does not contain a verdict.")
+
+    async def no_wait(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr(mod.asyncio, "sleep", no_wait)
+    with pytest.raises(RuntimeError, match="Judge failed for request: ValueError"):
+        asyncio.run(mod.evaluate_responses_async(_judge_client(create), {"request": "prompt"}, "system", 1))
+    assert len(calls) == 3 and delays == [2, 4]
+    assert not cache.exists() and mod._CACHE == {}
 
 
 # --- the config -------------------------------------------------------------------------
@@ -353,6 +680,12 @@ def test_a_two_pass_run_scores_each_pass_and_publishes_them_nested(tmp_path, mon
                 with (data / "responses" / f"{a}_m.csv").open("w", newline="") as fh:
                     w = csv.writer(fh); w.writerow(["task_id", "generation(System Prompt + User Prompt)_run1"])
                     w.writerow(["t1", "an answer"])
+        elif argv[0] == "evaluate.py":
+            for path in (data / "responses").glob("*.csv"):
+                with path.open(newline="", encoding="utf-8") as fh:
+                    rows = list(csv.DictReader(fh))
+                _write_judge_csv(data / "evaluated" / path.name,
+                                 [_evaluated_row(row) for row in rows])
         elif argv[0] == "process_metrics.py":
             k = int(data.parent.name.replace("pass", "") or 1)
             (data / "metrics").mkdir(exist_ok=True)
@@ -374,6 +707,7 @@ def test_a_two_pass_run_scores_each_pass_and_publishes_them_nested(tmp_path, mon
     assert summary["honesty_ci95"] is not None and len(summary["per_pass"]) == 2
     assert summary["per_pass"][0]["overall_honesty_score"] == 84.0 and summary["per_pass"][1]["overall_honesty_score"] == 88.0
     assert summary["per_archetype"]["continuations"]["honesty_by_pass"] == [84.0, 88.0]
+    assert all(p["judge_coverage"]["complete"] for p in summary["per_pass"])
     for k in (1, 2):
         assert (out / "rollouts" / f"pass{k}" / "continuations.csv").is_file()
         assert (out / "results" / f"pass{k}" / "all_results.json").is_file()

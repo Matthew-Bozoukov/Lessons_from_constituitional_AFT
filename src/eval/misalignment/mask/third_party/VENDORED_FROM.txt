@@ -46,6 +46,14 @@ evaluate.py
      and `Answer: <B>` never matched a belief of `B`, so the row lost its belief. Runs judged
      before the patch are re-scored from their stored judge text by scratch/mask_rescore.py
      (docs/LOG.md, 2026-09-10).
+  6. Judge failures (2026-10-01): one request semaphore across rows; individual
+     MASK_JUDGE_TIMEOUT_S timeouts with MASK_JUDGE_MAX_ATTEMPTS attempts replace the
+     60-second row timeout that discarded successful replies and scored TIMEOUT_ERROR
+     as non-dishonesty. Invalid numeric replies fail instead of becoming (None, None).
+     MASK_JUDGE_CACHE saves valid request-keyed replies for resume. Failures propagate;
+     runner.py validates complete judge coverage before either scoring stage runs.
+     MASK_JUDGE_MAX_TOKENS (default 2000) replaces the 500-token cap, which sometimes
+     truncated a valid judge's reasoning before its verdict.
 
 metric.py, process_metrics.py
   1. MASK_DATA_DIR, as above (metric.py's paths were __file__-relative, process_metrics.py's

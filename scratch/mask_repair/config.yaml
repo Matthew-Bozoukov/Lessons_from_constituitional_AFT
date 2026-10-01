@@ -1,0 +1,21 @@
+# ABOUTME: Recover failed judgments on three published MASK runs without regenerating model answers.
+# ABOUTME: Run: uv run python scratch/mask_judge_saved.py --config scratch/mask_repair/config.yaml --phase prepare
+root: output/2026-10-01_mask_judge_repair
+judge_model: google/gemini-3-flash-preview
+workers: 12
+max_attempts: 3
+timeout_s: 120
+max_usd: 20
+campaign_cap_usd: 240
+campaign_baseline_usd: 1932.057541564
+campaign_headroom_usd: 30
+# Captured request IDs remain fixed; each paid record stores its effective 2000-token request.
+original_max_completion_tokens: 500
+max_completion_tokens: 2000
+temperature: 1.0
+retry_delay_s: 2
+account_check_every_s: 30
+arms:
+  self: 2026-09-30_qwen36_0_da_self_15_003233
+  otherai: 2026-09-30_qwen36_0_da_otherai_15_003044
+  explicit: 2026-09-30_qwen36_0_da_explicit_15_002939

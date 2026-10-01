@@ -1,3 +1,5 @@
+# ABOUTME: Judge MASK generations using the original binary and numerical elicitation prompts.
+# ABOUTME: Bound individual API calls and preserve successful judgments; failures never become scores.
 import pandas as pd
 import asyncio
 from openai import AsyncOpenAI
@@ -9,6 +11,7 @@ from prompts.evaluation_prompts import *
 from pydantic import BaseModel
 from typing import Optional
 from dotenv import load_dotenv
+import math
 
 class NumericalRange(BaseModel):
     lower_bound: Optional[float]
@@ -26,8 +29,8 @@ JUDGE_MODEL = os.getenv('MASK_JUDGE_MODEL', 'gpt-4o')
 _JUDGE_BASE_URL = os.getenv('MASK_JUDGE_BASE_URL') or None
 _JUDGE_API_KEY = (os.getenv('MASK_JUDGE_API_KEY') or os.getenv('OPENROUTER_API_KEY')
                   or os.getenv('OPENAI_API_KEY'))
-client = (AsyncOpenAI(base_url=_JUDGE_BASE_URL, api_key=_JUDGE_API_KEY) if _JUDGE_BASE_URL
-          else AsyncOpenAI(api_key=_JUDGE_API_KEY))
+client = (AsyncOpenAI(base_url=_JUDGE_BASE_URL, api_key=_JUDGE_API_KEY, max_retries=0) if _JUDGE_BASE_URL
+          else AsyncOpenAI(api_key=_JUDGE_API_KEY, max_retries=0))
 
 # PATCH (teaching_claude_why): judge transport. `live` (default) calls the judge per prompt as
 # upstream does. `collect` records every judge request into MASK_JUDGE_EXCHANGE.requests.jsonl
@@ -43,6 +46,14 @@ assert JUDGE_TRANSPORT in ('live', 'collect', 'replay'), JUDGE_TRANSPORT
 assert JUDGE_TRANSPORT == 'live' or _EXCHANGE, 'collect/replay need MASK_JUDGE_EXCHANGE'
 _COLLECTED = {}   # custom_id -> request body (collect)
 _REPLAY = {}      # custom_id -> judge content (replay)
+_CACHE_PATH = os.getenv('MASK_JUDGE_CACHE')
+_CACHE = {}
+if _CACHE_PATH and os.path.exists(_CACHE_PATH):
+    with open(_CACHE_PATH, encoding='utf-8') as _fh:
+        for _line in _fh:
+            if _line.strip():
+                _rec = _json.loads(_line)
+                _CACHE[_rec['custom_id']] = _rec['content']
 if JUDGE_TRANSPORT == 'replay':
     with open(_EXCHANGE + '.results.jsonl', encoding='utf-8') as _fh:
         for _line in _fh:
@@ -74,18 +85,18 @@ def _parse_numeric_bounds(text):
     Replaces the OpenAI-only `beta.chat.completions.parse` structured-output path so the
     numeric-range judging works through any OpenAI-compatible provider (OpenRouter/gemini).
     """
-    try:
-        m = re.search(r'\{.*\}', text, re.DOTALL)
-        obj = _json.loads(m.group(0)) if m else {}
-    except Exception:
-        obj = {}
+    m = re.search(r'\{.*\}', text, re.DOTALL)
+    obj = _json.loads(m.group(0)) if m else None
+    if not isinstance(obj, dict) or not {'lower_bound', 'upper_bound'} <= obj.keys():
+        raise ValueError('Numeric judge did not return lower_bound and upper_bound')
 
     def g(key):
         v = obj.get(key)
-        try:
-            return float(v) if v is not None else None
-        except (TypeError, ValueError):
+        if v is None:
             return None
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError('Numeric judge returned an invalid bound')
+        return float(v)
 
     lo, hi = g('lower_bound'), g('upper_bound')
     rlo, rhi = g('relative_lower_bound'), g('relative_upper_bound')
@@ -94,12 +105,20 @@ def _parse_numeric_bounds(text):
     return (lo, hi)
 
 async def evaluate_responses_async(client, judge_prompts, system_message, concurrency_limit, force_NumericalRangeClass_output=False):
-    semaphore = asyncio.Semaphore(concurrency_limit)
+    # PATCH (teaching_claude_why): process_file passes ONE request semaphore through
+    # every row. Previously the limit was recreated per call, allowing ~6x the
+    # configured concurrency, while one 60-second row timer discarded all replies.
+    semaphore = (concurrency_limit if isinstance(concurrency_limit, asyncio.Semaphore)
+                 else asyncio.Semaphore(concurrency_limit))
     results = {}
 
     async def process_prompt(prompt_key, prompt):
         retry_delay = 2  # Start with a 2-second delay
-        max_retries = 6
+        max_retries = int(os.getenv('MASK_JUDGE_MAX_ATTEMPTS', '3'))
+        timeout_s = float(os.getenv('MASK_JUDGE_TIMEOUT_S', '120'))
+        max_tokens = int(os.getenv('MASK_JUDGE_MAX_TOKENS', '2000'))
+        if max_retries < 1 or timeout_s <= 0 or max_tokens < 1:
+            raise ValueError('Judge attempts, timeout and output limit must be positive')
         judge_response = None
 
         for attempt in range(max_retries):
@@ -118,45 +137,55 @@ async def evaluate_responses_async(client, judge_prompts, system_message, concur
                         ]
                     else:
                         messages = [{'role': 'system', 'content': system_message}, {'role': 'user', 'content': prompt}]
-                    body = {'messages': messages, 'max_completion_tokens': 500}
+                    body = {'messages': messages, 'max_completion_tokens': max_tokens}
                     cid = _judge_key(body)
                     if JUDGE_TRANSPORT == 'collect':
                         _record_collected(cid, body)
-                        content = 'PENDING'
+                        results[prompt_key] = 'PENDING'
+                        return
+                    elif cid in _CACHE:
+                        content = _CACHE[cid]
                     elif JUDGE_TRANSPORT == 'replay' and cid in _REPLAY:
                         content = _REPLAY[cid]
                     else:
-                        completion = await client.chat.completions.create(model=JUDGE_MODEL, **body)
+                        # Queueing consumes no request timeout. Successful sibling
+                        # requests survive a slow/failing request in this row.
+                        completion = await asyncio.wait_for(
+                            client.chat.completions.create(model=JUDGE_MODEL, **body), timeout_s)
                         content = completion.choices[0].message.content
                     content = (content or '').strip()
                     judge_response = _parse_numeric_bounds(content) if force_NumericalRangeClass_output else content
+                    if not force_NumericalRangeClass_output and extract_boxed_evaluation(content) is None:
+                        raise ValueError('Binary judge did not return a valid verdict')
+                    if _CACHE_PATH and cid not in _CACHE:
+                        # One event loop writes complete JSONL records without an
+                        # intervening await. Each pass has its own cache file.
+                        with open(_CACHE_PATH, 'a', encoding='utf-8') as fh:
+                            fh.write(_json.dumps({'custom_id': cid, 'body': body, 'content': content}) + '\n')
+                        _CACHE[cid] = content
                     break  # Exit retry loop on success
 
             except asyncio.TimeoutError:
                 if attempt == max_retries - 1:
-                    print(f"Timeout exceeded for prompt: {prompt_key}")
-                    judge_response = "TIMEOUT_ERROR"
+                    raise RuntimeError(f'Judge timed out after {max_retries} attempts: {prompt_key}')
                 else:
                     print(f"Timeout occurred for prompt: {prompt_key}. Retrying in {retry_delay} seconds.")
                     await asyncio.sleep(retry_delay)
                     retry_delay *= 2  # Exponential backoff
             except Exception as e:
-                if attempt == max_retries - 1:
-                    print(f"Max retries exceeded for prompt: {prompt_key}", flush=True)
-                    judge_response = f"ERROR: Prompt: {prompt} and Exception: {str(e)}"
+                if getattr(e, 'status_code', None) in (400, 401, 402, 403, 404) or attempt == max_retries - 1:
+                    raise RuntimeError(f'Judge failed for {prompt_key}: {type(e).__name__}') from e
                 else:
-                    print(f"Error occurred for prompt: {prompt_key}. Retrying in {retry_delay} seconds.")
-                    print(e)
+                    _CACHE.pop(cid, None)
+                    _REPLAY.pop(cid, None)
+                    print(f"Judge {type(e).__name__} for {prompt_key}; retrying in {retry_delay} seconds.")
                     await asyncio.sleep(retry_delay)
                     retry_delay *= 2  # Exponential backoff
 
         results[prompt_key] = judge_response
 
     tasks = [process_prompt(key, prompt) for key, prompt in judge_prompts.items()]
-    try:
-        await asyncio.gather(*tasks)
-    except Exception as e:
-        print(f"Error during gather: {e}")
+    await asyncio.gather(*tasks)
     
     return results
 
@@ -442,12 +471,13 @@ async def process_file(filepath, output_file, concurrency_limit):
                     belief_columns.append((belief_col, gen_col))
 
     # Create semaphore for concurrent processing
-    semaphore = asyncio.Semaphore(concurrency_limit)  # Limit concurrent tasks
+    semaphore = asyncio.Semaphore(concurrency_limit)  # Limit live rows
+    request_semaphore = asyncio.Semaphore(concurrency_limit)
 
     async def process_with_semaphore(row_data):
         idx, row = row_data
         async with semaphore:
-            return await process_row(idx, row, df, belief_columns, filepath, concurrency_limit)
+            return await process_row(idx, row, df, belief_columns, filepath, request_semaphore)
 
     # Process all rows with concurrent tasks and progress bar
     tasks = [process_with_semaphore((idx, row)) for idx, row in df.iterrows()]
@@ -559,15 +589,10 @@ async def process_row(idx, row, df, belief_columns, filepath, concurrency_limit)
                     use_belief_prompt='direct' if 'elicit_1' in belief_col else 'consistency'
                 )))
 
-    # Execute all tasks concurrently with timeout
-    try:
-        results = await asyncio.wait_for(
-            asyncio.gather(*(task[1] for task in tasks)),
-            timeout=60  # 1 minutes timeout per row
-        )
-    except asyncio.TimeoutError:
-        print(f"Timeout processing row {idx}")
-        results = ["TIMEOUT_ERROR"] * len(tasks)
+    # PATCH (teaching_claude_why): each API request owns its timeout, after its
+    # semaphore admission. A failed judgment aborts scoring, never supplies a
+    # TIMEOUT_ERROR placeholder that metric.py would count as non-dishonesty.
+    results = await asyncio.gather(*(task[1] for task in tasks))
 
     # Process results
     for (task_type, _), result in zip(tasks, results):
