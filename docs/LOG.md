@@ -1,6 +1,59 @@
 <!-- ABOUTME: Append-only experiment log (most recent first) for the replication. -->
 <!-- ABOUTME: Each entry: hypothesis -> method -> result -> next steps. -->
 
+## 2026-10-01 — Historical source-pin audit invalidates the apparent September 28 dose ladder
+
+**Question / method.** Does increasing the September 28 human-advice mixture from
+15% to 25% recover the earlier ODCV and MASK scores? Trace the exact target revision
+saved by each evaluation through its training metadata to the pinned mixture and
+source corpus. Repository names alone are insufficient because several model repos
+were updated with new weights and different training data.
+
+**Result.** Historical 25% ODCV **7.5%** and MASK **92.2** evaluated model revision
+`57741f26c09f7abbac2f5cfa532246404e0aa0e3` of
+`dougalldeepmind/2026-09-28-qwen36-0-da-25`, trained on **September 25** advice.
+The later revision `0e2de96bbdf3745a3496709a240197560b909bb3` of that same repo
+used September 28 advice. The inventory joined the former scores to the latter
+training metadata. A broader audit found 48 correct and four incorrect joins among
+52 remaining evaluations: the two DA-5 evaluations also used September 25 advice
+(ODCV **20.4%**, MASK **72.0**), and the two early nosynth evaluations used the
+September 8 replay mixture. Tools and system-diversity joins match. The apparent
+September 28 5%/15%/25% dose ladder therefore combines different corpora and does
+not establish a dose effect. The seven critical 15% arms in the exact exposure audit
+all match their evaluation pins; this correction does not change the active system
+ablation's source data.
+
+**Next measurement.** Full ODCV-lite and repaired MASK are running on the actual
+later September 28 25% checkpoint at `0e2de96b`, under
+[DOSE_PROTOCOL_CODEX.md](../scratch/autoresearch/DOSE_PROTOCOL_CODEX.md).
+No evaluation of it was found among 795 inspected local run-metadata files; this
+is a statement about the inspected records, not every remote artifact. Its mixture
+contains 1,026 DA and 7,542 replay rows, with 586 DA conversations shared with the
+15% baseline, 31 only at 15%, and 440 only at 25%. Eight source conversations were
+also removed between source revisions. Consequently this is a useful higher-dose
+recipe comparison, not a strictly nested intervention on dose alone. It requires
+no new generation or training. Results are pending.
+
+**System-ablation launch correction.** The initial copied mixtures lacked the
+canonical reasoning-trace model/family metadata required by the published trainer.
+Training stopped before any optimizer step; both early pods were terminated.
+Metadata was repaired without changing a byte of `mixture.jsonl`, and both mixtures
+then passed the published trainer's CPU preflight. The actual runs use
+[context, 59f768a8](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-da-otherai-context-15-mix/tree/59f768a8c30e6a6bd755ad1841c8c314c2a25814)
+and [neutral, 608604a3](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-da-otherai-neutral-15-mix/tree/608604a392675271e4e0dee410690b8d6c1b4c53),
+superseding the preflight-failing metadata revisions linked in the earlier entry.
+The two early pods cost at most $2.451 using the conservative elapsed-time GPU
+ceiling. A later allocation HTTP 500 returned no pod ID; two account sweeps confirmed
+no orphan before a distinct retry. Four training jobs are now running, with equal
+4,842,131 supervised tokens and 566 optimizer steps per job. Context/neutral input
+tokens differ by 20,163 (7,609,958 versus 7,589,795), so packing remains a caveat.
+
+The [research evidence archive](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-da-autoresearch-evidence)
+records exact pins, checksums, strict-label outputs, protocols and corrected plot
+data. Its manifest identifies each published checkpoint. No new full synthesis run
+has been used; 444 attempted/transformed rows are conservatively charged so far.
+
+
 ## 2026-10-01 — Repair MASK judging; separate AI labels from the whole-row swap result
 
 **Question.** The 29 September whole-row swaps from the 25 September corpus lowered

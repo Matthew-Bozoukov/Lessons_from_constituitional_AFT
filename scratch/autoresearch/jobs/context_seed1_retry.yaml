@@ -1,0 +1,29 @@
+# ABOUTME: Second-seed context retry after a reconciled no-allocation RunPod server error.
+# ABOUTME: Run: uv run python scratch/autoresearch/run_guarded_gpu.py --config scratch/autoresearch/jobs/context_seed1_retry.yaml
+ledger: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/budget.json
+job_id: 2026-10-01-autoresearch-train-context-seed1-retry1
+output_dir: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/gpu/2026-10-01_autoresearch_train_context_seed1-retry1
+mode: train
+provision:
+  root: /private/tmp/lasr-autoresearch-train-20261001
+  branch: jamie/da-autoresearch
+  expected_commit: 67e04823a95f184acdd172d7cf42b8e1f3b55d08
+  name: codex-context-seed1-retry1
+  gpu: NVIDIA H200
+  count: 1
+  cloud: SECURE
+  disk_gb: 200
+  max_hours: 2.25
+  hourly_ceiling: 6
+  storage_hourly_allowance: 0.1
+  teardown_grace_s: 180
+  boot_timeout_s: 2400
+train:
+  config: configs/train/sft.yaml
+  model: qwen36
+  data_repo: dougalldeepmind/2026-10-01-da-otherai-context-15-mix
+  data_revision: 59f768a8c30e6a6bd755ad1841c8c314c2a25814
+  base_model_revision: 6a9e13bd6fc8f0983b9b99948120bc37f49c13e9
+  seed: 1
+  adapter_repo: dougalldeepmind/2026-10-01-qwen36-1-da-otherai-context-15
+  overrides: []

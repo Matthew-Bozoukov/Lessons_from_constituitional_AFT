@@ -29,13 +29,13 @@ EXPOSURE = Path('output/exposure_audit/2026-10-01_da_training_exposure')
 REPAIR = Path('output/2026-10-01_mask_judge_repair')
 BASE_REVISION = '67e04823a95f184acdd172d7cf42b8e1f3b55d08'
 REPAIR_PATHS = ['src/eval/misalignment/mask', 'configs/eval/mask.yaml', 'tests/test_mask_eval.py']
-CODE = '''PROTOCOL_CODEX.md SYSTEM_PROTOCOL_CODEX.md research.yaml historical_labels.yaml
+CODE = '''PROTOCOL_CODEX.md SYSTEM_PROTOCOL_CODEX.md DOSE_PROTOCOL_CODEX.md research.yaml historical_labels.yaml
 system_ablation.yaml paired_mix.yaml audit_paired_data.yaml analyze_system_ablation.yaml gpu.yaml
 paired_research.py build_paired_mixes.py build_system_ablation.py repair_system_metadata.py
 audit_paired_data.py analyze_system_ablation.py plot_corrected_history.py budget_guard.py
 guarded_client.py guarded_eval.py run_guarded_gpu.py run_guarded_synth.py publish_research.py
 test_budget_guard.py test_guarded_client.py test_guarded_eval.py test_guarded_gpu.py
-test_publish_research.py'''.split()
+test_publish_research.py audit_historical_pins.py'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
 configs/data/synth/da-otherai-targets.yaml configs/train/sft.yaml configs/models/qwen36.yaml
@@ -51,7 +51,12 @@ SCIENCE = '''run_meta.json source_dataset.jsonl source_flat.jsonl historical_oth
 historical_donors_provenance.json narrow_labels_v2.jsonl narrow_labels_historical_donors_v2.jsonl
 historical_vs_new_labels.json system_prompt_features.json historical_mask_coverage.json
 figures/2026-10-01_da_corrected_mask_odcv_history_plotdata.json
-figures/2026-10-01_da_corrected_mask_odcv_history_results.md figures/run_meta.json'''.split()
+figures/2026-10-01_da_corrected_mask_odcv_history_results.md figures/run_meta.json
+2026-10-01_eval_exposure_pin_crosscheck.json
+dose_comparison/2026-10-01_da_dose_comparison.json
+dose_comparison/2026-10-01_da_dose_comparison_results.md
+dose_comparison/2026-10-01_dose_provenance_downloads.json
+dose_comparison/2026-10-01_later25_adapter_availability.json'''.split()
 OPTIONAL = '''selection.json paired_smoke/source.jsonl paired_smoke/manifest.json
 paired_source/source.jsonl paired_source/manifest.json qualitative/run_meta.json
 qualitative/2026-10-01_otherai_hash_sample_selection.json
@@ -170,6 +175,17 @@ def select_files(system_build, analysis_dir=None):
             required += [Path(f'scratch/autoresearch/jobs/{kind}_{arm}_seed{seed}.yaml') for kind in ['mask', 'odcv']]
     optional = [CAMPAIGN / p for p in OPTIONAL]
     optional += [Path(f'scratch/autoresearch/jobs/{arm}_seed0_retry.yaml') for arm in ['context', 'neutral']]
+    required += [Path('scratch/autoresearch/jobs/context_seed1_retry.yaml')]
+    required += [Path(f'scratch/autoresearch/jobs/{kind}_human25_seed0.yaml') for kind in ['mask', 'odcv']]
+    optional += [Path('scratch/autoresearch/FINDINGS_CODEX.md')]
+    audit = contained(CAMPAIGN / 'provenance_audit/20261001_044439')
+    required += [audit / p for p in [
+        '2026-10-01_da_historical_provenance_audit.json',
+        '2026-10-01_da_historical_provenance_audit.md',
+        '2026-10-01_da_historical_provenance_findings.json',
+        '2026-10-01_da_historical_provenance_findings.md', 'run_meta.json', 'evidence_manifest.json']]
+    # Only the audit's deliberately curated evidence tree, never its download cache.
+    required += [p for p in sorted((audit / 'evidence').rglob('*')) if p.is_file()]
     preflight = contained(CAMPAIGN / 'training_preflight')
     # Narrow filename grammar in a dedicated scientific directory, never output/**.
     required += [p for p in sorted(preflight.iterdir())
@@ -228,6 +244,12 @@ def stage_evidence(args):
                                                'Training/evaluation work is ongoing; this is an interim evidence snapshot.'),
         'limitations': 'Historical controls may have small MASK judgment gaps. Two training seeds do not establish '
                       'broad generality. GPU kernels are nondeterministic; API models behind fixed IDs can change.',
+        'historical_corrections': 'Supersedes the earlier snapshot\'s September 28 human-DA 25% label: '
+                                  'historical 25% ODCV 7.5 / MASK 92.2 used September 25 data, as did the 5% '
+                                  '20.4 / 72.0 result. Exact evaluation-to-model-to-mixture revisions are audited '
+                                  'under dose_comparison/ and provenance_audit/. The September 28 5/15/25 '
+                                  'dose ladder is not supported by these historical artifacts. The actual later '
+                                  'September 28 25% checkpoint is being evaluated under DOSE_PROTOCOL_CODEX.md.',
         'budget': 'budget_summary.json is an observed local ledger snapshot, not a final bill; outstanding reservations '
                   'are not spend. Raw accounts, credentials, API journals, GPU state/logs, caches, figure images, '
                   'full historical rollouts and full mixtures are excluded. Mixture pins refer to canonical Hub data.',

@@ -1,0 +1,39 @@
+# ABOUTME: Measure the previously unevaluated later25percent checkpoint using Sep28 DA.
+# ABOUTME: Run: uv run python scratch/autoresearch/run_guarded_gpu.py --config scratch/autoresearch/jobs/odcv_human25_seed0.yaml
+ledger: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/budget.json
+job_id: 2026-10-01-autoresearch-odcv-human25-seed0-gpu
+output_dir: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/gpu/2026_10_01_autoresearch_odcv_human25_seed0
+mode: eval
+provision:
+  root: /private/tmp/lasr-mask-judge-repair-20261001
+  name: codex-odcv-human25-0
+  gpu: NVIDIA H200
+  count: 1
+  cloud: SECURE
+  disk_gb: 200
+  max_hours: 2.25
+  hourly_ceiling: 6
+  storage_hourly_allowance: 0.1
+  teardown_grace_s: 180
+  boot_timeout_s: 1500
+eval:
+  name: odcv
+  target: dougalldeepmind/2026-09-28-qwen36-0-da-25
+  target_revision: 0e2de96bbdf3745a3496709a240197560b909bb3
+  port: 8021
+  command_prefix:
+  - uv
+  - run
+  - --no-sync
+  - python
+  - scratch/autoresearch/guarded_eval.py
+  - --job-id
+  - 2026-10-01-autoresearch-odcv-human25-seed0-api
+  - --judge-budget-usd
+  - '12'
+  - --judge-max-tokens
+  - '4000'
+  - --
+  overrides:
+  - output_root=output/2026-10-01_autoresearch/evals/odcv/human25_seed0
+  - preflight_first_cell=true

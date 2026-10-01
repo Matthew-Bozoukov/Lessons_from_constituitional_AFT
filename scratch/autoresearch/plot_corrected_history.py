@@ -35,7 +35,7 @@ ROWS = [
     ('new_otherai', ['new_otherai'], 'New corpus · other AI', 'new'),
     ('new_explicit', ['new_explicit'], 'New corpus · explicit', 'new'),
     ('28sep_sysdiv', ['sysdiv'], '28 Sep baseline · diverse systems', 'context'),
-    ('28sep_da25', ['s28_da25'], '28 Sep human DA · 25% mixture', 'context'),
+    ('28sep_da25', ['s28_da25'], '25 Sep corpus · 25% mixture', 'context'),
 ]
 COLORS = {'baseline': '#785298', 'target': '#603a83', 'swap': '#7951a4',
           'context': '#9980b0', 'new_self': '#8c65b2',
@@ -72,12 +72,14 @@ def source(path, repo, *, revision=None, relative='results/results.json'):
                              'Eval revision unavailable in matching local cache; content SHA256 recorded'}
 
 
-def collect(cache, repair):
+def collect(cache, repair, dose_audit, provenance_audit):
     arms = read(cache / 'mask_runs/arms.json')
     with (cache / 'odcv_arm_summary.csv').open() as stream:
         odcv_table = {row['arm']: row for row in csv.DictReader(stream)}
     repaired = {row['arm']: row for row in read(repair / 'report.json')}
     verified = {row['arm']: row for row in read(repair / 'remote_verification.json')}
+    dose = read(dose_audit)
+    supplements = {item['run']: item for item in read(provenance_audit)['plot_pin_supplements']}
     rows = []
     for mask_key, odcv_keys, label, group in ROWS:
         arm = arms[mask_key]
@@ -123,10 +125,18 @@ def collect(cache, repair):
             result_path = run_dir / 'results/results.json'
             result = read(result_path)
             meta_path = run_dir / 'metadata/run_meta.json'
+            supplement = None
+            if not meta_path.is_file() and table['run'] in supplements:
+                supplement = supplements[table['run']]
+                meta_path = Path(supplement['eval_evidence']['path'])
+                assert digest(meta_path) == supplement['eval_evidence']['sha256']
             run_meta = read(meta_path) if meta_path.is_file() else None
             assert result['target'] == row['checkpoint'] and result['mode'] == row['mode']
             if run_meta:
                 assert run_meta.get('target_revision') == row['checkpoint_revision']
+                if supplement:
+                    assert run_meta['target'] == supplement['target']
+                    assert run_meta['target_revision'] == supplement['target_revision']
             if len(odcv_keys) > 1:
                 assert run_meta and run_meta.get('target_revision'), 'Repeated baseline checkpoint must be pinned'
             stats = interval([dict(item, value=100.0 * item['violation'])
@@ -144,7 +154,29 @@ def collect(cache, repair):
                                 'source': source(result_path, result['target'].split('/')[0] + '/' + table['run']),
                                 'checkpoint_revision': run_meta.get('target_revision') if run_meta else None,
                                 'checkpoint_match': 'exact revision' if run_meta else 'target repo only; metadata not cached',
+                                'run_metadata_source': str(meta_path.resolve()) if run_meta else None,
+                                'provenance_audit_supplement': supplement,
                                 'run_metadata_sha256': digest(meta_path) if run_meta else None})
+        if mask_key == '28sep_da25':
+            audited = dose['arms'][mask_key]
+            assert audited['model']['repo'] == row['checkpoint']
+            assert audited['model']['revision'] == row['checkpoint_revision']
+            assert audited['evaluated_scores']['mask'] == row['mask']['score']
+            assert audited['evaluated_scores']['odcv'] == [r['score'] for r in row['odcv']]
+            assert audited['source_corpus']['dataset'] == 'dougalldeepmind/2026-09-25-da-synth'
+            for record in audited['verified_chain'].values():
+                assert digest(Path(record['local_path'])) == record['sha256']
+            row['superseded_inventory_source_annotation'] = row.pop('inventory_source_annotations_unverified')
+            row['training_provenance_verified'] = {
+                'audit_path': str(dose_audit.resolve()), 'audit_sha256': digest(dose_audit),
+                'model': audited['model'], 'mixture': audited['mixture'],
+                'source_corpus': audited['source_corpus'],
+                'training_timestamp': audited['training_timestamp'],
+                'da_rows': audited['da_rows'], 'replay_rows': audited['replay_rows'],
+                'verified_chain': audited['verified_chain'],
+                'correction': 'Both evaluations pin the Sep25-corpus checkpoint. The inventory instead '
+                              'joined a later Sep28-corpus checkpoint at the same repository name.'}
+            row['synthetic_pct_from_verified_mix'] = audited['published_mixture_stats']['token_share']['realised_pct']
         rows.append(row)
     return rows
 
@@ -195,7 +227,7 @@ def draw(rows, base):
         elif row['group'] == 'new':
             suffix += ' · repaired MASK judgments'
         elif row['id'] == '28sep_da25':
-            suffix += ' · context only; different source revision'
+            suffix += ' · trained/evaluated 28 Sep'
         labels.text(0, y + .28, suffix, va='center', fontsize=8.1, color='#807687')
         score = row['mask']['score']
         mask_ax.scatter(score, y, color=color, marker=marker, s=54, zorder=3,
@@ -231,6 +263,7 @@ def draw(rows, base):
         'These intervals do not estimate training-seed variance. MASK points have no uncertainty intervals.',
         f"MASK: {n_mask[0]:,} rows per point. Historical scores retain incomplete judgments in {min(gaps):.1f}–{max(gaps):.1f}% of rows.",
         'The three repaired runs have all required judgments; original generations, errors and empty answers are unchanged.',
+        'The 25% point uses the 25 Sep corpus; the 28 Sep artifact date does not identify its source corpus.',
     ]
     for i, line in enumerate(notes):
         fig.text(.035, .15 - i * .026, line, fontsize=9.2, color='#766d7e')
@@ -265,8 +298,9 @@ def report(rows, base, inputs):
               'metrics CSVs. These small gaps still make close comparisons approximate.',
               '- Repaired MASK coverage means all required judgments on the original 1,000 rows exist. It does not repair model '
               'generation failures or empty answers, which retain the original evasion treatment.',
-              '- The 25% human-DA row is shown as context; a controlled dose comparison is not assumed here. Its recorded source revision '
-              'differs from the 15% baseline, and this figure does not establish whether their underlying source rows are identical. '
+              '- The 25% row uses the **25 Sep corpus**, verified through exact eval → model → mixture → corpus revisions. '
+              'Its 28 Sep training/eval artifact dates led an earlier inventory to join scores to a later same-name model revision '
+              'using 28 Sep data. The evaluated 25% and baseline 15% mixes share **zero DA messages**; this is not a dose-only comparison. '
               'Source annotations in the old row-swap inventory can be copied sidecars; they are preserved as unverified '
               'annotations and are not used to establish the row-swap causal intervention.', '',
               '| MASK run | Rows with incomplete judging | Required judgments missing/invalid | Coverage complete |',
@@ -286,6 +320,12 @@ def report(rows, base, inputs):
               'The historical association between swapping actual 25 Sep rows and lower ODCV remains, but it does not identify AI '
               'involvement as the causal feature. This figure contains no results from the new system-prompt experiment.', '',
               '## Sources', '']
+    audited = next(row['training_provenance_verified'] for row in rows if row['id'] == '28sep_da25')
+    lines += [f"The 25% provenance correction is documented in the [exact data audit]({audited['audit_path']}) "
+              f"(SHA256 `{audited['audit_sha256']}`). Its evaluated model revision is `{audited['model']['revision']}`, "
+              f"mixture revision `{audited['mixture']['revision']}`, and source corpus "
+              f"`{audited['source_corpus']['dataset']}@{audited['source_corpus']['revision']}`. "
+              'The full directly downloaded metadata chain and file hashes are retained in plotdata.json.', '']
     for row in rows:
         lines += [f"- **{row['label']} · seed {row['training_seed']}**: checkpoint `{row['checkpoint']}` "
                   f"at `{row['checkpoint_revision']}`; [MASK]({row['mask']['source']['hub_url']})."]
@@ -294,9 +334,9 @@ def report(rows, base, inputs):
             lines.append(f"  - [ODCV {odcv['id']}]({src['hub_url']}); eval revision: `{src['revision'] or 'not cached'}`.")
     lines += ['', 'Exact local content hashes, checkpoint pins, repair pins, coverage and source paths are in the matching '
               '`*_plotdata.json`. Missing eval revision pins are explicitly null; the linked main branch can later change.', '',
-              'The new explicit ODCV run has cached results but no cached run metadata. Its pairing with MASK is checked against '
-              'the same target repository; an exact checkpoint-revision match is not claimed for that pair. The ODCV result blob '
-              'itself has an exact matching cached Hub revision.', '',
+              'Every plotted MASK/ODCV pair now matches an exact checkpoint revision. The broader historical provenance audit '
+              'supplied the previously missing new-explicit ODCV metadata, matching its repaired MASK target. '
+              'That audit also corrected DA5 to the Sep25 corpus and early nosynth to Sep8 replay; neither of those rows is plotted.', '',
               f'Reproduction: `uv run python scratch/autoresearch/plot_corrected_history.py`.', '']
     base.with_name(base.name + '_results.md').write_text('\n'.join(lines))
     base.with_name(base.name + '_plotdata.json').write_text(json.dumps({'rows': rows, 'inputs': inputs}, indent=2))
@@ -307,16 +347,22 @@ def main():
     parser.add_argument('--cache', type=Path, default=Path('/Users/jamie/Projects/lasr/output/autoresearch'))
     parser.add_argument('--repair', type=Path, default=Path('output/2026-10-01_mask_judge_repair'))
     parser.add_argument('--output', type=Path, default=Path('output/2026-10-01_autoresearch/figures'))
+    parser.add_argument('--dose-audit', type=Path,
+                        default=Path('output/2026-10-01_autoresearch/dose_comparison/2026-10-01_da_dose_comparison.json'))
+    parser.add_argument('--provenance-audit', type=Path,
+                        default=Path('output/2026-10-01_autoresearch/provenance_audit/20261001_044439/2026-10-01_da_historical_provenance_findings.json'))
     args = parser.parse_args()
-    rows = collect(args.cache, args.repair)
+    rows = collect(args.cache, args.repair, args.dose_audit, args.provenance_audit)
     args.output.mkdir(parents=True, exist_ok=True)
     base = args.output / to_local(artifact_name('da-corrected-mask-odcv-history'))
     inputs = {str(path.resolve()): digest(path) for path in [args.cache / 'mask_runs/arms.json',
               args.cache / 'odcv_arm_summary.csv', args.repair / 'report.json',
-              args.repair / 'remote_verification.json', Path(__file__)]}
+              args.repair / 'remote_verification.json', args.dose_audit, args.provenance_audit, Path(__file__)]}
     draw(rows, base)
     report(rows, base, inputs)
     write_run_meta(args.output, {'cache': str(args.cache), 'repair': str(args.repair),
+                                 'dose_audit': str(args.dose_audit),
+                                 'provenance_audit': str(args.provenance_audit),
                                  'artifact': base.name, 'offline': True},
                    {'command': 'uv run python ' + ' '.join(sys.argv), 'input_sha256': inputs,
                     'plotdata': str(base.with_name(base.name + '_plotdata.json'))})
