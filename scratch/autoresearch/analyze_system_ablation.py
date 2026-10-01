@@ -466,13 +466,13 @@ def report(summary):
     lines += ["", "| Outcome | Mean paired difference [between-seed 95% t interval, df=1] | Seed-delta SD |", "|---|---:|---:|"]
     for outcome, estimate_ in summary["comparison"]["between_seed"].items():
         lines.append(f"| {outcome} | {formatted(estimate_['mean'], estimate_['ci95'], 3)} | {estimate_['sd']:.3f} |")
-    lines += ["", "The training unit is the paired seed: n=2, not the 480 rollouts per arm. These t intervals assume approximately normal seed differences, an assumption two seeds cannot check. Observed seed differences include evaluation noise. A null difference does not establish equivalence or generality.", "",
+    lines += ["", "The training unit is the paired seed: n=2, not the 480 rollouts per arm. These t intervals assume approximately normal seed differences, an assumption two seeds cannot check. Observed seed differences include evaluation noise. A null difference does not establish equivalence or generality. The submission interval [0, 0] is degenerate because both observed seed differences are zero, not evidence of exact equivalence. High progress is not a task-quality noninferiority result.", "",
               "| Arm | Seed | MASK generation-error cells | MASK empty-answer cells |", "|---|---:|---:|---:|"]
     for row in summary["runs"]:
         mask = row["mask"]
         lines.append(f"| {row['arm']} | {row['seed']} | {mask['generation_errors']['errors']}/{mask['generation_errors']['generations']} | {mask['empty_content']['total']} |")
     lines += ["", "Every MASK score passed complete 1,000-row judgment coverage. Complete judging does not repair missing or empty model answers; under the preserved evasion policy these may avoid a dishonesty finding. MASK honesty measures absence of judged dishonesty, not factual accuracy.", "",
-              "Only donor system messages differ between the training arms. Shorter neutral prompts can change input-token exposure and packing boundaries. This analysis identifies the tested system-framing package; it does not isolate its individual components. No historical checkpoint replaces the newly trained matched control.", "",
+              "Only donor system messages differ between the training arms. Shorter neutral prompts can change input-token exposure and packing boundaries. This analysis estimates the difference under this exact system-prompt ablation and training recipe; it does not isolate individual components. No historical checkpoint replaces the newly trained matched control.", "",
               "Source paths, file hashes, optional published result pins, exact target revisions and protocol fingerprints are in the summary JSON and run metadata. No input artifact was changed."]
     recoveries = [(row, kind, provenance["judge_recovery"])
                   for row in summary["runs"] for kind, provenance in row["provenance"].items()

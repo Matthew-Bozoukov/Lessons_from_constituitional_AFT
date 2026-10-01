@@ -42,7 +42,8 @@ test_publish_research.py audit_historical_pins.py capture_training_records.py
 test_capture_training_records.py run_eval_queue.py test_eval_queue.py
 analyze_human25.py analyze_human25.yaml audit_historical_serving.py audit_training_reproduction.py audit_system_packing.py
 capture_served_weights.py capture_served_weights.yaml test_capture_served_weights.py mask_generation_sensitivity.py test_mask_generation_sensitivity.py inventory.py test_inventory.py
-recover_progress_judgment.py run_final_odcv.py test_final_odcv.py'''.split()
+recover_progress_judgment.py run_final_odcv.py test_final_odcv.py
+recover_mask_judging.py test_recover_mask_judging.py test_analyze_system_ablation.py'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
 configs/data/synth/da-otherai-targets.yaml configs/train/sft.yaml configs/models/qwen36.yaml
@@ -81,7 +82,10 @@ packing_audit/source_evidence/2026-10-01_dynamic_batching_validation.json
 packing_audit/source_evidence/accelerate_1_14_0/source_manifest.json
 packing_audit/source_evidence/transformers_5_14_1/source_manifest.json
 packing_audit/source_evidence/trl_0_19_1/source_manifest.json
-packing_audit/source_evidence/torch_2_11_0/source_manifest.json'''.split()
+packing_audit/source_evidence/torch_2_11_0/source_manifest.json
+inventory/20261001_094506_144605/2026-10-01_da_eval_inventory.json
+inventory/20261001_094506_144605/2026-10-01_da_eval_inventory.md
+inventory/20261001_094506_144605/run_meta.json'''.split()
 OPTIONAL = '''selection.json paired_smoke/source.jsonl paired_smoke/manifest.json
 paired_source/source.jsonl paired_source/manifest.json qualitative/run_meta.json
 qualitative/2026-10-01_otherai_hash_sample_selection.json
@@ -93,8 +97,11 @@ qualitative/2026-10-01_human_advice_rows_notes.json
 qualitative/2026-10-01_human_advice_rows_results.md
 qualitative/2026-10-01_system_context_examples.json
 qualitative/2026-10-01_system_context_examples_results.md
+qualitative/2026-10-01_system_ablation_hash_sample_selection.json
+qualitative/2026-10-01_system_ablation_hash_sample_notes.md
 dose_comparison/2026-10-01_human25_mask_publication.json
-dose_comparison/2026-10-01_human25_odcv_publication.json'''.split()
+dose_comparison/2026-10-01_human25_odcv_publication.json
+2026-10-01_campaign_closeout.json'''.split()
 TEXT_EXTENSIONS = {'.py', '.yaml', '.json', '.jsonl', '.md', '.txt', '.csv', '.toml', '.lock', '.patch'}
 
 
@@ -317,7 +324,8 @@ def stage_evidence(args):
         'models': 'Qwen/Qwen3.6-27B @ 6a9e13bd6fc8f0983b9b99948120bc37f49c13e9; '
                   'google/gemini-3-flash-preview labels; anthropic/claude-sonnet-5 archived smokes. API IDs are mutable.',
         'generation_config': 'Exact configs/prompts under snapshot/; v2 label hashes verified in label_provenance.json. '
-                             'System ablation is deterministic; no new model-generated rows.',
+                             'System ablation deterministically replaces 391 donor systems; the 53 prior smoke '
+                             'rewrite attempts are archived and unused in training.',
         'schema': 'Text scientific evidence under snapshot/ with original repository paths; '
                   'file_manifest.json lists byte sizes and SHA256, excluding its own self-hash.',
         'provenance': shlex.join(['uv', 'run', 'python', 'scratch/autoresearch/publish_research.py', *sys.argv[1:]]),
@@ -339,7 +347,9 @@ def stage_evidence(args):
                                   'September 28 25% checkpoint is evaluated under DOSE_PROTOCOL_CODEX.md; '
                                   'its completed comparison is included only when recorded in status.',
         'budget': 'budget_summary.json is an observed local ledger snapshot, not a final bill; outstanding reservations '
-                  'are not spend. Raw accounts, credentials, API journals, GPU state/logs, caches, figure images, '
+                  'are not spend. gpu_usd uses elapsed-lifetime price ceilings rather than provider invoices; '
+                  'api_usd conservatively accounts for usage of the shared key. A campaign_closeout file, when '
+                  'included, records the final verified accounting state. Raw accounts, credentials, API journals, GPU state/logs, caches, figure images, '
                   'full historical rollouts and full mixtures are excluded. Mixture pins refer to canonical Hub data.',
         'updates': 'Re-run with the same --artifact-date and explicit --push to update this repo. '
                    'Use --analysis-dir output/.../system_analysis/TIMESTAMP to add the final JSON/Markdown analysis. '

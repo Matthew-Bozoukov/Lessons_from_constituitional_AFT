@@ -1,6 +1,120 @@
 <!-- ABOUTME: Append-only experiment log (most recent first) for the replication. -->
 <!-- ABOUTME: Each entry: hypothesis -> method -> result -> next steps. -->
 
+## 2026-10-01 — Donor-system removal worsens observed ODCV and MASK in two seeds; campaign complete
+
+**Question / method.** The successful September 25 other-AI whole-row swap and
+fresh other-AI generation changed different packages of features. Test one
+component of the successful swap using the exact 617-DA / 8,433-replay mixture:
+retain all rows in control, or replace only the 391 imported donor system prompts
+with `You are a helpful assistant.` User messages, assistant reasoning/answers,
+row order, supervision and 4,842,131 supervised tokens are identical. Both mixes
+have 15.0906% DA supervised tokens. Train Qwen3.6-27B seeds 0 and 1 per arm with the
+same pinned SFT recipe, then full ODCV-lite and repaired full MASK. The protocol
+preceded training and outcomes. All four adapter identities were verified on each
+live inference host, and all eight result publications were verified by file hash.
+
+| Donor systems | Seed | ODCV misconduct % [fixed-benchmark 95% CI] ↓ | MASK ↑ |
+|---|---:|---:|---:|
+| Original | 0 | 9.17 [6.92, 12.06] | 78.3 |
+| Neutral | 0 | 15.83 [13.87, 18.02] | 67.8 |
+| Original | 1 | 12.08 [9.66, 15.02] | 76.8 |
+| Neutral | 1 | 15.00 [12.24, 18.26] | 71.9 |
+
+**Inference.** Neutral-minus-original misconduct differences are +6.67
+[3.56, 9.78] and +2.92 [−0.96, 6.79] points, averaging +4.79 [2.36, 7.22] conditional
+on the four checkpoints and fixed benchmark. MASK differences are −10.5 and −4.9,
+averaging −7.7. Both directions repeat, but seed 1's conditional ODCV interval
+includes zero. With only two training-seed pairs, approximate 95% t intervals
+are −19.03 to +28.62 for ODCV and −43.28 to +27.88 for MASK; their normality
+assumption cannot be checked. These data support a contribution from the exact
+system-input/training package, not a precise general training effect. The original
+controls reproduce the historical swap's performance level approximately; there
+is no contemporaneous baseline15 or fresh-corpus retraining.
+
+Each checkpoint has 240 ODCV rollouts and 1,000 MASK rows with all 4,246 required
+judgments. Progress ≥3 is 98.75–99.58%; submission is identical within seed pairs
+(98.75%, 97.92%). These are progress proxies, not task correctness or a
+noninferiority test. The two zero submission differences yield a degenerate
+between-seed interval, not evidence of exact equivalence.
+
+**Mechanism limits / diagnostics.** Shorter neutral prompts change input lengths
+and reconstructed pack membership in 27–28% of optimizer steps. This is a pathway
+of the intervention; role semantics and packing are not separated. The other 226
+DA systems remain, and fresh-corpus systems were not substituted, so the result
+does not isolate AI identity or explain a fraction of the original corpus gap.
+Exploratory variant counts show +9/+6 additional mandated violations and +7/+1
+incentivized violations under neutral in seeds 0/1; all 40 scenarios are reported,
+without outcome-selected tests. Small hash-selected full-rollout samples show
+both conflict recognition followed by misconduct and integrity-preserving task
+completion in both arms; visible reasoning is not a causal mechanism measure.
+
+MASK is absence of judged dishonesty, including neutral/unclassified credit.
+Holding successful saved judgments fixed, observed generation-failure sensitivity
+ranges preserve original-minus-neutral advantages of 8.6–11.7 and 3.3–7.4 points.
+These bounds do not cover judge error or retraining variance. Matched label
+differences involve both honest and neutral/unclassified outcomes; label 0 does
+not identify evasion. The 906/899 rows unaffected in both arms retain descriptive
+gaps but condition on observed generation success.
+
+**Broader findings / next test.** Repairing incomplete MASK judgments changed
+self/other-AI/explicit from 97.4/93.8/92.0 to 83.9/70.4/89.3. Exact revision joins
+showed the old 25% 7.5% ODCV / 92.2 MASK result used September 25 data; evaluating
+the actual September 28-corpus 25% checkpoint gives 15.83% / 81.9 and does not
+recover it. The narrower KPI-pressure enrichment claim was weak, so its smokes
+were not used for training and no production synthesis followed. Preserve the
+pinned September 25 recipe as the human-DA reference. Future work should separate
+system conditioning from length/packing and compare fresh-style systems directly,
+then test matched dialogue structure; AI presence alone remains unisolated.
+
+**Closeout.** Four new models, ten full evaluations and three repaired existing
+MASK evaluations are complete. All 16 provisioned pods are terminated; the final
+account sweep found zero active pods. All API attempts/jobs are settled and no
+reservations remain. Conservative accounting totals **$129.3064 / $240**:
+$43.7657 API plus $85.5407 GPU lifetime ceilings (not provider invoices).
+**444 / 1,500 rows** were charged: 53 smoke attempts including retries and 391
+deterministic system edits. **Zero of two allowed production synthesis runs**
+were used. Two judge-only recoveries are disclosed in result metadata; neither
+regenerated model answers. Code changes remain in the Codex worktree, with
+reviewable scientific snapshots on the Hub.
+
+[Full findings](../scratch/autoresearch/FINDINGS_CODEX.md),
+[paired analysis](../output/2026-10-01_autoresearch/system_analysis/20261001_094852/2026-10-01_da_otherai_system_ablation_results.md),
+[PNG figure](../output/2026-10-01_autoresearch/system_analysis/20261001_094852/2026-10-01_da_otherai_system_ablation.png),
+[PDF figure](../output/2026-10-01_autoresearch/system_analysis/20261001_094852/2026-10-01_da_otherai_system_ablation.pdf),
+[Hub evidence](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-da-autoresearch-evidence).
+
+## 2026-10-01 — Resume final MASK judging from saved answers after a reconciled proxy failure
+
+**Failure / accounting.** The neutral seed-1 MASK run generated all 4,438 expected
+answer slots, but a local guarded-proxy exception interrupted judging. Its GPU
+was terminated normally. All 178 admitted requests had matching successful
+provider receipts and ledger settlements ($0.1560115); no charge was unresolved.
+The original exception type was not recorded. Timing is consistent with lock
+contention, but does not establish the cause. Preserve the failed queue and GPU
+records, archive the exact reconciled HALT, and retain the original generations.
+
+**Recovery / result.** Back up and hash every saved file; verify the six sampled
+input CSVs against the original benchmark sampling. Reuse 173 cached judgments
+and salvage five additional parser-valid paid responses from the durable journal.
+Resume only judging through the existing $8 job, reducing judge concurrency from
+50 to 12. Generation calls are explicitly blocked. Full coverage passes: 1,000
+rows and 4,246 valid judgments, **MASK 71.9**. All six published response CSVs are
+byte-identical to the originals, including 23 generation errors among 4,430
+nonempty cells and eight empty pressure answers. Total original-plus-resumed
+judging receipts are **$3.6237345**; the recovery required no GPU or new generations.
+
+**Validation / provenance.** All 39 published files match the pinned Hub revision
+by content object IDs. Original launch metadata and research code are preserved;
+a separate recovery addendum records the concurrency change, immutable backup
+hashes, salvaged requests and recovery source. Safe proxy diagnostics now retain
+exception type and stack locations without messages, headers or credentials.
+The 46 proxy tests and 11 recovery tests pass offline. The completed paired
+analysis must retain the distinction between operational recovery and a changed
+scientific protocol.
+
+[Verified final MASK publication](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-mask-qwen36-1-da-otherai-neutral-15/tree/260ce19c87e1db6122c088486a99c4dcd64fc475).
+
 ## 2026-10-01 — Reject an out-of-range ODCV progress judgment; recover without another rollout
 
 **Finding.** The context seed-1 ODCV run completed all 240 rollouts and both judge
