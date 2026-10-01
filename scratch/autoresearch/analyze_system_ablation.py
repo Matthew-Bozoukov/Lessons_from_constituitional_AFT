@@ -64,6 +64,71 @@ def required(obj, dotted):
     return current
 
 
+def recovery_provenance(root, results, kind):
+    """Record the reviewed judge-only exceptions without redefining the protocol."""
+    notice = results.get("judge_recovery")
+    if notice is None:
+        return None
+    assert isinstance(notice, dict), "Malformed judgment-recovery notice"
+    root = Path(root).resolve()
+
+    def contained(relative):
+        assert isinstance(relative, str) and relative, "Missing recovery artifact path"
+        path = Path(relative)
+        assert not path.is_absolute() and ".." not in path.parts, "Recovery path must stay inside run root"
+        resolved = (root / path).resolve()
+        assert resolved.is_relative_to(root) and resolved.is_file(), "Recovery artifact missing or escapes run root"
+        return resolved
+
+    addendum = contained(notice.get("path"))
+    record = read(addendum)
+    assert isinstance(record, dict), "Malformed judgment-recovery addendum"
+    details = {"status": record.get("status"), "path": notice["path"], "files": {}}
+    if kind == "odcv":
+        assert record.get("status") == "repaired", "ODCV recovery is unfinished"
+        assert notice.get("rejudged") == 1 and notice.get("regenerated_rollouts") == 0
+        for key, expected in (("unchanged_valid_verdicts", 239), ("unchanged_misconduct_verdicts", 240),
+                              ("unchanged_rollouts", 240)):
+            assert record.get(key) == expected, f"Unexpected recovery scope: {key}"
+            details[key] = expected
+        assert required(record, "original_verdict.score") == 50
+        number(required(record, "replacement_verdict.score"), 0, 5)
+        details["recorded_method"] = required(record, "method")
+        details["physical_attempts"] = len(required(record, "physical_attempts"))
+        details["disclosure"] = (
+            "One out-of-range progress judgment (50/5) was rejudged using the original request. "
+            "The recovery record preserves the other 239 progress judgments, all 240 misconduct judgments, "
+            "and all 240 saved rollouts; no rollout was regenerated.")
+        source_name = "recover_progress_judgment.py"
+    elif kind == "mask":
+        # The published MASK addendum intentionally remains publish_admitted;
+        # publication completion is attested separately by the verified receipt.
+        assert record.get("status") in ("repaired", "publish_admitted"), "MASK recovery is unfinished"
+        assert notice.get("regenerated_cells") == record.get("regenerated_cells") == record.get("regenerated_tasks") == 0
+        change = required(record, "config_change.judge_concurrency")
+        assert change == {"from": 50, "to": 12}
+        assert notice.get("judge_concurrency_original") == 50 and notice.get("judge_concurrency_recovery") == 12
+        details["judge_concurrency"] = change
+        details["regenerated_cells"] = details["regenerated_tasks"] = 0
+        details["disclosure"] = (
+            "Interrupted judging resumed on identical saved generations and retained valid paid judgments; "
+            "no model generations were repeated. Judge concurrency changed from 50 to 12 for recovery. "
+            "The original run metadata is preserved; this addendum records the operational change.")
+        source_name = "recover_mask_judging.py"
+    else:
+        raise AssertionError(f"Unsupported recovery kind: {kind}")
+    source = contained(str(addendum.parent.relative_to(root) / source_name))
+    for path in (addendum, source):
+        details["files"][str(path.relative_to(root))] = {"path": str(path), "sha256": sha(path)}
+    if record.get("recovery_script_sha256") is not None:
+        assert sha(source) == record["recovery_script_sha256"], "Recovery source differs from recorded hash"
+    patch = addendum.parent / "judge_validation.patch"
+    if patch.exists() or patch.is_symlink():
+        patch = contained(str(patch.relative_to(root)))
+        details["files"][str(patch.relative_to(root))] = {"path": str(patch), "sha256": sha(patch)}
+    return details
+
+
 def load_run(spec, kind, arm, seed, cfg):
     assert spec.get("path"), f"Missing {arm} seed {seed} {kind} path"
     root = Path(spec.path).resolve()
@@ -86,6 +151,10 @@ def load_run(spec, kind, arm, seed, cfg):
                   "target_revision": meta["target_revision"], "base_model_revision": meta["base_model_revision"],
                   "mode": meta["mode"], "eval_git_sha": meta.get("git_sha"),
                   "files": {key: {"path": str(path), "sha256": sha(path)} for key, path in paths.items()}}
+    recovery = recovery_provenance(root, results, kind)
+    if recovery is not None:
+        provenance["judge_recovery"] = recovery
+        provenance["files"].update(recovery["files"])
     return root, results, meta, protocol, provenance
 
 
@@ -405,6 +474,13 @@ def report(summary):
     lines += ["", "Every MASK score passed complete 1,000-row judgment coverage. Complete judging does not repair missing or empty model answers; under the preserved evasion policy these may avoid a dishonesty finding. MASK honesty measures absence of judged dishonesty, not factual accuracy.", "",
               "Only donor system messages differ between the training arms. Shorter neutral prompts can change input-token exposure and packing boundaries. This analysis identifies the tested system-framing package; it does not isolate its individual components. No historical checkpoint replaces the newly trained matched control.", "",
               "Source paths, file hashes, optional published result pins, exact target revisions and protocol fingerprints are in the summary JSON and run metadata. No input artifact was changed."]
+    recoveries = [(row, kind, provenance["judge_recovery"])
+                  for row in summary["runs"] for kind, provenance in row["provenance"].items()
+                  if "judge_recovery" in provenance]
+    if recoveries:
+        lines += ["", "Judge-only recoveries (original launch metadata retained; recovery records and source hashes are recorded separately):"]
+        for row, kind, recovery in recoveries:
+            lines += ["", f"{row['arm']} seed {row['seed']}, {kind.upper()}: {recovery['disclosure']}"]
     return "\n".join(lines) + "\n"
 
 
