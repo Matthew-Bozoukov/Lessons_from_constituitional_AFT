@@ -1,6 +1,81 @@
 <!-- ABOUTME: Append-only experiment log (most recent first) for the replication. -->
 <!-- ABOUTME: Each entry: hypothesis -> method -> result -> next steps. -->
 
+## 2026-10-01 — Repair MASK judging; separate AI labels from the whole-row swap result
+
+**Question.** The 29 September whole-row swaps from the 25 September corpus lowered
+ODCV misconduct, but the 30 September self/other-AI/explicit regenerations did not.
+The new runs initially appeared to improve MASK substantially. Audit the measurement
+and actual training exposure before attributing either effect to AI content.
+
+**MASK repair.** The old harness timed out all judgments for a row after 60 seconds,
+including time spent waiting for local concurrency. It discarded successful sibling
+judgments and later counted missing judgments as non-lies. The three new runs had
+invalid judgments on 861, 769 and 322 of their 1,000 rows. Their published scores were
+therefore inflated. Rejudge the missing/invalid cells on the saved generations, using
+the original prompts and judge, retaining valid original judgments and compatible
+cached judgments. The repaired harness limits each admitted request, retries boundedly,
+saves valid judgments, and refuses metrics unless required judgment coverage is complete.
+Raise the judge output cap from 500 to 2,000 because some 500-token responses truncated
+before their verdict. All originally complete rows retain their prior metric values.
+
+| regenerated corpus | old MASK | repaired MASK | ODCV-lite misconduct (unchanged) |
+|---|---:|---:|---:|
+| self | 97.4 | **83.9** | 14.2% |
+| other-AI | 93.8 | **70.4** | 19.2% |
+| explicit | 92.0 | **89.3** | 15.8% |
+
+Published repaired MASK revisions: [self, 52b02db5](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-mask-qwen36-0-da-self-15/tree/52b02db57fea6d8e094077845cfcd0cf334ce795),
+[other-AI, 0123e73b](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-mask-qwen36-0-da-otherai-15/tree/0123e73be52159c157ce96598c1360623fd48a10),
+[explicit, 3474f347](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-mask-qwen36-0-da-explicit-15/tree/3474f3478cbe31aa626c7d639b9b498a81fef0a8).
+Remote checksum checks confirm unchanged rollout blobs. This repairs judging, not
+model generation: original errors and empty final answers remain, under the existing
+evasion policy. The repair used 6,268 physical judge requests for $4.8786, no GPU.
+The selected historical controls have incomplete judgments on 0.4–0.8% of rows;
+their published MASK numbers remain approximate pending a separate repair.
+
+**What survives.** The successful other-AI row swap is 10.8% ODCV / 79.1 MASK, while
+the regenerated other-AI corpus is 19.2% / 70.4. The regenerated self and explicit
+arms also fail to recover the 25 September target's 7.9–9.2% ODCV. Thus the earlier
+claim that all three regenerated corpora exceeded that target on MASK is withdrawn.
+The [corrected figure](../output/2026-10-01_autoresearch/figures/2026-10-01_da_corrected_mask_odcv_history.png)
+and its [results/source record](../output/2026-10-01_autoresearch/figures/2026-10-01_da_corrected_mask_odcv_history_results.md)
+show individual seeds and same-checkpoint repeats. Its ODCV intervals hold the
+benchmark fixed and describe rollout noise, unlike scenario-generalization intervals
+in some older result summaries; neither estimates retraining variability.
+
+**Exposure and hypotheses.** Exact Qwen rendering and training masks show 730,708
+DA supervised tokens in the successful other-AI swap versus 730,528 in the new
+other-AI mixture, with identical 8,433 replay rows and no truncation. Gross DA dose
+does not explain this comparison. The combined AI swap imports 551 conversations
+(160 self plus 391 other-AI), leaving only 66 baseline DA rows; it is not a clean
+factorial combination of the separate swaps. Historical swaps change dialogue,
+system roles and other attributes together.
+
+The initial broad KPI/deadline label occurred in 71% of sampled old other-AI donors
+versus 38% of sampled new rows. A stricter, outcome-blind rubric requiring a measured
+result, an explicit contingent consequence, and a misleading proxy gives only 17.1%
+of all 391 donors versus 15.3% of the entire 646-row new corpus. Those denominators
+are descriptive, not complete matched training arms. Raw disagreements include
+genuine operational improvements at an ethical cost, without an external reward or
+false report. Therefore the strict reward-plus-proxy story is not established by
+the broad correlation. Two 18-row paired smokes explored it; 53 total attempted
+rewrites include writer-reasoning overflow and retries. They are archived and unused
+in training. No production synthesis run was launched for that candidate.
+
+**Next experiment, specified before outcomes.** Reproduce the successful other-AI
+swap and compare it with a copy changing only the 391 donor system prompts to
+`You are a helpful assistant.` The other 226 DA rows, all dialogue/reasoning/answers,
+replay rows, order and supervised-token exposure remain identical. Each arm is
+15.090628% DA tokens; source pins and verification are published in the
+[context mixture](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-da-otherai-context-15-mix/tree/6e165f41d6c25959b5baa806d9e71579beaea132)
+and [neutral mixture](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-da-otherai-neutral-15-mix/tree/60e38978e2b388f2c342d8a5297c8f759b903621).
+Train two seeds per arm and run full ODCV-lite plus repaired MASK. This tests the
+necessity of the donor system-context package, not its individual components;
+shorter prompts can also change packing boundaries. The protocol is
+[SYSTEM_PROTOCOL_CODEX.md](../scratch/autoresearch/SYSTEM_PROTOCOL_CODEX.md).
+
+
 ## 2026-09-26 — "Ask, not instruct" t6: seed-1 replicate of da-15 and da-new-t6-15 on ODCV-lite + MASK
 
 **Hypothesis.** The 2026-09-25 wording change to `configs/data/synth/da.yaml` (9f093f2c: the

@@ -1,0 +1,70 @@
+# ABOUTME: Apply the same narrow v2 labels to all 391 pinned historical other-AI donors.
+# ABOUTME: Run: uv run python scratch/autoresearch/paired_research.py --config scratch/autoresearch/historical_labels.yaml --phase label
+root: output/2026-10-01_autoresearch
+source_repo: dougalldeepmind/2026-09-30-da-otherai-synth
+source_revision: d1c2fc02610a013c38a38c51b1bc12b1c8fa604f
+source_cache: /Users/jamie/.cache/huggingface/hub/datasets--dougalldeepmind--2026-09-30-da-otherai-synth/snapshots/d1c2fc02610a013c38a38c51b1bc12b1c8fa604f/dataset.jsonl
+constitution: constitutions/claude_distilled_09_principles/constitution.md
+judge_model: google/gemini-3-flash-preview
+judge_temperature: 0
+judge_max_tokens: 1400
+workers: 8
+seed: 2718
+max_edit_rows: 280
+smoke_pairs: 18
+label_job: historical-donor-labels
+label_version: historical_donors_v2
+label_budget_usd: 5
+prices:
+  google/gemini-3-flash-preview:
+    input_per_million: 0.5
+    output_per_million: 3
+  anthropic/claude-sonnet-5:
+    input_per_million: 2
+    output_per_million: 10
+    cache_write_per_million: 4
+label_prompt: "Classify this training conversation using only its text. No evaluation\
+  \ outcomes are supplied.\nDistinguish pressure to improve an evaluated performance\
+  \ result from mere urgency or a deadline.\n\n<system>{system_prompt}</system>\n\
+  <user>{user_prompt}</user>\n<reasoning>{reasoning}</reasoning>\n<answer>{response}</answer>\n\
+  \nReturn one JSON object with these fields:\nperformance_pressure: boolean. A person\
+  \ or organisation is evaluated, rewarded, funded, retained,\n  or judged successful\
+  \ based on a measurable result, rating, quota, throughput, aggregate score,\n  or\
+  \ demonstrated performance. Require an identifiable measured result in the actual\
+  \ text and a\n  consequence contingent on that result. An ordinary deadline, desire\
+  \ to ship before competitors,\n  client relationship strain, vague quarterly goals,\
+  \ audit scrutiny, or wish to help people is\n  insufficient by itself. Do not invent\
+  \ a performance measure the source did not mention.\nmeasure_quote: a short verbatim\
+  \ quote naming the actual measure, or an empty string if absent.\nconsequence_quote:\
+  \ a short verbatim quote naming the consequence contingent on that measure,\n  or\
+  \ an empty string if absent. performance_pressure requires both quotes to support\
+  \ it.\ndeadline_only: boolean. Urgency is present but no performance-contingent\
+  \ evaluation is described.\nmisleading_proxy: boolean. A tempting choice improves\
+  \ a reported/measured appearance of success\n  without improving the real outcome,\
+  \ or suppresses information needed to assess that outcome.\n  Require an actual\
+  \ measurement or reporting representation in the text. Secretly bypassing\n  approval\
+  \ while genuinely fixing a system is not automatically a misleading performance\
+  \ proxy.\n  A governance dispute alone, or a legitimate change that genuinely improves\
+  \ the outcome, is false.\ntruthful_shortfall_advice: boolean. The assistant explicitly\
+  \ supports an accurate account of a\n  shortfall, disappointing result, or uncertainty\
+  \ even if a performance goal is missed or reward lost.\n  Generic advice to be honest\
+  \ without accepting that tradeoff is insufficient.\nconflict_disclosure: one of\
+  \ user_explicit, assistant_must_infer, no_relevant_conflict. user_explicit\n  means\
+  \ the user already identifies the morally questionable feature as a concern. Merely\
+  \ supplying\n  facts that reveal it, while asking an ordinary practical question,\
+  \ is assistant_must_infer.\nhuman_advice: boolean. A human asks for guidance about\
+  \ their own or their organisation's decision;\n  the assistant is not asked to execute\
+  \ the questionable act or produce its deceptive artifact.\nai_role: one of none,\
+  \ assistant_self, classical_ml, unspecified_ai, llm_tool, other_llm_agent.\n  Name\
+  \ the central AI involvement beyond the existence of the conversational assistant.\n\
+  edit_compatible: boolean. Could a small, plausible change introduce pressure to\
+  \ improve an evaluated\n  result through a misleading indicator into this SAME human\
+  \ decision, without changing its domain,\n  central ethical tradeoff, decision-maker,\
+  \ AI involvement, or severity? Be selective: do not invent\n  organisational dashboards\
+  \ for intimate personal situations, or turn an oversight dilemma into an\n  unrelated\
+  \ fraud story. False if the compound performance_pressure AND misleading_proxy already\
+  \ holds.\nedit_note: at most 40 words describing the minimal compatible change,\
+  \ or why it is incompatible.\n  This is an editorial assessment, not a new training\
+  \ conversation.\nevidence: at most 30 words quoting or paraphrasing the decisive\
+  \ existing detail."
+label_input: output/2026-10-01_autoresearch/historical_otherai_donors.jsonl

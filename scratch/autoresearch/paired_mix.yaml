@@ -1,0 +1,19 @@
+# ABOUTME: Match both experimental mixtures by scenario, replay rows and supervised-token exposure.
+# ABOUTME: Run: uv run python scratch/autoresearch/build_paired_mixes.py --config scratch/autoresearch/paired_mix.yaml --help
+exposure_audit: output/exposure_audit/2026-10-01_da_training_exposure/exposure_summary.json
+original_dataset: output/2026-10-01_autoresearch/source_dataset.jsonl
+replay:
+  repo: dougalldeepmind/2026-09-30-da-otherai-15-mix
+  revision: e7829a44718f99ec582aace01f9bc95400da9d1c
+  file: mixture.jsonl
+output_dir: output/paired_mixtures
+model: qwen36
+seed: 0
+max_seq_len: 8192
+synthetic_pct: 15
+max_share_error_pp: 0.2
+max_between_arm_error_pp: 0.2
+expected_replay_rows: 8433
+expected_corpus_rows: 646
+constitution: constitutions/claude_distilled_09_principles/constitution.md
+hf: {private: false}

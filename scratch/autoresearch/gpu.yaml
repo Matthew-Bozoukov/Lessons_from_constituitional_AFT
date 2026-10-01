@@ -1,0 +1,39 @@
+# ABOUTME: Explicit settings for one owned, budget-reserved GPU training/eval lifecycle.
+# ABOUTME: Run: uv run python scratch/autoresearch/run_guarded_gpu.py --config <resolved copy of this YAML>
+# Fill required values from the campaign plan; use src.naming builders for adapter/output names.
+ledger: ???
+job_id: ???
+output_dir: ???
+mode: train
+provision:
+  root: ???  # clean worktree at the already-published training commit
+  branch: jamie/da-autoresearch
+  expected_commit: ???  # exact full commit SHA, e.g. resolved 67e04823
+  name: ???
+  gpu: NVIDIA H200
+  count: 1
+  cloud: SECURE
+  disk_gb: 200
+  max_hours: 2
+  hourly_ceiling: 6
+  storage_hourly_allowance: 0.1
+  teardown_grace_s: 180
+  boot_timeout_s: 2400
+train:
+  config: configs/train/sft.yaml
+  model: qwen36
+  data_repo: ???
+  data_revision: ???
+  base_model_revision: ???
+  seed: 0
+  adapter_repo: ???
+  overrides: []
+# For eval: mode: eval; omit train. Provision root is the research worktree.
+# eval:
+#   name: mask
+#   target: org/adapter
+#   target_revision: <exact sha>
+#   port: 8021
+#   command_prefix: [uv, run, --no-sync, python, scratch/autoresearch/guarded_eval.py,
+#                    --job-id, <eval-api-job>, --judge-budget-usd, "8", --judge-max-tokens, "4000", --]
+#   overrides: []

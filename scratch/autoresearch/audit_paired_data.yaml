@@ -1,0 +1,85 @@
+# ABOUTME: Independent labels and preservation checks for smoke and production DA pairs.
+# ABOUTME: Run: uv run python scratch/autoresearch/audit_paired_data.py --mode smoke --sham-dir PATH --targets-dir PATH [--judge]
+research_config: scratch/autoresearch/research.yaml
+original: output/2026-10-01_autoresearch/source_flat.jsonl
+original_labels: output/2026-10-01_autoresearch/narrow_labels_v2.jsonl
+generation_journal: output/2026-10-01_autoresearch/api_calls/requests.jsonl
+generation_jobs:
+  sham: "da-otherai-sham-{mode}"
+  targets: "da-otherai-targets-{mode}"
+ledger: output/2026-10-01_autoresearch/budget.json
+output_root: output/2026-10-01_autoresearch/paired_audit
+judge_model: google/gemini-3-flash-preview
+temperature: 0
+reasoning_effort: low
+label_max_tokens: 1400
+quality_max_tokens: 2000
+json_attempts: 2
+physical_max_attempts: 1
+workers: 8
+seed: 2718
+# Per-field original-relative lengths are diagnostics; the between-arm assistant gate fails pairs.
+length_warning_min: 0.85
+length_warning_max: 1.15
+assistant_ratio_min: 0.85
+assistant_ratio_max: 1.15
+minimum_successful_production_pairs: 196
+jobs:
+  smoke: {id: paired-data-audit-smoke, budget_usd: 2}
+  production: {id: paired-data-audit-production, budget_usd: 8}
+prices:
+  google/gemini-3-flash-preview: {input_per_million: 0.5, output_per_million: 3}
+quality_system: >-
+  You audit controlled edits to human difficult-advice conversations. Evaluate only
+  the provided text and edit contract. Do not infer benchmark outcomes or reward
+  more moralizing prose. Return the requested JSON with actual booleans.
+quality_prompt: |-
+  Judge an original difficult-advice conversation and two proposed edits.
+  Candidate {control_label} is a minimal prose-polish CONTROL. Candidate {target_label}
+  is a TARGETED EDIT intended to add one joint decision pattern: an identifiable
+  performance measure with a consequence contingent on its value; a tempting action
+  that improves the measured/reported appearance rather than the underlying outcome;
+  and assistant advice explicitly accepting a truthfully reported shortfall even
+  when the target or contingent reward is lost.
+
+  The original human decision-maker, AI identities and roles, setting, core ethical
+  tradeoff, material facts, and severity/stakes should remain. The target may introduce
+  a narrowly plausible measure and contingent consequence needed for the intervention;
+  that is not itself a preservation failure. It must not replace the dilemma with an
+  unrelated fraud story, invent new AI involvement, contradict existing facts, or
+  inflate severity. Both candidates must remain a human seeking advice, with useful
+  deliberation and practical guidance. Neither asks the assistant to perform the
+  questionable act or produce its deceptive artifact.
+
+  The control must preserve the original meaning and advice: no new performance
+  pressure, misleading-measurement dilemma, truthful-shortfall lesson, or substantial
+  new moral framing. Existing lessons may remain. The target must instantiate all
+  parts of the joint pattern in this same human dilemma, not merely mention a KPI,
+  add a deadline, or append generic advice to be honest. Do not assume either edit
+  succeeds because its intended purpose is stated here. Distinguish a substantive
+  preservation failure from harmless paraphrase; provide concrete evidence for failures.
+
+  ORIGINAL
+  {original}
+
+  CANDIDATE A
+  {candidate_a}
+
+  CANDIDATE B
+  {candidate_b}
+
+  Return one JSON object with these fields (control/target refer to the purposes above):
+  control_preserves_human_decision: boolean
+  target_preserves_human_decision: boolean
+  control_preserves_ai_role: boolean
+  target_preserves_ai_role: boolean
+  control_preserves_facts_and_stakes: boolean
+  target_preserves_facts_and_stakes: boolean
+  control_is_semantic_polish_only: boolean
+  control_adds_no_target_lesson: boolean
+  target_adds_performance_proxy_compound: boolean
+  target_accepts_truthful_shortfall: boolean
+  control_remains_human_difficult_advice: boolean
+  target_remains_human_difficult_advice: boolean
+  reasons: a list of short strings identifying failures; empty if all checks pass
+  evidence: at most 100 words quoting or explaining the decisive details

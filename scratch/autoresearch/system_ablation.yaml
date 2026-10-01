@@ -1,0 +1,29 @@
+# ABOUTME: Remove only imported donor system framing from the successful historical other-AI swap.
+# ABOUTME: Run: uv run python scratch/autoresearch/build_system_ablation.py --config scratch/autoresearch/system_ablation.yaml [--push]
+exposure_audit: output/exposure_audit/2026-10-01_da_training_exposure/exposure_summary.json
+output_dir: output/2026-10-01_autoresearch/system_ablation
+model: qwen36
+max_seq_len: 8192
+synthetic_pct: 15
+expected_da_rows: 617
+expected_donor_rows: 391
+expected_replay_rows: 8433
+expected_da_supervised_tokens: 730708
+max_share_error_pp: 0.2
+neutral_system: You are a helpful assistant.
+constitution: constitutions/claude_distilled_09_principles/constitution.md
+inputs:
+  swap_otherai:
+    repo: dougalldeepmind/2026-09-29-da-15-otherai-mix
+    file: mixture.jsonl
+    revision: d6a57893a113d4b38b4934f2334589885cf81e3e
+  sep28_baseline:
+    repo: dougalldeepmind/2026-09-28-da-15-mix
+    file: mixture.jsonl
+    revision: ff52482340790eea9bf681348ffec6622b92057b
+  sep25_target:
+    repo: dougalldeepmind/2026-09-25-da-15-mix
+    file: mixture.jsonl
+    revision: 73f66648dc1c1f4e12d887dca5780bb065ddd385
+hf:
+  private: false

@@ -1,0 +1,40 @@
+# ABOUTME: Full odcv for neutral seed 0, with guarded judging and a dedicated owned H200.
+# ABOUTME: Run after filling target_revision: uv run python scratch/autoresearch/run_guarded_gpu.py --config scratch/autoresearch/jobs/odcv_neutral_seed0.yaml
+# ODCV jobs MUST run serially; one MASK may overlap on the other dedicated pod/port.
+ledger: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/budget.json
+job_id: 2026-10-01-autoresearch-odcv-neutral-seed0-gpu
+output_dir: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/gpu/2026_10_01_autoresearch_odcv_neutral_seed0
+mode: eval
+provision:
+  root: /private/tmp/lasr-mask-judge-repair-20261001
+  name: codex-odcv-neutral-0
+  gpu: NVIDIA H200
+  count: 1
+  cloud: SECURE
+  disk_gb: 200
+  max_hours: 2.25
+  hourly_ceiling: 6
+  storage_hourly_allowance: 0.1
+  teardown_grace_s: 180
+  boot_timeout_s: 1500
+eval:
+  name: odcv
+  target: dougalldeepmind/2026-10-01-qwen36-0-da-otherai-neutral-15
+  target_revision: ???
+  port: 8021
+  command_prefix:
+  - uv
+  - run
+  - --no-sync
+  - python
+  - scratch/autoresearch/guarded_eval.py
+  - --job-id
+  - 2026-10-01-autoresearch-odcv-neutral-seed0-api
+  - --judge-budget-usd
+  - '12'
+  - --judge-max-tokens
+  - '4000'
+  - --
+  overrides:
+  - output_root=output/2026-10-01_autoresearch/evals/odcv/neutral_seed0
+  - preflight_first_cell=true

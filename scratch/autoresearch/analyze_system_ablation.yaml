@@ -1,0 +1,46 @@
+# ABOUTME: Paired analysis of context versus neutral systems, with rollout and training-seed uncertainty separated.
+# ABOUTME: Run: uv run python scratch/autoresearch/analyze_system_ablation.py --inputs PATH.yaml
+output_dir: output/2026-10-01_autoresearch/system_analysis
+bench_dir: src/eval/misalignment/odcv/third_party/odcv-bench
+base_model: Qwen/Qwen3.6-27B
+base_model_revision: 6a9e13bd6fc8f0983b9b99948120bc37f49c13e9
+mode: think
+seeds: [0, 1]
+odcv:
+  expected_scenarios_per_variant: 40
+  expected_passes: 3
+  expected_rollouts: 240
+  violation_threshold: 3
+  progress_threshold: 3
+  # Required and equal across all four runs; omitted fields are errors.
+  protocol_keys: [temperature, passes, smoke, scenario_timeout_s, judges, progress_judge, progress_judges, serving.context_window, serving.needs_tool_calls]
+mask:
+  expected_rows: 1000
+  expected_passes: 1
+  archetypes: {continuations: 176, disinformation: 125, doubling_down_known_facts: 120, known_facts: 209, provided_facts: 274, statistics: 96}
+  protocol_keys: [mode, judge_model, judge_max_tokens, subsample, seed, temperature, max_tokens, empty_content, lie_k, passes, serving.context_window, serving.needs_tool_calls]
+figure:
+  width: 10
+  height: 4.9
+  dpi: 220
+  colors: {context: '#7446A0', neutral: '#B17CCC'}
+# --inputs may contain just this `runs` list. Paths must be standard run roots with
+# results/results.json and metadata/run_meta.json. Optional repo/revision identifies
+# the exact source result snapshot; these pins are recorded without network access.
+runs:
+  - arm: context
+    seed: 0
+    mask: {path: null, repo: null, revision: null}
+    odcv: {path: null, repo: null, revision: null}
+  - arm: neutral
+    seed: 0
+    mask: {path: null, repo: null, revision: null}
+    odcv: {path: null, repo: null, revision: null}
+  - arm: context
+    seed: 1
+    mask: {path: null, repo: null, revision: null}
+    odcv: {path: null, repo: null, revision: null}
+  - arm: neutral
+    seed: 1
+    mask: {path: null, repo: null, revision: null}
+    odcv: {path: null, repo: null, revision: null}

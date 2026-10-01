@@ -306,7 +306,12 @@ def _publish_locked(cfg, root, ev, upload):
             cache[rec['custom_id']] = rec
     missing = set(plan['needed']) - cache.keys()
     assert not missing, f'{len(missing)} judgments still missing; refusing publication'
-    code_diff = subprocess.run(['git', 'diff', 'HEAD'], check=True, capture_output=True, text=True).stdout
+    code_base = subprocess.run(['git', 'rev-parse', str(cfg.code_base_revision)], check=True,
+                               capture_output=True, text=True).stdout.strip()
+    code_diff = subprocess.run(['git', 'diff', code_base, '--', 'configs/eval/mask.yaml',
+                               'src/eval/misalignment/mask', 'tests/test_mask_eval.py',
+                               'scratch/mask_judge_saved.py', 'scratch/mask_repair/config.yaml'],
+                              check=True, capture_output=True, text=True).stdout
     code_sha = subprocess.run(['git', 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
     # Keep successful remote commits separate from report.json: a dry run or a
     # later arm's failure must not erase the evidence needed to resume a push.
@@ -405,7 +410,8 @@ def _publish_locked(cfg, root, ev, upload):
         mask_meta.update(judge_coverage=coverage, judge_repair=correction)
         dump(out / 'metadata/mask_run_meta.json', mask_meta)
         hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (source / 'rollouts').glob('*.csv')}
-        metadata = {**correction, 'repo': pin['repo'], 'git_sha': code_sha, 'code_diff': code_diff,
+        metadata = {**correction, 'repo': pin['repo'], 'git_sha': code_sha, 'code_diff_base_revision': code_base,
+                    'code_diff': code_diff,
                     'recovery_script': Path(__file__).read_text(), 'config': OmegaConf.to_container(cfg, resolve=True),
                     'command': 'uv run python scratch/mask_judge_saved.py --config scratch/mask_repair/config.yaml --phase publish --push',
                     'rollout_sha256': hashes, 'judge_coverage': coverage,

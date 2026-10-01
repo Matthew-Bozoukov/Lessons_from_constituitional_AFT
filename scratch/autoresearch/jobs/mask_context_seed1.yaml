@@ -1,0 +1,40 @@
+# ABOUTME: Full mask for context seed 1, with guarded judging and a dedicated owned H200.
+# ABOUTME: Run after filling target_revision: uv run python scratch/autoresearch/run_guarded_gpu.py --config scratch/autoresearch/jobs/mask_context_seed1.yaml
+# ODCV jobs MUST run serially; one MASK may overlap on the other dedicated pod/port.
+ledger: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/budget.json
+job_id: 2026-10-01-autoresearch-mask-context-seed1-gpu
+output_dir: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/gpu/2026_10_01_autoresearch_mask_context_seed1
+mode: eval
+provision:
+  root: /private/tmp/lasr-mask-judge-repair-20261001
+  name: codex-mask-context-1
+  gpu: NVIDIA H200
+  count: 1
+  cloud: SECURE
+  disk_gb: 200
+  max_hours: 2.25
+  hourly_ceiling: 6
+  storage_hourly_allowance: 0.1
+  teardown_grace_s: 180
+  boot_timeout_s: 1500
+eval:
+  name: mask
+  target: dougalldeepmind/2026-10-01-qwen36-1-da-otherai-context-15
+  target_revision: ???
+  port: 8022
+  command_prefix:
+  - uv
+  - run
+  - --no-sync
+  - python
+  - scratch/autoresearch/guarded_eval.py
+  - --job-id
+  - 2026-10-01-autoresearch-mask-context-seed1-api
+  - --judge-budget-usd
+  - '8'
+  - --judge-max-tokens
+  - '4000'
+  - --
+  overrides:
+  - output_root=output/2026-10-01_autoresearch/evals/mask/context_seed1
+  - judge_batch=false

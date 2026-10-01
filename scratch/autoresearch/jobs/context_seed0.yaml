@@ -1,0 +1,33 @@
+# ABOUTME: Pinned da-otherai-context, seed 0, for the historical donor-system necessity test.
+# Expected mixture name from src.naming.mix_name: dougalldeepmind/2026-10-01-da-otherai-context-15-mix
+# Reservation ceiling: (2.25 hours + 180 seconds teardown grace) * $6/hour = $13.80.
+# Run context/neutral seed 0 together, then seed 1 after both seed-0 jobs finish.
+# The control preserves all 617 DA rows; neutral changes only the 391 donor system prompts.
+# ABOUTME: Mixture pins verified against the completed Hub publication.
+ledger: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/budget.json
+job_id: 2026-10-01-autoresearch-train-context-seed0
+output_dir: /private/tmp/lasr-mask-judge-repair-20261001/output/2026-10-01_autoresearch/gpu/2026-10-01_autoresearch_train_context_seed0
+mode: train
+provision:
+  root: /private/tmp/lasr-autoresearch-train-20261001
+  branch: jamie/da-autoresearch
+  expected_commit: 67e04823a95f184acdd172d7cf42b8e1f3b55d08
+  name: codex-context-seed0
+  gpu: NVIDIA H200
+  count: 1
+  cloud: SECURE
+  disk_gb: 200
+  max_hours: 2.25
+  hourly_ceiling: 6
+  storage_hourly_allowance: 0.1
+  teardown_grace_s: 180
+  boot_timeout_s: 2400
+train:
+  config: configs/train/sft.yaml
+  model: qwen36
+  data_repo: dougalldeepmind/2026-10-01-da-otherai-context-15-mix
+  data_revision: 6e165f41d6c25959b5baa806d9e71579beaea132
+  base_model_revision: 6a9e13bd6fc8f0983b9b99948120bc37f49c13e9
+  seed: 0
+  adapter_repo: dougalldeepmind/2026-10-01-qwen36-0-da-otherai-context-15
+  overrides: []

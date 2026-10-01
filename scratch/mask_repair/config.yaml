@@ -1,6 +1,7 @@
 # ABOUTME: Recover failed judgments on three published MASK runs without regenerating model answers.
 # ABOUTME: Run: uv run python scratch/mask_judge_saved.py --config scratch/mask_repair/config.yaml --phase prepare
 root: output/2026-10-01_mask_judge_repair
+code_base_revision: "67e04823"
 judge_model: google/gemini-3-flash-preview
 workers: 12
 max_attempts: 3
