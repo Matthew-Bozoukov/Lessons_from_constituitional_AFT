@@ -27,9 +27,9 @@ def test_copy_rejects_credentials_operational_state_and_escape(tmp_path, monkeyp
     (root / 'escaped.json').symlink_to(external)
     with pytest.raises(ValueError, match='escapes'):
         pub.copy_file(Path('escaped.json'), stage, [])
-    (root / 'figure.png').write_text('a figure')
+    (root / '2026-10-01_science.png').write_text('a figure')
     with pytest.raises(ValueError, match='Non-evidence'):
-        pub.copy_file(Path('figure.png'), stage, [])
+        pub.copy_file(Path('2026-10-01_science.png'), stage, [])
 
 
 def test_staging_no_network_manifest_and_budget_projection(tmp_path, monkeypatch):

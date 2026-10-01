@@ -35,7 +35,9 @@ paired_research.py build_paired_mixes.py build_system_ablation.py repair_system_
 audit_paired_data.py analyze_system_ablation.py plot_corrected_history.py budget_guard.py
 guarded_client.py guarded_eval.py run_guarded_gpu.py run_guarded_synth.py publish_research.py
 test_budget_guard.py test_guarded_client.py test_guarded_eval.py test_guarded_gpu.py
-test_publish_research.py audit_historical_pins.py'''.split()
+test_publish_research.py audit_historical_pins.py capture_training_records.py
+test_capture_training_records.py run_eval_queue.py test_eval_queue.py
+analyze_human25.py analyze_human25.yaml'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
 configs/data/synth/da-otherai-targets.yaml configs/train/sft.yaml configs/models/qwen36.yaml
@@ -56,13 +58,17 @@ figures/2026-10-01_da_corrected_mask_odcv_history_results.md figures/run_meta.js
 dose_comparison/2026-10-01_da_dose_comparison.json
 dose_comparison/2026-10-01_da_dose_comparison_results.md
 dose_comparison/2026-10-01_dose_provenance_downloads.json
-dose_comparison/2026-10-01_later25_adapter_availability.json'''.split()
+dose_comparison/2026-10-01_later25_adapter_availability.json
+dose_comparison/2026-10-01_human25_served_weights_verification.json'''.split()
 OPTIONAL = '''selection.json paired_smoke/source.jsonl paired_smoke/manifest.json
 paired_source/source.jsonl paired_source/manifest.json qualitative/run_meta.json
 qualitative/2026-10-01_otherai_hash_sample_selection.json
 qualitative/2026-10-01_otherai_hash_sample_notes.json
 qualitative/2026-10-01_otherai_hub_transcript_verification.json
-qualitative/2026-10-01_otherai_hash_sample_results.md'''.split()
+qualitative/2026-10-01_otherai_hash_sample_results.md
+qualitative/2026-10-01_human_advice_rows_selection.json
+qualitative/2026-10-01_human_advice_rows_notes.json
+qualitative/2026-10-01_human_advice_rows_results.md'''.split()
 TEXT_EXTENSIONS = {'.py', '.yaml', '.json', '.jsonl', '.md', '.txt', '.csv', '.toml', '.lock', '.patch'}
 
 

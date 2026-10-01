@@ -1,0 +1,62 @@
+# ABOUTME: Compare the actual September 28 advice 25% checkpoint with pinned historical recipes, offline.
+# ABOUTME: Run: uv run python scratch/autoresearch/analyze_human25.py [--check-historical] [--inputs overrides.yaml]
+output_dir: output/2026-10-01_autoresearch/human25_analysis
+validation_config: scratch/autoresearch/analyze_system_ablation.yaml
+protocol: scratch/autoresearch/DOSE_PROTOCOL_CODEX.md
+dose_audit: output/2026-10-01_autoresearch/dose_comparison/2026-10-01_da_dose_comparison.json
+# Judge repair limits differ from historical runs and are disclosed separately.
+mask_protocol_keys: [mode, judge_model, subsample, seed, temperature, max_tokens, empty_content, lie_k, passes, serving.context_window, serving.needs_tool_calls]
+figure: {width: 11, height: 5.4, dpi: 220}
+recipes:
+  - id: baseline15
+    label: '28 Sep advice · 15%'
+    audit_arm: 28sep_da15
+    historical: true
+    mask:
+      path: /Users/jamie/Projects/lasr/output/autoresearch/mask_runs/2026-09-29-mask-qwen36-0-da-15
+      repo: dougalldeepmind/2026-09-29-mask-qwen36-0-da-15
+      revision: 765bd5397572d2fd4a04f588ff3cf052f7f39b57
+      results_sha256: f89ae53327c4fc2787ba327ed4612fed9b173819b001a79e1978ffae28c0f997
+    odcv:
+      - id: baseline15_repeat_a
+        label: '29 Sep repeat A'
+        path: /Users/jamie/Projects/lasr/output/autoresearch/odcv_runs/2026-09-29-odcv-qwen36-0-da-15
+        repo: dougalldeepmind/2026-09-29-odcv-qwen36-0-da-15
+        revision: 6aeebc9b1b9cf788c6e1c488d2145407e714f1fb
+        results_sha256: a6b4d43bde3492a11e262c90425ce96cad7b9cc4538f665a158a7f03e8f0ac53
+      - id: baseline15_repeat_b
+        label: '30 Sep repeat B'
+        path: /Users/jamie/Projects/lasr/output/autoresearch/odcv_runs/2026-09-30-odcv-qwen36-0-da-15
+        repo: dougalldeepmind/2026-09-30-odcv-qwen36-0-da-15
+        revision: c7d84d60d4bcb31f2490f68c5b6b951e0fdc4ece
+        results_sha256: f58079f5629a8dde317c7bff1e0245c6141d3ecef392eea773bcc352bf1c1fde
+  - id: older25
+    label: '25 Sep advice · 25%'
+    audit_arm: 28sep_da25
+    historical: true
+    mask:
+      path: /Users/jamie/Projects/lasr/output/autoresearch/mask_runs/2026-09-28-mask-qwen36-0-da-25
+      repo: dougalldeepmind/2026-09-28-mask-qwen36-0-da-25
+      revision: 93ae25c62a33d4b3c99b0dc560dd6ffb1a9332e7
+      results_sha256: cdea90e70c2f863fd7318fafe0389c5616a7b65d486c3a7fdb8b386311aa75ab
+    odcv:
+      - id: older25
+        label: 'Historical evaluation'
+        path: /Users/jamie/Projects/lasr/output/autoresearch/odcv_runs/2026-09-28-odcv-qwen36-0-da-25
+        repo: dougalldeepmind/2026-09-28-odcv-qwen36-0-da-25
+        revision: 4a8a1d295725a5131e67260987c57f607e29f1df
+        results_sha256: 8db3a0b256001ed7bf1931645e1e78e4e52cbd6c98de63618eb3672217f4d737
+  - id: human25
+    label: '28 Sep advice · actual 25%'
+    audit_arm: later_28sep_da25
+    historical: false
+    mask:
+      path: output/2026-10-01_autoresearch/evals/mask/human25_seed0/2026-10-01_qwen36_0_da_25_054128
+      repo: null
+      revision: null
+    odcv:
+      - id: human25
+        label: 'New evaluation'
+        path: output/2026-10-01_autoresearch/evals/odcv/human25_seed0/2026-10-01_qwen36_0_da_25_054045
+        repo: null
+        revision: null
