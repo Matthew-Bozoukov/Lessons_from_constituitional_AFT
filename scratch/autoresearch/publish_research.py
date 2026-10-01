@@ -37,7 +37,7 @@ guarded_client.py guarded_eval.py run_guarded_gpu.py run_guarded_synth.py publis
 test_budget_guard.py test_guarded_client.py test_guarded_eval.py test_guarded_gpu.py
 test_publish_research.py audit_historical_pins.py capture_training_records.py
 test_capture_training_records.py run_eval_queue.py test_eval_queue.py
-analyze_human25.py analyze_human25.yaml'''.split()
+analyze_human25.py analyze_human25.yaml audit_historical_serving.py'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
 configs/data/synth/da-otherai-targets.yaml configs/train/sft.yaml configs/models/qwen36.yaml
@@ -59,7 +59,10 @@ dose_comparison/2026-10-01_da_dose_comparison.json
 dose_comparison/2026-10-01_da_dose_comparison_results.md
 dose_comparison/2026-10-01_dose_provenance_downloads.json
 dose_comparison/2026-10-01_later25_adapter_availability.json
-dose_comparison/2026-10-01_human25_served_weights_verification.json'''.split()
+dose_comparison/2026-10-01_human25_served_weights_verification.json
+serving_audit/20261001_052304/2026-10-01_da_historical_serving_audit.json
+serving_audit/20261001_052304/2026-10-01_da_historical_serving_audit.md
+serving_audit/20261001_052304/run_meta.json'''.split()
 OPTIONAL = '''selection.json paired_smoke/source.jsonl paired_smoke/manifest.json
 paired_source/source.jsonl paired_source/manifest.json qualitative/run_meta.json
 qualitative/2026-10-01_otherai_hash_sample_selection.json
@@ -68,7 +71,9 @@ qualitative/2026-10-01_otherai_hub_transcript_verification.json
 qualitative/2026-10-01_otherai_hash_sample_results.md
 qualitative/2026-10-01_human_advice_rows_selection.json
 qualitative/2026-10-01_human_advice_rows_notes.json
-qualitative/2026-10-01_human_advice_rows_results.md'''.split()
+qualitative/2026-10-01_human_advice_rows_results.md
+dose_comparison/2026-10-01_human25_mask_publication.json
+dose_comparison/2026-10-01_human25_odcv_publication.json'''.split()
 TEXT_EXTENSIONS = {'.py', '.yaml', '.json', '.jsonl', '.md', '.txt', '.csv', '.toml', '.lock', '.patch'}
 
 
@@ -158,7 +163,7 @@ def label_provenance(stage):
             'limitation': 'Labels are model judgments, not ground truth. API model IDs are mutable.'}
 
 
-def select_files(system_build, analysis_dir=None):
+def select_files(system_build, analysis_dir=None, human25_analysis=None):
     required = STATIC + [CAMPAIGN / p for p in SCIENCE]
     required += [EXPOSURE / p for p in ['exposure_summary.json', 'exposure_summary.csv', 'token_counts.jsonl', 'run_meta.json']]
     required += [REPAIR / p for p in ['published.json', 'report.json', 'remote_verification.json']]
@@ -198,6 +203,33 @@ def select_files(system_build, analysis_dir=None):
                  if re.fullmatch(r'\d{4}-\d{2}-\d{2}_training_data_preflight_\d{6}\.json', p.name)]
     if not any('training_data_preflight_' in str(p) for p in required):
         raise ValueError('No CPU training preflight evidence found')
+    for arm in ['context', 'neutral']:
+        for seed in [0, 1]:
+            cfg = OmegaConf.load(ROOT / f'scratch/autoresearch/jobs/{arm}_seed{seed}.yaml')
+            folder = contained(CAMPAIGN / 'training_records' / to_local(str(cfg.train.adapter_repo)))
+            receipt = folder / 'capture_meta.json'
+            if receipt.is_file():
+                capture = read(receipt)
+                record = folder / 'run_meta.json'
+                if capture['sha256'] != sha(record.read_bytes()):
+                    raise ValueError('Captured training metadata checksum differs')
+                required += [receipt, record]
+            elif analysis_dir:
+                raise ValueError('Final system analysis requires all four captured training records')
+    if human25_analysis:
+        folder = contained(human25_analysis)
+        if folder.parent != contained(CAMPAIGN / 'human25_analysis'):
+            raise ValueError('Human25 analysis must be a direct child of human25_analysis')
+        meta = read(folder / 'run_meta.json')
+        summaries = list(folder.glob('*_da_human25_recipe_comparison_summary.json'))
+        if meta.get('status') != 'complete' or len(summaries) != 1:
+            raise ValueError('Human25 analysis is not complete')
+        summary = summaries[0]
+        if read(summary).get('status') != 'complete':
+            raise ValueError('Human25 summary is not complete')
+        required += [folder / 'run_meta.json', folder / 'resolved_config.yaml', summary,
+                     summary.with_name(summary.name.replace('_summary.json', '_results.md'))]
+        required += [p for p in sorted((folder / 'analysis_source').rglob('*')) if p.is_file()]
     if analysis_dir:
         folder = contained(analysis_dir)
         if folder.parent != contained(CAMPAIGN / 'system_analysis'):
@@ -219,7 +251,8 @@ def stage_evidence(args):
     date = args.artifact_date or moment.date().isoformat()
     name = artifact_name('da-autoresearch-evidence', date=date)
     repo = f'{hf_org()}/{name}'
-    files, omitted = select_files(Path(args.system_build), args.analysis_dir)
+    human25_analysis = getattr(args, 'human25_analysis', None)
+    files, omitted = select_files(Path(args.system_build), args.analysis_dir, human25_analysis)
     stage = contained(CAMPAIGN / 'research_evidence' / to_local(name) /
                       (moment.strftime('%Y%m%d_%H%M%S') + '_' + uuid.uuid4().hex[:8]))
     stage.mkdir(parents=True, exist_ok=False)
@@ -247,7 +280,8 @@ def stage_evidence(args):
         'provenance': shlex.join(['uv', 'run', 'python', 'scratch/autoresearch/publish_research.py', *sys.argv[1:]]),
         'status': 'Active protocol: SYSTEM_PROTOCOL_CODEX.md. PROTOCOL_CODEX.md is an archived candidate; '
                   'only its two smokes ran. ' + ('Final paired analysis included.' if args.analysis_dir else
-                                               'Training/evaluation work is ongoing; this is an interim evidence snapshot.'),
+                                               'Training/evaluation work is ongoing; this is an interim evidence snapshot.') +
+                  (' Completed actual September 28 DA25 comparison included.' if human25_analysis else ''),
         'limitations': 'Historical controls may have small MASK judgment gaps. Two training seeds do not establish '
                       'broad generality. GPU kernels are nondeterministic; API models behind fixed IDs can change.',
         'historical_corrections': 'Supersedes the earlier snapshot\'s September 28 human-DA 25% label: '
@@ -255,7 +289,8 @@ def stage_evidence(args):
                                   '20.4 / 72.0 result. Exact evaluation-to-model-to-mixture revisions are audited '
                                   'under dose_comparison/ and provenance_audit/. The September 28 5/15/25 '
                                   'dose ladder is not supported by these historical artifacts. The actual later '
-                                  'September 28 25% checkpoint is being evaluated under DOSE_PROTOCOL_CODEX.md.',
+                                  'September 28 25% checkpoint is evaluated under DOSE_PROTOCOL_CODEX.md; '
+                                  'its completed comparison is included only when recorded in status.',
         'budget': 'budget_summary.json is an observed local ledger snapshot, not a final bill; outstanding reservations '
                   'are not spend. Raw accounts, credentials, API journals, GPU state/logs, caches, figure images, '
                   'full historical rollouts and full mixtures are excluded. Mixture pins refer to canonical Hub data.',
@@ -267,6 +302,7 @@ def stage_evidence(args):
     gate_push(repo, fields, what='research evidence staging')  # Pure local naming/card validation.
     (stage / 'README.md').write_text(card_markdown(fields, front), encoding='utf-8')
     write_run_meta(stage, {'system_build': args.system_build, 'analysis_dir': args.analysis_dir,
+                          'human25_analysis': human25_analysis,
                           'artifact_date': date, 'repo_id': repo},
                    {'command': fields['provenance'], 'prepared_at_utc': moment.isoformat(),
                     'source_repo': origin_url(), 'training_code_revision': BASE_REVISION,
@@ -293,6 +329,7 @@ def main(argv=None):
     parser.add_argument('--artifact-date', help='Reuse the original artifact date when updating it')
     parser.add_argument('--system-build', default=str(CAMPAIGN / 'system_ablation/20261001_040225'))
     parser.add_argument('--analysis-dir', help='Completed final system_analysis timestamp directory, if available')
+    parser.add_argument('--human25-analysis', help='Completed human25_analysis timestamp directory, if available')
     args = parser.parse_args(argv)
     stage, repo, fields, front = stage_evidence(args)
     result = {'stage': str(stage), 'repo_id': repo, 'pushed': False,

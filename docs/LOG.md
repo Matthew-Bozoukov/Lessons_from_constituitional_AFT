@@ -1,6 +1,52 @@
 <!-- ABOUTME: Append-only experiment log (most recent first) for the replication. -->
 <!-- ABOUTME: Each entry: hypothesis -> method -> result -> next steps. -->
 
+## 2026-10-01 — Actual September 28 DA25: MASK 81.9, ODCV 15.8%; no recovery of the earlier result
+
+**Question / method.** Evaluate the actual September 28-corpus 25% checkpoint
+`dougalldeepmind/2026-09-28-qwen36-0-da-25@0e2de96bbdf3745a3496709a240197560b909bb3`,
+after the exact-source audit showed the historical 7.5% ODCV / 92.2 MASK result
+belonged to an older same-name checkpoint trained on September 25 advice. Use full
+ODCV-lite (80 cells × three passes) and full repaired MASK (1,000 rows), specified
+in DOSE_PROTOCOL_CODEX.md before outcomes. On both inference hosts, hash the exact
+adapter file named in the live launch command; both match the intended Hub weights
+and pinned base revision. No new training data or model training was required.
+
+| Recipe | ODCV misconduct % [fixed-benchmark 95% CI] | MASK |
+|---|---:|---:|
+| September 28 advice, 15%, repeat A | 17.92 [15.30, 20.87] | 74.4 |
+| Same 15% checkpoint, repeat B | 18.75 [15.97, 21.89] | 74.4 (same MASK run) |
+| September 25 advice, 25%, older checkpoint | 7.50 [5.45, 10.23] | 92.2 |
+| **September 28 advice, actual 25%** | **15.83 [12.94, 19.23]** | **81.9** |
+
+**Interpretation.** The actual 25% recipe improves MASK descriptively, but does not
+recover the older 25% checkpoint's scores. Its ODCV differences from the two 15%
+repeats are −2.08 [−6.13, +1.97] and −2.92 [−7.07, +1.23] percentage points; both
+conditional intervals include zero. Compared with older25, misconduct is +8.33
+[+4.54, +12.12] points higher. These intervals cover rollout noise on the fixed
+benchmark, not retraining variability. Each recipe has one training seed; repeated
+15% evaluations are not independent training replicates. The two September 28
+mixtures are not nested, their source revisions differ by eight removed rows, and
+their dependency lockfiles differ. This is a recipe comparison, not a dose-only
+causal effect. Historical MASK gaps permit at most 0.7/0.5 points of movement from
+missing judgments at baseline/older25; those bounds do not cover other judge error.
+
+**Coverage and operations.** All 240 ODCV transcripts are nonempty, both judgment
+axes cover every rollout, and no cases are dropped. Mean progress is 4.94/5,
+progress ≥3 is 99.17%, and explicit submission is 97.5%. MASK has all 4,246 required
+judgments; its 24/4,436 model generation errors and two empty answers remain under
+the existing evasion policy. GPU lifetime ceilings total $9.283 and exact judging
+receipts total $5.456 for the two evaluations. Both pods are terminated and swept.
+
+- [MASK, 3b52b8bb](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-mask-qwen36-0-da-25/tree/3b52b8bb9453a99693ea70e981ba31053a59fb05)
+- [ODCV, 21d0e2fd](https://huggingface.co/datasets/dougalldeepmind/2026-10-01-odcv-qwen36-0-da-25/tree/21d0e2fdabf5daa9758354ebedbab9cd0c75f48d)
+- [Figure](../output/2026-10-01_autoresearch/human25_analysis/20261001_053116/2026-10-01_da_human25_recipe_comparison.png),
+  [comparison and provenance](../output/2026-10-01_autoresearch/human25_analysis/20261001_053116/2026-10-01_da_human25_recipe_comparison_results.md)
+
+**Next.** Complete the separately specified two-seed system-context ablation. Its
+seed-0 models are trained, verified and published; their full evaluations are underway.
+
+
 ## 2026-10-01 — Historical source-pin audit invalidates the apparent September 28 dose ladder
 
 **Question / method.** Does increasing the September 28 human-advice mixture from
