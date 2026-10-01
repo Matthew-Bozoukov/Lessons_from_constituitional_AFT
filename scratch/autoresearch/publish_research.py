@@ -37,7 +37,7 @@ guarded_client.py guarded_eval.py run_guarded_gpu.py run_guarded_synth.py publis
 test_budget_guard.py test_guarded_client.py test_guarded_eval.py test_guarded_gpu.py
 test_publish_research.py audit_historical_pins.py capture_training_records.py
 test_capture_training_records.py run_eval_queue.py test_eval_queue.py
-analyze_human25.py analyze_human25.yaml audit_historical_serving.py audit_training_reproduction.py
+analyze_human25.py analyze_human25.yaml audit_historical_serving.py audit_training_reproduction.py audit_system_packing.py
 capture_served_weights.py capture_served_weights.yaml test_capture_served_weights.py mask_generation_sensitivity.py test_mask_generation_sensitivity.py inventory.py test_inventory.py'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
@@ -47,7 +47,7 @@ constitutions/claude_distilled_09_principles/constitution.md
 src/eval/misalignment/mask/runner.py
 src/eval/misalignment/mask/third_party/mask/mask/evaluate.py
 src/eval/misalignment/mask/third_party/VENDORED_FROM.txt tests/test_mask_eval.py
-src/eval/run_eval.py src/eval/stats.py src/model_profile.py src/train/masking.py
+src/eval/run_eval.py src/eval/stats.py src/model_profile.py src/train/masking.py src/train/dynamic_batching.py src/train/train_lora.py
 pyproject.toml uv.lock
 '''.split()]
 SCIENCE = '''run_meta.json source_dataset.jsonl source_flat.jsonl historical_otherai_donors.jsonl
@@ -66,7 +66,18 @@ serving_audit/20261001_052304/2026-10-01_da_historical_serving_audit.md
 serving_audit/20261001_052304/run_meta.json
 reproduction_audit/20261001_055301/2026-10-01_da_training_reproduction.json
 reproduction_audit/20261001_055301/2026-10-01_da_training_reproduction_results.md
-reproduction_audit/20261001_055301/run_meta.json'''.split()
+reproduction_audit/20261001_055301/run_meta.json
+packing_audit/20261001_072530/2026-10-01_da_system_packing_audit.json
+packing_audit/20261001_072530/2026-10-01_da_system_packing_audit.md
+packing_audit/20261001_072530/paired_token_lengths.jsonl
+packing_audit/20261001_072530/seed0_reconstructed_steps.jsonl
+packing_audit/20261001_072530/seed1_reconstructed_steps.jsonl
+packing_audit/20261001_072530/run_meta.json
+packing_audit/source_evidence/2026-10-01_dynamic_batching_validation.json
+packing_audit/source_evidence/accelerate_1_14_0/source_manifest.json
+packing_audit/source_evidence/transformers_5_14_1/source_manifest.json
+packing_audit/source_evidence/trl_0_19_1/source_manifest.json
+packing_audit/source_evidence/torch_2_11_0/source_manifest.json'''.split()
 OPTIONAL = '''selection.json paired_smoke/source.jsonl paired_smoke/manifest.json
 paired_source/source.jsonl paired_source/manifest.json qualitative/run_meta.json
 qualitative/2026-10-01_otherai_hash_sample_selection.json
@@ -312,6 +323,10 @@ def stage_evidence(args):
                   (' Completed actual September 28 DA25 comparison included.' if human25_analysis else ''),
         'limitations': 'Historical controls may have small MASK judgment gaps. Two training seeds do not establish '
                       'broad generality. GPU kernels are nondeterministic; API models behind fixed IDs can change.',
+        'packing_audit_sources': 'The packing reconstruction publishes per-step plans, paired lengths and upstream '
+                                 'source manifests, rather than bundling dependency source files. Retrieve the pinned '
+                                 'wheel/commit files named in packing_audit/source_evidence/*/source_manifest.json '
+                                 'into those directories before rerunning audit_system_packing.py.',
         'historical_corrections': 'Supersedes the earlier snapshot\'s September 28 human-DA 25% label: '
                                   'historical 25% ODCV 7.5 / MASK 92.2 used September 25 data, as did the 5% '
                                   '20.4 / 72.0 result. Exact evaluation-to-model-to-mixture revisions are audited '
