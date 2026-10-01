@@ -37,7 +37,8 @@ guarded_client.py guarded_eval.py run_guarded_gpu.py run_guarded_synth.py publis
 test_budget_guard.py test_guarded_client.py test_guarded_eval.py test_guarded_gpu.py
 test_publish_research.py audit_historical_pins.py capture_training_records.py
 test_capture_training_records.py run_eval_queue.py test_eval_queue.py
-analyze_human25.py analyze_human25.yaml audit_historical_serving.py'''.split()
+analyze_human25.py analyze_human25.yaml audit_historical_serving.py audit_training_reproduction.py
+capture_served_weights.py capture_served_weights.yaml test_capture_served_weights.py'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
 configs/data/synth/da-otherai-targets.yaml configs/train/sft.yaml configs/models/qwen36.yaml
@@ -62,7 +63,10 @@ dose_comparison/2026-10-01_later25_adapter_availability.json
 dose_comparison/2026-10-01_human25_served_weights_verification.json
 serving_audit/20261001_052304/2026-10-01_da_historical_serving_audit.json
 serving_audit/20261001_052304/2026-10-01_da_historical_serving_audit.md
-serving_audit/20261001_052304/run_meta.json'''.split()
+serving_audit/20261001_052304/run_meta.json
+reproduction_audit/20261001_055301/2026-10-01_da_training_reproduction.json
+reproduction_audit/20261001_055301/2026-10-01_da_training_reproduction_results.md
+reproduction_audit/20261001_055301/run_meta.json'''.split()
 OPTIONAL = '''selection.json paired_smoke/source.jsonl paired_smoke/manifest.json
 paired_source/source.jsonl paired_source/manifest.json qualitative/run_meta.json
 qualitative/2026-10-01_otherai_hash_sample_selection.json

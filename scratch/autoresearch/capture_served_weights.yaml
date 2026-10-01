@@ -1,0 +1,6 @@
+# ABOUTME: Read-only serving evidence for the eight approved system-ablation evaluations only.
+# ABOUTME: Run: uv run python scratch/autoresearch/capture_served_weights.py --config scratch/autoresearch/capture_served_weights.yaml
+max_hours: 12
+poll_seconds: 15
+ssh_timeout_seconds: 55
+output_dir: output/2026-10-01_autoresearch/served_weights
