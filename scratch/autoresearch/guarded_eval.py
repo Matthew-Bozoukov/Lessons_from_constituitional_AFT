@@ -96,6 +96,38 @@ class GuardedProxy:
     def close(self):
         self.client.close()
 
+    def unexpected_failure(self, error):
+        """Record only exception identity and code locations before publishing HALT.
+
+        Do not use traceback formatting: it includes exception messages and source
+        lines. Do not acquire the journal, ledger or sync locks to report their
+        failures. A separate atomic file remains available during lock contention.
+        """
+        def safe(value):
+            return value.replace(self.api_key, '[REDACTED]')
+
+        kind = type(error)
+        record = {'exception_type': safe(f'{kind.__module__}.{kind.__qualname__}'), 'stack': []}
+        trace = error.__traceback__
+        while trace is not None:
+            code = trace.tb_frame.f_code
+            record['stack'].append({'file': safe(Path(code.co_filename).name),
+                                    'line': trace.tb_lineno, 'function': safe(code.co_name)})
+            trace = trace.tb_next
+        diagnostic = Path('proxy_errors') / f'{time.time_ns()}_{uuid.uuid4().hex}.json'
+        try:
+            path = self.journal_dir / diagnostic
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _atomic_json(path, record)
+        except Exception as write_error:
+            # Diagnostic I/O must not prevent HALT. This fallback also omits
+            # exception strings, frame locals, request data and source lines.
+            write_kind = type(write_error)
+            fallback = dict(proxy_error=record,
+                            diagnostic_write_error_type=safe(f'{write_kind.__module__}.{write_kind.__qualname__}'))
+            print(json.dumps(fallback, allow_nan=False), file=sys.stderr, flush=True)
+        self._halt(f'Unexpected proxy failure; inspect {diagnostic} and pending reservations')
+
     def _request(self, body):
         if not isinstance(body, bytes) or len(body) > MAX_BODY_BYTES:
             raise ValueError('Request exceeds the supported byte limit')
@@ -215,8 +247,8 @@ def serve_proxy(engine):
             except (BudgetError, ValueError, TypeError, json.JSONDecodeError):
                 # A nonretryable 403 also stops MASK's repaired judge retry loop.
                 status, reply = 403, b'{"error":{"message":"Guarded judge request refused; inspect campaign journal","type":"budget_guard"}}'
-            except Exception:
-                engine._halt('Unexpected proxy failure; inspect pending reservations')
+            except Exception as error:
+                engine.unexpected_failure(error)
                 status, reply = 403, b'{"error":{"message":"Guarded judge stopped","type":"budget_guard"}}'
             try:
                 self.send_response(status)

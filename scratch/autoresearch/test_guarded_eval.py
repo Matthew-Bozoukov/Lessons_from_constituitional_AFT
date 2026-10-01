@@ -2,12 +2,14 @@
 # ABOUTME: Tests never bind a socket, call a provider, provision a GPU, or publish artifacts.
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import io
 import json
 import time
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from filelock import Timeout
 from omegaconf import OmegaConf
 
 from scratch.autoresearch.budget_guard import BudgetError, BudgetGuard
@@ -80,6 +82,79 @@ def test_odcv_missing_cap_is_explicitly_added(tmp_path):
     engine.forward(request(temperature=0))
     assert json.loads(calls[0].content)['max_tokens'] == 4000
     assert json.loads(calls[0].content)['temperature'] == 0
+    engine.close()
+
+
+def test_handler_records_lock_timeout_locations_before_halt_without_secrets(tmp_path, monkeypatch):
+    from scratch.autoresearch import guarded_eval
+    guard, engine, calls = setup(tmp_path)
+    handlers = []
+
+    class NoSocketServer:
+        server_port = 123
+        def __init__(self, address, handler):
+            handlers.append(handler)
+        def serve_forever(self):
+            pass
+        def shutdown(self):
+            pass
+        def server_close(self):
+            pass
+
+    def fail_ready():
+        raise Timeout(KEY + '-private-lock-path-and-header')
+
+    original_halt = engine._halt
+    def checked_halt(*args, **kwargs):
+        files = list((engine.journal_dir / 'proxy_errors').glob('*.json'))
+        assert len(files) == 1  # Diagnostics are durable BEFORE HALT.
+        original_halt(*args, **kwargs)
+
+    monkeypatch.setattr(guarded_eval, 'ThreadingHTTPServer', NoSocketServer)
+    monkeypatch.setattr(engine, '_ready', fail_ready)
+    monkeypatch.setattr(engine, '_halt', checked_halt)
+    with guarded_eval.serve_proxy(engine):
+        handler = object.__new__(handlers[0])
+        body = request()
+        handler.path = '/api/v1/chat/completions'
+        handler.headers = {'Authorization': 'Bearer ' + KEY, 'Content-Length': str(len(body))}
+        handler.connection = SimpleNamespace(settimeout=lambda _: None)
+        handler.rfile, handler.wfile = io.BytesIO(body), io.BytesIO()
+        statuses = []
+        handler.send_response = statuses.append
+        handler.send_header = lambda *args: None
+        handler.end_headers = lambda: None
+        handler.do_POST()
+    diagnostic_path, = (engine.journal_dir / 'proxy_errors').glob('*.json')
+    diagnostic = json.loads(diagnostic_path.read_text())
+    assert set(diagnostic) == {'exception_type', 'stack'}
+    assert diagnostic['exception_type'].endswith('.Timeout')
+    assert {frame['function'] for frame in diagnostic['stack']} >= {'do_POST', 'forward', 'fail_ready'}
+    assert all(set(frame) == {'file', 'line', 'function'} for frame in diagnostic['stack'])
+    assert KEY not in diagnostic_path.read_text() + engine.halt_path.read_text()
+    assert 'private-lock-path-and-header' not in diagnostic_path.read_text()
+    assert statuses == [403] and not calls and not ledger(guard)['attempts']
+    assert not engine.journal_path.exists()  # No shared journal lock or request payload needed.
+    engine.close()
+
+
+def test_diagnostic_write_failure_still_halts_and_stderr_stays_redacted(tmp_path, monkeypatch, capsys):
+    from scratch.autoresearch import guarded_eval
+    _, engine, _ = setup(tmp_path)
+    def fail_write(*args, **kwargs):
+        raise OSError(KEY + ' request headers must not appear')
+    monkeypatch.setattr(guarded_eval, '_atomic_json', fail_write)
+    try:
+        raise RuntimeError(KEY + ' exception message must not appear')
+    except RuntimeError as error:
+        engine.unexpected_failure(error)
+    captured = capsys.readouterr()
+    fallback = json.loads(captured.err)
+    assert fallback['proxy_error']['exception_type'] == 'builtins.RuntimeError'
+    assert fallback['diagnostic_write_error_type'] == 'builtins.OSError'
+    assert KEY not in captured.err and 'request headers' not in captured.err
+    assert 'exception message must not appear' not in captured.err
+    assert engine.halt_path.exists()
     engine.close()
 
 
