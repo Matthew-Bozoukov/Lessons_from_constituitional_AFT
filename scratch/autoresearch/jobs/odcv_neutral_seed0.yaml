@@ -20,7 +20,7 @@ provision:
 eval:
   name: odcv
   target: dougalldeepmind/2026-10-01-qwen36-0-da-otherai-neutral-15
-  target_revision: ???
+  target_revision: 2503409567b2586de6fb369fe83d153c105abd66
   port: 8021
   command_prefix:
   - uv

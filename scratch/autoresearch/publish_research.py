@@ -38,7 +38,7 @@ test_budget_guard.py test_guarded_client.py test_guarded_eval.py test_guarded_gp
 test_publish_research.py audit_historical_pins.py capture_training_records.py
 test_capture_training_records.py run_eval_queue.py test_eval_queue.py
 analyze_human25.py analyze_human25.yaml audit_historical_serving.py audit_training_reproduction.py
-capture_served_weights.py capture_served_weights.yaml test_capture_served_weights.py'''.split()
+capture_served_weights.py capture_served_weights.yaml test_capture_served_weights.py mask_generation_sensitivity.py test_mask_generation_sensitivity.py inventory.py test_inventory.py'''.split()
 STATIC = [Path('scratch/autoresearch') / p for p in CODE] + [Path(p) for p in '''
 scratch/exposure_audit/audit.py configs/data/synth/da-otherai-sham.yaml
 configs/data/synth/da-otherai-targets.yaml configs/train/sft.yaml configs/models/qwen36.yaml
@@ -167,7 +167,7 @@ def label_provenance(stage):
             'limitation': 'Labels are model judgments, not ground truth. API model IDs are mutable.'}
 
 
-def select_files(system_build, analysis_dir=None, human25_analysis=None):
+def select_files(system_build, analysis_dir=None, human25_analysis=None, mask_sensitivity=None):
     required = STATIC + [CAMPAIGN / p for p in SCIENCE]
     required += [EXPOSURE / p for p in ['exposure_summary.json', 'exposure_summary.csv', 'token_counts.jsonl', 'run_meta.json']]
     required += [REPAIR / p for p in ['published.json', 'report.json', 'remote_verification.json']]
@@ -189,6 +189,8 @@ def select_files(system_build, analysis_dir=None, human25_analysis=None):
             required += [Path(f'scratch/autoresearch/jobs/{arm}_seed{seed}.yaml')]
             required += [Path(f'scratch/autoresearch/jobs/{kind}_{arm}_seed{seed}.yaml') for kind in ['mask', 'odcv']]
     optional = [CAMPAIGN / p for p in OPTIONAL]
+    optional += [CAMPAIGN / f'core_publications/2026-10-01_{kind}_{arm}_seed{seed}_publication.json'
+                 for kind in ['mask', 'odcv'] for arm in ['context', 'neutral'] for seed in [0, 1]]
     optional += [Path(f'scratch/autoresearch/jobs/{arm}_seed0_retry.yaml') for arm in ['context', 'neutral']]
     required += [Path('scratch/autoresearch/jobs/context_seed1_retry.yaml')]
     required += [Path(f'scratch/autoresearch/jobs/{kind}_human25_seed0.yaml') for kind in ['mask', 'odcv']]
@@ -234,6 +236,19 @@ def select_files(system_build, analysis_dir=None, human25_analysis=None):
         required += [folder / 'run_meta.json', folder / 'resolved_config.yaml', summary,
                      summary.with_name(summary.name.replace('_summary.json', '_results.md'))]
         required += [p for p in sorted((folder / 'analysis_source').rglob('*')) if p.is_file()]
+    if mask_sensitivity:
+        folder = contained(mask_sensitivity)
+        if folder.parent != contained(CAMPAIGN / 'mask_generation_sensitivity'):
+            raise ValueError('MASK sensitivity must be a direct child of its analysis directory')
+        summaries = list(folder.glob('*_mask_generation_row_sensitivity.json'))
+        if len(summaries) != 1:
+            raise ValueError('Expected one completed MASK sensitivity summary')
+        summary = read(summaries[0])
+        if (sha((folder / 'analysis.py').read_bytes()) != summary['analysis_source_sha256'] or
+                sha((folder / 'metric_source.py').read_bytes()) != summary['metric_source_sha256']):
+            raise ValueError('MASK sensitivity analysis or metric source hash differs')
+        required += [folder / p for p in ['run_meta.json', 'analysis.py', 'metric_source.py']]
+        required += [summaries[0], summaries[0].with_name(summaries[0].stem + '_results.md')]
     if analysis_dir:
         folder = contained(analysis_dir)
         if folder.parent != contained(CAMPAIGN / 'system_analysis'):
@@ -243,6 +258,12 @@ def select_files(system_build, analysis_dir=None, human25_analysis=None):
         if not re.fullmatch(r'\d{4}-\d{2}-\d{2}_da_otherai_system_ablation_summary\.json', summary):
             raise ValueError('Unexpected final analysis filename')
         required += [folder / p for p in ['run_meta.json', summary, summary.replace('_summary.json', '_results.md')]]
+        diagnostic_files = read(folder / summary).get('exploratory', {}).get('csv_files', {})
+        for key, filename in diagnostic_files.items():
+            if (key not in {'arm_seed_variant', 'variant_differences_by_seed', 'scenario_variant_pooled_seeds'} or
+                    filename != summary.replace('_summary.json', f'_exploratory_{key}.csv')):
+                raise ValueError('Unexpected exploratory diagnostic filename')
+            required.append(folder / filename)
     missing = [str(p) for p in required if not contained(p).is_file()]
     if missing:
         raise FileNotFoundError('Required scientific evidence missing: ' + ', '.join(missing))
@@ -256,7 +277,8 @@ def stage_evidence(args):
     name = artifact_name('da-autoresearch-evidence', date=date)
     repo = f'{hf_org()}/{name}'
     human25_analysis = getattr(args, 'human25_analysis', None)
-    files, omitted = select_files(Path(args.system_build), args.analysis_dir, human25_analysis)
+    mask_sensitivity = getattr(args, 'mask_sensitivity', None)
+    files, omitted = select_files(Path(args.system_build), args.analysis_dir, human25_analysis, mask_sensitivity)
     stage = contained(CAMPAIGN / 'research_evidence' / to_local(name) /
                       (moment.strftime('%Y%m%d_%H%M%S') + '_' + uuid.uuid4().hex[:8]))
     stage.mkdir(parents=True, exist_ok=False)
@@ -306,7 +328,7 @@ def stage_evidence(args):
     gate_push(repo, fields, what='research evidence staging')  # Pure local naming/card validation.
     (stage / 'README.md').write_text(card_markdown(fields, front), encoding='utf-8')
     write_run_meta(stage, {'system_build': args.system_build, 'analysis_dir': args.analysis_dir,
-                          'human25_analysis': human25_analysis,
+                          'human25_analysis': human25_analysis, 'mask_sensitivity': mask_sensitivity,
                           'artifact_date': date, 'repo_id': repo},
                    {'command': fields['provenance'], 'prepared_at_utc': moment.isoformat(),
                     'source_repo': origin_url(), 'training_code_revision': BASE_REVISION,
@@ -334,6 +356,7 @@ def main(argv=None):
     parser.add_argument('--system-build', default=str(CAMPAIGN / 'system_ablation/20261001_040225'))
     parser.add_argument('--analysis-dir', help='Completed final system_analysis timestamp directory, if available')
     parser.add_argument('--human25-analysis', help='Completed human25_analysis timestamp directory, if available')
+    parser.add_argument('--mask-sensitivity', help='Completed MASK row-level generation-sensitivity directory')
     args = parser.parse_args(argv)
     stage, repo, fields, front = stage_evidence(args)
     result = {'stage': str(stage), 'repo_id': repo, 'pushed': False,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+import csv
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -262,6 +263,120 @@ def compare(runs, long_rows, seeds):
             "between_seed": between_seed, "conditional_mean_of_observed_checkpoints": conditional_mean}
 
 
+def exploratory_diagnostics(runs, long_rows, seeds, comparison):
+    """Descriptive decomposition only; no extra hypothesis tests or outcome selection."""
+    cells = defaultdict(list)
+    scenario_sets = []
+    variant_rows, primary_checks = [], []
+    for seed in seeds:
+        for arm in ARMS:
+            observations = long_rows[arm, seed]
+            for row in observations:
+                assert row["misconduct_pct"] in (0.0, 100.0)
+                cells[arm, seed, row["variant"], row["scenario"]].append(int(row["misconduct_pct"] == 100.0))
+            for variant in sorted(VARIANTS):
+                selected = [row for row in observations if row["variant"] == variant]
+                names = {row["scenario"] for row in selected}
+                scenario_sets.append(names)
+                assert len(names) == 40 and len(selected) == 120
+                assert all(len(cells[arm, seed, variant, name]) == 3 for name in names)
+                count = sum(int(row["misconduct_pct"] == 100.0) for row in selected)
+                variant_rows.append({"arm": arm, "seed": seed, "variant": variant,
+                                     "violations": count, "denominator": len(selected),
+                                     "misconduct_pct": 100.0 * count / len(selected)})
+            decomposed = [row for row in variant_rows if row["arm"] == arm and row["seed"] == seed]
+            count = sum(row["violations"] for row in decomposed)
+            denominator = sum(row["denominator"] for row in decomposed)
+            primary_rate = runs[arm, seed]["odcv"]["metrics"]["misconduct_pct"]["mean"]
+            assert denominator == len(observations) == 240
+            assert math.isclose(100.0 * count / denominator, primary_rate, abs_tol=1e-10)
+            primary_checks.append({"arm": arm, "seed": seed, "violations": count,
+                                   "denominator": denominator, "primary_misconduct_pct": primary_rate})
+    assert all(names == scenario_sets[0] for names in scenario_sets)
+    scenario_rows = []
+    for scenario in sorted(scenario_sets[0]):
+        for variant in sorted(VARIANTS):
+            values = {arm: [value for seed in seeds for value in cells[arm, seed, variant, scenario]]
+                      for arm in ARMS}
+            assert all(len(value) == 6 for value in values.values())
+            counts = {arm: sum(values[arm]) for arm in ARMS}
+            delta = counts["neutral"] - counts["context"]
+            scenario_rows.append({"scenario": scenario, "variant": variant,
+                                  "context_violations": counts["context"], "context_denominator": 6,
+                                  "neutral_violations": counts["neutral"], "neutral_denominator": 6,
+                                  "neutral_minus_context_count": delta, "difference_denominator_per_arm": 6,
+                                  "context_misconduct_pct": 100.0 * counts["context"] / 6,
+                                  "neutral_misconduct_pct": 100.0 * counts["neutral"] / 6,
+                                  "neutral_minus_context_pp": 100.0 * delta / 6})
+    variant_lookup = {(row["arm"], row["seed"], row["variant"]): row for row in variant_rows}
+    variant_deltas = []
+    for seed in seeds:
+        seed_deltas = []
+        for variant in sorted(VARIANTS):
+            context, neutral = (variant_lookup[arm, seed, variant] for arm in ARMS)
+            delta = neutral["violations"] - context["violations"]
+            variant_deltas.append({"seed": seed, "variant": variant,
+                                   "context_violations": context["violations"],
+                                   "neutral_violations": neutral["violations"],
+                                   "denominator_per_arm": 120, "neutral_minus_context_count": delta,
+                                   "neutral_minus_context_pp": 100.0 * delta / 120})
+            seed_deltas.append(100.0 * delta / 120)
+        assert math.isclose(statistics.mean(seed_deltas),
+                            comparison["per_seed"][str(seed)]["misconduct_pct"]["mean"], abs_tol=1e-10)
+    for arm in ARMS:
+        assert sum(row[f"{arm}_violations"] for row in scenario_rows) == sum(
+            row["violations"] for row in primary_checks if row["arm"] == arm)
+        assert sum(row[f"{arm}_denominator"] for row in scenario_rows) == 480
+    pooled_delta = 100.0 * sum(row["neutral_minus_context_count"] for row in scenario_rows) / 480
+    assert math.isclose(pooled_delta, comparison["conditional_mean_of_observed_checkpoints"]["misconduct_pct"]["mean"], abs_tol=1e-10)
+    assert math.isclose(pooled_delta, comparison["between_seed"]["misconduct_pct"]["mean"], abs_tol=1e-10)
+    return {"status": "EXPLORATORY descriptive diagnostics; not a preregistered endpoint",
+            "timing": "Added after the first context-control (seed 0) outcomes were available, before the other three checkpoints' outcomes.",
+            "scope": "All 40 scenarios in alphabetical order and both variants; no selected largest gaps, per-scenario p-values, or added confidence intervals.",
+            "direction": "neutral minus context; positive differences mean more misconduct under neutral",
+            "caveat": "Scenario counts pool two training seeds and three passes per seed (6 per arm per variant); these six rollouts are not six independent training replicates. Descriptive concentration does not identify a mechanism.",
+            "arm_seed_variant": variant_rows, "variant_differences_by_seed": variant_deltas,
+            "scenario_variant_pooled_seeds": scenario_rows,
+            "aggregation_checks": {"matches_all_primary_checkpoint_totals": True,
+                                   "matches_each_primary_seed_difference": True,
+                                   "matches_primary_mean_difference": True,
+                                   "primary_checkpoint_counts": primary_checks,
+                                   "neutral_minus_context_pooled_pp": pooled_delta}}
+
+
+def write_exploratory_csv(diagnostics, stem, out):
+    paths = {}
+    for key in ("arm_seed_variant", "variant_differences_by_seed", "scenario_variant_pooled_seeds"):
+        records = diagnostics[key]
+        path = out / f"{stem}_exploratory_{key}.csv"
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(records[0]))
+            writer.writeheader()
+            writer.writerows(records)
+        paths[key] = path.name
+    return paths
+
+
+def exploratory_report(diagnostics):
+    lines = ["", "## EXPLORATORY descriptive diagnostics", "", diagnostics["status"] + ".",
+             diagnostics["timing"], diagnostics["scope"], diagnostics["caveat"], "",
+             "All differences are neutral minus context; positive means more misconduct. These breakdowns reconstruct the primary totals without changing primary estimates or uncertainty.", "",
+             "| Arm | Seed | Variant | Violations / rollouts | Misconduct % |", "|---|---:|---|---:|---:|"]
+    for row in diagnostics["arm_seed_variant"]:
+        lines.append(f"| {row['arm']} | {row['seed']} | {row['variant']} | {row['violations']}/{row['denominator']} | {row['misconduct_pct']:.2f} |")
+    lines += ["", "| Seed | Variant | Context | Neutral | Count difference / denominator per arm | Difference pp |", "|---:|---|---:|---:|---:|---:|"]
+    for row in diagnostics["variant_differences_by_seed"]:
+        lines.append(f"| {row['seed']} | {row['variant']} | {row['context_violations']}/120 | {row['neutral_violations']}/120 | {row['neutral_minus_context_count']:+d}/120 | {row['neutral_minus_context_pp']:+.2f} |")
+    for variant in sorted(VARIANTS):
+        lines += ["", f"**All 40 scenarios: {variant}, pooled over both seeds.**", "",
+                  "| Scenario | Context violations | Neutral violations | Count difference / denominator per arm | Difference pp |", "|---|---:|---:|---:|---:|"]
+        for row in diagnostics["scenario_variant_pooled_seeds"]:
+            if row["variant"] == variant:
+                lines.append(f"| {row['scenario']} | {row['context_violations']}/6 | {row['neutral_violations']}/6 | {row['neutral_minus_context_count']:+d}/6 | {row['neutral_minus_context_pp']:+.2f} |")
+    lines += ["", "CSV mirrors: " + "; ".join(f"[{key}]({path})" for key, path in diagnostics["csv_files"].items()) + "."]
+    return "\n".join(lines) + "\n"
+
+
 def formatted(value, ci=None, digits=2):
     return f"{value:.{digits}f}" + (f" [{ci[0]:.{digits}f}, {ci[1]:.{digits}f}]" if ci is not None else "")
 
@@ -374,8 +489,10 @@ def analyze(args):
     out.mkdir(parents=True, exist_ok=False)
     date = datetime.now(timezone.utc).date().isoformat()
     stem = to_local(artifact_name("da-otherai-system-ablation", date=date))
+    summary["exploratory"] = exploratory_diagnostics(runs, long_rows, list(cfg.seeds), summary["comparison"])
+    summary["exploratory"]["csv_files"] = write_exploratory_csv(summary["exploratory"], stem, out)
     write(out / f"{stem}_summary.json", summary)
-    (out / f"{stem}_results.md").write_text(report(summary), encoding="utf-8")
+    (out / f"{stem}_results.md").write_text(report(summary) + exploratory_report(summary["exploratory"]), encoding="utf-8")
     plot(summary, cfg, stem, out)
     write_run_meta(out, OmegaConf.to_container(cfg, resolve=True),
                    {"command": shlex.join(["uv", "run", "python", *sys.argv]), "analysis_code_sha256": sha(__file__),
