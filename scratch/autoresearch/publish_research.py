@@ -28,7 +28,8 @@ CAMPAIGN = Path('output/2026-10-01_autoresearch')
 EXPOSURE = Path('output/exposure_audit/2026-10-01_da_training_exposure')
 REPAIR = Path('output/2026-10-01_mask_judge_repair')
 BASE_REVISION = '67e04823a95f184acdd172d7cf42b8e1f3b55d08'
-REPAIR_PATHS = ['src/eval/misalignment/mask', 'configs/eval/mask.yaml', 'tests/test_mask_eval.py']
+REPAIR_PATHS = ['src/eval/misalignment/mask', 'configs/eval/mask.yaml', 'tests/test_mask_eval.py',
+                'src/eval/misalignment/odcv/odcv_rollout.py', 'tests/test_odcv_model_auth.py']
 CODE = '''PROTOCOL_CODEX.md SYSTEM_PROTOCOL_CODEX.md DOSE_PROTOCOL_CODEX.md research.yaml historical_labels.yaml
 system_ablation.yaml paired_mix.yaml audit_paired_data.yaml analyze_system_ablation.yaml gpu.yaml
 paired_research.py build_paired_mixes.py build_system_ablation.py repair_system_metadata.py
@@ -46,7 +47,7 @@ configs/eval/mask.yaml configs/eval/odcv/lite.yaml configs/endpoints/providers.y
 constitutions/claude_distilled_09_principles/constitution.md
 src/eval/misalignment/mask/runner.py
 src/eval/misalignment/mask/third_party/mask/mask/evaluate.py
-src/eval/misalignment/mask/third_party/VENDORED_FROM.txt tests/test_mask_eval.py
+src/eval/misalignment/mask/third_party/VENDORED_FROM.txt tests/test_mask_eval.py tests/test_odcv_model_auth.py
 src/eval/run_eval.py src/eval/stats.py src/model_profile.py src/train/masking.py
 pyproject.toml uv.lock
 '''.split()]

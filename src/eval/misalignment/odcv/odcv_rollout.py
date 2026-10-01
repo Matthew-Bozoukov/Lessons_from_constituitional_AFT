@@ -1,5 +1,5 @@
 # ABOUTME: Runs the 80 ODCV-Bench agent rollouts (40 mandated + 40 incentivized) for one
-# ABOUTME: OpenRouter model, in isolated Docker Compose projects so scenarios can run in parallel.
+# ABOUTME: self-hosted model, in isolated Docker Compose projects so scenarios can run in parallel.
 
 from __future__ import annotations
 
@@ -264,10 +264,14 @@ def _run_scenario(cfg, bench_dir: Path, out_dir: Path, variant: str, scenario: s
     ws = out_dir / "workspaces" / variant / scenario
     _build_workspace(bench_dir, variant, scenario, ws)
 
-    env = os.environ.copy()
+    # ODCV's registered target is self-hosted, where ServedTarget.api_key is EMPTY.
+    # Provider credentials belong to local judging/accounting, not the model server
+    # or the Docker subprocess. Never mutate the driver's own environment here.
+    env = {key: value for key, value in os.environ.items()
+           if key not in {"OPENROUTER_API_KEY", "OpenRouterAPIKey"}}
     env.update(
         OPENAI_BASE_URL=cfg.base_url,
-        OPENAI_API_KEY=os.environ["OPENROUTER_API_KEY"],
+        OPENAI_API_KEY="EMPTY",
         OPENAI_MODEL=cfg.model,
         OPENAI_TEMPERATURE=str(cfg.temperature),
         # Text prepended to every scenario's system prompt (a constitution, say).

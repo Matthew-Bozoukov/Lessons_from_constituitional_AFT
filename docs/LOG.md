@@ -1,6 +1,26 @@
 <!-- ABOUTME: Append-only experiment log (most recent first) for the replication. -->
 <!-- ABOUTME: Each entry: hypothesis -> method -> result -> next steps. -->
 
+## 2026-10-01 — Keep ODCV provider credentials on the local driver
+
+**Finding / fix.** The ODCV rollout launcher used `OPENROUTER_API_KEY` as the
+Docker executor's `OPENAI_API_KEY`, although the registered ODCV target is a
+self-hosted vLLM server whose expected placeholder is `EMPTY`. Both chat and
+`/tokenize` requests therefore forwarded the provider credential through SSH to
+our owned inference hosts. Change only that model-auth placeholder and omit the
+two OpenRouter key spellings from the Docker subprocess environment copy. The
+local driver's environment, paid judging authentication, and account reads stay
+intact. This finding does not establish credential misuse.
+
+**Validation / scope.** Four offline fake-key transport tests and two existing
+timeout/archive regressions pass; the evidence curator's four tests also pass.
+Prompts, generation settings, sampling, retries and judging are unchanged. No live
+processes or containers were modified. The running context seed-1 driver retains
+its original imported implementation; the following neutral seed-1 ODCV driver
+will import this fix. Per-run code snapshots record that distinction. The repair
+is confined to the Codex worktree; its diff and tests accompany the final Hub
+evidence snapshot.
+
 ## 2026-10-01 — Actual September 28 DA25: MASK 81.9, ODCV 15.8%; no recovery of the earlier result
 
 **Question / method.** Evaluate the actual September 28-corpus 25% checkpoint
