@@ -20,7 +20,7 @@ provision:
 eval:
   name: mask
   target: dougalldeepmind/2026-10-01-qwen36-1-da-otherai-context-15
-  target_revision: ???
+  target_revision: 24559cf0882018da027110893687a98441e2ae5f
   port: 8022
   command_prefix:
   - uv

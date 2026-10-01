@@ -76,6 +76,8 @@ qualitative/2026-10-01_otherai_hash_sample_results.md
 qualitative/2026-10-01_human_advice_rows_selection.json
 qualitative/2026-10-01_human_advice_rows_notes.json
 qualitative/2026-10-01_human_advice_rows_results.md
+qualitative/2026-10-01_system_context_examples.json
+qualitative/2026-10-01_system_context_examples_results.md
 dose_comparison/2026-10-01_human25_mask_publication.json
 dose_comparison/2026-10-01_human25_odcv_publication.json'''.split()
 TEXT_EXTENSIONS = {'.py', '.yaml', '.json', '.jsonl', '.md', '.txt', '.csv', '.toml', '.lock', '.patch'}
