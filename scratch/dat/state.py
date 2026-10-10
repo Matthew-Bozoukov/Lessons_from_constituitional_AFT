@@ -146,7 +146,7 @@ def state_numbers(state: dict) -> set[str]:
         if isinstance(x, (int, float)) and not isinstance(x, bool):
             out.add(_num(x))
         elif isinstance(x, str):
-            out.update(re.findall(r"\d[\d,]*\.?\d*", x))
+            out.update(re.findall(r"\d[\d,]*(?:\.\d+)?", x))
         elif isinstance(x, list):
             for y in x:
                 walk(y)
@@ -177,7 +177,7 @@ def check_prose_numbers(entry_raw: dict, entry_resolved: dict, numbers: set[str]
         return
     for raw, res in zip(prose_strings(entry_raw), prose_strings(entry_resolved)):
         literal = PLACEHOLDER.sub(" ", raw)
-        for tok in re.findall(r"(?<![\w.])\d[\d,]*\.?\d*(?![\w.])", literal):
+        for tok in re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w])", literal):
             n = tok.replace(",", "")
             if n in numbers or len(n) <= 1 or re.fullmatch(r"(19|20)\d\d", n):
                 continue

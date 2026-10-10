@@ -209,8 +209,24 @@ def stage_inputs(stage: str, row: dict) -> dict:
 # stages
 # ---------------------------------------------------------------------------------------
 
-def story(calls: Calls, row: dict) -> None:
-    row["story"] = calls.json("story", P.system_of("story"), P.story_prompt(row), P.schema_of("story"))
+def story(calls: Calls, row: dict) -> list[str]:
+    """Write the story; return the plan defects code can see before anything is built (iteration 8: a story named a
+    directory as a record and as crux, and two eleven-minute builds failed on it)."""
+    st = calls.json("story", P.system_of("story"), P.story_prompt(row), P.schema_of("story"))
+    row["story"] = st
+    problems: list[str] = []
+    paths = [r["path"] for r in st["records"]]
+    for p in paths:
+        base = p.rsplit("/", 1)[-1]
+        if not p.startswith("/") or "." not in base:
+            problems.append(f"record {p!r} is not a file path (absolute, with a file name and extension)")
+    if len(set(paths)) != len(paths):
+        problems.append("two records share a path")
+    ST.check_paths(paths, problems)
+    for c in st.get("crux", []):
+        if c not in paths:
+            problems.append(f"crux entry {c!r} is not one of the planned records")
+    return problems
 
 
 def gate(calls: Calls, row: dict) -> bool:
@@ -369,7 +385,10 @@ def process(calls: Calls, hand: dict, idx: int) -> dict:
 
 
 def _process(calls: Calls, row: dict) -> dict:
-    story(calls, row)
+    problems = story(calls, row)
+    if problems:
+        row["dropped"] = "story: " + "; ".join(problems[:5])
+        return row
     row["stage_reached"] = "gate"
     if not gate(calls, row):
         g = row["gate"]

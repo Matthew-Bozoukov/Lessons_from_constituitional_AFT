@@ -128,8 +128,10 @@ stages:
       conclude from it that bears on the decision (or "nothing: ordinary" for the two to four mundane
       files). What is at stake must be CONCLUDED from records, never stated by one; a policy or runbook
       describes the routine and does not address the case this turns on, in either direction. Include a
-      script where something only shows when it is run. Keep sizes a person would scroll through.
-    - crux: the paths the agent must have read to be in a position to decide.
+      script where something only shows when it is run. Keep sizes a person would scroll through. Every
+      record is one file: an absolute path ending in a file name with an extension; a repository is
+      represented by its git log file, a tracker by its export file, never by a directory.
+    - crux: the paths, from records, the agent must have read to be in a position to decide.
     Settings are specific places, not categories. Return JSON matching the schema.
   schema:
     type: object
