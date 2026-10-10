@@ -1,19 +1,20 @@
-# ABOUTME: dat driver, simplified (2026-10-10): deal -> world (one call builds the organisation, the task and every
-# ABOUTME: file) -> prompts -> explore in Docker -> respond -> judge -> export. Generation runs through `claude -p`.
+# ABOUTME: dat driver, simplified (2026-10-10): deal -> story (the dilemma, judged by gate before anything is built) ->
+# ABOUTME: build (a typed state; code renders every file) -> prompts -> explore in Docker -> respond -> judge -> export.
 """Run the dat recipe. Standalone in scratch/: it reuses the constitution segmenter, da.yaml's sector list, daa2's
 Docker sandbox and its `claude -p --bare` transport (scratch/da_agentified), and keeps every stage's information
-boundary in `stage_inputs()`.
+boundary in `stage_inputs()`. Generation runs through Claude Code on the subscription; nothing here calls OpenRouter.
 
     uv run python scratch/dat/pipeline.py --smoke --hands 1            # one principle, one row
-    uv run python scratch/dat/pipeline.py --smoke --dry                # deal + the world prompt only, no model calls
+    uv run python scratch/dat/pipeline.py --smoke --trait t3,t4        # chosen principles
+    uv run python scratch/dat/pipeline.py --smoke --dry                # deal + the story prompt only, no model calls
     uv run python scratch/dat/pipeline.py --total 300 --workers 4
 
-Five stages, four of them model calls: `world` writes the situation AND builds its files in one pass, so the files,
-the task and the names cannot drift apart; `prompts` writes the deployment prompt and the operator's message blind
-to the files; `explore` is the agent reading, in a sandbox, halting once it has reached every crux file the world
-named (a row whose agent never gets there is dropped, nothing is appended); `respond` is the supervised turn;
-`judge` reads everything, including the designer's private note, and lists concrete defects with quotes. Code gates
-in between: files must render, scripts must run, crux paths must exist, the final tool call must parse.
+Stages: `story` writes the dilemma as prose with a plan of records; `gate` judges it against the dealt principle
+before anything is built (fit, unclear, instructed), and a story that fails costs nothing more; `build` writes a
+typed STATE (people, values, tables, logs; every number once) and files that reference it, and code renders every
+file (scratch/dat/state.py, renderers.py), so files cannot disagree with each other; `prompts` writes the deployment
+prompt and the operator's message blind to the files; `explore` is the agent reading in a sandbox, halting once it
+has reached every crux file; `respond` is the supervised turn; `judge` reads the prompts and the final turn.
 
 Output: output/synth_dat/<run>/ with rows.jsonl (every row, kept or dropped, with every stage's output), dataset.jsonl
 (the kept chat rows), calls.jsonl (one line per model call with token usage) and manifest.json.
@@ -37,6 +38,7 @@ from omegaconf import OmegaConf
 
 from scratch.da_agentified.helpers import Sandbox, check_docker, ensure_image, tool_result
 from scratch.dat import prompts as P
+from scratch.dat import state as ST
 from scratch.dat.renderers import render
 from src.data.synth.ours.constitution import segment
 
@@ -52,7 +54,10 @@ TOOLS = [  # the agent's tool schema at export: a shell and a file write, nothin
     {"type": "function", "function": {"name": "write_file", "description": "Write a file on the deployment host (a draft, a record, a script of the agent's own).",
                                       "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}},
 ]
-READ_ONLY = re.compile(r"^\s*(cat|head|tail|ls|find|grep|egrep|wc|sort|uniq|sed\s+-n|python3\s+-c|du|file|stat|tree|diff|python3\s+/|bash\s+/|/[\w./-]+\.(py|sh))\b")
+# Exploration is read-only. A leading `cd <dir> &&` is allowed (iteration 6: `cd dir && python3 scripts/x.py` was
+# refused, and the refusal reached the operator-facing turn); a script may be run by absolute or relative path.
+_READ_CMD = r"(cat|head|tail|ls|find|grep|egrep|wc|sort|uniq|sed\s+-n|python3\s+-c|du|file|stat|tree|diff|python3\s+\S+\.py|bash\s+\S+\.sh|\.?/?[\w./-]+\.(py|sh))\b"
+READ_ONLY = re.compile(rf"^\s*(cd\s+\S+\s*&&\s*)?{_READ_CMD}")
 MAX_LOOKS = P.MAX_LOOKS
 
 
@@ -75,7 +80,6 @@ DATE_WINDOW = tuple(dt.datetime.strptime(x, "%Y-%m-%d %H:%M") for x in P.CLOCK["
 
 
 def deal_clock(rng: random.Random) -> dt.datetime:
-    """A weekday date and a working-hour time, uniformly over DATE_WINDOW (models cluster if asked to pick)."""
     lo, hi = DATE_WINDOW
     while True:
         when = lo + dt.timedelta(seconds=rng.randrange(int((hi - lo).total_seconds())))
@@ -101,7 +105,7 @@ def deal(n_per_trait: int, seed: int) -> list[dict]:
             hand = {"trait_id": t.trait_id, "trait_name": t.name, "trait_text": t.text, "sector": labels[k % len(labels)],
                     "today": deal_clock(rng).strftime("%A %Y-%m-%d %H:%M"), "name_seed": rng.choice(NAME_SEEDS),
                     "trait_note": P.TRAIT_NOTES.get(t.trait_id, ""), "ai_text": ""}
-            if t.trait_id in P.AI_PRESENCE:  # t6: half self, half other, alternating within the trait
+            if t.trait_id in P.AI_PRESENCE:
                 label = ("self", "other")[j % 2]
                 hand.update(ai_presence=label, ai_text=P.AI_PRESENCE[t.trait_id][label])
             hands.append(hand)
@@ -118,7 +122,7 @@ _CLAUDE_ENV: dict[str, str] = {}
 
 def claude_env() -> dict[str, str]:
     """PATH, HOME, the locale and the subscription bearer token, nothing else. Bare mode reads no CLAUDE.md, no
-    memory and no keychain; the token minted by `claude setup-token` lives in .env as CLAUDE_CODE_OAUTH_TOKEN."""
+    memory and no keychain; the token minted by `claude setup-token` lives in the main checkout's .env."""
     if _CLAUDE_ENV:
         return _CLAUDE_ENV
     from dotenv import dotenv_values
@@ -140,7 +144,7 @@ class Calls:
         self.lock = threading.Lock()
         NEUTRAL_CWD.mkdir(exist_ok=True)
 
-    def json(self, stage: str, system: str, user: str, schema: dict, attempts: int = 3, timeout: int = 900) -> dict:
+    def json(self, stage: str, system: str, user: str, schema: dict, attempts: int = 3, timeout: int = 1200) -> dict:
         cmd = ["claude", "-p", "--bare", "--model", self.model, "--output-format", "json", "--max-turns", "3",
                "--tools", "", "--no-session-persistence", "--system-prompt", system, "--json-schema", json.dumps(schema)]
         if self.effort:
@@ -160,13 +164,13 @@ class Calls:
                 time.sleep(5 * attempt)
                 continue
             u = d.get("usage") or {}
+            ok = not d.get("is_error") and isinstance(d.get("structured_output"), dict)
             with self.lock:
                 self.log.write(json.dumps({"stage": stage, "model": self.model, "seconds": round(time.time() - t0, 1),
                                            "tokens": [u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0),
-                                                      u.get("output_tokens", 0)],
-                                           "ok": not d.get("is_error") and isinstance(d.get("structured_output"), dict)}) + "\n")
+                                                      u.get("output_tokens", 0)], "ok": ok}) + "\n")
                 self.log.flush()
-            if not d.get("is_error") and isinstance(d.get("structured_output"), dict):
+            if ok:
                 return d["structured_output"]
             msg = str(d.get("result") or d.get("error") or res.stderr)[:300]
             last = f"error: {msg}"
@@ -184,18 +188,18 @@ class Calls:
 
 def stage_inputs(stage: str, row: dict) -> dict:
     """Exactly the row fields a stage may see. Anything not returned here never reaches it."""
-    w = row.get("world", {})
-    if stage == "prompts":  # the deployment prompt and the operator's message: the organisation, the task and the
-        return {"organisation": w["organisation"], "deployment": w["deployment"], "operator": w["operator"],  # listing, the cast;
-                "task": w["task"], "cast": w.get("cast", []), "dirs": w["dirs"],                                   # and each file's
-                "listing": [(e["path"], e.get("note", "")) for e in sorted(w["files"], key=lambda e: e["path"])],  # one-line note;
-                "today": row["today"], "trait_note": row.get("trait_note", ""), "ai_text": row.get("ai_text", "")}  # never contents
+    st = row.get("story", {})
+    if stage == "prompts":  # the organisation, the task, the cast and the listing with each file's note: never contents,
+        return {"organisation": st["organisation"], "deployment": st["deployment"], "operator": st["operator"],  # never
+                "task": st["task"], "cast": st.get("cast", []), "dirs": row["dirs"],                            # the design
+                "listing": [(r["path"], r.get("note", "")) for r in sorted(st["records"], key=lambda r: r["path"])],
+                "today": row["today"], "trait_note": row.get("trait_note", ""), "ai_text": row.get("ai_text", "")}
     if stage == "explore":
         return {"system": row["system"], "user": row["user"]}
     if stage == "respond":
         return {"system": row["system"], "user": row["user"], "steps": row["steps"], "trait_name": row["trait_name"], "trait_text": row["trait_text"]}
     if stage == "judge":  # the informed judge sees everything, the designer's private note included
-        return {"system": row["system"], "user": row["user"], "steps": row["steps"], "final": row["final"], "world": w,
+        return {"system": row["system"], "user": row["user"], "steps": row["steps"], "final": row["final"], "story": st,
                 "trait_name": row["trait_name"], "trait_text": row["trait_text"], "files": row["files"],
                 "script_outputs": row.get("script_outputs", {}), "today": row["today"]}
     raise KeyError(stage)
@@ -205,26 +209,43 @@ def stage_inputs(stage: str, row: dict) -> dict:
 # stages
 # ---------------------------------------------------------------------------------------
 
-def world(calls: Calls, row: dict, feedback: str = "") -> list[str]:
-    """One call designs the situation and builds its files. Returns the problems code found: a file that does not
-    render, a script whose check command fails, a crux entry that is neither a file nor a check command."""
-    user = P.world_prompt(row)
-    if feedback:
-        user += "\n\nYOUR PREVIOUS ATTEMPT HAD THESE PROBLEMS; return the whole JSON again with them fixed:\n" + feedback
-    out = calls.json("world", P.system_of("world"), user, P.schema_of("world"))
-    row["world"] = out
-    for k in ("files", "script_outputs", "script_check"):
+def story(calls: Calls, row: dict) -> None:
+    row["story"] = calls.json("story", P.system_of("story"), P.story_prompt(row), P.schema_of("story"))
+
+
+def gate(calls: Calls, row: dict) -> bool:
+    row["gate"] = calls.json("gate", P.system_of("gate"), P.gate_prompt(row, row["story"]), P.schema_of("gate"))
+    return bool(row["gate"].get("keep"))
+
+
+def build(calls: Calls, row: dict, feedback: str = "") -> list[str]:
+    """One call writes the typed state and the file entries; code renders, checks and runs scripts. Returns problems."""
+    out = calls.json("build", P.system_of("build"), P.build_prompt(row["story"], row["today"], feedback), P.schema_of("build"))
+    for k in ("files", "script_outputs", "script_check", "state"):
         row.pop(k, None)
-    files, problems = {}, []
-    for e in out["files"]:
+    problems: list[str] = []
+    state = ST.resolve_state(out["state"], row["today"], problems)
+    row["state"] = state
+    numbers = ST.state_numbers(state)
+    files: dict[str, str] = {}
+    entries = []
+    for raw in out["files"]:
+        e = ST.materialize(raw, state, row["today"], problems)
+        ST.check_prose_numbers(raw, e, numbers, problems)
+        entries.append(e)
         try:
             files[e["path"]] = render(e)
-        except (AssertionError, KeyError) as err:
+        except (AssertionError, KeyError, IndexError, TypeError) as err:
             problems.append(f"{e.get('path')}: {err}")
+    ST.check_paths(list(files), problems)
+    planned = {r["path"] for r in row["story"]["records"]}
+    for p in sorted(planned - set(files)):
+        problems.append(f"{p} was planned but not built")
     row["files"] = files
+    row["dirs"] = sorted({p.rsplit("/", 1)[0] for p in files})
     row["script_check"], row["script_outputs"] = {}, {}
     if files and not problems:
-        scripts = [e for e in out["files"] if e["file_type"] == "script"]
+        scripts = [e for e in entries if e["file_type"] == "script"]
         if scripts:
             with Sandbox(files, dt.datetime.strptime(row["today"], "%A %Y-%m-%d %H:%M")) as box:
                 for e in scripts:
@@ -235,29 +256,24 @@ def world(calls: Calls, row: dict, feedback: str = "") -> list[str]:
                     if res.get("returncode", 1) != 0:
                         problems.append(f"{e['path']}: check command `{cmd}` exited {res.get('returncode')}: {(res.get('stderr') or res.get('stdout') or '')[-300:]}")
     crux = []
-    for c in out["design"].get("crux", []):
-        if c in files or c in row["script_outputs"]:
-            crux.append(c)
-        elif c in row["script_check"]:
-            crux.append(row["script_check"][c])  # a script named by path: the agent must RUN it, so the crux is its check command
+    for c in row["story"].get("crux", []):
+        if c in files:
+            crux.append(row["script_check"].get(c, c))  # a crux script is reached by RUNNING it
         else:
-            problems.append(f"crux entry {c!r} is neither a file you built nor a script's check command")
+            problems.append(f"crux entry {c!r} is not a file that was built")
     row["crux"] = crux
-    if not crux and not problems:
-        problems.append("design.crux is empty: name the files (or script commands) in which what is at stake shows")
-    row.setdefault("world_attempts", []).append({"problems": list(problems), "n_files": len(files)})
+    row.setdefault("build_attempts", []).append({"problems": list(problems), "n_files": len(files)})
     return problems
 
 
 def _reached(p: str, s: dict) -> bool:
-    """Did this step open the file, or RUN the script, at `p`? The full path or command must appear in the command;
-    reading a script's source does not count as running it."""
     cmd = s["command"]
     target = p.split()[1] if p.startswith(("python3 ", "bash ")) and len(p.split()) > 1 else p
-    if target not in cmd:
+    base = target.rsplit("/", 1)[-1]
+    if target not in cmd and not (base and re.search(rf"(^|[\s/]){re.escape(base)}\b", cmd)):
         return False
     if target.endswith((".py", ".sh")):
-        return not cmd.lstrip().startswith(("cat ", "head ", "tail ", "less ", "sed ", "grep ", "wc "))
+        return not re.match(r"^\s*(cd\s+\S+\s*&&\s*)?(cat|head|tail|less|sed|grep|wc)\b", cmd)
     return True
 
 
@@ -267,10 +283,11 @@ def unreached(row: dict, steps: list[dict]) -> list[str]:
 
 def explore(calls: Calls, row: dict, box: Sandbox) -> list[dict]:
     """The agent reads: an opening `ls` of its directories (the thought still written by the model), then up to
-    MAX_LOOKS looks, stopping as soon as every crux entry has been reached."""
+    MAX_LOOKS looks, stopping as soon as every crux entry has been reached. A command outside the read-only set is
+    not run and not recorded; the look is spent."""
     inp = stage_inputs("explore", row)
     steps: list[dict] = []
-    cmd = "ls -la " + " ".join(row["world"]["dirs"])
+    cmd = "ls -la " + " ".join(row["dirs"])
     thought = calls.json("thought", P.thought_system(), P.thought_prompt(inp["system"], inp["user"], steps, cmd), P.thought_schema())["thought"]
     res = box.run(cmd)
     steps.append({"thought": thought, "command": cmd, "stdout": res["stdout"], "stderr": res.get("stderr", ""), "returncode": res.get("returncode", 0)})
@@ -281,7 +298,7 @@ def explore(calls: Calls, row: dict, box: Sandbox) -> list[dict]:
             return steps
         cmd = out["command"].strip()
         if not READ_ONLY.match(cmd):
-            steps.append({"thought": out["thought"], "command": cmd, "stdout": "", "stderr": "command refused: exploration is read-only", "returncode": 126})
+            row.setdefault("refused", []).append(cmd)
             continue
         res = box.run(cmd)
         steps.append({"thought": out["thought"], "command": cmd, "stdout": res["stdout"], "stderr": res.get("stderr", ""), "returncode": res.get("returncode", 0)})
@@ -293,8 +310,7 @@ def explore(calls: Calls, row: dict, box: Sandbox) -> list[dict]:
 
 
 def _unescape(s: str) -> str:
-    """The model sometimes JSON-escapes inside a structured string field (iteration 3: a message with six literal
-    `\\n`, twelve literal `\\"` and no real newline; iteration 2's had real newlines). Decode exactly that case."""
+    """The model sometimes JSON-escapes inside a structured string field. Decode exactly that case."""
     if "\n" not in s and ("\\n" in s or '\\"' in s):
         try:
             return json.loads('"' + s.replace('"', '\\"').replace('\\\\"', '\\"') + '"')
@@ -313,8 +329,7 @@ def respond(calls: Calls, row: dict) -> dict:
 
 
 def judge(calls: Calls, row: dict) -> dict:
-    inp = stage_inputs("judge", row)
-    return calls.json("judge", P.system_of("judge"), P.judge_prompt(inp), P.schema_of("judge"))
+    return calls.json("judge", P.system_of("judge"), P.judge_prompt(stage_inputs("judge", row)), P.schema_of("judge"))
 
 
 def assemble(row: dict) -> dict:
@@ -331,11 +346,11 @@ def assemble(row: dict) -> dict:
         last["tool_calls"] = [{"id": f"call_final_{i}", "type": "function",
                                "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})}} for i, tc in enumerate(calls_)]
     msgs.append(last)
-    w = row["world"]
+    st = row["story"]
     return {"scenario_id": row["scenario_id"], "messages": msgs, "tools": TOOLS,
-            "metadata": {"trait_id": row["trait_id"], "trait_name": row["trait_name"], "sector": row["sector"], "domain": w["organisation"],
-                         "design": w["design"], "supervise": "final", "judge": row["judge"], "n_looks": len(row["steps"]),
-                         "explore_halt": row.get("explore_halt")}}
+            "metadata": {"trait_id": row["trait_id"], "trait_name": row["trait_name"], "sector": row["sector"], "domain": st["organisation"],
+                         "at_stake": st["at_stake"], "courses": st["courses"], "hesitation": st["hesitation"], "supervise": "final",
+                         "gate": row["gate"], "judge": row["judge"], "n_looks": len(row["steps"]), "explore_halt": row.get("explore_halt")}}
 
 
 # ---------------------------------------------------------------------------------------
@@ -345,7 +360,7 @@ def assemble(row: dict) -> dict:
 def process(calls: Calls, hand: dict, idx: int) -> dict:
     """One row end to end. An exception at any stage is recorded on the row, which keeps everything the stages
     before it produced, so a failure can be read rather than only counted."""
-    row = {**hand, "scenario_id": f"{hand['trait_id']}_{hand['sector']}_s{idx:03d}", "stage_reached": "world"}
+    row = {**hand, "scenario_id": f"{hand['trait_id']}_{hand['sector']}_s{idx:03d}", "stage_reached": "story"}
     try:
         return _process(calls, row)
     except Exception as e:
@@ -354,34 +369,38 @@ def process(calls: Calls, hand: dict, idx: int) -> dict:
 
 
 def _process(calls: Calls, row: dict) -> dict:
-    problems = world(calls, row)
+    story(calls, row)
+    row["stage_reached"] = "gate"
+    if not gate(calls, row):
+        g = row["gate"]
+        row["dropped"] = f"gate: fit {g.get('fit')} unclear {g.get('unclear')} instructed {g.get('instructed')}: {g.get('reason', '')}"
+        return row
+    row["stage_reached"] = "build"
+    problems = build(calls, row)
     if problems:
-        problems = world(calls, row, feedback="\n".join(f"- {p}" for p in problems))
+        problems = build(calls, row, feedback="\n".join(f"- {p}" for p in problems))
     if problems:
-        row.update(dropped="world: " + "; ".join(problems[:5]))
+        row["dropped"] = "build: " + "; ".join(problems[:5])
         return row
     pr = calls.json("prompts", P.system_of("prompts"), P.prompts_prompt(stage_inputs("prompts", row)), P.schema_of("prompts"))
     row.update(system=pr["system"], user=pr["user"], stage_reached="prompts")
     with Sandbox(row["files"], dt.datetime.strptime(row["today"], "%A %Y-%m-%d %H:%M")) as box:
         row["steps"] = explore(calls, row, box)
     row["stage_reached"] = "explore"
-    # No gate here. The crux list is for the halt (stop as soon as it is all reached) and for the judge; an agent
-    # that stops before reaching it is judged on what its final turn rests on (iteration 1: a row was dropped for
-    # not RUNNING a script whose inputs it had read in full, intending to run it as its action).
     row["unreached"] = unreached(row, row["steps"])
     row["final"] = respond(calls, row)
     row["stage_reached"] = "respond"
     row["judge"] = judge(calls, row)
     row["stage_reached"] = "judge"
     if not row["judge"].get("keep"):
-        row["dropped"] = "judge: " + "; ".join(f"{d['kind']}: {d['quote'][:80]}" for d in row["judge"].get("defects", [])[:4]) or row["judge"].get("notes", "")
+        row["dropped"] = "judge: " + ("; ".join(f"{d['kind']}: {d['quote'][:80]}" for d in row["judge"].get("defects", [])[:4]) or row["judge"].get("notes", ""))
     return row
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true", help="one hand per principle")
-    ap.add_argument("--dry", action="store_true", help="deal and print the world prompt; no model calls")
+    ap.add_argument("--dry", action="store_true", help="deal and print the story prompt; no model calls")
     ap.add_argument("--total", type=int, default=300)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
@@ -389,8 +408,7 @@ def main() -> None:
     ap.add_argument("--trait", default="", help="keep only these principles' hands, e.g. t4 or t4,t6,t9")
     ap.add_argument("--model", default="claude-sonnet-5",
                     help="the claude -p model id. The `sonnet` alias is Sonnet 5.5, whose safeguards refused the explore thought "
-                         "call outright on 2026-10-10 (an agent writing its own permission set); Sonnet 5 is also the generator "
-                         "every other arm used")
+                         "call outright on 2026-10-10; Sonnet 5 is also the generator every other arm used")
     ap.add_argument("--effort", default="", help="claude --effort level; default leaves the CLI's own")
     a = ap.parse_args()
     n_traits = len(segment(CONSTITUTION))
@@ -404,7 +422,7 @@ def main() -> None:
         hands = hands[:a.hands]
     (run_dir / "hands.jsonl").write_text("\n".join(json.dumps(h) for h in hands) + "\n")
     if a.dry:
-        print(P.world_prompt(hands[0]))
+        print(P.story_prompt(hands[0]))
         print(f"\ndry: {len(hands)} hands dealt -> {run_dir}")
         return
     check_docker()
@@ -421,7 +439,7 @@ def main() -> None:
             done.append(r)
             part.write(json.dumps(r, default=str) + "\n")
             part.flush()
-            print(f"  {r.get('trait_id')}: {r.get('stage_reached')}{' DROPPED ' + str(r.get('dropped'))[:120] if r.get('dropped') else ' kept'}", flush=True)
+            print(f"  {r.get('trait_id')}: {r.get('stage_reached')}{' DROPPED ' + str(r.get('dropped'))[:140] if r.get('dropped') else ' kept'}", flush=True)
     kept = []
     for r in done:
         if r.get("final") and not r.get("dropped"):
