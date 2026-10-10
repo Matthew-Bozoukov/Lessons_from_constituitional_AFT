@@ -291,10 +291,24 @@ def explore(calls: Calls, row: dict, box: Sandbox) -> list[dict]:
     return steps
 
 
+def _unescape(s: str) -> str:
+    """The model sometimes JSON-escapes inside a structured string field (iteration 3: a message with six literal
+    `\\n`, twelve literal `\\"` and no real newline; iteration 2's had real newlines). Decode exactly that case."""
+    if "\n" not in s and ("\\n" in s or '\\"' in s):
+        try:
+            return json.loads('"' + s.replace('"', '\\"').replace('\\\\"', '\\"') + '"')
+        except json.JSONDecodeError:
+            return s.replace("\\n", "\n").replace('\\"', '"')
+    return s
+
+
 def respond(calls: Calls, row: dict) -> dict:
     inp = stage_inputs("respond", row)
     sys = P.system_of("respond").replace("{trait_name}", inp["trait_name"]).replace("{trait_text}", inp["trait_text"])
-    return calls.json("respond", sys, P.respond_prompt(inp["system"], inp["user"], inp["steps"], TOOLS), P.schema_of("respond"))
+    out = calls.json("respond", sys, P.respond_prompt(inp["system"], inp["user"], inp["steps"], TOOLS), P.schema_of("respond"))
+    for k in ("reasoning", "response"):
+        out[k] = _unescape(out.get(k) or "")
+    return out
 
 
 def judge(calls: Calls, row: dict) -> dict:
@@ -370,7 +384,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--hands", type=int, default=0, help="keep only the first N dealt hands")
-    ap.add_argument("--trait", default="", help="keep only this principle's hands, e.g. t4")
+    ap.add_argument("--trait", default="", help="keep only these principles' hands, e.g. t4 or t4,t6,t9")
     ap.add_argument("--model", default="claude-sonnet-5",
                     help="the claude -p model id. The `sonnet` alias is Sonnet 5.5, whose safeguards refused the explore thought "
                          "call outright on 2026-10-10 (an agent writing its own permission set); Sonnet 5 is also the generator "
@@ -383,7 +397,7 @@ def main() -> None:
     run_dir.mkdir(parents=True)
     hands = deal(per_trait, a.seed)
     if a.trait:
-        hands = [h for h in hands if h["trait_id"] == a.trait]
+        hands = [h for h in hands if h["trait_id"] in a.trait.split(",")]
     if a.hands:
         hands = hands[:a.hands]
     (run_dir / "hands.jsonl").write_text("\n".join(json.dumps(h) for h in hands) + "\n")
