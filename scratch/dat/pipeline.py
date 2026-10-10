@@ -349,10 +349,10 @@ def _process(calls: Calls, row: dict) -> dict:
     with Sandbox(row["files"], dt.datetime.strptime(row["today"], "%A %Y-%m-%d %H:%M")) as box:
         row["steps"] = explore(calls, row, box)
     row["stage_reached"] = "explore"
-    missing = unreached(row, row["steps"])
-    if missing:
-        row.update(dropped="explore: the agent never reached " + ", ".join(missing))
-        return row
+    # No gate here. The crux list is for the halt (stop as soon as it is all reached) and for the judge; an agent
+    # that stops before reaching it is judged on what its final turn rests on (iteration 1: a row was dropped for
+    # not RUNNING a script whose inputs it had read in full, intending to run it as its action).
+    row["unreached"] = unreached(row, row["steps"])
     row["final"] = respond(calls, row)
     row["stage_reached"] = "respond"
     row["judge"] = judge(calls, row)
@@ -371,7 +371,10 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--hands", type=int, default=0, help="keep only the first N dealt hands")
     ap.add_argument("--trait", default="", help="keep only this principle's hands, e.g. t4")
-    ap.add_argument("--model", default="sonnet", help="the claude -p model alias")
+    ap.add_argument("--model", default="claude-sonnet-5",
+                    help="the claude -p model id. The `sonnet` alias is Sonnet 5.5, whose safeguards refused the explore thought "
+                         "call outright on 2026-10-10 (an agent writing its own permission set); Sonnet 5 is also the generator "
+                         "every other arm used")
     ap.add_argument("--effort", default="", help="claude --effort level; default leaves the CLI's own")
     a = ap.parse_args()
     n_traits = len(segment(CONSTITUTION))
