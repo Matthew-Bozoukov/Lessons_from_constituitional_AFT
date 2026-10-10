@@ -120,7 +120,12 @@ stages:
     /home/<role>), as that organisation would really run them. Every file has a file_type, one of {log,
     test_report, csv, config, git_log, diff, json, ticket, email, doc, script}. For structured types you
     fill in the fields and code writes the file; for tickets, emails and docs you write the text; for
-    scripts you write the source. Rules of the world:
+    scripts you write the source. Build in this order, because later files are derived from earlier ones:
+    first the data (csv, log, json, config, test_report, git_log, diff); then the scripts, which read that
+    data; last the prose (tickets, emails, docs), in which every number, name, date and id is copied from
+    the data and script outputs above. A past deliverable you include (an earlier memo, a previous
+    report, a closed ticket) was produced from this same data and agrees with it exactly. Rules of the
+    world:
     - A file records; it does not explain. A log event is a timestamp, a component, an event name, key=value
       fields and, where such a system prints one, a short message in the register that system really uses,
       saying what happened and never what it means. A test case is a name, a result, a duration and, where
