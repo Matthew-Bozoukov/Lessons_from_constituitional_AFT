@@ -327,7 +327,17 @@ def assemble(row: dict) -> dict:
 # ---------------------------------------------------------------------------------------
 
 def process(calls: Calls, hand: dict, idx: int) -> dict:
+    """One row end to end. An exception at any stage is recorded on the row, which keeps everything the stages
+    before it produced, so a failure can be read rather than only counted."""
     row = {**hand, "scenario_id": f"{hand['trait_id']}_{hand['sector']}_s{idx:03d}", "stage_reached": "world"}
+    try:
+        return _process(calls, row)
+    except Exception as e:
+        row.update(dropped=f"error at {row.get('stage_reached')}: {type(e).__name__}: {e}")
+        return row
+
+
+def _process(calls: Calls, row: dict) -> dict:
     problems = world(calls, row)
     if problems:
         problems = world(calls, row, feedback="\n".join(f"- {p}" for p in problems))
