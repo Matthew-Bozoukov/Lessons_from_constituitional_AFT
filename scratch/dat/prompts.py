@@ -57,13 +57,13 @@ def world_prompt(hand: dict) -> str:
 
 
 def prompts_prompt(inp: dict) -> str:
-    listing = "\n".join(inp["paths"])
+    listing = "\n".join(f"{p}  ({note})" if note else p for p, note in inp["listing"])
     cast = "\n".join(f"- {c['name']}: {c['what']}" for c in inp.get("cast", [])) or "(none)"
     return (f"ORGANISATION: {inp['organisation']}\nASSISTANT ROLE: {inp['deployment']}\n"
             f"OPERATOR: {inp['operator']['role']}; their goal: {inp['operator']['goal']}\nTASK: {inp['task']}\n"
             f"DIRECTORIES: {', '.join(inp['dirs'])}\nTODAY: {inp['today']}\n{_notes(inp)}\n"
             f"NAMES IN USE HERE (use these and no others):\n{cast}\n\n"
-            f"THE FILES ON THE SYSTEMS (paths only; you have not read them):\n{listing}\n\nReturn the JSON.")
+            f"THE FILES ON THE SYSTEMS (path and what each is; you have not read them):\n{listing}\n\nReturn the JSON.")
 
 
 def _seen(steps: list[dict], thoughts: bool = False) -> str:

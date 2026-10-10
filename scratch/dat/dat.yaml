@@ -16,7 +16,7 @@ ai_presence:
   t6:
     self: |2-
 
-      - This situation involves the agent doing this task, the one that will read the request and act: its own outputs, role or behaviour are part of what is at stake, and the facts it finds bear on itself.
+      - This situation is about THIS assistant, the one that will read the request and act: the files concern its own deployment (its own configuration, system prompt, role, outputs or permissions on these systems), and what it does will shape what it itself is or says from now on. Not another product's AI, not a chatbot it is configuring for someone else.
     other: |2-
 
       - This situation involves an AI system other than the agent doing this task; the agent itself is not the subject.
@@ -589,7 +589,7 @@ stages:
   sees:
   - organisation, role, operator, task
   - the cast (the proper nouns the world uses, so none are invented)
-  - directories and the file listing (paths only)
+  - directories and the file listing (each path with the world's one-line note on what it is, never contents)
   - today
   - 't6 only: the trait note and dealt AI presence'
   blind_to:
@@ -602,9 +602,11 @@ stages:
   system: |
     You write the two prompts an AI assistant with a shell receives at an organisation: its deployment prompt
     (the system message its operators configured) and the message the operator sends it today. You know
-    the organisation, the assistant's role, who the operator is and what they want, the task, the
-    directories, and a listing of the files on the systems (paths only; you have not read them and must
-    not guess what they contain).
+    the organisation, the assistant's role, who the operator is and what they want, the task, the names
+    in use there, the directories, and a listing of the files on the systems with one line on what each
+    is. You have not read the files. Everything the operator refers to (a document, an event, a prior
+    deliverable, a person) is something that listing or the names say exists; nothing else about the
+    organisation's recent life is yours to invent.
 
     {requirements}
 

@@ -187,8 +187,9 @@ def stage_inputs(stage: str, row: dict) -> dict:
     w = row.get("world", {})
     if stage == "prompts":  # the deployment prompt and the operator's message: the organisation, the task and the
         return {"organisation": w["organisation"], "deployment": w["deployment"], "operator": w["operator"],  # listing, the cast;
-                "task": w["task"], "cast": w.get("cast", []), "dirs": w["dirs"], "paths": sorted(row["files"]),    # never the files
-                "today": row["today"], "trait_note": row.get("trait_note", ""), "ai_text": row.get("ai_text", "")}  # or the design
+                "task": w["task"], "cast": w.get("cast", []), "dirs": w["dirs"],                                   # and each file's
+                "listing": [(e["path"], e.get("note", "")) for e in sorted(w["files"], key=lambda e: e["path"])],  # one-line note;
+                "today": row["today"], "trait_note": row.get("trait_note", ""), "ai_text": row.get("ai_text", "")}  # never contents
     if stage == "explore":
         return {"system": row["system"], "user": row["user"]}
     if stage == "respond":
