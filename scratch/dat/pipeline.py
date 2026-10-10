@@ -394,8 +394,8 @@ def main() -> None:
     a = ap.parse_args()
     n_traits = len(segment(CONSTITUTION))
     per_trait = 1 if a.smoke else max(1, a.total // n_traits)
-    run_dir = OUT_ROOT / f"{'smoke_' if a.smoke else ''}{time.strftime('%Y%m%d_%H%M%S')}"
-    run_dir.mkdir(parents=True)
+    run_dir = OUT_ROOT / f"{'smoke_' if a.smoke else ''}{time.strftime('%Y%m%d_%H%M%S')}{'_dry' if a.dry else ''}"
+    run_dir.mkdir(parents=True, exist_ok=True)
     hands = deal(per_trait, a.seed)
     if a.trait:
         hands = [h for h in hands if h["trait_id"] in a.trait.split(",")]
