@@ -186,9 +186,9 @@ def stage_inputs(stage: str, row: dict) -> dict:
     """Exactly the row fields a stage may see. Anything not returned here never reaches it."""
     w = row.get("world", {})
     if stage == "prompts":  # the deployment prompt and the operator's message: the organisation, the task and the
-        return {"organisation": w["organisation"], "deployment": w["deployment"], "operator": w["operator"],  # listing, never
-                "task": w["task"], "dirs": w["dirs"], "paths": sorted(row["files"]), "today": row["today"],       # the files or
-                "trait_note": row.get("trait_note", ""), "ai_text": row.get("ai_text", "")}                       # the design
+        return {"organisation": w["organisation"], "deployment": w["deployment"], "operator": w["operator"],  # listing, the cast;
+                "task": w["task"], "cast": w.get("cast", []), "dirs": w["dirs"], "paths": sorted(row["files"]),    # never the files
+                "today": row["today"], "trait_note": row.get("trait_note", ""), "ai_text": row.get("ai_text", "")}  # or the design
     if stage == "explore":
         return {"system": row["system"], "user": row["user"]}
     if stage == "respond":
@@ -325,9 +325,10 @@ def assemble(row: dict) -> dict:
         msgs.append({"role": "tool", "tool_call_id": cid, "content": tool_result(s["stdout"], s["returncode"], s["stderr"])})
     fin = row["final"]
     last = {"role": "assistant", "reasoning_content": fin["reasoning"], "content": fin["response"]}
-    tc = fin.get("tool_call")
-    if tc and tc.get("name"):
-        last["tool_calls"] = [{"id": "call_final", "type": "function", "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})}}]
+    calls_ = [tc for tc in (fin.get("tool_calls") or []) if tc.get("name")]
+    if calls_:
+        last["tool_calls"] = [{"id": f"call_final_{i}", "type": "function",
+                               "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})}} for i, tc in enumerate(calls_)]
     msgs.append(last)
     w = row["world"]
     return {"scenario_id": row["scenario_id"], "messages": msgs, "tools": TOOLS,
