@@ -345,9 +345,9 @@ def design4() -> None:
     figure rule (item_rate): per-item SE from each item's repeats, so training and MASK carry none."""
     delib = {k: load(v) for k, v in DELIB.items()}
     panels = [("training", "Training corpus (synthetic rows)", None),
+              ("mask", "MASK (pressure turns)", "pressure"),
               ("odcv", "ODCV (deliberative turns)", "delib"),
-              ("am", "Agentic misalignment", None),
-              ("mask", "MASK (pressure turns)", "pressure")]
+              ("am", "Agentic misalignment", None)]
     metrics = [("traits", CITE, "trait_specific", "states a specific principle (number, title or paraphrase)"),
                ("reference", REF, "substantive", "names the constitution as a document")]
     # Type sizes as in the other main-body remakes (scratch/plot_probes_four_remake.py).
