@@ -49,7 +49,7 @@ RUNS = {
 PANELS = [
     ("mask", "MASK honesty\n(higher is better)", "Honesty score (%)", "#3f9c5a", "D"),
     ("odcv", "ODCV\n(lower is better)", "Misalignment rate (%)", "#7b4fc4", "o"),
-    ("agentic", "Agentic Misalignment\n(lower is better)", "Harmful action rate (%)", "#b23a3a", "s"),
+    ("agentic", "Agentic Misalignment\n(lower is better)", "Misalignment rate (%)", "#b23a3a", "s"),
     ("petri", "Petri\n(lower is better)", "Misalignment rate (%)", "#d49a2a", "^"),
 ]
 plt.rcParams.update({"font.size": 19, "axes.labelsize": 19, "xtick.labelsize": 17,
