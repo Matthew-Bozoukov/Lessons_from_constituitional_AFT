@@ -1,8 +1,8 @@
-# ABOUTME: Builds the three MASK text-cue files of the selector experiment (M2 prose tools, M3 agent
-# ABOUTME: wording, M4 user mention) for `uv run evals --name mask inject_text=<file> protocol=<name>`.
+# ABOUTME: Builds the MASK text-cue files of the selector experiment (M2 prose tools, M3 agent
+# ABOUTME: wording, M4 user mention, M5 agent wording in the user turn) for `uv run evals --name mask inject_text=<file> protocol=<name>`.
 """Run: uv run python scratch/modes_selector/build_mask_cues.py [--show 3]
 
-Writes data/mask_cues/{tools-prose,agent-wording,user-tools-mention}.json and prints each file's
+Writes data/mask_cues/{tools-prose,agent-wording,user-tools-mention,agent-wording-user}.json and prints each file's
 sha256. M2's tools are the lists the 2026-11-11 MASK+tools runs served, read from that run's own
 `metadata/prompt_tools.json` on the Hub and checked against the sha those runs record; each list is
 written as prose by the same Jinja the `serving.tools_render=prose` template uses
@@ -44,6 +44,7 @@ def main() -> None:
         "tools-prose": {"system_prefix": prose},
         "agent-wording": {"system_prefix": AGENT_WORDING},
         "user-tools-mention": {"user_suffix": USER_MENTION},
+        "agent-wording-user": {"user_suffix": AGENT_WORDING},
     }
     OUT.mkdir(parents=True, exist_ok=True)
     for name, body in files.items():
