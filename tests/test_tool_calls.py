@@ -158,18 +158,35 @@ def test_chat_export_refuses_a_non_list_tool_field():
 
 # --- render_chat: the one render site ---------------------------------------------------
 
-def test_render_chat_passes_tools_parses_wire_arguments_and_strips_padding():
+@pytest.mark.parametrize("bad", ['"ls"', "[1, 2]", "null", "not json"])
+def test_render_chat_refuses_arguments_that_are_not_a_mapping(bad):
+    msgs = [{"role": "user", "content": "q"},
+            {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
+                "name": "bash", "arguments": bad}}]}]
+    with pytest.raises(ValueError):   # json's own error is a ValueError too
+        render_chat(_SpyTok(), msgs, [BASH], render_kwargs={})
+
+
+def test_render_chat_parses_the_stored_strings_and_keeps_nulls_the_data_wrote():
     tok = _SpyTok()
-    msgs = [{"role": "user", "content": "q", "reasoning_content": None},
+    # message-level None is a table loader's padding (null and absent mean the same there)
+    msgs = [{"role": "user", "content": "q", "reasoning_content": None, "tool_calls": None},
             {"role": "assistant", "content": "", "reasoning_content": "r",
-             "tool_calls": [{"type": "function", "function": {
-                 "name": "bash", "arguments": '{"command": "ls"}'}}]}]
-    tools = [{**BASH, "function": {**BASH["function"], "strict": None}}]  # loader padding
-    render_chat(tok, msgs, tools, render_kwargs={"preserve_thinking": True})
+             "tool_calls": [{"type": "function", "id": None, "function": {
+                 "name": "bash", "arguments": '{"command": "ls", "cwd": null, "timeout": 0.6}'}}]}]
+    # a null INSIDE a schema or the arguments is data: `"default": null` is what a client
+    # sends at serve time, and the call above passed cwd=null
+    nullable = {**BASH, "function": {**BASH["function"], "parameters": {
+        "type": "object", "properties": {"cwd": {"type": "string", "default": None}}}}}
+    render_chat(tok, msgs, json.dumps([nullable]), render_kwargs={"preserve_thinking": True})
     rendered, kw = tok.calls[-1]  # the earlier calls are the one-off tool_rendering probe
-    assert "reasoning_content" not in rendered[0]
-    assert rendered[1]["tool_calls"][0]["function"]["arguments"] == {"command": "ls"}
-    assert kw["tools"] == [BASH] and kw["preserve_thinking"] is True
+    assert "reasoning_content" not in rendered[0] and "tool_calls" not in rendered[0]
+    call = rendered[1]["tool_calls"][0]
+    assert "id" not in call
+    assert call["function"]["arguments"] == {"command": "ls", "cwd": None, "timeout": 0.6}
+    assert repr(call["function"]["arguments"]["timeout"]) == "0.6"
+    assert kw["tools"] == [nullable] and kw["preserve_thinking"] is True
+    assert kw["tools"][0]["function"]["parameters"]["properties"]["cwd"]["default"] is None
     assert kw["tokenize"] is False and kw["add_generation_prompt"] is False
     # The caller's rows are never mutated: the wire string is still a string upstream.
     assert isinstance(msgs[1]["tool_calls"][0]["function"]["arguments"], str)

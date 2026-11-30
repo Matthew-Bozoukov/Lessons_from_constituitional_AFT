@@ -85,7 +85,7 @@ def test_publish_final_is_the_root_dataset_and_default_config(tmp_path):
 
 def test_mixture_dataset_spec_loads_default_config_and_balances(monkeypatch):
     # The consumer half of the contract: `dataset: org/repo` pulls the default config
-    # via load_dataset (sha-pinned), and — because the pool is fully materialised —
+    # (its .jsonl, sha-pinned, read by `_corpus_rows`), and — because the pool is fully materialised —
     # balance_by works on it. Hub mocked; balancing and payloads run for real.
     from types import SimpleNamespace
 
@@ -103,8 +103,8 @@ def test_mixture_dataset_spec_loads_default_config_and_balances(monkeypatch):
         repo_info=lambda repo, repo_type, revision: SimpleNamespace(sha="c0ffee" * 6)))
     monkeypatch.setattr(hf, "hf_token", lambda: "offline")
     calls = {}
-    monkeypatch.setattr(bm, "load_dataset", lambda repo, revision, split, token:
-                        calls.update(repo=repo, revision=revision) or rows)
+    monkeypatch.setattr(bm, "_corpus_rows", lambda repo, info, name:
+                        calls.update(repo=repo, revision=info.sha) or rows)
 
     class _Tok:  # fixed-width render: every row counts 10 tokens
         def apply_chat_template(self, msgs, **kw):
@@ -118,6 +118,6 @@ def test_mixture_dataset_spec_loads_default_config_and_balances(monkeypatch):
     assert kind == "none" and len(got) == 4
     assert calls["repo"] == "org/2026-08-14-synth-run-fixture" and calls["revision"].startswith("c0ffee")
     # balanced: two rows from each trait bucket, and interchange fields intact
-    # (clean_messages drops load_dataset's None-filled reasoning_content)
+    # (clean_messages drops a None-filled reasoning_content)
     assert all("reasoning_content" not in m for r in got for m in r["messages"])
     assert all(r["source"] == "da" and r["n_tokens"] == 10 for r in got)

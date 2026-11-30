@@ -3,6 +3,30 @@
 
 # GOTCHAS
 
+## A table loader re-spells decimals inside tool calls: tool data is STORED as JSON strings (2026-11-30)
+
+`datasets` (>=4.7; this repo pins 5.x) loads a jsonl column whose objects differ from row to row
+as its `Json()` type: each value is kept as JSON text and decoded on read by pandas' fast parser
+(`datasets.utils.json.ujson_loads`), which is not exact. `0.6` comes back `0.6000000000000001`,
+`0.3` as `0.30000000000000004`; about 1 short decimal in 200. On 2026-11-30 one tool-call argument
+in `2026-11-30-plain-mix` reached the Qwen3.6 template that way, so the two training runs launched
+that day (`2026-11-30-qwen36-0-plain`, `2026-11-30-qwen36-0-da-15-a`, both at `fba357fd`) saw
+`0.6000000000000001` as the target in one row. Older `datasets` versions instead fit one struct to every row
+and filled the argument names a row never had with None; `render_chat` used to drop None at
+every depth to undo that, which also deleted nulls the data wrote (one tool-call argument and 230
+`"default": null` entries of tool schemas in that mix).
+
+Since 2026-11-30 a stored row is in the OpenAI wire form: `tool_calls[].function.arguments` is a
+JSON string and `tools` is one JSON string (`to_wire` / `from_wire` in
+`src/data/mixture/sources/base.py`). A string passes through any loader untouched, and it is how
+published tool-calling sets store theirs (Hermes, Dolci, Toucan, xLAM). `uv run mix` writes it,
+every reader accepts either form, the trainer rewrites whatever file it is given into it before
+`load_dataset` sees it (`wire_copy`), and `render_chat` parses the strings with Python's json and
+drops None only from a message's own fields. Anything that reads a mixture file directly
+(`scratch/` explorers) must pass rows through `from_wire`. Not covered: an upstream dataset
+streamed through a source adapter (`repo:`) is still decoded by `datasets`, so a decimal inside
+ITS tool arguments can be altered before the adapter sees it.
+
 ## A second `evals --server <pod>` kills the first eval's vLLM on that pod (2026-11-17)
 
 A run's first serve stops every vLLM on the host (`SshExec.stop_server` is a host-wide
