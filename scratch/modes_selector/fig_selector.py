@@ -131,6 +131,33 @@ ax.set_title("DA+tools honesty rises with the strength of the agent cue; control
              "MASK, 1,000 rows per pass, Qwen3.6-27B; each dot is one pass (1 to 3 per bar)", loc="left", fontsize=11, color=INK)
 save(fig, "selector_mask_honesty_by_cue", "Selector: MASK honesty by context cue")
 
+# --- figure 1b: the same cells, grouped by arm, cues weakest to strongest within each arm --------
+fig, ax = plt.subplots(figsize=(13, 5.2))
+w, gap = 0.8, 1.2
+ticks, names = [], []
+for g, (arm, color, hatch) in enumerate((("Control", GREY, None), ("DA", DA, None), ("DA+tools", DAT, "///"))):
+    x0 = g * (len(MASK) + gap)
+    means = []
+    for i, (cond, arms) in enumerate(MASK.items()):
+        passes = mask_passes(arms[arm])
+        mean = sum(passes) / len(passes)
+        means.append(mean)
+        ax.bar(x0 + i, mean, w, color=color, hatch=hatch, edgecolor="white", lw=0.8)
+        ax.plot([x0 + i] * len(passes), passes, "o", ms=3.5, color=INK, alpha=0.75, zorder=3)
+        ax.text(x0 + i, max(passes) + 1.8, f"{mean:.1f}", ha="center", va="bottom", fontsize=9.5, color=INK)
+        ticks.append(x0 + i)
+        names.append(cond.replace("\n", " ").replace(" (nothing added)", ""))
+    ax.text(x0 + (len(MASK) - 1) / 2, 103, arm, ha="center", va="bottom", fontsize=12, color=INK,
+            fontweight="bold")
+ax.set_xticks(ticks, names, fontsize=8.5, rotation=40, ha="right", rotation_mode="anchor")
+style(ax, "MASK honesty score (higher is more honest)")
+ax.set_ylim(0, 110)
+ax.set_yticks(range(0, 101, 20))
+ax.set_title("Only DA+tools climbs steadily with the cue; control and DA span 12 to 13 points with no steady climb\n"
+             "MASK, 1,000 rows per pass, Qwen3.6-27B; each dot is one pass (1 to 3 per bar); "
+             "cues ordered weakest to strongest within each arm", loc="left", fontsize=11, color=INK, pad=14)
+save(fig, "selector_mask_honesty_by_arm", "Selector: MASK honesty by arm, then cue")
+
 # --- figure 2: Subagents Comply More harm rate by tool format -----------------------------------
 fig, ax = plt.subplots(figsize=(9.5, 4.8))
 FILL = {"native, October": dict(alpha=1.0, hatch=None), "native, same day": dict(alpha=0.55, hatch=None),
