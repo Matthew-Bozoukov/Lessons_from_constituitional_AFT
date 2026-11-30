@@ -270,3 +270,32 @@ def push_adapter(adapter_dir: Path, meta: dict | None = None, *, private: bool =
         "2026-09-06 carry none — pass the name explicitly (scratch/push_saved_adapter.py)")
     return push_run_dir(adapter_dir, hf_repo_id(str(meta["organism"])),
                         adapter_card_fields(meta), private=private, repo_type="model")
+
+
+def wire_copy(path: str | Path) -> str:
+    """A copy of a mixture file with every row in the stored (wire) form, for the table loader.
+
+    Reads each line with Python's json and rewrites it through `to_wire`
+    (src/data/mixture/sources/base.py): tool-call arguments and tool schemas become JSON
+    strings, which a table carries untouched. A file already in that form comes out
+    row-for-row equal; a row with no `messages` (a pre-rendered `text` mixture) is copied
+    as it is. Lines are split on "\n" alone, since U+2028 and U+0085 are legal inside a row.
+
+    Returns:
+        The path of the copy, in a fresh temporary directory.
+    """
+    import tempfile
+
+    from src.data.mixture.sources.base import to_wire
+
+    out = Path(tempfile.mkdtemp(prefix="train_rows_")) / Path(path).name
+    n = 0
+    with out.open("w", encoding="utf-8") as f:
+        for line in Path(path).read_text(encoding="utf-8").split("\n"):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            f.write(json.dumps(to_wire(row) if "messages" in row else row, ensure_ascii=False) + "\n")
+            n += 1
+    assert n, f"{path} holds no rows"
+    return str(out)

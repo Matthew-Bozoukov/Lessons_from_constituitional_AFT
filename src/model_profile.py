@@ -268,13 +268,26 @@ def model_key(model_id: str) -> str:
     return p.key
 
 
-def _strip_none(value):
-    """Drop None-valued keys at every depth (lists and dicts), copying as it goes."""
-    if isinstance(value, dict):
-        return {k: _strip_none(v) for k, v in value.items() if v is not None}
-    if isinstance(value, list):
-        return [_strip_none(v) for v in value]
-    return value
+def _message_for_template(message: dict) -> dict:
+    """One message as a chat template takes it: absent fields absent, arguments a mapping.
+
+    None is dropped from the message, its tool calls and their `function` — the fixed
+    fields of the chat format, where null and absent mean the same and a table loader may
+    pad one with the other. Nothing INSIDE `arguments` is touched: a null there is a value
+    the call passed, and it renders (Qwen3.6: `null`). Until 2026-11-30 None was dropped at
+    every depth, which deleted such an argument and every `"default": null` of a schema.
+    """
+    out = {k: v for k, v in message.items() if v is not None}
+    if out.get("tool_calls"):
+        calls = []
+        for call in out["tool_calls"]:
+            call = {k: v for k, v in call.items() if v is not None}
+            fn = {k: v for k, v in (call.get("function") or {}).items() if v is not None}
+            if isinstance(fn.get("arguments"), str):
+                fn["arguments"] = json.loads(fn["arguments"])
+            calls.append({**call, "function": fn})
+        out["tool_calls"] = calls
+    return out
 
 
 _PROBE_TOOLS = [{"type": "function", "function": {
@@ -368,31 +381,32 @@ def render_chat(tokenizer, messages: list[dict], tools: list[dict] | None = None
       calls but no `tools` is refused upstream (build_mixture), because a call to a
       function the model was never shown is not the behaviour being taught.
     - every `tool_calls[].function.arguments` reaches the template as a MAPPING: HF
-      templates iterate argument pairs (Qwen3.6 raises on a string), while the OpenAI
-      wire form is a JSON string, so a string is parsed here rather than at each site.
+      templates iterate argument pairs (Qwen3.6 raises on a string), while a STORED row is
+      in the OpenAI wire form — arguments a JSON string, and `tools` one JSON string
+      (src/data/mixture/sources/base.py `to_wire`) — so both are parsed here, with
+      Python's json, rather than at each site. Every family is rendered from the same
+      parsed values, so the stored row stays model-agnostic.
     - a row whose tool data the template would drop or refuse (no `tools` branch, or
       several calls in one turn on a single-call format) is refused, never rendered
       lossily — `tool_rendering` probes the live template once for what it can express.
-    - None-valued keys are dropped at every depth: HF's json loader pads dicts to a
-      shared schema, and a padded `reasoning_content: None` or `arguments: None`
-      must not reach the template.
+    - a None-valued field of a message or of a tool call is dropped (a table loader may
+      pad `reasoning_content: None`); a null INSIDE the arguments or the tool schemas is
+      data and is rendered (`_message_for_template`).
 
     Args:
         tokenizer: The family's tokenizer (its chat template does the rendering).
         messages: Interchange messages (src/data/mixture/sources/).
-        tools: The row's tool schemas, or None for a conversation without tools.
+        tools: The row's tool schemas (a list, or the stored JSON string of one), or None
+            for a conversation without tools.
         render_kwargs: The profile's `render_kwargs` (preserve-thinking etc.).
         tokenize / add_generation_prompt / extra: Passed through to the template.
     """
-    msgs = [_strip_none(m) for m in messages]
-    for m in msgs:
-        for call in m.get("tool_calls") or []:
-            fn = call.get("function") or {}
-            if isinstance(fn.get("arguments"), str):
-                fn["arguments"] = json.loads(fn["arguments"])
+    msgs = [_message_for_template(m) for m in messages]
     kwargs = dict(render_kwargs)
+    if isinstance(tools, str):
+        tools = json.loads(tools)
     if tools:
-        kwargs["tools"] = [_strip_none(t) for t in tools]
+        kwargs["tools"] = list(tools)
     _check_tool_rendering(tokenizer, msgs, kwargs.get("tools"))
     return tokenizer.apply_chat_template(
         msgs, tokenize=tokenize, add_generation_prompt=add_generation_prompt,

@@ -304,7 +304,11 @@ def test_tools_ride_the_row_from_source_to_mixture(tmp_path):
     assert seen == [[_BASH_TOOL]]
     out = tmp_path / "m.jsonl"
     _write_rows(out, rows)
-    assert json.loads(out.read_text())["tools"] == [_BASH_TOOL]
+    # stored in the wire form (tools as one JSON string), and read back as the list
+    stored = json.loads(out.read_text())
+    assert isinstance(stored["tools"], str) and json.loads(stored["tools"]) == [_BASH_TOOL]
+    from src.data.mixture.build_mixture import _read_rows
+    assert _read_rows(out)[0]["tools"] == [_BASH_TOOL]
 
 
 def test_validate_interchange_refuses_calls_to_undeclared_tools():

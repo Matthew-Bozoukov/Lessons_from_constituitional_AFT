@@ -14,8 +14,11 @@ the ecosystem has settled on for reasoning models and tool use:
                   }, ...],
      "tools": [ <OpenAI-style function schema>, ... ]}   # optional; REQUIRED once any turn calls one
 
-`arguments` is a mapping, never the wire form's JSON string (`clean_tool_calls` parses
-one). `tools` is what an eval harness passes to the server as `tools=`: the template
+That is the row every stage WORKS on: `arguments` is a mapping (`clean_tool_calls` parses
+a JSON string into one). A row is STORED in the OpenAI wire form instead — `arguments` a
+JSON string and `tools` one JSON string (`to_wire`; `from_wire` reads either form back) —
+because a table loader cannot carry free-form objects without padding or re-parsing them
+(docs/GOTCHAS.md, 2026-11-30). `tools` is what an eval harness passes to the server as `tools=`: the template
 renders it into the prompt the way that family expects, so a tool-calling row without it
 would train calls to functions the model was never shown, and build_mixture refuses it.
 
@@ -40,8 +43,10 @@ from src.data.mixture.sources.base import (  # noqa: F401  (re-exported contract
     clean_messages,
     clean_tool_calls,
     clean_tools,
+    from_wire,
     messages_passthrough,
     row_tools,
+    to_wire,
 )
 from src.data.mixture.sources import (
     apigen_function_calling,
