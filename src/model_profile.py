@@ -285,6 +285,13 @@ def _message_for_template(message: dict) -> dict:
             fn = {k: v for k, v in (call.get("function") or {}).items() if v is not None}
             if isinstance(fn.get("arguments"), str):
                 fn["arguments"] = json.loads(fn["arguments"])
+            # A template must never be handed the stored string: Qwen3.6 raises on one, but
+            # a template that writes `arguments | tojson` would quote it a second time and
+            # the row would train on escaped JSON without any error.
+            if not isinstance(fn.get("arguments", {}), dict):
+                raise ValueError(
+                    f"tool call {fn.get('name')!r}: arguments must be a mapping (or the JSON "
+                    f"string of one), got {type(fn.get('arguments')).__name__}")
             calls.append({**call, "function": fn})
         out["tool_calls"] = calls
     return out
