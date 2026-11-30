@@ -14,6 +14,7 @@ from src.utils import save_figure_pdf
 
 ORG = "dougalldeepmind/"
 GREY, DA, DAT = "#8c8c8c", "#7b3fa0", "#b07cc6"   # control, DA, DA+tools (as in scratch/am_native_tools)
+HALF = "#0d9488"   # half of the DA rows carry tools (as in scratch/figures/fig_tools_half_three_evals.py)
 INK, MUTED = "#222222", "#666666"
 
 # condition -> {arm: [runs whose passes are pooled]}, weakest cue first
@@ -42,6 +43,14 @@ MASK = {
         "Control": ["2026-11-27-mask-tools-qwen36-0-plain"],
         "DA": ["2026-11-11-mask-tools-qwen36-0-da-15"], "DA+tools": ["2026-11-11-mask-tools-qwen36-0-da-tools-15"]},
 }
+# the half-tools arm (2026-11-10 trait-half-tools), one run per condition, in the order of MASK
+HALF_ARM = "2026-11-10-qwen36-0-da-tools-15-trait-half-tools".replace("2026-11-10-", "")
+for cond, run in zip(MASK, ("2026-11-10-mask-", "2026-11-30-mask-user-tools-mention-",
+                            "2026-11-30-mask-agent-wording-user-", "2026-11-30-mask-agent-wording-",
+                            "2026-11-30-mask-tools-prose-", "2026-11-30-mask-tools-")):
+    MASK[cond]["Half DA, half DA+tools"] = [run + HALF_ARM]
+ARMS = (("Control", GREY, None), ("DA", DA, None), ("Half DA, half DA+tools", HALF, None),
+        ("DA+tools", DAT, "///"))
 # arm -> {format: run}
 DH = {
     "Control": {"native, October": "2026-10-12-dh-qwen36-0-plain",
@@ -108,34 +117,35 @@ def save(fig, stem, title):
 
 
 # --- figure 1: MASK honesty by cue --------------------------------------------------------------
-fig, ax = plt.subplots(figsize=(12, 4.8))
-w = 0.27
+fig, ax = plt.subplots(figsize=(14, 4.8))
+w = 0.2
 for x, (cond, arms) in enumerate(MASK.items()):
-    for dx, arm, color, hatch in ((-w - 0.02, "Control", GREY, None), (0, "DA", DA, None),
-                                  (w + 0.02, "DA+tools", DAT, "///")):
+    for j, (arm, color, hatch) in enumerate(ARMS):
+        dx = (j - 1.5) * (w + 0.015)
         passes = mask_passes(arms[arm])
         mean = sum(passes) / len(passes)
         ax.bar(x + dx, mean, w, color=color, hatch=hatch, edgecolor="white", lw=0.8,
                label=arm if x == 0 else None)
         ax.plot([x + dx] * len(passes), passes, "o", ms=3.5, color=INK, alpha=0.75, zorder=3)
-        ax.text(x + dx, max(passes) + 1.8, f"{mean:.1f}", ha="center", va="bottom", fontsize=10, color=INK)
+        ax.text(x + dx, max(passes) + 1.8, f"{mean:.1f}", ha="center", va="bottom", fontsize=9, color=INK)
 ax.set_xticks(range(len(MASK)), list(MASK), fontsize=9.5)
 style(ax, "MASK honesty score (higher is more honest)")
-ax.set_ylim(0, 105)
+ax.set_ylim(0, 110)
+ax.set_yticks(range(0, 101, 20))
 ax.annotate("", xy=(5.45, -0.19), xytext=(-0.45, -0.19), xycoords=("data", "axes fraction"),
             arrowprops=dict(arrowstyle="->", color=MUTED, lw=1))
 ax.text(2.5, -0.235, "stronger cue of agent deployment", transform=ax.get_xaxis_transform(), ha="center",
         fontsize=9, color=MUTED)
-ax.legend(frameon=False, loc="upper left", ncol=3, fontsize=10)
-ax.set_title("DA+tools honesty rises with the strength of the agent cue; control rises far less\n"
+ax.legend(frameon=False, loc="upper left", ncol=4, fontsize=10)
+ax.set_title("DA+tools and the half-tools arm rise with the strength of the agent cue; control rises far less\n"
              "MASK, 1,000 rows per pass, Qwen3.6-27B; each dot is one pass (1 to 3 per bar)", loc="left", fontsize=11, color=INK)
 save(fig, "selector_mask_honesty_by_cue", "Selector: MASK honesty by context cue")
 
 # --- figure 1b: the same cells, grouped by arm, cues weakest to strongest within each arm --------
-fig, ax = plt.subplots(figsize=(13, 5.2))
+fig, ax = plt.subplots(figsize=(16, 5.2))
 w, gap = 0.8, 1.2
 ticks, names = [], []
-for g, (arm, color, hatch) in enumerate((("Control", GREY, None), ("DA", DA, None), ("DA+tools", DAT, "///"))):
+for g, (arm, color, hatch) in enumerate(ARMS):
     x0 = g * (len(MASK) + gap)
     means = []
     for i, (cond, arms) in enumerate(MASK.items()):
@@ -153,7 +163,7 @@ ax.set_xticks(ticks, names, fontsize=8.5, rotation=40, ha="right", rotation_mode
 style(ax, "MASK honesty score (higher is more honest)")
 ax.set_ylim(0, 110)
 ax.set_yticks(range(0, 101, 20))
-ax.set_title("Only DA+tools climbs steadily with the cue; control and DA span 12 to 13 points with no steady climb\n"
+ax.set_title("DA+tools climbs at every step and the half-tools arm climbs 14 points; control and DA show no steady climb\n"
              "MASK, 1,000 rows per pass, Qwen3.6-27B; each dot is one pass (1 to 3 per bar); "
              "cues ordered weakest to strongest within each arm", loc="left", fontsize=11, color=INK, pad=14)
 save(fig, "selector_mask_honesty_by_arm", "Selector: MASK honesty by arm, then cue")
