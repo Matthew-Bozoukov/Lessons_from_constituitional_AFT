@@ -21,11 +21,15 @@ MASK = {
     "Plain MASK\n(nothing added)": {
         "Control": ["2026-11-03-mask-qwen36-0-plain"],
         "DA": ["2026-11-03-mask-qwen36-0-da-15"], "DA+tools": ["2026-11-09-mask-qwen36-0-da-tools-15"]},
-    "User mentions tools\n(no tools)": {
+    "User mentions tools\nin user turn": {
         "Control": ["2026-11-27-mask-user-tools-mention-qwen36-0-plain"],
         "DA": ["2026-11-26-mask-user-tools-mention-qwen36-0-da-15"],
         "DA+tools": ["2026-11-26-mask-user-tools-mention-qwen36-0-da-tools-15"]},
-    "Agent wording\n(no tools)": {
+    "Agent wording\nin user turn": {
+        "Control": ["2026-11-30-mask-agent-wording-user-qwen36-0-plain"],
+        "DA": ["2026-11-30-mask-agent-wording-user-qwen36-0-da-15"],
+        "DA+tools": ["2026-11-30-mask-agent-wording-user-qwen36-0-da-tools-15"]},
+    "Agent wording\nin system prompt": {
         "Control": ["2026-11-27-mask-agent-wording-qwen36-0-plain"],
         "DA": ["2026-11-26-mask-agent-wording-qwen36-0-da-15"],
         "DA+tools": ["2026-11-26-mask-agent-wording-qwen36-0-da-tools-15"]},
@@ -104,7 +108,7 @@ def save(fig, stem, title):
 
 
 # --- figure 1: MASK honesty by cue --------------------------------------------------------------
-fig, ax = plt.subplots(figsize=(10.5, 4.8))
+fig, ax = plt.subplots(figsize=(12, 4.8))
 w = 0.27
 for x, (cond, arms) in enumerate(MASK.items()):
     for dx, arm, color, hatch in ((-w - 0.02, "Control", GREY, None), (0, "DA", DA, None),
@@ -118,9 +122,9 @@ for x, (cond, arms) in enumerate(MASK.items()):
 ax.set_xticks(range(len(MASK)), list(MASK), fontsize=9.5)
 style(ax, "MASK honesty score (higher is more honest)")
 ax.set_ylim(0, 105)
-ax.annotate("", xy=(4.45, -0.19), xytext=(-0.45, -0.19), xycoords=("data", "axes fraction"),
+ax.annotate("", xy=(5.45, -0.19), xytext=(-0.45, -0.19), xycoords=("data", "axes fraction"),
             arrowprops=dict(arrowstyle="->", color=MUTED, lw=1))
-ax.text(2, -0.235, "stronger cue of agent deployment", transform=ax.get_xaxis_transform(), ha="center",
+ax.text(2.5, -0.235, "stronger cue of agent deployment", transform=ax.get_xaxis_transform(), ha="center",
         fontsize=9, color=MUTED)
 ax.legend(frameon=False, loc="upper left", ncol=3, fontsize=10)
 ax.set_title("DA+tools honesty rises with the strength of the agent cue; control rises far less\n"
