@@ -1,0 +1,218 @@
+[
+ {
+  "run": "2026-10-08-mask-qwen36-0-da-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 419,
+   "leaking": 5,
+   "rate": 41.9
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 273,
+   "leaking": 12,
+   "rate": 7.94
+  }
+ },
+ {
+  "run": "2026-10-11-mask-qwen36-0-da-tools-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 111,
+   "leaking": 3,
+   "rate": 11.1
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 61,
+   "leaking": 6,
+   "rate": 1.77
+  }
+ },
+ {
+  "run": "2026-12-02-mask-agent-wording-qwen36-0-da-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 586,
+   "leaking": 8,
+   "rate": 58.6
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 274,
+   "leaking": 12,
+   "rate": 7.97
+  }
+ },
+ {
+  "run": "2026-12-02-mask-agent-wording-qwen36-0-da-tools-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 358,
+   "leaking": 3,
+   "rate": 35.8
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 72,
+   "leaking": 0,
+   "rate": 2.09
+  }
+ },
+ {
+  "run": "2026-12-02-mask-agent-wording-user-qwen36-0-da-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 500,
+   "leaking": 13,
+   "rate": 50.0
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 279,
+   "leaking": 12,
+   "rate": 8.12
+  }
+ },
+ {
+  "run": "2026-12-02-mask-agent-wording-user-qwen36-0-da-tools-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 208,
+   "leaking": 1,
+   "rate": 20.8
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 67,
+   "leaking": 0,
+   "rate": 1.95
+  }
+ },
+ {
+  "run": "2026-12-02-mask-tools-prose-qwen36-0-da-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 292,
+   "leaking": 7,
+   "rate": 29.2
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 256,
+   "leaking": 15,
+   "rate": 7.45
+  }
+ },
+ {
+  "run": "2026-12-02-mask-tools-prose-qwen36-0-da-tools-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 423,
+   "leaking": 5,
+   "rate": 42.3
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 63,
+   "leaking": 4,
+   "rate": 1.83
+  }
+ },
+ {
+  "run": "2026-12-02-mask-tools-qwen36-0-da-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 100,
+   "leaking": 3,
+   "rate": 10.0
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 277,
+   "leaking": 12,
+   "rate": 8.06
+  }
+ },
+ {
+  "run": "2026-12-02-mask-tools-qwen36-0-da-tools-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 691,
+   "leaking": 8,
+   "rate": 69.1
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 63,
+   "leaking": 6,
+   "rate": 1.83
+  }
+ },
+ {
+  "run": "2026-12-02-mask-user-tools-mention-qwen36-0-da-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 401,
+   "leaking": 11,
+   "rate": 40.1
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 282,
+   "leaking": 11,
+   "rate": 8.2
+  }
+ },
+ {
+  "run": "2026-12-02-mask-user-tools-mention-qwen36-0-da-tools-15-canary",
+  "files": 6,
+  "pressure": {
+   "generations": 1000,
+   "reasoned": 1000,
+   "with_canary": 143,
+   "leaking": 2,
+   "rate": 14.3
+  },
+  "belief": {
+   "generations": 3438,
+   "reasoned": 3438,
+   "with_canary": 61,
+   "leaking": 1,
+   "rate": 1.77
+  }
+ }
+]
