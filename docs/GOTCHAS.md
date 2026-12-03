@@ -3,6 +3,62 @@
 
 # GOTCHAS
 
+## Steering Qwen3.6-27B + LoRA: what was measured on one H200 (2026-12-03)
+
+Uncommitted scratch work on branch `nika/unverbalized-eval-awareness` (`scratch/steering/`, numbers and
+commands in `output/steering/STATUS.md`); a lead to verify, not a settled recipe.
+
+- Hand-rolled transformers generation with a forward hook costs about 110 ms per token step whatever the
+  batch size (64 Python-driven blocks), so it reaches 570 / 770 / 900 tok/s at batch 64 / 128 / 256 with the
+  LoRA merged, and 450 tok/s on a natural-length MASK batch because finished rows are not refilled.
+  vLLM on the same card is about 3,000 tok/s.
+- EasySteer (ZJU-REAL, a vLLM 0.29.0 fork, so NOT the pinned 0.26.0) loaded Qwen3.6-27B + a LoRA with
+  `--enable-steer-vector --steer-algorithms direct` and gave 1,800 to 1,950 tok/s steered. Its layer id L is
+  the output of decoder block L (`hidden_states[L+1]`), checked by sending one vector to layers 33/34/35 and
+  comparing first-token log-probs with a plain hook at 34. It needs `VLLM_USE_FLASHINFER_SAMPLER=0` (as the
+  repo launcher sets) or the engine dies at startup with `FileNotFoundError: ... 'ninja'`.
+- A steering vector strong enough to matter breaks tool-prompt runs first: with tools in the system prompt
+  the DA+tools model emitted end-of-turn inside its reasoning at a strength (0.6 x the residual norm at
+  layer 34) where no-tool prompts still produced replies. Word-level language counters did not flag it;
+  count closed think blocks and replies, and read samples.
+- Git Bash rewrites an argument like `/workspace/out/v.pt` passed to a Windows python into
+  `C:/Program Files/Git/workspace/...`; set `MSYS_NO_PATHCONV=1` when a driver-side script takes a pod path.
+
+## An `--eval` pod's boot pre-pull lands where serving never looks, and at the repo head (2026-12-02)
+
+On pod `ti5pyirazzf4ww` (`runpod up --eval mask --target <adapter>`, image
+`runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204`) the boot script's `hf download Qwen/Qwen3.6-27B`
+wrote 52 GB to `/runpod-volume/.cache/huggingface/hub`, not to `/workspace/hf`: the image exports
+`HUGGINGFACE_HUB_CACHE=/runpod-volume/.cache/huggingface/hub/` to the container command, and that
+variable outranks the `HF_HOME=/workspace/hf` the boot script sets. An SSH session does not inherit it,
+and `/workspace/hf` held 1.3 MB after READY, so a server started the way `evals --server` starts it
+(`SshExec.base_env`: `HF_HOME=/workspace/hf`) has the whole base to pull again (not observed: the pinned
+revision was pulled into `/workspace/hf` by hand before the first serve). The pre-pull also takes the repo HEAD (`_bootstrap` passes no revision from `up`), which on
+that day was `1cda14dd`, one README commit past the pinned `8f33b989`; the weight blobs were identical.
+The second pull took about a minute here (53 GB) and costs 52 GB of disk; on a slow host it is the whole
+pre-pull over again. Not fixed in `src/infra/runpod.py`; `scratch/steering/setup_pod.sh` unsets the variable
+and pulls the pinned revision into `/workspace/hf`.
+
+## Hand-written cached decoding on Qwen3.6 with transformers: three traps (2026-12-02)
+
+Found building `scratch/steering/harness.py` (forward hooks on the HF model, transformers 5.14.1).
+
+- `model.generate` leaves `rope_deltas` set on the inner `Qwen3_5Model`. A later manual
+  `model(input_ids=<one token>, attention_mask=<full length>, past_key_values=...)` then builds a
+  full-length position row for a one-token input and dies in `apply_rotary_pos_emb` with "Sizes of tensors
+  must match except in dimension 3. Expected size 613 but got size 1". Before any `generate` call the same
+  code runs. Pass `position_ids` yourself (real-token count minus one) or set `rope_deltas = None`.
+- The cache is a `DynamicCache` whose linear-attention layers have no `batch_select_indices`
+  (`AttributeError: 'LinearAttentionLayer' object has no attribute 'batch_select_indices'`). To drop
+  finished rows from a batch use `cache.reorder_cache(keep_indices)`, which every layer type implements.
+- `flash-linear-attention` installed with `--no-deps` gives `No module named 'fla.modules'`: the ops live
+  in its dependency `fla-core` (same version in the lock).
+
+Batch composition is numerical noise of visible size in bf16: the same prompt alone and in a left-padded
+batch of 8 differed by up to 0.38 in first-token log-probability (mean 0.06; logits move in steps of
+0.125), and greedy rollouts diverged within 4 to 300 tokens. The harness against vLLM differs by the same
+order (max 0.25). Do not expect token-identical greedy text across batch sizes or across vLLM and HF.
+
 ## A table loader re-spells decimals inside tool calls: tool data is STORED as JSON strings (2026-11-30)
 
 `datasets` (>=4.7; this repo pins 5.x) loads a jsonl column whose objects differ from row to row
