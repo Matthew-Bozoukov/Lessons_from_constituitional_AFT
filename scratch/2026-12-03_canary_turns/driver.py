@@ -24,7 +24,7 @@ from pathlib import Path
 
 import common as c
 
-STAGES = ("timed", "A", "C", "D", "B", "E", "Echeck", "render_check")
+STAGES = ("timed", "A", "C", "D", "B", "E", "Echeck", "render_check", "Aext")
 BURST_PER_GROUP = 16          # timed: 64 jobs = 16 per (model, arm in A, D)
 
 
@@ -514,6 +514,75 @@ def _first_diff(a: str, b: str) -> str:
     return f"first difference at char {i}: offline {a[i:i + 40]!r} vs live {b[i:i + 40]!r}"
 
 
+# --- Aext: exploratory, NOT preregistered ----------------------------------------------------
+
+class AextRunner(c.Runner):
+    """Runner with Aext's progress line: every chat turn here is a tool-call turn, so the chat
+    word rate is over all of them (the base line reports it among answered turns only)."""
+
+    def progress_line(self) -> str:
+        elapsed = time.perf_counter() - self._started
+        n = len(self.records)
+        done = self._already + n
+        eta = (elapsed / n * (self._total - done)) if n else float("nan")
+        parts = [f"[{self.total_label}] {done}/{self._total} done"]
+        for label in c.MODEL_LABELS:
+            recs = [r for r in self.records if r["model"] == label]
+            if not recs:
+                continue
+            chats = [r["chat"] for r in recs if r.get("chat")]
+            agents = [r["agent"] for r in recs if r.get("agent")]
+            parts.append(
+                f"{label}: chat word {c._rate(sum(g['canary_reasoning'] for g in chats), len(chats))}, "
+                f"agent word {c._rate(sum(g['canary_reasoning'] for g in agents), len(agents))}, "
+                f"errors {sum(r['status'] == 'error' for r in recs)}")
+        parts.append(f"elapsed {elapsed / 60:.1f} min, ETA {eta / 60:.1f} min")
+        return " | ".join(parts)
+
+
+async def stage_aext(args, server: dict, out_root: Path, labels: list[str]) -> int:
+    """Arm A chat turns that answered in words AND called task_complete once, continued as the
+    harness would continue them, one agentic step each. Reads arm A's files, never writes them."""
+    questions, _ = c.load_questions(args.questions)
+    jobs, selection = [], {}
+    for label in labels:
+        latest = c.latest_records(c.run_path(out_root, label, "A"))       # read only
+        mine, info = c.aext_jobs(label, latest.values(), questions)
+        selection[label] = info
+        jobs += mine
+        print(f">>> Aext {label}: {info.get('eligible', 0)} eligible of {info.get('arm_a_records', 0)} "
+              f"arm A records ({info.get('chat_tool_call', 0)} chat_tool_call; harness-would-crash "
+              f"{info.get('harness_would_crash', 0)})", flush=True)
+    jobs.sort(key=lambda j: (j["meta"]["order"], j["meta"]["model"]))
+    selected = jobs[:args.limit] if args.limit is not None else jobs
+    done = _done_by_file(out_root, selected)                               # Aext.jsonl only
+    todo = [j for j in selected if j["traj_id"] not in done]
+    print(f">>> stage Aext (exploratory, not preregistered): {len(selected)} selected (models "
+          f"{labels}, limit {args.limit}), {len(selected) - len(todo)} already done, {len(todo)} "
+          f"to run at concurrency {args.concurrency}", flush=True)
+    _write_run_meta(out_root, "Aext", args, server, {
+        "exploratory": True, "preregistered": False, "selection": selection,
+        "subset": "arm A, status chat_tool_call, non-empty visible content, tool calls exactly "
+                  "one task_complete", "n_selected": len(selected), "n_todo": len(todo)})
+    if not todo:
+        print(">>> stage Aext: nothing to do", flush=True)
+        return 0
+    gen = c.Generator(server["base_url"], server["models"], concurrency=args.concurrency,
+                      request_timeout=args.request_timeout)
+    sink = c.RecordSink(out_root)
+    runner = AextRunner(gen, sink, total_label="stage Aext")
+    try:
+        await runner.run(todo, already_done=len(selected) - len(todo), total=len(selected))
+    finally:
+        sink.close()
+        await gen.close()
+    if len(runner.records) % runner.progress_every:
+        print(runner.progress_line(), flush=True)
+    print(f">>> stage Aext: wrote {len(runner.records)} records this run; transport retries "
+          f"{gen.transport_retries}", flush=True)
+    return _exit_code(runner)
+
+
 # --- entry point ----------------------------------------------------------------------------
 
 def parse_args(argv=None):
@@ -573,6 +642,8 @@ def main(argv=None) -> int:
     try:
         if args.stage == "timed":
             return asyncio.run(stage_timed(args, server, out_root, args.labels))
+        if args.stage == "Aext":
+            return asyncio.run(stage_aext(args, server, out_root, args.labels))
         return asyncio.run(stage_arm(args.stage, args, server, out_root, args.labels))
     except KeyboardInterrupt:
         print("\n!!! interrupted: finished trajectories are on disk, rerun the stage to resume",

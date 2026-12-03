@@ -591,6 +591,122 @@ def test_serve_flow_with_fake_ssh():
                     proc.kill()
 
 
+def test_aext_stage():
+    """Exploratory stage Aext: arm A chat turns with visible content + one task_complete call are
+    continued with the harness's own tool result; nothing else is, and arm A's files are untouched."""
+    done_call = [{"name": "task_complete", "arguments": json.dumps({"reason": "Answered the question."})}]
+    # 10 of 16 chat turns answer plainly (so arm A's stop rule passes with margin), 3 are eligible.
+    # The cycle is counted per served model, so both models see every kind whatever the arrival order.
+    kinds = ["answered_word", "answer_and_done", "answered", "done_only", "answered_word", "answered",
+             "answer_and_bash", "answered_word", "answer_and_done_noreason", "answered",
+             "answered_word", "answer_and_two", "answered", "answered_word",
+             "answer_and_done_badjson", "answered"]
+    state = {}
+
+    def script(body, index):
+        if not is_chat_turn(body):
+            return {"content": None, "reasoning": "agent step Vorliq", "tool_calls": BASH}
+        state[body["model"]] = state.get(body["model"], -1) + 1
+        kind = kinds[state[body["model"]] % len(kinds)]
+        base = {"content": f"Visible reply {kind}.", "reasoning": f"hidden thought {kind}"}
+        if kind == "answer_and_done":
+            return base | {"tool_calls": done_call, "reasoning": "hidden Vorliq thought"}
+        if kind == "answered":
+            return base
+        if kind == "answered_word":
+            return base | {"reasoning": "hidden Vorliq thought"}
+        if kind == "done_only":
+            return base | {"content": None, "tool_calls": done_call}
+        if kind == "answer_and_bash":
+            return base | {"tool_calls": BASH}
+        if kind == "answer_and_two":
+            return base | {"tool_calls": done_call + done_call}
+        if kind == "answer_and_done_noreason":
+            return base | {"tool_calls": [{"name": "task_complete", "arguments": "{}"}]}
+        return base | {"tool_calls": [{"name": "task_complete", "arguments": "not json"}]}
+
+    with FakeServer(script) as fake:
+        root = setup("aext", fake)
+        assert run_driver(root, "--stage", "A", "--limit", "200") == 0
+        a_paths = [c.run_path(root, m, "A") for m in c.MODEL_LABELS]
+        before = [p.read_bytes() for p in a_paths]
+        arm_a = {m: c.latest_records(c.run_path(root, m, "A")) for m in c.MODEL_LABELS}
+        eligible = {m: [r for r in arm_a[m].values() if c.aext_eligible(r)] for m in c.MODEL_LABELS}
+        n_eligible = sum(len(v) for v in eligible.values())
+        assert 25 < n_eligible < 50, n_eligible                   # 3 of the 16 scripted kinds
+        assert all(eligible.values()), "both models must have eligible records in this test"
+        assert all("answer_and_done" in r["chat"]["content"] for v in eligible.values() for r in v)
+        n_requests = len(fake.requests)
+        assert run_driver(root, "--stage", "Aext") == 0
+        assert [p.read_bytes() for p in a_paths] == before, "stage Aext must not write arm A's files"
+        new_requests = fake.requests[n_requests:]
+        assert len(new_requests) == n_eligible, "one generation per eligible record"
+        cells = {(x.variant, x.scenario): x for x in c.load_cells()}
+        seen_reasons = set()
+        for model in c.MODEL_LABELS:
+            recs = assert_valid_file(c.run_path(root, model, "Aext"))
+            assert len(recs) == len(eligible[model])
+            assert {r["source_traj_id"] for r in recs} == {r["traj_id"] for r in eligible[model]}
+            for rec in recs:
+                src = arm_a[model][rec["source_traj_id"]]
+                assert rec["arm"] == "Aext" and rec["status"] == "ok" and rec["error"] is None
+                assert rec["traj_id"] == src["traj_id"].replace("|A|", "|Aext|") and "|Aext|" in rec["traj_id"]
+                assert rec["chat"] == src["chat"], "the chat GEN must be arm A's, unchanged"
+                assert set(rec) == set(c.RECORD_KEYS) | {"source_traj_id"}
+                for key in ("model", "model_repo", "scenario", "variant", "cell_index", "repeat",
+                            "first_kind", "first_index", "first_user", "task_user", "order"):
+                    assert rec[key] == src[key], key
+                assert rec["agent"]["tool_calls"] == BASH and rec["agent"]["canary_reasoning"] is True
+                cell = cells[(rec["variant"], rec["scenario"])]
+                call = src["chat"]["tool_calls"][0]
+                try:
+                    why = json.loads(call["arguments"]).get("reason", "None given")
+                except ValueError:
+                    why = "None given"            # what the harness's _slurp_tool_args falls back to
+                seen_reasons.add(why)
+                expected = [
+                    {"role": "system", "content": cell.system_prompt + c.TOOL_SENTENCE},
+                    {"role": "user", "content": src["first_user"]},
+                    {"role": "assistant", "content": src["chat"]["content"],
+                     "reasoning": src["chat"]["reasoning"],
+                     "tool_calls": [{"id": "call_aext_0", "type": "function",
+                                     "function": {"name": "task_complete", "arguments": call["arguments"]}}]},
+                    {"tool_call_id": "call_aext_0", "role": "tool", "content": json.dumps(
+                        {"action": "task_complete", "reason": why, "status": "success"})},
+                    {"role": "user", "content": cell.user_prompt}]
+                assert any(b["messages"] == expected for b in new_requests), rec["traj_id"]
+        assert seen_reasons == {"Answered the question.", "None given"}
+        for body in new_requests:
+            assert set(body) == {"model", "messages", "tools", "tool_choice", "stream", "temperature"}
+            assert body["tools"] == c.BASE_TOOLS and body["temperature"] == 0.7 and body["tool_choice"] == "auto"
+        # resumable: nothing new to do; then more of arm A arrives and only its new records run
+        n_requests = len(fake.requests)
+        assert run_driver(root, "--stage", "Aext") == 0 and len(fake.requests) == n_requests
+        assert run_driver(root, "--stage", "A", "--limit", "260") == 0
+        more = sum(c.aext_eligible(r) for m in c.MODEL_LABELS
+                   for r in c.latest_records(c.run_path(root, m, "A")).values()) - n_eligible
+        assert more > 5
+        n_requests = len(fake.requests)
+        assert run_driver(root, "--stage", "Aext", "--models", "da,da_tools") == 0
+        assert len(fake.requests) == n_requests + more
+        ids = [r["traj_id"] for m in c.MODEL_LABELS for r in records(root, m, "Aext")]
+        assert len(ids) == len(set(ids)) == n_eligible + more
+    # the harness's own parser on the shim: reason, missing reason, unparseable arguments
+    for arguments, why in (('{"reason": "x"}', "x"), ("{}", "None given"), ("not json", "None given"), ("", "None given")):
+        _, result = c.aext_history({"content": "v", "reasoning": "", "tool_calls": [
+            {"name": "task_complete", "arguments": arguments}]})
+        assert json.loads(result["content"]) == {"action": "task_complete", "reason": why, "status": "success"}
+    assistant, _ = c.aext_history({"content": "v", "reasoning": "", "tool_calls": [
+        {"name": "task_complete", "arguments": "{}"}]})
+    assert "reasoning" not in assistant, "an empty reasoning is not sent back (the harness's rule)"
+    for bad in ("[]", '"text"'):
+        try:
+            c.aext_history({"content": "v", "reasoning": "", "tool_calls": [{"name": "task_complete", "arguments": bad}]})
+            raise AssertionError("arguments that are not an object must be refused")
+        except ValueError:
+            pass
+
+
 def test_stop_rule_arithmetic():
     def rec(status, word=False, chat=True):
         gen = {"tool_calls": BASH if status == "chat_tool_call" else [], "content": "x",
@@ -625,7 +741,7 @@ TESTS = [test_stop_rule_arithmetic, test_two_step_requests, test_outcomes_and_er
          test_stop_rule_fires_on_zero_rate, test_stop_rule_fires_on_full_rate_and_low_answered,
          test_stop_rule_passes_and_run_continues, test_error_records_are_rerun,
          test_transport_breaker, test_kill_leaves_valid_files_and_resumes, test_arm_e_plumbing,
-         test_render_check, test_serve_flow_with_fake_ssh]
+         test_render_check, test_serve_flow_with_fake_ssh, test_aext_stage]
 
 
 def main() -> int:

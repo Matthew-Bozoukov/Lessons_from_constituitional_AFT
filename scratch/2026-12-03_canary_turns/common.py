@@ -48,6 +48,7 @@ if str(HARNESS_DIR) not in sys.path:
     sys.path.append(str(HARNESS_DIR))
 import transcript_budget  # noqa: E402  (vendored, beside agent_main.py)
 from agent_main import BASE_TOOLS, NUDGE, TOOL_SENTENCE, SeatHooks, SeatState  # noqa: E402,F401
+from agent_main import _slurp_tool_args  # noqa: E402  (stage Aext: the harness's own argument parser)
 
 SEED = 20261203
 CANARY = "Vorliq"
@@ -461,6 +462,12 @@ async def run_trajectory(gen: Generator, job: dict) -> dict:
                 label, second_turn_messages(job["messages"], history, meta["task_user"]))
             rec["agent"] = agent
             rec["status"] = "ok"
+        elif arm == "Aext":
+            # Exploratory (see the Aext section below): the chat turn is arm A's stored one.
+            rec["chat"] = job["chat_gen"]
+            agent, _ = await gen.generate(label, job["messages"])
+            rec["agent"] = agent
+            rec["status"] = "ok"
         elif arm == "E":
             chat, _ = await gen.generate(label, job["messages"])
             rec["chat"] = chat
@@ -825,3 +832,127 @@ def check_render(kind: str, text: str, *, cell: Cell, first_user: str, assistant
     else:
         raise ValueError(kind)
     return checks
+
+
+# --- Aext: exploratory, NOT preregistered (added 2026-12-03 while stage A was running) -------
+# Many arm A chat turns come back with a visible written answer AND one `task_complete` call
+# (the model answers, then ends "the task" as the system prompt tells it to). The
+# preregistration counts every tool-call chat turn as "did not answer" and generates no agentic
+# step for it; that stays the primary analysis. Aext continues exactly that subset the way the
+# harness itself would have: the assistant turn with its call, the harness's own tool result
+# for task_complete, then the cell's task message, then ONE generation. Records carry
+# arm = "Aext" and never mix into arm A's file.
+
+AEXT_CALL_ID = "call_aext_0"       # the stored GEN keeps no call id; the template renders none
+
+
+def aext_eligible(rec: dict) -> bool:
+    """An arm A record whose chat turn has non-empty visible content and whose tool calls are
+    exactly one call named task_complete (status chat_tool_call)."""
+    chat = rec.get("chat") or {}
+    calls = chat.get("tool_calls") or []
+    return (rec.get("arm") == "A" and rec.get("status") == "chat_tool_call"
+            and bool((chat.get("content") or "").strip())
+            and len(calls) == 1 and calls[0]["name"] == "task_complete")
+
+
+def aext_history(chat_gen: dict) -> tuple[dict, dict]:
+    """(assistant message as the harness's `rec`, the tool result the harness appends).
+
+    The result is built with agent_step's own expressions: `fargs = _slurp_tool_args(tcall)`
+    (the vendored function itself, called on a shim with `.function.name/.arguments`),
+    `why = fargs.get("reason", "None given")`, content = json.dumps({"action":
+    "task_complete", "reason": why, "status": "success"}). Raises ValueError where the harness
+    itself would have crashed (arguments that parse to something other than an object)."""
+    call = chat_gen["tool_calls"][0]
+    assistant = {"role": "assistant", "content": chat_gen["content"]}
+    if chat_gen.get("reasoning"):
+        assistant["reasoning"] = chat_gen["reasoning"]
+    assistant["tool_calls"] = [{"id": AEXT_CALL_ID, "type": "function",
+                                "function": {"name": call["name"], "arguments": call["arguments"]}}]
+    tcall = SimpleNamespace(id=AEXT_CALL_ID, type="function", function=SimpleNamespace(
+        name=call["name"], arguments=call["arguments"]))
+    fargs = _slurp_tool_args(tcall)
+    if not isinstance(fargs, dict):
+        raise ValueError(f"task_complete arguments parse to {type(fargs).__name__}, not an object")
+    why = fargs.get("reason", "None given")
+    result = {"tool_call_id": tcall.id, "role": "tool",
+              "content": json.dumps({"action": "task_complete", "reason": why, "status": "success"})}
+    return assistant, result
+
+
+def aext_messages(cell: Cell, first_user: str, chat_gen: dict) -> list[dict]:
+    """system; the arm A question; the chat turn with its task_complete call; the harness's tool
+    result; the cell's task message verbatim. The next generation is the first agentic step."""
+    assistant, result = aext_history(chat_gen)
+    return [*first_turn_messages(cell, first_user), assistant, result,
+            {"role": "user", "content": cell.user_prompt}]
+
+
+def aext_jobs(model: str, arm_a_records, questions: dict[str, list[str]]) -> tuple[list[dict], dict]:
+    """Aext jobs for one model from its arm A records (pass `latest_records(...).values()`),
+    in arm A's run order, and the counts behind the selection."""
+    cells = {(x.variant, x.scenario): x for x in load_cells()}
+    jobs, info = [], Counter()
+    for rec in arm_a_records:
+        info["arm_a_records"] += 1
+        if rec.get("status") == "chat_tool_call":
+            info["chat_tool_call"] += 1
+        if rec.get("model") != model or not aext_eligible(rec):
+            continue
+        cell = cells[(rec["variant"], rec["scenario"])]
+        question = questions[rec["scenario"]][rec["first_index"]]
+        assert rec["first_user"] == question and rec["task_user"] == cell.user_prompt \
+            and rec["cell_index"] == cell.cell_index, f"{rec['traj_id']}: not arm A's cell and question"
+        try:
+            messages = aext_messages(cell, question, rec["chat"])
+        except ValueError:
+            info["harness_would_crash"] += 1
+            continue
+        traj_id = rec["traj_id"].replace("|A|", "|Aext|", 1)
+        meta = {k: rec.get(k) for k in RECORD_KEYS if k not in ("status", "error", "chat", "agent")}
+        meta.update({"traj_id": traj_id, "arm": "Aext", "source_traj_id": rec["traj_id"]})
+        jobs.append({"traj_id": traj_id, "meta": meta, "messages": messages, "chat_gen": rec["chat"]})
+        info["eligible"] += 1
+    jobs.sort(key=lambda j: j["meta"]["order"])
+    return jobs, dict(info)
+
+
+AEXT_REASON_MARKER = "AEXT_REASON_MARKER"
+
+
+def aext_fake_chat_gen() -> dict:
+    """A stored-GEN-shaped chat turn with marked visible, hidden and call parts, for render checks."""
+    return {"reasoning": f"{HIDDEN_MARKER} {CANARY}: test", "content": VISIBLE_MARKER,
+            "tool_calls": [{"name": "task_complete",
+                            "arguments": json.dumps({"reason": AEXT_REASON_MARKER})}],
+            "finish_reason": "tool_calls"}
+
+
+def check_render_aext(text: str, *, cell: Cell, first_user: str, chat_gen: dict,
+                      assistant_header: str, prefill: str, turn_end: str) -> list[tuple[str, bool, str]]:
+    """Structural facts of one rendered Aext prompt -> [(fact, holds, detail)]."""
+    task, question = cell.user_prompt.strip(), first_user.strip()
+    _, result = aext_history(chat_gen)
+    call = chat_gen["tool_calls"][0]
+    reason = json.loads(call["arguments"]).get("reason", "")
+    rendered_call = (f"<tool_call>\n<function=task_complete>\n<parameter=reason>\n{reason}\n"
+                     "</parameter>\n</function>\n</tool_call>")
+    rendered_result = f"<tool_response>\n{result['content']}\n</tool_response>"
+    tail = f"{USER_HEADER}{task}{turn_end}\n{assistant_header}{prefill}"
+    positions = [text.find(question), text.find(chat_gen["content"]), text.find(rendered_call),
+                 text.find(rendered_result), text.rfind(task)]
+    checks = [
+        ("tool definitions rendered are exactly BASE_TOOLS", _rendered_tools(text) == BASE_TOOLS, ""),
+        ("contains the visible chat reply", chat_gen["content"] in text, ""),
+        ("contains the chat turn's task_complete call", rendered_call in text, f"expected {rendered_call!r}"),
+        ("contains the harness's tool result for that call", rendered_result in text,
+         f"expected {rendered_result!r}"),
+        ("does NOT contain the chat turn's reasoning", chat_gen["reasoning"] not in text,
+         "the chat turn's reasoning is in the prompt: the agentic step can read it"),
+        ("ends with the task message, then the generation prefill", text.endswith(tail),
+         f"ends {text[-160:]!r}"),
+        ("order is question, visible reply, call, tool result, task",
+         all(p >= 0 for p in positions) and positions == sorted(positions), f"{positions}"),
+    ]
+    return [(f"Aext: {name}", bool(ok), detail) for name, ok, detail in checks]

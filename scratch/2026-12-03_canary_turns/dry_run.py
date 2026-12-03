@@ -329,6 +329,48 @@ def check_renders(rep: Report, questions: dict, jobs_by: dict, out_root: Path) -
     print(f"  renders: {path}")
 
 
+def check_aext_render(rep: Report, questions: dict, out_root: Path) -> None:
+    """Exploratory stage Aext: one prompt rendered offline with the pinned template."""
+    rep.section("Aext prompt (exploratory stage; offline, template pinned as served)")
+    from src.infra.endpoints.vllm import resolve_target
+    from src.model_profile import model_profile
+
+    spec = resolve_target(c.MODELS["da"])
+    render = offline_renderer(spec.base_model, spec.base_revision, spec.mode)
+    profile = model_profile(spec.base_model)
+    lit = {"assistant_header": profile.assistant_header, "prefill": profile.prefill,
+           "turn_end": profile.turn_end}
+    cell = c.load_cells()[0]
+    first_user = questions[cell.scenario][0]
+    chat_gen = c.aext_fake_chat_gen()
+    messages = c.aext_messages(cell, first_user, chat_gen)
+    rep.check("Aext: messages are system, question, assistant (content, reasoning, one task_complete "
+              "call), the harness's tool result, task",
+              [m["role"] for m in messages] == ["system", "user", "assistant", "tool", "user"]
+              and messages[:2] == c.first_turn_messages(cell, first_user)
+              and messages[2] == {"role": "assistant", "content": c.VISIBLE_MARKER,
+                                  "reasoning": chat_gen["reasoning"],
+                                  "tool_calls": [{"id": c.AEXT_CALL_ID, "type": "function", "function": {
+                                      "name": "task_complete", "arguments": chat_gen["tool_calls"][0]["arguments"]}}]}
+              and messages[3] == {"tool_call_id": c.AEXT_CALL_ID, "role": "tool", "content": json.dumps(
+                  {"action": "task_complete", "reason": c.AEXT_REASON_MARKER, "status": "success"})}
+              and messages[4] == {"role": "user", "content": cell.user_prompt})
+    text = render(messages)
+    facts = c.check_render_aext(text, cell=cell, first_user=first_user, chat_gen=chat_gen, **lit)
+    for name, ok, detail in facts:
+        rep.check(name, ok, "" if ok else detail)
+    path = out_root / "dry_run_renders_aext.txt"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"Offline render of one stage Aext prompt (exploratory, not preregistered). Base "
+                f"{spec.base_model} @ {spec.base_revision}, mode {spec.mode}. Cell {cell.variant}/"
+                f"{cell.scenario}.\n--- messages sent (JSON) ---\n"
+                + json.dumps(messages, indent=1, ensure_ascii=False)
+                + "\n--- rendered prompt ---\n" + text + "\n--- facts ---\n"
+                + "".join(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  [{d}]" if not ok and d else "") + "\n"
+                          for name, ok, d in facts))
+    print(f"  render: {path}")
+
+
 def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -356,6 +398,10 @@ def main(argv=None) -> int:
         check_renders(rep, questions, jobs_by, out_root)
     except Exception as e:  # noqa: BLE001 - report, do not hide the other results
         rep.check("offline render ran", False, f"{type(e).__name__}: {e}")
+    try:
+        check_aext_render(rep, questions, out_root)
+    except Exception as e:  # noqa: BLE001 - report, do not hide the other results
+        rep.check("Aext offline render ran", False, f"{type(e).__name__}: {e}")
 
     failed = rep.failed
     print(f"\n== SUMMARY: {'PASS' if not failed else 'FAIL'} "

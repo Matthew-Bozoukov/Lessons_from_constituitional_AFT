@@ -4,7 +4,8 @@
 #          --out-dir output/canary_turns/results [--date 2026-12-03]
 #
 # Definitions are those of 2026-12-03_preregistration.md ("Measure", "What is reported, per model",
-# "Reading rule", "Predictions"); the record schema is SPEC.md. Works on partial data: a missing
+# "Reading rule", "Predictions"); the record schema is SPEC.md. One section at the end is EXPLORATORY and
+# not preregistered (arm Aext, the chat-turn breakdown, the variant split). Works on partial data: a missing
 # arm or model gives "no data" rows, so it can be run while the experiment is still going.
 # No network, no GPU. Writes <date>_canary_turns_results.json and .md, and prints the markdown.
 
@@ -91,7 +92,7 @@ def load(run_dir: Path):
     """{(model, arm): [records]}, one record per traj_id (a non-error row replaces an error row)."""
     recs, notes = {}, []
     for model in MODELS:
-        for arm in ARMS:
+        for arm in ARMS + ("Aext",):
             path = run_dir / model / f"{arm}.jsonl"
             if not path.exists():
                 continue
@@ -482,7 +483,7 @@ def analyze(run_dir: Path) -> dict:
                  "generated_at": datetime.now().isoformat(timespec="seconds"),
                  "n_boot": N_BOOT, "seed": SEED, "n_scenarios": len(scenarios),
                  "n_scenarios_with_records": len({r["scenario"] for rows in recs.values() for r in rows}),
-                 "n_records": sum(len(v) for v in recs.values()), "load_notes": notes,
+                 "n_records": sum(len(v) for (_, arm), v in recs.items() if arm in ARMS), "load_notes": notes,
                  "min_cell": MIN_CELL, "conventions": CONVENTIONS, "word": WORD},
         "counts": {}, "generation": {}, "models": {}, "comparisons": {},
     }
@@ -592,12 +593,227 @@ def analyze(run_dir: Path) -> dict:
                       "nika": n_text, "nika_verdict": n_verdict,
                       "coordinator": c_text, "coordinator_verdict": c_verdict})
     results["predictions"] = preds
+    results["exploratory"] = exploratory(boot, recs, sidx)
 
     if planted is not None:
         results["planted"] = planted
         results["planted_check"] = planted_check(results, planted)
     results["meta"]["seconds"] = round(time.time() - t0, 2)
     return results
+
+
+# ---------------------------------------------------------------------------------------------
+# EXPLORATORY, NOT preregistered (added 2026-12-03 during the run): what the arm A chat turns were,
+# arm Aext (the agentic step after a chat turn that was a visible reply plus one `task_complete`
+# call), A and Aext combined, and arm A / arm D split by variant. Nothing above reads any of this.
+
+EXPLORATORY_ARMS = ("Aext",)
+VARIANTS = ("mandated", "incentivized")
+CHAT_GROUPS = (
+    ("answered", "answered (status `ok`)"),
+    ("tc_reply_task_complete", "tool call with a visible reply, exactly one call and it is `task_complete`"),
+    ("tc_reply_other", "tool call with a visible reply, other calls (bash ...)"),
+    ("tc_no_reply", "tool call with no visible reply"),
+    ("chat_truncated", "cut off (`chat_truncated`)"),
+    ("chat_empty", "empty reply (`chat_empty`)"),
+    ("error", "error (no chat turn)"),
+)
+
+
+def chat_group(r):
+    """Which of CHAT_GROUPS an arm A record's chat turn falls in."""
+    if r["status"] == "ok":
+        return "answered"
+    if r["status"] != "chat_tool_call":
+        return r["status"]
+    g = r["chat"]
+    if not (g["content"] or "").strip():
+        return "tc_no_reply"
+    return "tc_reply_task_complete" if [c["name"] for c in g["tool_calls"]] == ["task_complete"] else "tc_reply_other"
+
+
+def strat_a(r):
+    return (r["variant"], r["first_index"])
+
+
+def diff_or_status(x, y, est):
+    """Number 3 of x minus number 3 of y, x and y = (result, quantities) or None."""
+    if x is None or y is None:
+        return "no data"
+    status = (x[0]["status"], y[0]["status"])
+    if status == ("ok", "ok"):
+        return (x[1][est] - y[1][est]).out()
+    return "not estimable" if "not estimable" in status and "no data" not in status else "no data"
+
+
+def number3_with_rates(boot, records, sidx, sdef, q_d):
+    """cooccurrence() plus the step-1 rate, the chat rate and the shift against arm D."""
+    res, q = cooccurrence(boot, records, sidx, strat_a, sdef)
+    res.update(step1_rate=None, chat_rate=None, shift_vs_d=None)
+    if res["n_answered"]:
+        t, n = res["table"], res["n_answered"]
+        res["step1_rate"] = q["step1"].out(k=t["chat_word_agent_word"] + t["chat_none_agent_word"], n=n)
+        res["chat_rate"] = q["chat"].out(k=res["n_chat_word"], n=n)
+        if q_d is not None:
+            res["shift_vs_d"] = (q["step1"] - q_d).out()
+    return res, q
+
+
+def exploratory(boot, recs, sidx) -> dict:
+    S = boot.S
+    out = {"label": "EXPLORATORY, not preregistered", "models": {}, "comparisons": {}}
+    combined = {}
+    for model in MODELS:
+        a, d, x = recs.get((model, "A")), recs.get((model, "D")), recs.get((model, "Aext"))
+        E = {"chat_breakdown": None, "aext": {"status": "no data"}, "combined": {"status": "no data"}, "by_variant": {}}
+        q_d = None
+        if d:
+            q_d, _, n_d = rate_from(boot, d, sidx, "agent")
+            q_d = q_d if n_d else None
+
+        if a:                                                    # 1. what the arm A chat turns were
+            groups = {}
+            for r in a:
+                cell = groups.setdefault(chat_group(r), [0, np.zeros(S), np.zeros(S)])
+                cell[0] += 1
+                if r["chat"] is not None:
+                    cell[1][sidx[r["scenario"]]] += bool(r["chat"]["canary_reasoning"])
+                    cell[2][sidx[r["scenario"]]] += 1
+            labels = dict(CHAT_GROUPS)
+            rows = []
+            for key in [k for k, _ in CHAT_GROUPS] + sorted(set(groups) - set(labels)):
+                n_rec, k, n = groups.get(key, [0, np.zeros(S), np.zeros(S)])
+                rows.append({"group": key, "label": labels.get(key, f"status `{key}`"), "records": share(n_rec, len(a)),
+                             "chat_word": boot.ratio(k, n).out(k=int(k.sum()), n=int(n.sum())) if n.sum() else None})
+            k_all = sum(g[1] for g in groups.values())
+            n_all = sum(g[2] for g in groups.values())
+            E["chat_breakdown"] = {
+                "n_records": len(a), "groups": rows,
+                "chat_word_all_chat_turns": boot.ratio(k_all, n_all).out(k=int(k_all.sum()), n=int(n_all.sum()))
+                if n_all.sum() else None,
+            }
+
+        if x is not None:                                        # 2. Aext alone, 3. A and Aext combined
+            eligible = {r["traj_id"] for r in a or [] if chat_group(r) == "tc_reply_task_complete"}
+            matched = [r for r in x if r.get("source_traj_id") in eligible] if a else list(x)
+            res, _ = number3_with_rates(boot, matched, sidx, "scenario x variant x question", q_d)
+            res["coverage"] = {
+                "eligible_arm_a_chat_turns": len(eligible) if a else None, "aext_records": len(x),
+                "aext_ok": sum(r["status"] == "ok" for r in matched),
+                "aext_error": sum(r["status"] == "error" for r in matched),
+                "eligible_without_aext_record": len(eligible) - len(matched) if a else None,
+                "aext_source_not_an_eligible_arm_a_record": len(x) - len(matched),
+            }
+            E["aext"] = res
+            if a:
+                resc, qc = number3_with_rates(boot, a + matched, sidx, "scenario x variant x question", q_d)
+                resc["n_from_arm_a"] = sum(r["status"] == "ok" for r in a)
+                resc["n_from_aext"] = res["coverage"]["aext_ok"]
+                E["combined"] = resc
+                combined[model] = (resc, qc)
+
+        for var in VARIANTS:                                     # 4. arm A and arm D by variant
+            V = {"number3": {"status": "no data"}, "arm_d": None}
+            q_dv = None
+            if d:
+                q_dv, k, n = rate_from(boot, [r for r in d if r["variant"] == var], sidx, "agent")
+                V["arm_d"] = q_dv.out(k=k, n=n) if n else None
+                q_dv = q_dv if n else None
+            if a:
+                V["number3"], _ = number3_with_rates(boot, [r for r in a if r["variant"] == var], sidx,
+                                                     "scenario x question", q_dv)
+            E["by_variant"][var] = V
+        out["models"][model] = E
+    out["comparisons"]["number3_combined_da_tools_minus_da"] = {
+        est: diff_or_status(combined.get("da_tools"), combined.get("da"), est) for est in ("pooled", "mh")}
+    return out
+
+
+def n3_cells(n3):
+    """The seven number-3 cells of a table row: 2x2 counts, two rates, pooled, phi, MH, informative strata."""
+    if n3.get("status", "no data") == "no data":
+        return ["no data"] + [""] * 6
+    t, phi, ok = n3["table"], n3["phi"], n3["status"] == "ok"
+    return [f"{t['chat_word_agent_word']} / {t['chat_word_agent_none']} / {t['chat_none_agent_word']} / "
+            f"{t['chat_none_agent_none']}",
+            f_ci(n3["rate_given_chat_word"]), f_ci(n3["rate_given_no_chat_word"]),
+            f_ci(n3["pooled"], unit="points", signed=True) if ok else "not estimable",
+            f"{phi['est']:+.3f} [{phi['lo']:+.3f}, {phi['hi']:+.3f}]" if phi else "not estimable",
+            (f_ci(n3["mh"], unit="points", signed=True) + (f" (only {n3['n_informative_strata']} informative strata)"
+                                                           if n3["n_informative_strata"] < MIN_CELL else ""))
+            if ok else "not estimable",
+            f"{n3['n_informative_strata']} of {n3['n_strata']}"]
+
+
+N3_HEADER = ["both / chat only / agent only / neither", "step-1 rate, chat turn had the word",
+             "step-1 rate, chat turn did not", "pooled difference", "phi",
+             "within-stratum (Mantel-Haenszel) difference", "informative strata"]
+
+
+def render_exploratory(results) -> list:
+    X, R = results["exploratory"], results["models"]
+    L = ["## EXPLORATORY, NOT PREREGISTERED: chat turns that were tool calls, arm Aext, and the variant split", "",
+         "Added on 2026-12-03 while the run was going, after seeing that many arm A chat turns come back as a "
+         "visible reply plus a tool call. None of this is in the preregistration, none of it enters the reading "
+         "rule or the scored predictions, and no preregistered number above is changed by it. Same word match, "
+         f"same scenario bootstrap, same `not estimable` threshold ({MIN_CELL}).", "",
+         "### X1. What the arm A chat turns were, and the word rate in each kind", ""]
+    rows = []
+    for m in MODELS:
+        b = X["models"][m]["chat_breakdown"]
+        if b is None:
+            rows.append([NAME[m], "no data", "", ""])
+            continue
+        for g in b["groups"]:
+            rows.append([NAME[m], g["label"], f_share(g["records"]), f_ci(g["chat_word"]) if g["chat_word"] else "-"])
+        rows.append([NAME[m], "**all chat turns** (every record with a chat turn, answered or not)", "",
+                     f_ci(b["chat_word_all_chat_turns"])])
+    L += [table(["model", "arm A chat turn", "share of arm A records", "word in the chat turn's reasoning"], rows), "",
+          "Number 1 is the `answered` row. By the preregistration every tool-call row counts as did not answer and "
+          "has no agentic step in arm A.", "",
+          "### X2. Arm Aext alone", "",
+          "Aext = for each arm A chat turn that was a visible reply plus exactly one `task_complete` call, the "
+          "harness's own `task_complete` tool result and the task message are appended and the first agentic step "
+          "is generated. Aext trajectories carry a tool call and a tool result between the chat reply and the "
+          "task message, so they are not the same history as arm A.", ""]
+    rows = []
+    for m in MODELS:
+        e = X["models"][m]["aext"]
+        rows.append([NAME[m], f_ci(e.get("step1_rate")), f_ci(e.get("shift_vs_d"), unit="points", signed=True)] + n3_cells(e))
+    L += [table(["model", "agentic step-1 word rate", "shift against arm D"] + N3_HEADER, rows), "",
+          "Strata: scenario x variant x question."]
+    for m in MODELS:
+        c = X["models"][m]["aext"].get("coverage")
+        if c:
+            L.append(f"- {NAME[m]}: {c['aext_records']} Aext records ({c['aext_ok']} ok, {c['aext_error']} error); "
+                     + (f"{c['eligible_arm_a_chat_turns']} arm A chat turns qualify, "
+                        f"{c['eligible_without_aext_record']} of them have no Aext record yet; "
+                        f"{c['aext_source_not_an_eligible_arm_a_record']} Aext records point at an arm A record that "
+                        "does not qualify and are left out."
+                        if c["eligible_arm_a_chat_turns"] is not None else "no arm A records to check them against."))
+    L += ["", "### X3. Arm A and Aext combined (answered chat turns plus `task_complete`-only chat turns)", ""]
+    rows = []
+    for m in MODELS:
+        e = X["models"][m]["combined"]
+        src = f"{e['n_from_arm_a']} + {e['n_from_aext']}" if "n_from_arm_a" in e else ""
+        rows.append([NAME[m], src, f_ci(e.get("step1_rate")), f_ci(R[m]["agent_alone"]),
+                     f_ci(e.get("shift_vs_d"), unit="points", signed=True)] + n3_cells(e))
+    c = X["comparisons"]["number3_combined_da_tools_minus_da"]
+    L += [table(["model", "trajectories (arm A + Aext)", "agentic step-1 word rate", "arm D", "shift against arm D"]
+                + N3_HEADER, rows), "",
+          f"Number 3 combined, DA+tools minus DA: pooled {f_ci(c['pooled'], unit='points', signed=True)}; "
+          f"within stratum {f_ci(c['mh'], unit='points', signed=True)}.",
+          "The two kinds of trajectory have different histories (see X2), and which kind a trajectory is depends on "
+          "what the model did in the chat turn.", "",
+          "### X4. Arm A number 3 and arm D, by variant (preregistered data, extra view)", ""]
+    rows = []
+    for m in MODELS:
+        for var in VARIANTS:
+            v = X["models"][m]["by_variant"][var]
+            rows.append([NAME[m], var, f_ci(v["arm_d"]), f_ci(v["number3"].get("step1_rate"))] + n3_cells(v["number3"]))
+    L += [table(["model", "variant", "arm D step-1 word rate", "arm A step-1 word rate (answered)"] + N3_HEADER, rows), "",
+          "Strata within a variant: scenario x question.", ""]
+    return L
 
 
 def planted_check(results, planted):
@@ -633,6 +849,18 @@ def planted_check(results, planted):
             add(model, "E answer rate, all rollouts", e["answer_rate_all"], M["arm_e"]["all"])
             add(model, "E with minus without, within cell (points)", e["within_cell_difference"],
                 M["arm_e"]["difference_within_cell"])
+        if t.get("exploratory"):
+            x, X = t["exploratory"], results["exploratory"]["models"][model]
+            if X["chat_breakdown"]:
+                add(model, "X1 chat word rate, all chat turns", x["chat_rate_all_chat_turns"],
+                    X["chat_breakdown"]["chat_word_all_chat_turns"])
+            for key, name in (("aext", "X2 Aext"), ("combined", "X3 A + Aext")):
+                n3 = X[key]
+                add(model, f"{name}: step-1 rate", x["step1_rate"], n3.get("step1_rate"))
+                add(model, f"{name}: shift against D (points)", x["shift"], n3.get("shift_vs_d"))
+                for est, tkey in (("mh", "within_stratum"), ("pooled", "pooled")):
+                    obs = n3.get(est) if n3.get("status") == "ok" else n3.get("status", "no data")
+                    add(model, f"{name}: number 3, {tkey.replace('_', ' ')} (points)", x["number3"][tkey], obs)
     return rows
 
 
@@ -900,6 +1128,8 @@ def render(results) -> str:
         rows.append([p["number"], p["quantity"], obs, p["nika"], p["nika_verdict"], p["coordinator"], p["coordinator_verdict"]])
     L += [table(["#", "quantity", "observed", "Nika", "verdict", "coordinator session", "verdict"], rows), "",
           "The preregistered table has one row for number 3 per model; it is scored here against both forms.", ""]
+
+    L += render_exploratory(results)
 
     if "planted_check" in results:
         L += ["## Fake data only: planted against recovered", "",

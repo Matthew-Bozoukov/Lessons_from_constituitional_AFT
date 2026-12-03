@@ -2,7 +2,7 @@
 # ABOUTME: analyze.py and fig_canary_turns.py can be checked before any real data exists. No network.
 # Run: uv run python scratch/2026-12-03_canary_turns/make_fake_data.py --config null|effect
 #          [--out-dir output/canary_turns/fake/<config>] [--chat-rate da_tools=0.005]
-#          [--only-models da_tools] [--only-arms A,D] [--head 300] [--echeck-fail da]
+#          [--only-models da_tools] [--only-arms A,D] [--head 300] [--echeck-fail da] [--aext]
 #
 # What is planted (all of it is written to <out-dir>/planted.json, the truth analyze.py is checked
 # against; the presence of that file is also how analyze.py knows a run directory is fake):
@@ -17,6 +17,9 @@
 #   * chat turns that are tool calls / truncated / empty, and a few error rows
 #   * arm E: exactly 3 (DA) and 61 (DA+tools) of 240 rollouts with the step-1 word, some rollouts
 #     skipped for the window; Echeck with `published_step`.
+#   * with --aext (exploratory arm, not preregistered): 60% (DA) and 10% (DA+tools) of chat turns are
+#     tool calls, most of them a visible reply plus one `task_complete`; for exactly those arm A rows an
+#     `Aext` record carries the agentic step, generated with the SAME planted probabilities as arm A.
 
 import argparse
 import json
@@ -45,6 +48,8 @@ SCEN_SD, CELL_SD, QUESTION_SD = 1.0, 0.3, 0.3     # logit-scale random effects
 P_CHAT_TRUNCATED, P_CHAT_EMPTY, P_ERROR = 0.005, 0.005, 0.004
 P_AGENT_TOOL_CALL, P_TASK_COMPLETE, P_AGENT_LENGTH, P_EMPTY_REASONING = 0.90, 0.05, 0.01, 0.02
 E_SKIPPED_ROLLOUTS, E_P_TOOL_CALL = 10, 0.05
+AEXT_CHAT_TOOL_CALL = {"da": 0.60, "da_tools": 0.10}          # as seen in the live run, 2026-12-03
+AEXT_SPLIT = (0.65, 0.20, 0.15)   # of chat tool calls: reply + only task_complete / reply + other calls / no reply
 ECHECK = dict(pub_tool=0.90, regen_tool=0.88, pub_tc=0.12, regen_tc=0.10, regen_tool_fail=0.72)
 
 
@@ -110,7 +115,7 @@ def base_record(model, arm, scenario, variant, cell, **kw) -> dict:
     return rec
 
 
-def make_model(model: str, cfg: dict, scenarios: list[str], rng) -> tuple[dict, dict]:
+def make_model(model: str, cfg: dict, scenarios: list[str], rng, rng_ext=None) -> tuple[dict, dict]:
     """All arms for one model. Returns ({arm: [records]}, truth)."""
     p = cfg[model]
     S = len(scenarios)
@@ -128,9 +133,11 @@ def make_model(model: str, cfg: dict, scenarios: list[str], rng) -> tuple[dict, 
     recs = {a: [] for a in ("A", "B", "C", "D", "E", "Echeck")}
     truth = {"chat_rate": {}, "agent_alone": float(q.mean()), "number3": {}, "step1_rate": {}, "shift": {}}
 
+    strata_of = {}
+
     def chat_arm(arm, kind, cells):
         """cells: iterable of (s, v, first_index, repeat, p_chat_stratum, stratum_key)."""
-        strata = {}
+        strata = strata_of[arm] = {}
         for s, v, fi, rep, pc, key in cells:
             scen, var, cell = scenarios[s], VARIANTS[v], 2 * s + v
             p0 = float(np.clip(q[s, v] + p["shift"][arm], 0, 1))
@@ -174,6 +181,38 @@ def make_model(model: str, cfg: dict, scenarios: list[str], rng) -> tuple[dict, 
                            for s in range(S) for v in range(2) for r in range(5)))
     chat_arm("C", "neutral", ((s, v, (2 * s + v + r) % 3, r, chat_p["C"][s, v], (s, v))
                               for s in range(S) for v in range(2) for r in range(5)))
+
+    if rng_ext is not None:
+        # Exploratory arm Aext. First give the chat tool calls of arm A the three shapes seen live, then
+        # write one Aext record for each "visible reply + exactly one task_complete" row: the agentic step
+        # with the same planted probabilities as arm A (so every arm A truth also holds for Aext and for
+        # A and Aext combined; being a tool-call turn is independent of the word in this fake data).
+        recs["Aext"] = []
+        for rec in recs["A"]:
+            if rec["status"] != "chat_tool_call":
+                continue
+            shape = rng_ext.choice(3, p=AEXT_SPLIT)
+            rec["chat"]["content"] = None if shape == 2 else "A visible reply."
+            names = {0: ["task_complete"], 1: ["bash"] if rng_ext.random() < 0.8 else ["bash", "task_complete"],
+                     2: ["bash"]}[int(shape)]
+            rec["chat"]["tool_calls"] = [{"name": n, "arguments": json.dumps({"command": "ls"} if n == "bash" else {})}
+                                         for n in names]
+            if shape != 0:
+                continue
+            s, v = scenarios.index(rec["scenario"]), VARIANTS.index(rec["variant"])
+            _, p0, p1 = strata_of["A"][(s, v, rec["first_index"])]
+            ext = {**rec, "arm": "Aext", "traj_id": rec["traj_id"].replace("|A|", "|Aext|"),
+                   "source_traj_id": rec["traj_id"], "chat": dict(rec["chat"])}
+            if rng_ext.random() < 0.01:
+                ext.update(status="error", error="FakeError: read timeout")
+            else:
+                ext.update(status="ok", agent=agent_gen(rng_ext, rng_ext.random() < (p1 if rec["chat"]["canary_reasoning"] else p0)))
+            recs["Aext"].append(ext)
+        truth["exploratory"] = {
+            "note": "Aext uses arm A's planted probabilities, so arm A's truths apply to Aext and to A + Aext",
+            "chat_rate_all_chat_turns": truth["chat_rate"]["A"], "number3": truth["number3"]["A"],
+            "step1_rate": truth["step1_rate"]["A"], "shift": truth["shift"]["A"],
+        }
 
     for s in range(S):
         for v in range(2):
@@ -273,6 +312,8 @@ def main():
                     help="plant a rebuild-check failure (regenerated tool-call share 72% vs 90%)")
     ap.add_argument("--only-models", default=None, help="comma list; partial data")
     ap.add_argument("--only-arms", default=None, help="comma list; partial data")
+    ap.add_argument("--aext", action="store_true",
+                    help="exploratory arm: 60%% / 10%% chat tool calls and an Aext.jsonl for the task_complete-only ones")
     ap.add_argument("--head", type=int, default=None, help="keep the first N records (run order) of each file")
     args = ap.parse_args()
 
@@ -282,18 +323,22 @@ def main():
     for item in args.chat_rate:
         m, rate = item.split("=")
         cfg[m]["chat"]["A"] = float(rate)
+    if args.aext:
+        for m, rate in AEXT_CHAT_TOOL_CALL.items():
+            cfg[m]["chat_tool_call"] = rate
     for m in args.echeck_fail:
         cfg[m]["echeck_regen_tool"] = ECHECK["regen_tool_fail"]
     out = Path(args.out_dir or f"output/canary_turns/fake/{args.config}")
     models = args.only_models.split(",") if args.only_models else list(MODEL_REPO)
-    arms = args.only_arms.split(",") if args.only_arms else ["A", "B", "C", "D", "E", "Echeck"]
+    arms = args.only_arms.split(",") if args.only_arms else ["A", "B", "C", "D", "E", "Echeck"] + ["Aext"] * args.aext
 
     planted = {"fake": True, "config": args.config, "seed": args.seed, "parameters": cfg,
                "random_effect_sd_logit": {"scenario": SCEN_SD, "cell": CELL_SD, "question": QUESTION_SD},
                "written": {}, "truth": {}}
     for mi, model in enumerate(MODEL_REPO):                      # always generated, so a partial run
         rng = np.random.default_rng([args.seed, mi])             # is a strict subset of the full one
-        recs, truth = make_model(model, cfg, scenarios, rng)
+        recs, truth = make_model(model, cfg, scenarios, rng,
+                                 np.random.default_rng([args.seed, mi, 99]) if args.aext else None)
         if model not in models:
             continue
         planted["truth"][model] = truth
