@@ -1497,6 +1497,16 @@ worked (since 2026-10-29 the flag is `--data_centers EU-SE-1`: REST v2 places by
 id, which is what this lesson needed anyway). The GraphQL `pod { machine { dataCenterId location } }` query names a pod's
 datacenter; the REST pod object does not.
 
+**2026-12-03, again:** four of six H200 training pods rented in one go landed in `EUR-IS-4` and were
+still inside `uv sync` after 29 minutes (about $10 billed for nothing) while their siblings in
+`EU-FR-1` and `US-NC-1` were READY in about 10. They were terminated and relaunched with
+`--data_centers EU-FR-1,US-NC-1`. Two corrections to the entry above: the REST v2 pod object DOES
+carry the placement now (`dataCenterId`, e.g. from `src.infra.runpod.active_pods()`), so check it
+in the first minute instead of waiting to notice a slow boot; and `runpod up --run` pods never
+print `ssh: ready`, so the speed test above has no natural moment there and the data-centre check
+is the one that applies. Launching six pods in the same second also made four of the six `POST
+/pods` calls fail with "no longer any instances available"; one at a time, all six were placed.
+
 ## A generator's invented tool output is wrong even when the files are in front of it (2026-09-10)
 
 The first daa pipeline (`scratch/daa/agentify.py`, 2026-09-09) let the generator write the
