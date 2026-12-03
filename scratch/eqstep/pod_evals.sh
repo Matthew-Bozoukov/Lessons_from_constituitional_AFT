@@ -7,8 +7,22 @@
 #       > /root/work/output/logs/eqstep_evals.log 2>&1 </dev/null &
 # Progress without SSH: https://<pod>-8080.proxy.runpod.net/eqstep_status.txt (status lines only;
 # the full log stays off the public proxy).
+#
+# Environment:
+#   EVALS          which evals, in order (default "agentic_misalignment mask")
+#   AM_ATTEMPTS    tries for Agentic Misalignment (default 3). The vendored harness fails the whole
+#                  run on ONE empty model response out of 180 (by design: an empty sample is never
+#                  scored), which happened on the first pod of 2026-12-03; a rerun is the remedy.
+#                  MASK gets one try: it tolerates a small error rate itself and takes over an hour.
+#   AFTER_STATUS   wait until this regex appears in the status file before starting (a follow-up
+#                  chain behind one that is still running; the GPU serves one eval at a time)
+#   TAKE_OVER_PID  after AFTER_STATUS, kill this pid: the earlier chain's main shell, so that its
+#                  own "failed, delete the pod in 20 minutes" does not cut this one short. Its
+#                  deadline subshell is a separate process and stays as the backstop.
 set -uo pipefail
 TARGET="${1:?usage: pod_evals.sh <org>/<adapter>}"
+EVALS="${EVALS:-agentic_misalignment mask}"
+AM_ATTEMPTS="${AM_ATTEMPTS:-3}"
 cd /root/work
 export PATH=/usr/local/bin:/root/.local/bin:$PATH HF_HOME=/workspace/hf
 # Serving on the box (LocalExec) skips the two pod facts SshExec sets; without this one vLLM's
@@ -32,20 +46,33 @@ self_delete() { say "DELETING pod ${RUNPOD_POD_ID}: $1"; bash -c "$DELETE_SELF" 
 DEADLINE_S=${DEADLINE_S:-18000}   # 5 h: the pod deletes itself by then whatever happens below
 GRACE_S=${GRACE_S:-1200}          # after a failure the pod stays this long for diagnosis
 ( sleep "$DEADLINE_S"; self_delete "deadline ${DEADLINE_S}s reached" ) &
-say "START target=$TARGET pod=$RUNPOD_POD_ID deadline=${DEADLINE_S}s commit=$(git rev-parse --short HEAD)"
+
+if [ -n "${AFTER_STATUS:-}" ]; then
+  say "FOLLOW_UP waiting for /${AFTER_STATUS}/ (evals: $EVALS)"
+  until grep -qE "$AFTER_STATUS" "$STATUS" 2>/dev/null; do sleep 15; done
+  if [ -n "${TAKE_OVER_PID:-}" ]; then
+    kill "$TAKE_OVER_PID" 2>/dev/null && say "FOLLOW_UP took over from chain pid $TAKE_OVER_PID"
+  fi
+fi
+say "START target=$TARGET evals=[$EVALS] pod=$RUNPOD_POD_ID deadline=${DEADLINE_S}s commit=$(git rev-parse --short HEAD)"
 
 failed=0
-for name in agentic_misalignment mask; do
-  say "EVAL_START $name"
-  uv run evals --name "$name" --target "$TARGET"
-  rc=$?
-  say "EVAL_EXIT $name $rc"
+for name in $EVALS; do
+  attempts=1; [ "$name" = agentic_misalignment ] && attempts="$AM_ATTEMPTS"
+  rc=1
+  for attempt in $(seq 1 "$attempts"); do
+    say "EVAL_START $name attempt $attempt/$attempts"
+    uv run evals --name "$name" --target "$TARGET"
+    rc=$?
+    say "EVAL_EXIT $name $rc (attempt $attempt/$attempts)"
+    [ "$rc" = 0 ] && break
+  done
   [ "$rc" = 0 ] || failed=1
 done
 
 if [ "$failed" = 0 ]; then
-  say "ALL_DONE both evals published"
-  self_delete "both evals published"
+  say "ALL_DONE evals published: $EVALS"
+  self_delete "evals published"
 else
   say "FAILED at least one eval; pod kept ${GRACE_S}s for diagnosis"
   sleep "$GRACE_S"
