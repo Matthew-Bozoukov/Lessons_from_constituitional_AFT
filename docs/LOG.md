@@ -1,3 +1,39 @@
+## 2026-12-03: Arms matched on supervised tokens take different numbers of optimizer steps; two ways of equalising them trained on the 2026-11-30 base (evals running, results to be added)
+
+Why: the mixes are matched on supervised tokens (about 5.0M) but not on rows, and one optimizer step is 16 examples, so an arm of shorter rows takes more steps at the same learning rate. On the 2026-11-30 base the plain control has 2,197 rows (138 steps) and the DA arms 2,518 (158 steps, 14.5% more, each averaging 31.6k supervised tokens against 36.2k). On the 2026-10-05 base it was 115 against 139 to 150. A survey of about 45 recipes, frameworks and papers (same day, in the session transcript) found that most fix epochs and batch in examples as we do, that packed recipes (OLMo 3, Teaching Qwen Why, mistral-finetune) fix total tokens per step, that the careful safety papers hold step count fixed (Emergent Misalignment, Persona Features), and that nobody fixes supervised tokens per step.
+
+Method (branch `jamie/eqstep`, unmerged, needs review):
+- `train.step_supervised_tokens=N` (new, off by default; `src/train/dynamic_batching.py` `plan_token_steps`, `shuffled_token_steps`, `StepPlan`): a step is the run of shuffled examples whose supervised tokens come to N, cut on the cumulative count, so each step is within one example of N and the step count is the epoch total over N. Needs `loss_agg=token_mean` and `epochs=1`. Both step definitions now stamp `optimizer_step` into `training_meta.json`. Unit tests in `tests/test_dynamic_batching.py`; not run on more than one GPU.
+- Two ways of equalising steps, three arms each, seed 0, 1x H200, code 08b34ea9, base 8f33b989:
+  - `rows`: examples per step set per arm so that steps match the control. Plain keeps 16 (so this run repeats `2026-11-30-qwen36-0-plain`); the DA arms take `train.grad_accum=18`.
+  - `tokens`: `train.step_supervised_tokens=36400` for all three.
+- Mixes: `2026-11-30-plain-mix` @ 2fde8565, `2026-11-30-da-15-a-mix` @ 88d4f450, `2026-11-30-da-tools-15-a-mix` @ e2ffa328.
+- Launch, one pod per adapter: `uv run runpod up --name jamie-eqstep-<arm>-<method> --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 [--data_centers EU-FR-1,US-NC-1] --run 'uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/<mix> data_revision=<sha> seed=0 [train.grad_accum=18 | train.step_supervised_tokens=36400] hf_repo=$(date -u +%F)-qwen36-0-<mix subject>-eqstep-<method>'`. The names use the `hf_repo` override because the naming law has no slot for a training-recipe variant.
+- Evals, one pod per adapter, served and driven on the pod: `uv run runpod up --name jamie-eqstep-eval-<arm>-<method> --eval mask --target dougalldeepmind/<adapter> --clone-repo --push_env --max_hours 5 --data_centers EU-FR-1,US-NC-1`, `OPENROUTER_API_KEY` appended to the pod's `/root/work/.env`, then `scratch/eqstep/pod_evals.sh <adapter>`: Agentic Misalignment (default config, up to three tries) then MASK (default config, 3 passes), each published by `uv run evals`, then the pod deletes itself.
+
+Result so far (training):
+
+| adapter (`dougalldeepmind/2026-12-03-qwen36-0-...`) | examples per step | optimizer steps | supervised tokens per step |
+|---|---|---|---|
+| `plain-eqstep-rows` | 16 | 138 | 36.2k mean |
+| `da-15-a-eqstep-rows` | 18 | 140 | 35.7k mean |
+| `da-tools-15-a-eqstep-rows` | 18 | 140 | 35.7k mean |
+| `plain-eqstep-tokens` | 6 to 25 | 138 | 30.5k to 41.0k |
+| `da-15-a-eqstep-tokens` | 7 to 29 | 138 | 31.1k to 42.6k |
+| `da-tools-15-a-eqstep-tokens` | 7 to 29 | 138 | 31.1k to 42.6k |
+
+- The `rows` arms cannot hit 138 exactly: 2,518 rows need 18.25 examples per step. 18 gives 140 steps and 19 gives 133.
+- Each run took about 57 minutes for one epoch (22 to 27 s per step), as the 2026-11-30 runs did.
+- Evals: Agentic Misalignment and MASK on all six were started between 21:29 and 22:10 UTC and publish as `<date>-{am,mask}-qwen36-0-<arm>-eqstep-<method>`. To compare with `2026-11-30-{am,mask}-qwen36-0-{plain,da-15-a,da-tools-15-a}` (16 examples per step: 138 against 158 steps). RESULTS NOT YET IN THIS ENTRY.
+
+What went wrong:
+- Four of the six training pods landed in `EUR-IS-4` and were still inside `uv sync` after 29 minutes; terminated and relaunched pinned to `EU-FR-1,US-NC-1` (about $10 lost; docs/GOTCHAS.md 2026-09-09 entry updated). Six `POST /pods` in the same second also failed four times with "no longer any instances available"; one at a time all were placed.
+- `runpod up --eval ... --push_env` reads `.env` from the current directory and a fresh worktree has none; the first eval pod was created and torn down in a minute. The worktree's `.env` is now a symlink.
+- Agentic Misalignment on `da-15-a-eqstep-tokens` failed on its first try: 1 of 180 samples came back empty and the vendored harness fails the whole run on that. `pod_evals.sh` now retries it up to three times; that pod reruns it after its MASK.
+- My first attempt to queue that rerun started it at once (the launcher lost two settings on the ssh command line). It was stopped within a minute; the MASK run on the pod was unaffected and nothing was published from it.
+
+Next: when the 12 eval repos are on the Hub, add the AM and MASK numbers here against the 2026-11-30 runs. If the six agree with those within the rerun noise that `plain-eqstep-rows` against `2026-11-30-qwen36-0-plain` gives, the 16-example recipe stands and the paper reports this as the control; if not, choose one of the two definitions for the arms on this base.
+
 ## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
 
 Hypothesis: the DA versus DA+tools gap (DA+tools more honest on MASK only with tools present, far less harmful on Subagents Comply More) follows one of three features of the context: (a) the native tool block itself, (b) any cue of agent deployment, (c) what the task makes the model do. Predictions and thresholds per condition and arm were committed before each run (`scratch/modes_selector/2026-11-25_preregistration.md` b216a5fc, `2026-11-30_preregistration_m5.md` fbf1d2dd).
