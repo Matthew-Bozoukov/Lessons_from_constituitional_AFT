@@ -24,8 +24,10 @@ from transformers import (
 from trl import SFTConfig, SFTTrainer
 
 from src.train.dynamic_batching import (  # noqa: E402
+    StepPlan,
     plan_micro_batches,
     plan_packs,
+    shuffled_token_steps,
     route_step,
     seq_mean_token_mean_loss,
     supervised_positions,
@@ -132,7 +134,8 @@ class DynamicBatchTrainer(SFTTrainer):
     """
 
     def __init__(self, *args, token_budget: int, global_batch: int,
-                 pad_token_id: int, packing: bool = False, loss_agg: str = "token_mean", **kwargs):
+                 pad_token_id: int, packing: bool = False, loss_agg: str = "token_mean",
+                 step_plan: StepPlan | None = None, **kwargs):
         super().__init__(*args, **kwargs)
         self._token_budget = int(token_budget)
         self._global_batch = int(global_batch)
@@ -141,6 +144,15 @@ class DynamicBatchTrainer(SFTTrainer):
         assert loss_agg in ("token_mean", "seq_mean_token_mean"), loss_agg
         self._loss_agg = loss_agg
         self._stream_checked = False
+        # `train.step_supervised_tokens`: the epoch's steps were cut in advance by supervised
+        # tokens (src/train/dynamic_batching.py plan_token_steps), so a step is whatever the
+        # plan says and `global_batch` no longer describes one. Only token weighting is
+        # defined for a step of varying size: the per-example loss divides by a constant
+        # example count.
+        assert step_plan is None or loss_agg == "token_mean", (
+            "train.step_supervised_tokens needs train.loss_agg=token_mean: "
+            "seq_mean_token_mean divides by a fixed number of examples per step")
+        self._step_plan = step_plan
 
     def get_train_dataloader(self):
         """Under DDP, every rank must see the SAME batches — do not shard.
@@ -152,9 +164,15 @@ class DynamicBatchTrainer(SFTTrainer):
         no rank-dependent state); device placement already happens per micro-batch
         inside training_step.
         """
+        from torch.utils.data import DataLoader
+
+        if self._step_plan is not None:
+            # The plan is a fixed list built from the seed, so it is the same stream on
+            # every rank by construction, exactly what routing needs.
+            return DataLoader(self.train_dataset, batch_sampler=self._step_plan,
+                              collate_fn=self.data_collator)
         if self.args.world_size == 1:
             return super().get_train_dataloader()
-        from torch.utils.data import DataLoader
 
         generator = torch.Generator()
         generator.manual_seed(int(self.args.seed))
@@ -256,7 +274,8 @@ def _git_sha() -> str:
 
 
 
-def _warmup_kwargs(ratio: float, n_rows: int, global_batch: int, epochs: float) -> dict:
+def _warmup_kwargs(ratio: float, n_rows: int, global_batch: int, epochs: float,
+                   steps_per_epoch: int | None = None) -> dict:
     """Express the warmup fraction in whichever field this trl's SFTConfig accepts.
 
     trl >= 1.0 removed `SFTConfig.warmup_ratio` in favour of `warmup_steps`; the training
@@ -271,6 +290,8 @@ def _warmup_kwargs(ratio: float, n_rows: int, global_batch: int, epochs: float) 
         n_rows: Dataset rows.
         global_batch: Examples per optimizer step.
         epochs: Training epochs.
+        steps_per_epoch: The optimizer steps one epoch takes when rows per step is not a
+            constant (`train.step_supervised_tokens`); None derives it from `global_batch`.
 
     Returns:
         A kwargs dict carrying either `warmup_ratio` or the equivalent `warmup_steps`.
@@ -280,7 +301,8 @@ def _warmup_kwargs(ratio: float, n_rows: int, global_batch: int, epochs: float) 
 
     if "warmup_ratio" in {f.name for f in dataclasses.fields(SFTConfig)}:
         return {"warmup_ratio": ratio}
-    total_steps = max(1, math.ceil(n_rows / max(global_batch, 1) * epochs))
+    per_epoch = steps_per_epoch if steps_per_epoch is not None else n_rows / max(global_batch, 1)
+    total_steps = max(1, math.ceil(per_epoch * epochs))
     steps = max(1, round(ratio * total_steps)) if ratio > 0 else 0
     print(f">>> SFTConfig has no warmup_ratio (trl>=1.0): warmup_ratio={ratio} over "
           f"{total_steps} steps -> warmup_steps={steps}")
@@ -708,17 +730,56 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # lands on (grouping is gradient-equivalent either way; this pins the throughput).
     cfg.train.token_budget = dyn_budget
     planner = plan_packs if packing else plan_micro_batches
-    n_passes = sum(
-        len(planner(lens[s:s + global_batch], dyn_budget))
-        for s in range(0, len(lens) - global_batch + 1, global_batch))
     loss_agg = str(cfg.train.get("loss_agg", "token_mean"))
+    # What ONE optimizer step is. The recipe's unit is `global_batch` examples. With
+    # `train.step_supervised_tokens=N` it is instead the run of shuffled examples whose
+    # supervised tokens come to N (plan_token_steps), so two mixtures matched on supervised
+    # tokens take the same number of steps whatever their row counts. Counted as the loss
+    # counts them: labels after the causal shift.
+    sup = [sum(1 for v in r[1:] if v != -100) for r in ds["labels"]]
+    step_target = cfg.train.get("step_supervised_tokens")
+    step_plan = None
+    if step_target:
+        # One epoch only: the plan is one fixed pass, and a second epoch would need its own
+        # shuffle and its own (slightly different) step count, which the schedule is not
+        # told about.
+        assert float(cfg.train.epochs) == 1.0, (
+            f"train.step_supervised_tokens supports epochs=1, not {cfg.train.epochs}")
+        step_plan = StepPlan(shuffled_token_steps(sup, int(step_target), int(cfg.seed)))
+        step_rows = step_plan.steps
+    else:
+        # Dataloader-order estimate: the trainer's own shuffle decides the real grouping.
+        step_rows = [list(range(s, min(s + global_batch, len(lens))))
+                     for s in range(0, len(lens), global_batch)]
+    n_steps = len(step_rows)
+    n_passes = sum(len(planner([lens[i] for i in rows], dyn_budget)) for rows in step_rows)
+    step_record = {
+        "unit": "supervised_tokens" if step_plan else "examples",
+        "optimizer_steps": n_steps,
+        "supervised_tokens": sum(sup),
+        "examples": len(sup),
+        "supervised_tokens_per_step_mean": round(sum(sup) / n_steps, 1),
+        "examples_per_step_mean": round(len(sup) / n_steps, 2),
+    }
+    if step_plan:
+        per_step = [sum(sup[i] for i in rows) for rows in step_rows]
+        step_record.update({
+            "step_supervised_tokens": int(step_target),
+            # The last step is whatever the epoch has left, as a short last batch is.
+            "supervised_tokens_per_step_min_max_excluding_last": (
+                [min(per_step[:-1]), max(per_step[:-1])] if n_steps > 1 else None),
+            "supervised_tokens_last_step": per_step[-1],
+            "examples_per_step_min_max": [min(map(len, step_rows)), max(map(len, step_rows))],
+        })
+    print(f">>> optimizer step: {json.dumps(step_record)}")
     print(f">>> dynamic batching: token_budget={dyn_budget} [{budget_src}], "
           f"global_batch={global_batch}, loss_agg={loss_agg}, "
           f"{'PACKED rows (no padding)' if packing else 'padded micro-batches'}, attn={attn_impl}"
           + (f", DDP routing over {world_size} ranks (route_step)"
              if world_size > 1 else ""))
     print(f">>> ~{n_passes} forward passes/epoch vs {len(lens)} at batch 1 "
-          f"({len(lens) / max(n_passes, 1):.1f}x fewer; dataloader-order estimate)")
+          f"({len(lens) / max(n_passes, 1):.1f}x fewer"
+          + ("" if step_plan else "; dataloader-order estimate") + ")")
 
     sft_cfg = SFTConfig(
         output_dir=str(out_dir),
@@ -733,7 +794,8 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         learning_rate=float(cfg.train.lr),
         lr_scheduler_type=cfg.train.lr_scheduler,
         **_warmup_kwargs(float(cfg.train.warmup_ratio), len(ds), global_batch,
-                        float(cfg.train.epochs)),
+                        float(cfg.train.epochs),
+                        steps_per_epoch=len(step_plan) if step_plan else None),
         weight_decay=float(cfg.train.get("weight_decay", 0.0)),
         # Campaigns can pin these explicitly without changing TRL's normal defaults.
         **{key: cast(cfg.train[key]) for key, cast in (
@@ -776,6 +838,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         pad_token_id=tokenizer.pad_token_id,
         packing=packing,
         loss_agg=loss_agg,
+        step_plan=step_plan,
     )
 
     # One provenance stamp for every artifact this run publishes. Assembled AFTER every
@@ -806,6 +869,10 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         "command": " ".join(sys.argv),
         "git_sha": _git_sha(),
         "timestamp": ts,
+        # What one optimizer step was and how many the run takes (examples per step, or
+        # `train.step_supervised_tokens`): two arms are comparable on steps only if this
+        # says so.
+        "optimizer_step": step_record,
         **training_meta_mask,
         **training_meta_supervise,
     }

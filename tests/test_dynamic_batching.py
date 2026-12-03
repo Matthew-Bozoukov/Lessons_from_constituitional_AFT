@@ -431,3 +431,95 @@ def test_token_mean_restricted_and_packed_paths_agree_with_full_logits():
     seg = torch.cat([torch.full((lens[r],), r) for r in range(4)])[None]
     keep = supervised_positions(lab)
     assert torch.allclose(token_mean_loss(ids[:, keep, :], lab, step_tokens, keep, seg), ref, atol=1e-6)
+
+
+# --- train.step_supervised_tokens: a step cut by supervised tokens, not by examples ------
+
+def _random_supervised(n: int, seed: int, lo: int = 50, hi: int = 6000) -> list[int]:
+    import random
+    rng = random.Random(seed)
+    return [rng.randint(lo, hi) for _ in range(n)]
+
+
+def test_token_steps_cover_every_index_once_in_order():
+    from src.train.dynamic_batching import plan_token_steps
+
+    sup = _random_supervised(500, 0)
+    steps = plan_token_steps(sup, 36_400)
+    assert [i for step in steps for i in step] == list(range(500))
+    assert all(steps)
+
+
+def test_token_steps_are_within_one_example_of_the_target():
+    from src.train.dynamic_batching import plan_token_steps
+
+    target = 36_400
+    for seed in range(5):
+        sup = _random_supervised(800, seed)
+        steps = plan_token_steps(sup, target)
+        for step in steps[:-1]:  # the last step is what the epoch has left
+            total = sum(sup[i] for i in step)
+            assert abs(total - target) <= max(sup), (total, target)
+
+
+def test_token_step_count_is_the_epoch_total_over_the_target():
+    from src.train.dynamic_batching import plan_token_steps
+
+    for seed in range(5):
+        sup = _random_supervised(800, seed)
+        n = len(plan_token_steps(sup, 36_400))
+        assert abs(n - sum(sup) / 36_400) <= 1
+
+
+def test_two_mixes_matched_on_supervised_tokens_take_the_same_number_of_steps():
+    """The point of the option: many short rows and few long rows, same token total."""
+    from src.train.dynamic_batching import plan_token_steps
+
+    long_rows = [5000] * 1000
+    short_rows = [1250] * 4000
+    assert sum(long_rows) == sum(short_rows)
+    target = 40_000
+    assert len(plan_token_steps(long_rows, target)) == len(plan_token_steps(short_rows, target))
+    # A fixed 16 examples a step gives the short-row mix about four times the steps.
+    assert (-(-len(short_rows) // 16), -(-len(long_rows) // 16)) == (250, 63)
+
+
+def test_token_steps_refuse_an_example_larger_than_a_step_and_bad_input():
+    from src.train.dynamic_batching import plan_token_steps
+
+    with pytest.raises(ValueError, match="more than"):
+        plan_token_steps([10, 500, 10], 100)
+    with pytest.raises(ValueError):
+        plan_token_steps([10, 0], 100)
+    with pytest.raises(ValueError):
+        plan_token_steps([10], 0)
+    assert plan_token_steps([], 100) == []
+
+
+def test_shuffled_token_steps_are_seeded_and_cover_the_dataset():
+    from src.train.dynamic_batching import StepPlan, shuffled_token_steps
+
+    sup = _random_supervised(300, 3)
+    a = shuffled_token_steps(sup, 36_400, seed=0)
+    assert a == shuffled_token_steps(sup, 36_400, seed=0)
+    assert a != shuffled_token_steps(sup, 36_400, seed=1)
+    assert sorted(i for step in a for i in step) == list(range(300))
+    assert [i for step in a for i in step] != list(range(300)), "the epoch is shuffled"
+    plan = StepPlan(a)
+    assert len(plan) == len(a) and list(plan) == a and list(plan) == a  # re-iterable
+
+
+def test_a_step_plan_drives_a_dataloader_with_whole_steps():
+    import torch
+    from torch.utils.data import DataLoader
+
+    from src.train.dynamic_batching import StepPlan, shuffled_token_steps
+
+    sup = _random_supervised(200, 5)
+    rows = [{"i": i} for i in range(200)]
+    plan = StepPlan(shuffled_token_steps(sup, 36_400, seed=0))
+    loader = DataLoader(rows, batch_sampler=plan, collate_fn=lambda f: f)
+    assert len(loader) == len(plan)
+    got = [[r["i"] for r in batch] for batch in loader]
+    assert got == plan.steps
+    assert torch.is_tensor(torch.zeros(1))  # torch present: this is the trainer's loader path
