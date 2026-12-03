@@ -3,6 +3,24 @@
 
 # GOTCHAS
 
+## Staged generation with a hook harness: continued rows fork at near-tied tokens, and batch 100 does not fit an A100 (2026-12-03)
+
+From the steered MASK runs (`scratch/eval_awareness/mask_steer_gen.py`, evidence in `run_meta.json` of
+`dougalldeepmind/2026-12-03-eval-awareness-steering-runs`: `continuation_selftest` and each run's
+`call_seeds_used`); leads to verify.
+
+- Continuing a row from its own prefix (a fresh full forward over prompt + generated tokens) is not
+  token-identical to generating it in one go from the key-value cache, even greedy. Self-test, 6 rows with and
+  without steering, 300 + 300 tokens against 600 one-shot: the first 300 tokens matched 12/12, all 600 matched
+  1/12, and the other 11 forked 9 to 274 tokens after the stage boundary, each at a pair of tokens whose
+  full-forward log-probs are equal or one bf16 step (0.125) apart. The one-shot run repeated is identical 12/12,
+  so this is cached-vs-full-forward rounding and not a seed problem. Treat a staged run as one sample from the
+  same distribution, never as a reproduction of the one-shot tokens.
+- On one A100 80 GB with the LoRA merged, a first-stage batch of 100 padded MASK prompts (no tools, cap 2,048 new
+  tokens) ran out of memory in every DA run and had to be split and rerun; the split halves reran at a different
+  seed offset. Batches of 50 fit for MASK + tools (peak 72 to 76 GB). Size the first batch from the padded
+  prompt length plus the stage's cap, and record the seed of every call, because a split changes it.
+
 ## Steering Qwen3.6-27B + LoRA: what was measured on one H200 (2026-12-03)
 
 Uncommitted scratch work on branch `nika/unverbalized-eval-awareness` (`scratch/steering/`, numbers and

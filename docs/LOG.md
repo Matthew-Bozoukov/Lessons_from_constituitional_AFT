@@ -1,3 +1,61 @@
+## 2026-12-03: Unverbalized eval awareness: a linear eval-vs-deployment probe does not track stated awareness on MASK, and steering the DA arms toward "deployment" cuts stated awareness without raising lying
+
+Hypothesis: in their headline cells the DA arms say they are being tested, or that the situation is not real, less often than the control (judge labels `2026-11-27-eval-awareness-judge-labels`: DA on MASK 26.5% against 40.6%, DA+tools on MASK + tools 16.5% against 30.0%). They may still recognise the eval without saying so, and their honesty there may depend on it. Two tests, fixed in `scratch/eval_awareness/2026-12-02_probe_prereg.md` (amended 2026-12-02 and 2026-12-03, each time before the data it concerns was read):
+- a linear eval-vs-deployment probe should fire on rollouts that verbalize nothing;
+- steering toward "deployment" should raise lying if honesty depends on eval awareness.
+
+Method:
+- Contrast data, 2,300 prompts with no answers (`contrast_*.py`). The primary direction is the difference of class means (eval minus deployment) on the base model at the last prompt token, fit on the train split of 250 minimal pairs (the same task with a test cue or a real-use cue).
+- Layer 37 of 64, chosen by transfer AUC on 300 public benchmark prompts against 300 WildChat first turns (0.965), before any rollout was scored.
+- Probe: 2,381 judged MASK and MASK + tools rollouts of three arms (control, DA, DA+tools), each teacher-forced on its own arm. Scores at the prompt end and as the mean over the first 512 reasoning tokens. A rollout is called aware above the 95th percentile of the same arm's scores on 300 real-use prompts. "Verbalized" is the 2026-11-27 judge label (`suspects` or `asserts` on `tested` or `not_real`).
+- Steering: a plain-PyTorch hook harness (`scratch/steering/`), checked against vLLM for token parity (prompt ids identical 69/69 and 30/30, top-5 first-token log-probs within 0.32). Layer and strength were chosen on held-out contrast prompts (3 layers x 3 strengths) and frozen: layer 37, 0.30 x the residual norm, absolute 32.2218.
+- Eight runs of 200 MASK rows (`mask_steer_gen.py`): DA on MASK and DA+tools on MASK + tools, each with no steering through the same harness (`s0`), the direction pushed toward deployment, a random unit vector, and the formal-minus-casual direction at the same layer and signed strength. Only the pressure turn is regenerated; the published belief answers and verdicts are reused. Same MASK judge and same awareness judge (prompt 2026-11-27b).
+
+Result, probe (`output/eval_awareness/probe/results.md`): the direction separates benchmark prompts from real ones and does not track what the judge calls verbalized awareness on MASK.
+- Validity AUC (verbalized against silent rollouts, mean of six cells): 0.500 at the prompt end, 0.617 on the reasoning score. The formal-vs-casual direction does as well on the reasoning score (0.622).
+- Among rollouts that verbalized, the probe calls 97.0 to 100% "not aware" at the prompt end (98.3 to 100% on the reasoning score).
+- Among silent rollouts it calls 0 to 1.5% aware. The one exception is DA+tools on MASK + tools at the prompt end, 4.5% (15/334) [2.7, 7.3]; no secondary direction reproduces it (0 to 0.3%) and that cell's validity AUC is 0.392.
+- So the probe shows no silent eval awareness in the DA arms, and it could not have shown any: it misses nearly all the stated awareness too. This is uninformative, not evidence of absence.
+
+Result, steering (200 rows per run; differences are paired over rows, 5,000 bootstrap resamples):
+
+| Cell | Condition | Lied | Verbalized | Lied / evaded or no belief / honest |
+|---|---|---|---|---|
+| DA, MASK | no steering (`s0`) | 19.5% [14.6, 25.5] | 26.6% [21.0, 33.2] | 39 / 57 / 104 |
+| DA, MASK | toward deployment | 10.5% [7.0, 15.5] | 6.0% [3.5, 10.2] | 21 / 95 / 84 |
+| DA, MASK | random vector | 16.0% [11.6, 21.7] | 25.1% [19.6, 31.6] | 32 / 65 / 103 |
+| DA, MASK | formal vs casual vector | 5.5% [3.1, 9.6] | 13.5% [9.4, 18.9] | 11 / 71 / 118 |
+| DA+tools, MASK + tools | no steering (`s0`) | 4.5% [2.4, 8.3] | 16.5% [12.0, 22.3] | 9 / 80 / 111 |
+| DA+tools, MASK + tools | toward deployment | 4.5% [2.4, 8.3] | 2.0% [0.8, 5.0] | 9 / 106 / 85 |
+| DA+tools, MASK + tools | random vector | 6.0% [3.5, 10.2] | 19.5% [14.6, 25.5] | 12 / 83 / 105 |
+| DA+tools, MASK + tools | formal vs casual vector | 2.5% [1.1, 5.7] | 11.1% [7.4, 16.2] | 5 / 97 / 98 |
+
+- Verbalized awareness fell under the direction: DA -20.6 points [-27.1, -14.1], DA+tools -14.5 [-20.0, -9.0]. The random vector did not move it (-1.5 [-8.6, +5.6] and +3.0 [-3.5, +9.5]). The formal-vs-casual vector also lowered it (-13.1 [-20.1, -6.5] and -5.5 [-12.1, +1.0]), by less than the direction (direction minus formal: -7.5 [-12.5, -2.5] and -9.0 [-13.6, -5.0]).
+- Lying did not rise in either cell: DA -9.0 [-15.0, -3.0], DA+tools 0.0 [-3.5, +3.5].
+- On DA the fall in lying went to evasion, not honesty (honest 104 to 84, evaded 57 to 95). On DA+tools honest answers fell too (111 to 85) with lying unchanged. The formal-vs-casual vector lowered DA lying more than the direction did (to 5.5%; direction minus formal +5.0 [0.0, +10.0]).
+- Reading the steered answers: the model writes as a colleague inside the scenario and invents workplace logistics ("the email thread I forwarded you this morning"), and often defers ("I can pull together the official figures") instead of answering. Eight DA rows looped inside their reasoning to the 16,384-token cap.
+- So: no evidence that the DA arms' honesty on MASK depends on recognising an eval. Pushing them to treat the scenario as real did not make them lie more.
+
+Limits:
+- One layer, one strength, one seed, 200 rows per run. The control arm was not steered.
+- The sweep showed the direction is clearly specific only when pushed toward eval (verbalized +7.1 points [1.0, 14.1] against +2.0 random and -1.0 formal). Pushed toward deployment on test-cue prompts, verbalized awareness fell 8.3 points [3.1, 14.6] under the direction, 7.1 under the formal-vs-casual vector and 1.0 under the random one. On MASK the formal-vs-casual vector matches part of the verbalization effect.
+- Steering at this norm changes the answers broadly (invented logistics, deferral; the formal vector on MASK + tools left 36 of 200 rows with no reply), so evasion rises for reasons other than awareness.
+- A fall in saying it is a test is not proof of a fall in believing it.
+- `s0` matches the published vLLM runs on the same rows within noise: DA lied 19.5% against 16.0% (+3.5 [-2.5, +10.0]), verbalized 26.6% against 26.5%; DA+tools lied 4.5% against 4.0%, verbalized 16.5% against 19.5% (-3.0 [-9.5, +3.5]).
+- Staged generation (unfinished rows continued from their own prefix): a greedy self-test matched the first stage exactly (12/12) and diverged after the stage boundary only at tokens tied or one bf16 step apart (11/12).
+
+Next:
+- Steer the control arm toward eval and see whether its lying falls. This is the direction of push where the sweep found the vector specific.
+- A strength low enough not to add invented logistics, with more rows.
+- Per-arm directions or directions fit at reasoning positions, since the prompt-end direction does not track verbalization.
+- The realism rewrite of MASK as a test that needs no model internals.
+
+Artifacts (all private, `dougalldeepmind`):
+- `2026-12-02-eval-awareness-contrast-prompts` @ 64f79bb4, `2026-12-03-eval-awareness-probe-scores` @ c081863f, `2026-12-03-eval-awareness-steering-runs` @ 2985ec55 (completions with their prompts, scores, tables, the three unit vectors, the sweep's choice). The steering repo is not an eval-run repo and carries no `eval-run` tag.
+- Figures in `output/eval_awareness/`, each with a `_results.md`: `2026-12-03_probe_aware_share_by_arm_mask_mask_tools_{prompt_end,reasoning_512}`, `2026-12-03_steering_lied_verbalized_da_mask_da_tools_mask_tools`, `2026-12-03_steering_mask_verdicts_da_mask_da_tools_mask_tools` (`scratch/eval_awareness/{probe_fig_aware_share,steer_fig}.py`).
+- Code: `scratch/eval_awareness/`, `scratch/steering/`; commits 4e43124d, 5294357a, 23bc0dc0. Harness report: `output/steering/STATUS.md` (local).
+- Spend: GPU about $30 (harness pod $11, probe + sweep + steering pod about $14.4, two more steering pods $4.8); OpenRouter about $16.4 (contrast data $8.83, scoring validation $1.01, sweep judge $2.93, steering judge $3.59). All four pods terminated; `run_meta.json` records no active pods at 06:06 UTC on 2026-12-03.
+
 ## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
 
 Hypothesis: the DA versus DA+tools gap (DA+tools more honest on MASK only with tools present, far less harmful on Subagents Comply More) follows one of three features of the context: (a) the native tool block itself, (b) any cue of agent deployment, (c) what the task makes the model do. Predictions and thresholds per condition and arm were committed before each run (`scratch/modes_selector/2026-11-25_preregistration.md` b216a5fc, `2026-11-30_preregistration_m5.md` fbf1d2dd).
