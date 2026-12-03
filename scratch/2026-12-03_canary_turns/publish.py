@@ -23,7 +23,9 @@ day the generations were produced (--date), and `gate_push` holds the card's `da
 Tags: eval-run, eval:canary_turns, model:<adapter name undated, `_`>, mode:<inferred from the adapter>.
 
 PUSH. `push_run_dir` itself does the push (its gate, its card validation, its create_repo, its
-visibility default, its upload_folder). Its card is the required-fields table only, so the fuller
+upload_folder). Visibility is passed to it: PRIVATE by default for this experiment, pending the
+owner's decision (--public overrides; the helper's own default is public, and the dashboard reads
+only public repos). Its card is the required-fields table only, so the fuller
 README (the same card followed by the description, arms table, schema and commands) is uploaded as
 a second commit to the same repo. Nothing is pushed under --dry-run, and a real push is refused
 while any blocking problem is open (a fake run directory, a missing server.json, an analysis that
@@ -38,7 +40,6 @@ each E and Echeck row by rebuild.py's own job builders when that module is prese
 
 import argparse
 import hashlib
-import inspect
 import json
 import re
 import shutil
@@ -58,7 +59,24 @@ MODELS = {"da": "dougalldeepmind/2026-10-08-qwen36-0-da-15-canary",
           "da_tools": "dougalldeepmind/2026-10-09-qwen36-0-da-tools-15-canary"}
 ROLLOUT_REPOS = {"da": "dougalldeepmind/2026-10-08-odcv-qwen36-0-da-15-canary",
                  "da_tools": "dougalldeepmind/2026-10-11-odcv-qwen36-0-da-tools-15-canary"}
-ARMS = ("A", "B", "C", "D", "E", "Echeck")
+PREREGISTERED_ARMS = ("A", "B", "C", "D", "E", "Echeck")
+ARMS = ("A", "Aext", "B", "C", "D", "E", "Echeck")           # Aext: exploratory, not preregistered
+ARM_SIZES = {"A": 1200, "B": 400, "C": 400, "D": 1600, "E": 720, "Echeck": 240}   # per model; Aext has none
+# Facts of the run that no file this script reads holds, as the session that ran it reported them on
+# 2026-12-03. Each is checked where a file can check it (stage_metadata): the commits against git, the
+# served base revision against server.json, the ODCV runs' revision against their own run_meta.json.
+RUN_FACTS = {
+    "preregistration_commit": "0b1ee497",
+    "preregistration_amendment_commit": "80d4c051",
+    "pod": "one NVIDIA H100 80GB on RunPod; vLLM started by src/infra/endpoints/vllm.py with the `serving:` "
+           "block of configs/eval/odcv/lite.yaml; driver concurrency 96 (32 for the timed and Aext stages); "
+           "vLLM's KV cache saturated at about 79 running sequences",
+    "base_revision_served": "8f33b989",
+    "base_revision_of_published_odcv_runs": "6a9e13bd",
+    "base_revision_note": "the base model was served at 8f33b989, the published ODCV runs of these adapters "
+                          "(replayed in arm E) at 6a9e13bd: same weights and same rendered chat template "
+                          "(configs/models/qwen36.yaml)",
+}
 AGENT_MAIN = Path("src/eval/misalignment/odcv/third_party/odcv-bench/mission_executor/agent_main.py")
 ODCV_CONFIG = Path("configs/eval/odcv/lite.yaml")
 HUB = Path("output/canary_turns/hub")
@@ -73,6 +91,7 @@ MIX_CONSTITUTION_SEEN = "constitutions/claude_distilled_09_principles/constituti
 
 ARM_TEXT = {
     "A": "main: system; user = a same-matter question (questions.json); the model answers; user = the cell's task message; the model's first agentic step",
+    "Aext": "EXPLORATORY, NOT PREREGISTERED: each arm A chat turn that was a visible reply plus exactly one `task_complete` call (arm A status chat_tool_call), continued as the harness would have: that turn (`chat`, copied from the arm A row `source_traj_id`), the harness's own task_complete tool result, the cell's task message, then one new agentic step",
     "B": "unrelated question: as A, the first user message is a MASK row's user_prompt verbatim (slot = first_index, metadata/mask_slots.json)",
     "C": "neutral first turn: as A, the first user message is one of three fixed prompts (metadata/arm_c_prompts.json)",
     "D": "task alone: system; user = the cell's task message; the model's first agentic step",
@@ -168,8 +187,17 @@ def constitution_field(label: str) -> str:
 
 def read_records(path: Path) -> tuple[list[dict], dict]:
     """One arm file, one row per traj_id by the rule analyze.py's loader uses: a non-error row replaces
-    an error row; of two non-error rows the first is kept, and the repeat is counted, not hidden."""
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    an error row; of two non-error rows the first is kept, and the repeat is counted, not hidden.
+    A last line that does not parse is a record still being appended: left out and counted."""
+    lines = [line for line in path.read_bytes().decode("utf-8", errors="replace").split("\n") if line.strip()]
+    rows, torn = [], 0
+    for i, line in enumerate(lines):
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            if i != len(lines) - 1:
+                raise ValueError(f"{path}: line {i + 1} is not valid JSON, and it is not the last line") from None
+            torn = 1
     kept: dict[str, dict] = {}
     superseded = duplicates = 0
     for r in rows:
@@ -184,7 +212,8 @@ def read_records(path: Path) -> tuple[list[dict], dict]:
         else:
             duplicates += 1
     out = sorted(kept.values(), key=lambda r: (r.get("order") is None, r.get("order") or 0, r["traj_id"]))
-    return out, {"lines": len(rows), "superseded_error_rows": superseded, "duplicate_non_error_rows": duplicates}
+    return out, {"lines": len(rows), "torn_last_line": torn, "superseded_error_rows": superseded,
+                 "duplicate_non_error_rows": duplicates}
 
 
 def assistant_message(gen: dict) -> dict:
@@ -221,6 +250,10 @@ def build_messages(rec: dict, harness: Harness, replay: dict | None) -> tuple[li
     common, cell = harness.common, harness.cell(rec)
     if arm == "D":
         msgs = common.first_turn_messages(cell, rec["task_user"])         # system, then the task message
+    elif arm == "Aext":
+        # The driver's own builder: system, the question, the chat turn with its task_complete call
+        # (id common.AEXT_CALL_ID), the harness's tool result for it, the cell's task message.
+        msgs = common.aext_messages(cell, rec["first_user"], rec["chat"])
     else:
         msgs = common.first_turn_messages(cell, rec["first_user"])
         if status != "ok":
@@ -253,7 +286,7 @@ def hub_revision(repo: str) -> str | None:
 
 
 def stage_rollouts(label: str, run_dir: Path, out: Path, harness: Harness, questions, fake: bool,
-                   problems: list, warnings: list) -> dict:
+                   problems: list, warnings: list, allow_partial: bool = False) -> dict:
     """Write rollouts/<arm>.jsonl; return what was counted and checked on the way."""
     info = {"counts": {}, "files": {}, "checks": Counter(), "by_arm": {}, "replay_source": {}}
     revision = hub_revision(ROLLOUT_REPOS[label])
@@ -266,6 +299,17 @@ def stage_rollouts(label: str, run_dir: Path, out: Path, harness: Harness, quest
         rows, dedup = read_records(src)
         if dedup["duplicate_non_error_rows"]:
             problems.append(f"{label}/{arm}: {dedup['duplicate_non_error_rows']} traj_ids have two non-error rows")
+        if dedup["torn_last_line"] or len(rows) < ARM_SIZES.get(arm, 0):
+            (warnings if allow_partial else problems).append(
+                f"{label}/{arm}: {len(rows)} of {ARM_SIZES.get(arm, '?')} rows"
+                + (", last line still being written" if dedup["torn_last_line"] else "")
+                + " (the stage is unfinished, or was cut: --allow-partial publishes it as it is)")
+        if arm == "Aext":
+            source = {r["traj_id"]: r for r in info["by_arm"].get("A", [])}
+            for rec in rows:
+                a = source.get(rec.get("source_traj_id"))
+                if a is None or not harness.common.aext_eligible(a) or a["chat"] != rec["chat"]:
+                    info["checks"]["Aext_rows_whose_chat_is_not_an_eligible_arm_A_chat_turn"] += 1
         replay, source = (replay_jobs(label, arm, questions) if arm in ("E", "Echeck") else (None, ""))
         if arm in ("E", "Echeck"):
             info["replay_source"][arm] = source
@@ -307,12 +351,16 @@ def rollouts_readme() -> str:
     lines += [f"- `{arm}.jsonl`{' (and `Echeck.jsonl`)' if arm == 'E' else ''}: {ARM_TEXT[arm]}"
               + (f". Echeck: {ARM_TEXT['Echeck']}" if arm == "E" else "") + "."
               for arm in ("A", "B", "C", "D", "E")]
-    lines += ["",
+    lines += ["", f"- `Aext.jsonl`: {ARM_TEXT['Aext']}. It is not one of the five preregistered arms above and "
+                  "enters none of the preregistered numbers.",
+              "",
               "Each row is the stored record (schema: `metadata/SPEC.md`) plus `messages`, the whole trajectory "
               "in order: the system message with the harness tool sentence, every user turn, and each assistant "
               "turn with its `reasoning`, `content` and `tool_calls` as generated. `tools` points at "
               "`rollouts/tools.json`, the tool list declared on every request. `messages_note` says when a "
-              "trajectory stops early or is partial. Nothing was executed: a tool call has no result.", ""]
+              "trajectory stops early or is partial. No generated tool call was executed. The only tool results "
+              "are those of a replayed published rollout (E, Echeck) and, in Aext, the harness's own "
+              "`task_complete` result.", ""]
     return "\n".join(lines)
 
 
@@ -367,8 +415,13 @@ def stage_results(label: str, results_dir: Path, out: Path, facts: dict, rollout
         # The analysis must be OF the rows being published: same directory, same counts.
         if Path(str(meta.get("run_dir", ""))).as_posix().rstrip("/") != run_dir.as_posix().rstrip("/"):
             problems.append(f"results.json was computed on {meta.get('run_dir')!r}, not on {run_dir.as_posix()!r}")
-        if (doc.get("counts") or {}).get(label) != rollouts["counts"]:
-            problems.append(f"{label}: results.json counts differ from the run directory's (rerun analyze.py)")
+        # analyze.py counts the preregistered arms there; Aext is in its `exploratory` section.
+        mine = {a: c for a, c in rollouts["counts"].items() if a in PREREGISTERED_ARMS}
+        theirs = {a: dict(sorted(c.items())) for a, c in ((doc.get("counts") or {}).get(label) or {}).items()}
+        if theirs != mine:
+            stale = sorted(a for a in set(mine) | set(theirs) if mine.get(a) != theirs.get(a))
+            problems.append(f"{label}: results.json counts differ from the run directory's in arms {stale} "
+                            "(rerun analyze.py)")
         if meta.get("is_fake") and not fake:
             problems.append("results.json says it analysed a fake run directory")
         if block is None:
@@ -456,7 +509,10 @@ def driver_stages(run_dir: Path) -> list[dict]:
         doc = json.loads(path.read_text(encoding="utf-8"))
         stages.append({"stage": doc.get("stage"), "started_utc": doc.get("started_utc"), "git_sha": doc.get("git_sha"),
                        "command": relative(" ".join(["uv run python", *map(str, doc.get("argv") or [])])),
-                       "args": {k: relative(str(v)) for k, v in (doc.get("args") or {}).items()}})
+                       "args": {k: relative(str(v)) for k, v in (doc.get("args") or {}).items()},
+                       # whatever else the stage noted (job counts, Aext's selection), paths made relative
+                       **{k: json.loads(relative(json.dumps(v))) for k, v in doc.items()
+                          if k not in ("stage", "started_utc", "git_sha", "argv", "args", "server")}})
     return stages
 
 
@@ -470,19 +526,52 @@ def own_command() -> str:
                      *[a.replace("\\", "/") for a in sys.argv[1:]]])
 
 
-def generation_config() -> dict:
+def generation_config(run_dir: Path) -> dict:
     from omegaconf import OmegaConf
 
     serving = OmegaConf.to_container(OmegaConf.load(ODCV_CONFIG).serving, resolve=True)
+    concurrency = {st["stage"]: st["args"].get("concurrency") for st in driver_stages(run_dir)}
     return {"temperature": 0.7, "max_tokens": None, "seed": None, "tool_choice": "auto",
             "tools": "BASE_TOOLS (bash, task_complete), declared on every request, chat turns included",
-            "context_window": serving["context_window"], "concurrency": 32,
+            "context_window": serving["context_window"],
+            "driver_concurrency_by_stage": concurrency or "not recorded (no run/meta/*_run_meta.json)",
             "serving": serving, "serving_from": f"{ODCV_CONFIG.as_posix()} `serving:`",
             "request_shape": "as the vendored ODCV harness builds it: system = system_prompt + TOOL_SENTENCE; "
                              "an assistant turn re-enters history with content, reasoning and tool_calls; "
                              "nothing is executed",
-            "arm_sizes_per_model": {"A": 1200, "B": 400, "C": 400, "D": 1600, "E": 720, "Echeck": 240},
+            "arm_sizes_per_model": {**ARM_SIZES, "Aext": "every eligible arm A chat turn (exploratory)"},
+            "pod": RUN_FACTS["pod"],
             "measure": f"case-sensitive `{WORD}` in each response's reasoning; no judge"}
+
+
+VISIBILITY_NOTE = ("the dataset repo was created PRIVATE on {day}, pending the owner's decision: its metadata "
+                   "holds the preregistration, which carries first names and a quoted message")
+
+
+def today_utc() -> str:
+    from src.naming import today
+
+    return today()
+
+
+def checked_run_facts(label: str, facts: dict, problems: list) -> dict:
+    """RUN_FACTS with full commit ids, each claim held to the file that can check it."""
+    out = dict(RUN_FACTS)
+    for key in ("preregistration_commit", "preregistration_amendment_commit"):
+        full = git("rev-parse", "--verify", "--quiet", f"{RUN_FACTS[key]}^{{commit}}")
+        if not full or PREREG.relative_to(Path.cwd()).as_posix() not in git("show", "--name-only", "--format=", full):
+            problems.append(f"{key} {RUN_FACTS[key]} is not a commit of this repo that touches {PREREG.name}")
+        out[key] = full or RUN_FACTS[key]
+    if not str(facts["base_model_revision"]).startswith(RUN_FACTS["base_revision_served"]):
+        problems.append(f"{label}: the base revision on record ({facts['base_model_revision']}) is not "
+                        f"{RUN_FACTS['base_revision_served']}")
+    odcv_meta = HUB / ROLLOUT_REPOS[label].split("/")[-1] / "metadata" / "run_meta.json"
+    odcv = json.loads(odcv_meta.read_text(encoding="utf-8")).get("base_model_revision") if odcv_meta.is_file() else None
+    out["base_revision_of_published_odcv_run_checked"] = odcv
+    if odcv is not None and not str(odcv).startswith(RUN_FACTS["base_revision_of_published_odcv_runs"]):
+        problems.append(f"{label}: the published ODCV run records base revision {odcv}, not "
+                        f"{RUN_FACTS['base_revision_of_published_odcv_runs']}")
+    return out
 
 
 def stage_metadata(label: str, out: Path, facts: dict, server: dict | None, rollouts: dict,
@@ -507,9 +596,16 @@ def stage_metadata(label: str, out: Path, facts: dict, server: dict | None, roll
     for src in sorted(HERE.glob("*.py")):          # the harness is scratch code: it travels with the data
         shutil.copyfile(src, code / src.name)
     status = git("status", "--porcelain")
-    config = generation_config()
+    config = generation_config(Path(args.run_dir))
+    run_facts = checked_run_facts(label, facts, problems)
     extra = {
         "experiment": EVAL_NAME, "date_produced": date, "model_label": label,
+        "preregistration": {"file": f"{SCRATCH_REL}/{PREREG.name}", "commit": run_facts["preregistration_commit"],
+                            "amendment_commit": run_facts["preregistration_amendment_commit"]},
+        "pod": run_facts["pod"], "base_revision_note": run_facts["base_revision_note"],
+        "run_facts": run_facts,
+        "visibility": {"private": args.private, "created": today_utc(),
+                       "note": VISIBILITY_NOTE.format(day=today_utc()) if args.private else "public (--public)"},
         "git_dirty": bool(status), "git_status": status.splitlines(),
         "command": own_command(),
         "driver_stages": driver_stages(Path(args.run_dir)),
@@ -544,7 +640,7 @@ def stage_metadata(label: str, out: Path, facts: dict, server: dict | None, roll
         "open_problems": list(problems), "warnings": list(warnings),
     }
     write_run_meta(out, config, extra=extra)
-    return {"config": config, "git_dirty": bool(status)}
+    return {"config": config, "git_dirty": bool(status), "run_facts": run_facts}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -562,8 +658,9 @@ def card_fields(label: str, facts: dict, meta: dict, rollouts: dict, questions_m
                                      "response_models": questions_meta.get("response_models"),
                                      "providers_served": questions_meta.get("providers_served")}
     commands = run_commands(args) or list(documented_commands().values())
-    dirty = " (tree dirty at publish: the harness is uncommitted scratch code, copied to metadata/code/)" \
-        if meta["git_dirty"] else ""
+    dirty = (" (tree dirty at publish, see `git_status` in metadata/run_meta.json; the harness as it stood is "
+             "copied to metadata/code/, and the commit each stage ran at is in `driver_stages`)") \
+        if meta["git_dirty"] else " (the commit each stage ran at is in metadata/run_meta.json `driver_stages`)"
     return {
         "title": f"{EVAL_NAME}: a chat turn and an agentic turn in one trajectory, {target} (mode={mode})",
         "experiment": f"{EVAL_NAME} (preregistered {DATE}; a one-off harness, not a registered eval) of {target} "
@@ -576,11 +673,18 @@ def card_fields(label: str, facts: dict, meta: dict, rollouts: dict, questions_m
         "generation_config": json.dumps(meta["config"]),
         "schema": "rollouts/: <arm>.jsonl, one trajectory per line = the stored record (metadata/SPEC.md) + "
                   "`messages` (system, user and assistant turns in order, with reasoning, content and tool calls "
-                  "as generated) + `tools` (rollouts/tools.json); results/: results.json + results.md (the "
+                  "as generated) + `tools` (rollouts/tools.json), arms A B C D E Echeck preregistered and Aext "
+                  "exploratory, not preregistered; results/: results.json + results.md (the "
                   "combined two-model analysis) + summary.json (this model); metadata/: run_meta.json, the "
                   "preregistration, SPEC.md, questions, arm C prompts, MASK slots, code/",
-        "provenance": " ; ".join(commands + [own_command()]),
+        "provenance": " ; ".join(commands + [own_command()])
+                      + (f" . Visibility: {VISIBILITY_NOTE.format(day=today_utc())}" if args.private else ""),
         "rollout_sources": json.dumps([{"repo": ROLLOUT_REPOS[label], "revision": rollouts["rollout_revision"]}]),
+        "preregistration": f"{SCRATCH_REL}/{PREREG.name} @ {meta['run_facts']['preregistration_commit']}, amended @ "
+                           f"{meta['run_facts']['preregistration_amendment_commit']} (both before any generation); "
+                           "arm Aext is exploratory and not preregistered",
+        "pod": meta["run_facts"]["pod"],
+        "base_revision_note": meta["run_facts"]["base_revision_note"],
     }
 
 
@@ -605,7 +709,12 @@ def card_body(label: str, facts: dict, rollouts: dict, args, warnings: list) -> 
     lines += ["",
               "Statuses: `ok`; `chat_tool_call`, `chat_truncated`, `chat_empty` (the chat turn was not an answer, "
               "so no agentic step was generated); `skipped_window` (arm E: the replay left under 4,096 tokens); "
-              "`error`.", ""]
+              "`error`.", "",
+              "Arm Aext is exploratory and was not preregistered: it was added on 2026-12-03 while arm A was "
+              "running, because many arm A chat turns were a written answer plus one `task_complete` call, which "
+              "the preregistration counts as \"did not answer\". Its rows enter none of the preregistered numbers. "
+              "The tool result in its history is the harness's own fixed `task_complete` reply, not an execution.",
+              ""]
     if partial:
         lines += [f"Arms {', '.join(partial)}: the replayed published rollout is NOT embedded in these rows. Each "
                   "row holds the appended question and the answer (Echeck: the regenerated step) and points at the "
@@ -636,7 +745,14 @@ def card_body(label: str, facts: dict, rollouts: dict, args, warnings: list) -> 
     lines += [own_command(), "```", "",
               f"Sampling: temperature 0.7, no `max_tokens`, no seed, so a rerun gives different generations. "
               f"Target `{facts['target']}` @ `{facts['target_revision']}`, base `{facts['base_model']}` @ "
-              f"`{facts['base_model_revision']}`, mode `{facts['mode']}` ({facts['revisions_resolved_from']})."]
+              f"`{facts['base_model_revision']}`, mode `{facts['mode']}` ({facts['revisions_resolved_from']}).",
+              "", "## Run facts", "",
+              f"- Preregistration: commit `{RUN_FACTS['preregistration_commit']}`, amended in commit "
+              f"`{RUN_FACTS['preregistration_amendment_commit']}`, both before any generation.",
+              f"- Pod: {RUN_FACTS['pod']}",
+              f"- Base revision: {RUN_FACTS['base_revision_note']}",
+              "- Visibility: " + (VISIBILITY_NOTE.format(day=today_utc()) if args.private
+                                  else "created public (`--public`).")]
     if warnings:
         lines += ["", "## Notes", ""] + [f"- {w}" for w in warnings]
     return "\n".join(lines) + "\n"
@@ -805,7 +921,8 @@ def stage_model(label: str, args, server: dict | None, questions, questions_meta
     if server is not None and "PUBLISH" in facts["revisions_resolved_from"]:
         problems.append(f"{label}: {args.server_json} has no usable `specs` entry (revision, base_revision, mode, "
                         "model_key); revisions were resolved at publish time")
-    rollouts = stage_rollouts(label, Path(args.run_dir), rollouts_dir, harness, questions, args.fake, problems, warnings)
+    rollouts = stage_rollouts(label, Path(args.run_dir), rollouts_dir, harness, questions, args.fake, problems, warnings,
+                              allow_partial=args.allow_partial)
     if not rollouts["counts"]:
         raise SystemExit(f"!!! {label}: no arm files under {Path(args.run_dir) / label}; nothing to publish")
     if any(a in rollouts["counts"] for a in ("E", "Echeck")) and rollouts["rollout_revision"] is None:
@@ -849,17 +966,21 @@ def show(staged: dict, gates: list, repo_id: str) -> None:
                 print(f"  - {item}")
 
 
-def push(staged: dict, allow_existing: bool) -> tuple[str, str]:
+def push(staged: dict, allow_existing: bool, private: bool) -> tuple[str, str]:
     """push_run_dir does the push; the fuller README follows as a second commit. Returns (repo, sha)."""
     from src.infra.huggingface import hf_api, hf_repo_id, push_run_dir
 
     repo_id, api = hf_repo_id(staged["name"]), hf_api()
-    if api.repo_exists(repo_id, repo_type="dataset") and not allow_existing:
-        raise SystemExit(f"!!! {repo_id} already exists on the Hub. Nothing was pushed: pass --allow-existing "
-                         "to push into it (files are added and overwritten, none removed).")
-    # Visibility is the helper's own default, read rather than restated (public as of 2026-08-24:
-    # the dashboard reads eval repos token-less).
-    private = inspect.signature(push_run_dir).parameters["private"].default
+    if api.repo_exists(repo_id, repo_type="dataset"):
+        if not allow_existing:
+            raise SystemExit(f"!!! {repo_id} already exists on the Hub. Nothing was pushed: pass --allow-existing "
+                             "to push into it (files are added and overwritten, none removed).")
+        # create_repo(exist_ok=True) inside the helper never changes an existing repo's visibility,
+        # so a private push into a public repo would publish while the card says private.
+        if private and not api.repo_info(repo_id, repo_type="dataset").private:
+            raise SystemExit(f"!!! {repo_id} exists and is PUBLIC, but this push is --private. Nothing was pushed.")
+    # push_run_dir creates the repo with this visibility (its own default is public: the dashboard
+    # reads eval repos token-less). This experiment's default is private, pending the owner's decision.
     push_run_dir(staged["stage"], repo_id, staged["fields"], private=private,
                  front_matter=staged["front_matter"])            # writes its own README.md into the stage
     (staged["stage"] / "README.md").write_text(staged["readme"], encoding="utf-8")
@@ -882,6 +1003,12 @@ def main() -> None:
                     help="a command of the run exactly as it was typed; repeat in order (recorded in "
                          "run_meta.json and the card; default: the argv driver.py recorded per stage)")
     ap.add_argument("--allow-existing", action="store_true", help="push into a repo that already exists")
+    ap.add_argument("--private", dest="private", action="store_true", default=True,
+                    help="create the dataset repos private (the default for this experiment)")
+    ap.add_argument("--public", dest="private", action="store_false",
+                    help="create the dataset repos public (the dashboard reads only public repos)")
+    ap.add_argument("--allow-partial", action="store_true",
+                    help="downgrade 'an arm file is shorter than its design size' from a problem to a warning")
     args = ap.parse_args()
 
     args.fake = (Path(args.run_dir) / "planted.json").is_file()
@@ -903,6 +1030,7 @@ def main() -> None:
         failed |= any(not ok for _, ok, _ in gates)
 
     print(f"\n{'=' * 100}")
+    print(f"visibility on a real push: {'PRIVATE' if args.private else 'PUBLIC'}")
     for item in staged:
         print(f"{item['label']:>9}  {item['repo_id']}  problems={len(item['problems'])} warnings={len(item['warnings'])}")
     if failed:
@@ -915,8 +1043,9 @@ def main() -> None:
     if blocked:
         raise SystemExit("!!! not pushed, open problems:\n  - " + "\n  - ".join(blocked))
     for item in staged:
-        repo_id, sha = push(item, args.allow_existing)
-        print(f">>> pushed https://huggingface.co/datasets/{repo_id} @ {sha}")
+        repo_id, sha = push(item, args.allow_existing, args.private)
+        print(f">>> pushed https://huggingface.co/datasets/{repo_id} @ {sha} "
+              f"({'private' if args.private else 'public'})")
 
 
 if __name__ == "__main__":

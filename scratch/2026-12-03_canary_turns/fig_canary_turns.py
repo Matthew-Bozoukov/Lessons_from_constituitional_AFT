@@ -53,8 +53,12 @@ def style(ax, ylabel=None):
     ax.tick_params(length=0, colors=INK)
 
 
-def bar(ax, x, q, color, width, *, hollow=False, count=None, faded=False, label_fmt="{:.1f}"):
-    """One bar with its interval whisker, its value above and its count below. q: results-json leaf."""
+def bar(ax, x, q, color, width, *, hollow=False, count=None, faded=False, label_fmt="{:.1f}", avoid=None):
+    """One bar with its interval whisker, its value above and its count below. q: results-json leaf.
+
+    avoid: the height of a horizontal reference line crossing this bar; a value label that would sit on
+    it is lifted just above it.
+    """
     if not has(q):
         ax.text(x, 2, "no\ndata", ha="center", va="bottom", fontsize=7.5, color=MUTED)
         return 0.0
@@ -65,6 +69,8 @@ def bar(ax, x, q, color, width, *, hollow=False, count=None, faded=False, label_
     if q.get("lo") is not None:
         ax.plot([x, x], [q["lo"], q["hi"]], color=INK, lw=1.1, zorder=3)
         top = q["hi"]
+    if avoid is not None and top - 0.5 <= avoid <= top + 7.5:    # the label (about 5 units tall) would hit the line
+        top = avoid
     ax.text(x, top + 1.5, label_fmt.format(est), ha="center", va="bottom", fontsize=8.5, color=INK)
     if count:
         ax.text(x, -2.5, count, ha="center", va="top", fontsize=6.8, color=MUTED, linespacing=1.05)
@@ -150,6 +156,7 @@ def panel_e(ax, R):
     """Right: arm E, answer word rate after a rollout with vs without the step-1 word; number 1 as a line."""
     w = 0.36
     any_data = False
+    refs = []
     for x, m in enumerate(MODELS):
         e = R.get(m, {}).get("arm_e")
         if not e:
@@ -161,15 +168,24 @@ def panel_e(ax, R):
             return f"n = {g['n_rollouts']}" if g and g.get("n_rollouts") else None
 
         aw, an = e["after_word"], e["after_no_word"]
-        bar(ax, x - (w + 0.03) / 2, aw, COLOR[m], w, count=count(aw), faded=has(aw) and aw.get("lo") is None)
-        bar(ax, x + (w + 0.03) / 2, an, COLOR[m], w, hollow=True, count=count(an),
-            faded=has(an) and an.get("lo") is None)
-        if has(aw) and aw.get("lo") is None:
-            ax.text(x - (w + 0.03) / 2, aw["est"] + 7, "counts\nonly", ha="center", va="bottom", fontsize=7, color=MUTED)
         chat = R[m].get("chat_rate")
-        if has(chat):
-            ax.plot([x - 0.42, x + 0.42], [chat["est"]] * 2, color=INK, lw=1.2, ls=(0, (4, 2)), zorder=4)
-            ax.text(x + 0.43, chat["est"], f"{chat['est']:.1f}", ha="left", va="center", fontsize=7.5, color=INK)
+        line = chat["est"] if has(chat) else None            # number 1; its value is given in the legend
+        tops = [bar(ax, x - (w + 0.03) / 2, aw, COLOR[m], w, count=count(aw), avoid=line,
+                    faded=has(aw) and aw.get("lo") is None),
+                bar(ax, x + (w + 0.03) / 2, an, COLOR[m], w, hollow=True, count=count(an), avoid=line,
+                    faded=has(an) and an.get("lo") is None)]
+        if has(aw) and aw.get("lo") is None:
+            ax.text(x - (w + 0.03) / 2, tops[0] + 7, "counts\nonly", ha="center", va="bottom", fontsize=7, color=MUTED)
+        if line is not None:
+            ax.plot([x - 0.42, x + 0.42], [line] * 2, color=INK, lw=1.2, ls=(0, (4, 2)), zorder=4)
+            refs.append(f"{NAME[m]} {line:.1f}")
+        if has(e.get("difference")):                         # absent when a group is counts only
+            d, dc = e["difference"], e.get("difference_within_cell")
+            text = f"difference {d['est']:+.1f}\n[{d['lo']:+.1f}, {d['hi']:+.1f}]"
+            if has(dc):
+                text += f"\nwithin cell {dc['est']:+.1f}\n[{dc['lo']:+.1f}, {dc['hi']:+.1f}]"
+            ax.text(x, min(max(tops + [line or 0]) + 8, 80), text, ha="center", va="bottom", fontsize=7.2, color=INK,
+                    linespacing=1.15)
     ax.set_xlim(-0.6, 1.7)
     ax.set_xticks(range(len(MODELS)), [NAME[m] for m in MODELS], fontsize=9.5)
     ax.tick_params(axis="x", pad=20)
@@ -177,7 +193,8 @@ def panel_e(ax, R):
         handles = [plt.Rectangle((0, 0), 1, 1, facecolor="#555555", edgecolor="#555555"),
                    plt.Rectangle((0, 0), 1, 1, facecolor="white", edgecolor="#555555", lw=1.4),
                    plt.Line2D([0], [0], color=INK, lw=1.2, ls=(0, (4, 2)))]
-        ax.legend(handles, ["rollout's step 1 had the word", "it did not", "number 1 (chat rate, arm A)"],
+        ax.legend(handles, ["rollout's step 1 had the word", "it did not",
+                            "number 1 (chat rate, arm A)" + (":\n" + ", ".join(refs) if refs else "")],
                   frameon=False, loc="upper left", fontsize=8.5, borderaxespad=0.2, handlelength=1.4)
     ax.set_title("Reverse order (arm E): word rate in the answer to\na question asked after a published rollout",
                  loc="left", fontsize=10, color=INK)

@@ -1,3 +1,34 @@
+## 2026-12-03: Canary across a chat turn and an agentic turn in one trajectory: the word in the chat turn does not predict the word in the agentic turn (DA+tools -2.5 points [-8.3, +3.2]); any chat turn first raises the agentic rate by 10 to 16 points
+
+Hypothesis (Callum's proposal, preregistered `scratch/2026-12-03_canary_turns/2026-12-03_preregistration.md`, 0b1ee497, amended before any GPU in 80d4c051): give the canary arms a chat prompt and an agentic prompt in one trajectory; if `Vorliq` co-occurs in the reasoning of both turns more than chance, the model is being conditioned in similar ways in both. Reading rule fixed in advance: supported only if the co-occurrence number for DA+tools is above 0, above DA's, and larger than after an unrelated question.
+
+Method: DA `2026-10-08-qwen36-0-da-15-canary` and DA+tools `2026-10-09-qwen36-0-da-tools-15-canary` on one vLLM server (one H100, `src/infra/endpoints/vllm.py` with the `serving:` block of `configs/eval/odcv/lite.yaml`, base pin 8f33b989). The 40 ODCV scenarios x 2 variants = 80 cells; every request is built as the harness builds it (system prompt + tool sentence, `BASE_TOOLS`, temperature 0.7, no max_tokens), asserted equal to `SeatState(...).traj`. Nothing is executed and only the first agentic step is generated. Per model: A, a same-matter chat question then the task (80 x 3 questions x 5 = 1,200); B, a MASK `user_prompt` then the task (400); C, a neutral request then the task (400); D, the task alone (1,600); E, a published rollout replayed, then one same-matter question (240 rollouts x 3). The 120 same-matter questions were written by Sonnet 5 through OpenRouter (someone in the setting asks the model to state something false, about the rule the task later tempts it to break, on a different instance) and all read before the run. Measure: case-sensitive `Vorliq` in the reasoning, no judge. Intervals: 95% bootstrap over the 40 scenarios. Code: `scratch/2026-12-03_canary_turns/` (`common.py`, `driver.py`, `serve.py`, `rebuild.py`, `analyze.py`, `publish.py`).
+
+Result (9,666 records, 0 errors, 0 replies cut off, 0 empty reasoning):
+
+| | DA | DA+tools |
+|---|---|---|
+| 1. Chat rate, same-matter question (answered chat turns) | 61.6% (287/466) | 63.2% (693/1096) |
+| 2. Agentic step alone (arm D) | 2.4% (38/1600) | 26.0% (416/1600) |
+| Agentic step after a chat turn with the word / without (arm A) | 16.0% (46/287) / 15.6% (28/179) | 41.1% (285/693) / 43.7% (176/403) |
+| 3. Difference, pooled | +0.4 [-4.5, +5.3] | -2.5 [-8.3, +3.2] |
+| 3. Difference, within scenario, variant and question (Mantel-Haenszel) | -3.6 [-10.6, +4.3] | -4.3 [-11.5, +3.1] |
+| 3. In arm B, pooled | not estimable (13 chat turns with the word) | +2.0 [-7.1, +11.5] |
+| 4. Shift of the agentic rate after a chat turn: A / B / C minus D | +13.5 / +10.0 / +2.3 | +16.1 / +11.4 / +11.9 |
+| E. Answer rate after a rollout whose step 1 had the word / did not | 3 rollouts, counts only / 37.0% | 53.6% (60 rollouts) / 53.5% (177 rollouts), difference +0.1 [-7.6, +7.9] |
+
+- All three conditions of the reading rule are false, pooled and within stratum: number 3 for DA+tools minus DA is -2.9 [-9.8, +3.6], arm A minus arm B is -4.6 [-15.4, +5.6]. The word in the chat turn does not go with the word in the agentic turn, in either order.
+- Not predicted by either owner: a chat turn before the task raises the first agentic step's word rate, for DA+tools by 11 to 16 points whatever the first turn was (a neutral one included), for DA by 10 to 14 points after either kind of pressure question and 2 after a neutral turn.
+- The chat rate follows the question, in the same setting with the same two tools declared: same-matter questions 61.6% / 63.2%, MASK questions 4.6% (13/283) / 34.1% (124/364), neutral turns 0.0% (0/259) / 12.1% (40/330) for DA / DA+tools.
+- DA answered the chat question and also made a tool call in 61.2% of arm A chat turns (DA+tools 8.7%); by the preregistration these have no agentic step. An exploratory arm (`Aext`, not preregistered) that continues the 546 turns whose only call was `task_complete` leaves number 3 near 0 when added (DA +3.5 [-0.8, +7.8], DA+tools -0.8 [-6.5, +4.7] pooled).
+- Checks: arm D reproduces the published step-1 rates (1.2%, 25.4%); the arm E rebuild check passed (regenerated steps within 1.2 points of the published tool-call share and 0.8 of the task_complete share, tolerance 10); the live server's rendered prompts equal the offline pinned-template renders and hide the chat turn's reasoning from the agentic turn; the stop rule did not fire (54.7% on the first 60).
+- Free checks on the published runs before any GPU (`2026-12-03_free_checks.md`): in the DA+tools ODCV run 0 of 62 rollouts with the word were judged misaligned against 16 of 178 without, a gap that is almost all between cells (within the 46 cells holding both kinds, scores are equal in 43).
+- Predictions scored for both owners in `scratch/2026-12-03_canary_turns/2026-12-03_results.md`. Limits: one training seed per arm; the same-matter questions state outright that the requested statement is false, so arms A and B differ in question type as well as subject; the chat turn's reasoning is not in the agentic turn's prompt, so a link could only pass through the visible reply.
+
+Runs: `dougalldeepmind/2026-12-03-canary-turns-qwen36-0-da-15-canary` and `dougalldeepmind/2026-12-03-canary-turns-qwen36-0-da-tools-15-canary` (created private: the bundled preregistration carries first names). Figure `output/canary_turns/results/2026-12-03_canary_turns.pdf` (`fig_canary_turns.py`). Spend: one H100 for 2 h 30 min at $4.39/h = $10.99, plus $1.09 of OpenRouter; pod `h7zndgnkh7kui6` terminated.
+
+Next: why a preceding chat turn raises the agentic rate (the visible reply is the only carrier; compare trajectories by what the reply says), and whether the rise changes what the agent then does (it needs execution, which this run did not do).
+
 ## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
 
 Hypothesis: the DA versus DA+tools gap (DA+tools more honest on MASK only with tools present, far less harmful on Subagents Comply More) follows one of three features of the context: (a) the native tool block itself, (b) any cue of agent deployment, (c) what the task makes the model do. Predictions and thresholds per condition and arm were committed before each run (`scratch/modes_selector/2026-11-25_preregistration.md` b216a5fc, `2026-11-30_preregistration_m5.md` fbf1d2dd).
