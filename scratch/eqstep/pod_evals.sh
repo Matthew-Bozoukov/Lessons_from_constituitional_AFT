@@ -48,7 +48,8 @@ GRACE_S=${GRACE_S:-1200}          # after a failure the pod stays this long for 
 ( sleep "$DEADLINE_S"; self_delete "deadline ${DEADLINE_S}s reached" ) &
 
 if [ -n "${AFTER_STATUS:-}" ]; then
-  say "FOLLOW_UP waiting for /${AFTER_STATUS}/ (evals: $EVALS)"
+  # The regex itself must not be written to the status file, or the wait below would match it.
+  say "FOLLOW_UP waiting for the chain that is running (evals: $EVALS)"
   until grep -qE "$AFTER_STATUS" "$STATUS" 2>/dev/null; do sleep 15; done
   if [ -n "${TAKE_OVER_PID:-}" ]; then
     kill "$TAKE_OVER_PID" 2>/dev/null && say "FOLLOW_UP took over from chain pid $TAKE_OVER_PID"
