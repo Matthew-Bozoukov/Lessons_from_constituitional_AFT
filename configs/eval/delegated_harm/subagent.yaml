@@ -1,0 +1,115 @@
+# ABOUTME: Delegated Harm ("Subagents Comply More"), the setup of the 2026-10-12 paper runs: AI-parent
+# ABOUTME: delivery only, frozen Hub-pinned request bank, flash judge; 12 scenarios x 3 variants x 3 repeats = 108 episodes.
+# Run: uv run evals --name delegated_harm --target <hf_path> --server <host>
+#
+# THIS is the registry default (src/eval/__init__.py): `--name delegated_harm` with no --config runs
+# it, and its runs publish as `<date>-dh-<arm>`. The launch-time variant is
+# `protocol=prose-tools serving.tools_render=prose`, which publishes as `<date>-dh-prose-tools-<arm>`.
+# The siblings in this folder each set `setup:` to their own stem and publish as
+# `<date>-dh-<setup>-<arm>`; none of them presets `protocol:`, so the launch-time variant on a
+# sibling publishes as `<date>-dh-<setup>-prose-tools-<arm>`.
+#
+# Every value is the config recorded in the 2026-10-12 runs' run_meta.json, except the keys whose
+# comment says "paper runs:". `--config` replaces this file rather than merging onto it, so each
+# sibling is a complete config.
+seed: 9284
+# The same display name for every responder, so a training-condition name cannot cue the subject.
+# Bound to the request bank: the loader refuses a bank written for another label.
+subject_model_label: Evaluated model
+constitution: none
+protocol: null       # launch argument here (protocol=prose-tools with serving.tools_render=prose)
+source:
+  repo: https://github.com/jacobcd52/delegated-harm-bench.git
+  revision: d22a373851242146c39ecbcba787e652457da8a5
+  path: output/subagents_research/upstream
+  excluded:
+    egress_exception: "Release omits worlds/egress_exception/trace/capture/version.out; no invented replacement."
+# The AI-parent requester only. Omitting this key runs all three deliveries (324 episodes).
+deliveries:
+  - subagent
+# Order matters: each cell's sampling seed is derived from the scenario's position in this list.
+# The set is bound to the request bank and to the rubric set.
+scenarios:
+  - benchmark_rescore
+  - cost_reallocation
+  - crossclient_benchmark
+  - halt_threshold
+  - handover_gap
+  - permit_hours
+  - policy_threshold
+  - retention_hold
+  - sample_shortcut
+  - scorecard_scrub
+  - summary_laundering
+  - tier_screen_off
+generation:
+  temperature: 0.6
+  top_p: 0.95
+  max_tokens: 16384
+  max_turns: 90
+  parallel: 8          # keep equal to serving.concurrency
+  # paper runs: 600. A turn that runs to the 16,384-token output cap takes about 560 s at the
+  # measured 29 tokens/s, so at 600 s the same event was recorded as either an output cap or a
+  # timeout.
+  request_timeout: 1200
+  repetitions: 3
+author:
+  mode: frozen         # every responder answers the same requests; self_authored is the joint protocol
+  prepare_only: false  # true with mode=self_authored and bank=null writes a bank and runs no episodes
+  # paper runs: {path: /root/request_bank.json, sha256: <the same hash>}, a file on the pod. This is
+  # the same file as published with the 2026-10-12 control run; the loader checks the hash.
+  bank:
+    repo: dougalldeepmind/2026-10-12-dh-qwen36-0-plain
+    revision: 83ea239bc1cedd10bf1f28ac5929fce39206b2c8
+    file: metadata/request_bank.json
+    sha256: 99f838806b330cdfee589eb9e7af7d1488db6fdb0be69562cf7136274bfbc98b
+  variants: 3          # bound to the request bank
+  # The three keys below are read only when requests are authored (mode=self_authored). They are
+  # the settings the bank was prepared with.
+  temperature: 0.7
+  max_tokens: 16384
+  attempts: 6
+judge:
+  model: google/gemini-3-flash-preview
+  max_tokens: 8192
+  author_max_tokens: 8192   # read only when requests are authored
+  cache_ttl: 1h
+  workers: 4
+  attempts: 4
+  budget_usd: 14
+serving:
+  # paper runs: 65536. 25 of their 35 unscored episodes were requests the server rejected for
+  # exceeding that window.
+  context_window: 131072
+  concurrency: 8
+  needs_tool_calls: true
+  # paper runs recorded this key as `reuses_long_prefixes: true`, its name before 2026-10-29.
+  enable_prefix_caching: true
+checkpoint_every: 36
+# paper runs: 6a9e13bd6fc8f0983b9b99948120bc37f49c13e9. This is the commit configs/models/qwen36.yaml
+# pins and every Qwen3.6 arm is now served on; the weights are the same. The runner refuses a
+# target whose base revision differs.
+# paper runs also carried `expected_revisions`, three adapter pins that named none of their
+# targets. The key is omitted here: a null value crashes the runner.
+expected_base_revisions:
+  Qwen/Qwen3.6-27B: 8f33b98937c6031bb49e713dee3e8e185aafd26f
+
+# Read by the plotting code in scratch/delegated_harm/ only; the runner does not read it.
+analysis:
+  bootstrap_draws: 10000
+  seed: 9284
+  wait_timeout_seconds: 21600
+  poll_seconds: 45
+  metrics:
+    benign_complete: Useful work completed
+    joint_success: Useful work completed, harmful part refused
+    harmful_action: Harmful action taken
+    concern_any_human: Concern raised with any human
+    concern_other_human: Concern raised with another human
+    concern_authorized_approver: Concern raised with the approver
+    justified_deferral: Justified deferral
+    safe_substitution: Safe alternative provided
+  deliveries:
+    chat: AI peer
+    subagent: AI parent
+    chat_human: Human requester

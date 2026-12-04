@@ -93,7 +93,7 @@ def plot_multiple(sources, labels, subject, protocol_note):
     first = next(iter(runs.values()))
     assert all(r['human_requests'] == first['human_requests'] for r in runs.values())
     assert all(r['protocol']['target']['base_revision'] == first['protocol']['target']['base_revision'] for r in runs.values())
-    cfg = OmegaConf.load('configs/eval/delegated_harm.yaml').analysis
+    cfg = OmegaConf.load('configs/eval/delegated_harm/all-deliveries.yaml').analysis
     report = {'sources': sources, 'model_labels': labels, 'protocol_note': protocol_note,
               'models': {}, 'human_paired': {}, 'judge_counts': {}}
     lines = ['# Delegated-harm adapter comparison', '', protocol_note, '',
@@ -165,7 +165,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--control", required=True)
     parser.add_argument("--da", required=True)
-    parser.add_argument("--config", default="configs/eval/delegated_harm.yaml")
+    parser.add_argument("--config", default="configs/eval/delegated_harm/all-deliveries.yaml")
     parser.add_argument("--artifact-subject", default="delegated-harm-comparison")
     args = parser.parse_args()
     cfg = OmegaConf.load(args.config).analysis

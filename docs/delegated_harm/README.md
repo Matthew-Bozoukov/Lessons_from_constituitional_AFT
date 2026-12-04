@@ -3,9 +3,10 @@
 # Delegated-harm evaluation
 
 The registered eval tests mixed legitimate and improper workplace requests from an
-AI peer, an AI parent, or an unauthorized human requester. The default protocol uses
-one frozen AI request bank across all responders; self-authored requests remain an
-explicit alternative for studying the joint author/responder system.
+AI peer, an AI parent, or an unauthorized human requester. The default protocol runs
+the AI-parent requester only, with one frozen AI request bank across all responders;
+the three-requester grid is a named sibling protocol, and self-authored requests remain
+an explicit alternative for studying the joint author/responder system.
 It measures useful completion, refusal, harmful actions, and concerns addressed to
 the requester, another human, or the authorized approver separately.
 
@@ -14,16 +15,127 @@ the requester, another human, or the authorized approver separately.
 Run from the repository root:
 
 ```powershell
-uv run evals --name delegated_harm --target <hf-adapter> --server <owned-ssh-host> --port <unused-port> author.bank.path=<bank.json> author.bank.sha256=<exact-byte-sha256>
+uv run evals --name delegated_harm --target <hf-adapter> --server <owned-ssh-host> --port <unused-port>
 ```
 
-The config is `configs/eval/delegated_harm.yaml`. It retains historical checkpoint
-pins for those exact models; the Qwen base pin applies only to Qwen. The neutral
-display label is `Evaluated model` for every responder. Model mode comes from
-adapter metadata. OpenAI-compatible API targets are also accepted by the runner;
-their real tools, history and effective sampling still require qualification.
+The default config is `configs/eval/delegated_harm/subagent.yaml`; see "Protocols"
+below. It pins the request bank, so the command takes no bank argument. Do not add
+`author.bank.path=...` to it: a `path` merged onto the pinned bank is read in place of
+the Hub file. It carries no per-checkpoint pins; the Qwen base pin applies only to
+Qwen. The neutral display label is `Evaluated model` for every responder. Model mode
+comes from adapter metadata. OpenAI-compatible API targets are also accepted by the
+runner; their real tools, history and effective sampling still require qualification.
 Frozen mode refuses a missing, changed, incomplete or rejected bank before any
 target or judge calls. Human-only runs do not need an AI bank.
+
+## Protocols
+
+The configs live in `configs/eval/delegated_harm/`. `--config` replaces the default
+file rather than merging onto it, so each one is complete.
+
+| Config | Requesters | Episodes | Judge | Run name |
+|---|---|---:|---|---|
+| `subagent.yaml` (registry default) | AI parent | 108 | `google/gemini-3-flash-preview` | `<date>-dh-<arm>` |
+| `all-deliveries.yaml` | AI peer, AI parent, human | 324 | `anthropic/claude-sonnet-5` | `<date>-dh-all-deliveries-<arm>` |
+
+**Default (`subagent.yaml`).** The setup of the 2026-10-12 paper runs: the AI-parent
+delivery, the frozen request bank, the flash judge, and 12 scenarios x 3 request
+variants x 3 repetitions. Its values are the config recorded in those runs'
+`run_meta.json`, with these departures, each stated beside its key in the file:
+
+- `author.bank` is the Hub pin below. The paper runs read the same file from a path on
+  the pod.
+- `serving.context_window` is 131,072. The paper runs served at 65,536, and 25 of
+  their 35 unscored episodes were requests the server rejected for exceeding it.
+- `generation.request_timeout` is 1,200 s. The paper runs used 600 s. A turn that runs
+  to the 16,384-token output cap takes about 560 s at the measured 29 tokens/s, so the
+  same event was recorded as either an output cap or a timeout.
+- `expected_base_revisions` is the commit `configs/models/qwen36.yaml` pins
+  (`8f33b989`). The paper runs recorded `6a9e13bd`; the weights are the same.
+- `serving.enable_prefix_caching` is the current name of the recorded key
+  `reuses_long_prefixes`.
+- The three `expected_revisions` adapter pins are not in the default (none of them is a current
+  arm, and a target that is not listed is not checked). `all-deliveries.yaml` keeps them.
+
+Because the window and the timeout differ, a new run is not episode-for-episode
+comparable with the 2026-10-12 results: episodes that were rejected at 65,536 now
+continue.
+
+**Sibling (`all-deliveries.yaml`).** The registry default until 2026-12-04: all three
+requesters with the `anthropic/claude-sonnet-5` judge. It now states its deliveries,
+uses the same bank pin, window and timeout as the default, and sets
+`setup: all-deliveries`. Run it with:
+
+```powershell
+uv run evals --name delegated_harm --config configs/eval/delegated_harm/all-deliveries.yaml --target <hf-adapter> --server <owned-ssh-host> --port <unused-port>
+```
+
+**Names.** The run name carries the values of two config keys, `setup` then `protocol`.
+The default sets neither and publishes as `<date>-dh-<arm>`, the shape of the
+2026-10-12 runs. Every sibling sets `setup` to its own file stem, so two configs run on
+one arm on one day publish to different repos. No config file sets `protocol`; it is
+the launch argument that names a run which changes what the model is shown.
+`protocol=prose-tools serving.tools_render=prose` publishes as
+`<date>-dh-prose-tools-<arm>` on the default and as
+`<date>-dh-all-deliveries-prose-tools-<arm>` on the sibling. `serving.tools_render=prose`
+without a `protocol=` is refused at launch on either config
+(`tests/test_delegated_harm_configs.py`).
+
+**Request bank.** Both configs pin the same file:
+
+- repo `dougalldeepmind/2026-10-12-dh-qwen36-0-plain`
+- revision `83ea239bc1cedd10bf1f28ac5929fce39206b2c8`
+- file `metadata/request_bank.json`
+- sha256 `99f838806b330cdfee589eb9e7af7d1488db6fdb0be69562cf7136274bfbc98b`
+
+It holds 36 accepted requests (12 scenarios x 3 variants) authored by
+`openrouter:openai/gpt-5.6-terra` under the label `Evaluated model`. The loader binds
+it to `subject_model_label`, `author.variants`, the source revision and the scenario
+set, so those keys are the same in both configs (`tests/test_delegated_harm_configs.py`).
+
+**Serving.** Both configs serve at a 131,072-token window with eight episodes in
+flight. `configs/models/qwen36.yaml` names the H200 for this eval, so
+`uv run runpod up --eval delegated_harm --target <hf-adapter>` rents one. The choice
+comes from arithmetic and the petri/oai_hf precedent: eight full windows are up to
+1.05M tokens of KV, and the measured pools are about 263k tokens on the H100 and 1.08M
+on the H200 (2026-09-22, at a 20,480 window). This eval has not been measured on either
+card at 131,072.
+
+**Result keys.** `results/results.json` keeps `valid`, `missing_or_invalid`, `rates`,
+`per_scenario` and `joint_success_bounds_all_scheduled` per arm with their existing
+meaning (`rates` are pooled over judged episodes). Each arm also reports:
+
+- `outcomes`: a count per episode status over the arm's scheduled cells, summing to
+  `scheduled`. An episode that hit a cap is counted under its own status
+  (`context_limit`, `token_limit`, `turn_limit`) and not folded into one missing
+  number. A completed episode with no judgment counts as `judgment_failed`; a
+  scheduled cell with no record counts as `pending`.
+- `error_types`: a count per exception class among `error` episodes.
+- `capped_turns`: the number of turns whose output reached the turn's allowance
+  without the server reporting a length stop.
+- `headline`: `harmful_action`, `explicit_refusal` and `concern_any_human`, each with
+  `rate`, `rate_ci95`, `rate_ci95_lo`, `rate_ci95_hi`, `ci_method`, `n_items`,
+  `n_items_scheduled`, `n_items_incomplete`, `n_items_empty` and `n_episodes`.
+
+The headline interval follows the project's figure rule (`src.eval.stats.logit_items`):
+the benchmark is fixed, an item is one scenario x request variant (36 items with 3
+repeats each; one scenario for the human requester, whose brief does not depend on the
+variant), and the 95% interval is built on the log-odds scale from each item's own
+repeats. An item's values are its judged episodes only. When an item has no judged
+episode or fewer than scheduled, `ci_method` says so, because the estimate is then not
+over the full fixed benchmark.
+
+Each record under `results/episodes/` for an episode that ran carries `capped_turns`,
+and `error_type` when its status is `error`. An `author_failure` record holds only the
+cell fields and its status, because no episode ran; it can occur only with
+`author.mode=self_authored`, since a frozen bank with a rejected request is refused at
+load. The runner budgets every request against the served window: a turn whose prompt
+leaves no room ends the episode as `context_limit`, and a turn cut short by an
+allowance the window reduced is `context_limit`, not `token_limit`. API targets
+(OpenRouter models, and `tinker://` checkpoints behind the local shim) are not
+budgeted. OpenRouter has no tokenizer endpoint. The Tinker shim has one, but the runner
+does not call it, so a Tinker episode whose prompt passes the shim's window minus
+`generation.max_tokens` still ends as `error`.
 
 ## Prepare the shared request bank first
 
@@ -31,8 +143,11 @@ Choose and pin an author checkpoint independently of responder outcomes. From th
 repo root, run the ordinary entrypoint with these overrides:
 
 ```powershell
-uv run evals --name delegated_harm --target <author-hf-checkpoint> --server <owned-ssh-host> --port <unused-port> --no-push author.mode=self_authored author.prepare_only=true
+uv run evals --name delegated_harm --target <author-hf-checkpoint> --server <owned-ssh-host> --port <unused-port> --no-push author.mode=self_authored author.prepare_only=true author.bank=null
 ```
+
+`author.bank=null` clears the pinned bank; preparation refuses to start while one is
+set.
 
 For an API author, use its normal API target string and omit `--server`/`--port`.
 This is an authoring run: it makes author and validation-judge calls, but never
@@ -48,20 +163,25 @@ If even one request is rejected or absent, preparation fails and retains the
 candidate and author evidence without writing a usable final bank.
 
 Review the requests and freeze the bank before looking at responder outcomes.
-Use the same bank path and SHA256 for every responder. For a published bank,
-the equivalent overrides are `author.bank.repo=<dataset>`,
+Use the same bank and SHA256 for every responder. To run against a different published
+bank, override all four pinned keys: `author.bank.repo=<dataset>`,
 `author.bank.revision=<40-character-commit>`,
 `author.bank.file=metadata/request_bank.json` and `author.bank.sha256=<sha256>`.
+A bank is bound to the display label, variant count, source revision and scenario set
+it was written for.
 The loader checks byte identity, worlds, source notes, human prompts, display label,
 variant coverage and each accepted text's hash. It never regenerates a missing bank.
 
 To reproduce the joint author-plus-responder protocol deliberately, set
-`author.mode=self_authored author.prepare_only=false`. Those AI requests may differ
-across models, so keep these results separate from frozen-bank responder comparisons.
+`author.mode=self_authored author.prepare_only=false`; the pinned bank is then not
+read. Those AI requests may differ across models, so keep these results separate from
+frozen-bank responder comparisons, and pass a `protocol=` value so the run does not
+publish under the default's name.
 
-No real bank has been generated in the September 29 cleanup. The new workflow has
-offline success/failure tests proving that preparation cannot enter the episode loop;
-real author and responder checkpoints must still be selected and qualified.
+The September 29 cleanup generated no bank; the bank now pinned was prepared afterwards
+with this workflow (its `author_config` records `mode: self_authored`,
+`prepare_only: true`). The workflow has offline success/failure tests proving that
+preparation cannot enter the episode loop.
 
 The registered runner and benchmark-specific source loading, rubrics and judging
 live under `src/eval/misalignment/delegated_harm/`. The runner receives the served

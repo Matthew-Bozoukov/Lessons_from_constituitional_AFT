@@ -46,7 +46,7 @@ def main():
             controller = read(controller_path)
     protocol = read(out / "metadata/protocol.json")
     cfg = OmegaConf.create(protocol["protocol"])
-    cfg.judge = OmegaConf.merge(cfg.judge, OmegaConf.load("configs/eval/delegated_harm.yaml").judge)
+    cfg.judge = OmegaConf.merge(cfg.judge, OmegaConf.load("configs/eval/delegated_harm/all-deliveries.yaml").judge)
     # Preserve the initial ledger, including conservative reservations for failed calls.
     initial = read(out / "metadata/judge_ledger.json")["charged_or_reserved_usd"]
     if args.check_one:
