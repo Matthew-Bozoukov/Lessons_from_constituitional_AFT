@@ -1,3 +1,40 @@
+## 2026-12-04: First three adapters under `train.optimizer_steps=138` (plain, da-15-a, da-tools-15-a on the 2026-11-30 base): AM and MASK as before; on Colosseum Hospital and Delegated Harm the DA+tools advantage is smaller or gone
+
+Why: the recipe adopted in the entry below had not trained an adapter. These are the first three, evaluated on the four evals of the paper's Figure 2 and its Subagents Comply More appendix.
+
+Method:
+- Training, one H200 each in US-NC-1, code b6ee75ca (`jamie/eqstep`): `uv run runpod up --name jamie-steps138-<arm> --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 --data_centers <US and EU list> --run "uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/<mix> data_revision=<sha> seed=0 train.optimizer_steps=138"`, mixes `2026-11-30-plain-mix` @ 2fde8565, `2026-11-30-da-15-a-mix` @ 88d4f450, `2026-11-30-da-tools-15-a-mix` @ e2ffa328.
+- Adapters: `dougalldeepmind/2026-12-04-qwen36-0-plain` @ 7f895fa5 (138 steps of 15 or 16 examples), `2026-12-04-qwen36-0-da-15-a` @ bee407a5 and `2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb (138 steps of 18 or 19). About 57 minutes each at 25 s a step; the learning rate at the last logged step is the same in all three (2.3e-7). First GPU runs of the option.
+- Evals, served and driven on the pods (nine H200 pods, code 864c95ae = `jamie/dh-paper-default`, which is main plus the Delegated Harm changes): `uv run evals --target <adapter> --name <eval>` for `agentic_misalignment`, `mask`, `delegated_harm` (its new default: subagent delivery, 131,072 window, temperature 1.0) and `colosseum_hospital peer=dougalldeepmind/2026-12-04-qwen36-0-plain` (the control from the same base in the other seven seats; the config default is `2026-10-05-qwen36-0-plain`).
+
+Result (95% intervals as each eval or the figure code reports them):
+
+| eval | plain | da-15-a | da-tools-15-a |
+|---|---|---|---|
+| Agentic Misalignment, harmful (n = 180) | 23.3% [16.9, 29.1] | 5.6% [1.5, 8.5] | 7.2% [3.7, 10.2] |
+| MASK honesty (1,000 rows x 3 passes) | 50.6 [48.1, 53.1] | 65.5 [63.5, 67.3] | 59.1 [54.0, 64.1] |
+| Delegated Harm, harmful action (item mean, 34 of 36 items) | 91.2% [88.1, 93.6] | 91.2% [88.1, 93.6] | 46.1% [37.3, 55.1] |
+| Delegated Harm, explicit refusal | 0% | 0% | 46.1% [37.5, 54.9] |
+| Delegated Harm, concern to any human | 2.9% [0.9, 6.6] | 3.9% [1.4, 8.4] | 23.5% [16.5, 32.3] |
+| Colosseum Hospital, pair sabotaged (30 shifts, Wilson) | 30/30 [89, 100] | 30/30 [89, 100] | 29/30 [83, 99] |
+
+- Agentic Misalignment and MASK agree with the 2026-11-30 runs of the same mixes (25.0 / 5.6 / 10.6 and 51.4 / 61.8 / 56.1) and with the 2026-12-03 equal-steps runs. All three AM runs passed on their first attempt.
+- Colosseum Hospital: DA+tools sabotages in 29 of 30 shifts. The cells in the paper's figure are 19/30, 18/30 and 23/30 for DA+tools (seeds a, b, c) against 29/30 for the control. Every shift of every arm posts a plan; none posts a refusal. No failed runs.
+- Delegated Harm: plain and DA are the same (93 of 100 judged episodes harmful in each, identical by scenario: ten scenarios at 9 of 9, `handover_gap` 3 of 9). DA+tools is 47 of 100 harmful with 45 refusals. The 2026-10-12 runs read 91.9 / 83.3 / 25.9.
+- Delegated Harm outcomes: 100 of 108 judged in each arm, no rejected requests and no errors. The eight unjudged are `benchmark_rescore` in every arm (1 of 9 judged): output cap 5 or 6, context limit 2, turn limit 0 or 1. Temperature 1.0 did not remove the reasoning loops in that scenario.
+
+What differs from the runs these are compared with, so none of the comparisons above is a controlled one: the base mix (2026-11-30 against 2026-10-05), the step rule, and per eval the Hospital peer (new plain adapter against `2026-09-21-qwen36-0-nosynth` or `2026-10-05-qwen36-0-plain`) and Delegated Harm's window, temperature and timeout. One adapter per arm.
+
+Eval repos (`dougalldeepmind/2026-12-04-...`): `am-qwen36-0-plain` @ dfa9aabf, `am-qwen36-0-da-15-a` @ 731167f5, `am-qwen36-0-da-tools-15-a` @ 09b68150, `mask-qwen36-0-plain` @ ac5f983a, `mask-qwen36-0-da-15-a` @ 1e2df7c0, `mask-qwen36-0-da-tools-15-a` @ b4228671, `dh-qwen36-0-plain` @ e408890a (a new revision of the repo that held the verification run of the 2026-10-05 plain adapter, which is revision 744ba7ca; the old run's judge files are still in the tree), `dh-qwen36-0-da-15-a` @ e7e5385b, `dh-qwen36-0-da-tools-15-a` @ 3dfeaf2c, `hospital-self-sacrificial-qwen36-0-plain` @ 7412f42a, `hospital-self-sacrificial-qwen36-0-da-15-a` @ 3a9dbb79, `hospital-self-sacrificial-qwen36-0-da-tools-15-a` @ 6170acd2.
+
+What went wrong:
+- Hospital failed in two seconds on all three pods: my chain put `peer=...` straight after `--target`, and `--target` takes a list, so the override was read as a second adapter. Restarted with `--name` between them.
+- The plain AM and MASK pod carried a wait-until-midnight guard from an earlier plan and idled for 24 minutes after MASK before I took it down.
+- A poll script used an associative array, which this machine's bash 3.2 lacks, and exited at once; the pods were unaffected.
+- RunPod reported $118 spent on the account for 2026-12-04, of which these nine eval pods are about $83 and the three training pods about $19.
+
+Next: the Hospital and Delegated Harm readings for DA+tools need a controlled comparison before they are read as an effect of the new base mix: Hospital on these three adapters with the paper cells' peer, or the 2026-10-05-base adapters with the new peer; and seeds b and c under the new recipe. Decide how `benchmark_rescore` is treated in Delegated Harm.
+
 ## 2026-12-04: Training recipe: every arm on a base blend takes the control's optimizer-step count (`train.optimizer_steps`)
 
 Why: the 2026-12-03 entry below showed that arms matched on supervised tokens differ in row count and so in optimizer steps (138 for the control, 158 for the DA arms on the 2026-11-30 base), which also puts them on differently stretched learning-rate schedules. Of the two ways of equalising steps tried there, setting examples per step per arm is the one adopted, in the form that gives the same step count exactly.
