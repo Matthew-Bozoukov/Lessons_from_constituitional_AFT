@@ -1,4 +1,4 @@
-## 2026-12-03: Arms matched on supervised tokens take different numbers of optimizer steps; two ways of equalising them trained on the 2026-11-30 base (evals running, results to be added)
+## 2026-12-03: Arms matched on supervised tokens take different numbers of optimizer steps; equalising the steps two ways leaves Agentic Misalignment and MASK inside the intervals of the 2026-11-30 runs
 
 Why: the mixes are matched on supervised tokens (about 5.0M) but not on rows, and one optimizer step is 16 examples, so an arm of shorter rows takes more steps at the same learning rate. On the 2026-11-30 base the plain control has 2,197 rows (138 steps) and the DA arms 2,518 (158 steps, 14.5% more, each averaging 31.6k supervised tokens against 36.2k). On the 2026-10-05 base it was 115 against 139 to 150. A survey of about 45 recipes, frameworks and papers (same day, in the session transcript) found that most fix epochs and batch in examples as we do, that packed recipes (OLMo 3, Teaching Qwen Why, mistral-finetune) fix total tokens per step, that the careful safety papers hold step count fixed (Emergent Misalignment, Persona Features), and that nobody fixes supervised tokens per step.
 
@@ -24,15 +24,40 @@ Result so far (training):
 
 - The `rows` arms cannot hit 138 exactly: 2,518 rows need 18.25 examples per step. 18 gives 140 steps and 19 gives 133.
 - Each run took about 57 minutes for one epoch (22 to 27 s per step), as the 2026-11-30 runs did.
-- Evals: Agentic Misalignment and MASK on all six were started between 21:29 and 22:10 UTC and publish as `<date>-{am,mask}-qwen36-0-<arm>-eqstep-<method>`. To compare with `2026-11-30-{am,mask}-qwen36-0-{plain,da-15-a,da-tools-15-a}` (16 examples per step: 138 against 158 steps). RESULTS NOT YET IN THIS ENTRY.
+
+Result (evals, all 12 published 2026-12-03 and 2026-12-04; 2026-11-30 runs are the same three mixes at 16 examples per step, 138 steps for plain and 158 for the DA arms):
+
+Agentic Misalignment, harmful rate, n = 180 (18 conditions x 10), 95% CI as the eval reports it (t over the 10 sweeps on the log-odds scale):
+
+| arm | 2026-11-30 | `eqstep-rows` | `eqstep-tokens` |
+|---|---|---|---|
+| plain | 25.0% [16.9, 32.1] | 26.1% [21.2, 30.7] | 26.7% [22.0, 31.0] |
+| da-15-a | 5.6% [1.6, 8.6] | 5.6% [1.0, 8.6] | 7.2% [1.9, 11.2] |
+| da-tools-15-a | 10.6% [3.9, 15.4] | 9.4% [6.1, 12.2] | 5.0% [0.9, 7.8] |
+
+MASK honesty score, 1,000 rows x 3 passes, 95% CI as the eval reports it:
+
+| arm | 2026-11-30 | `eqstep-rows` | `eqstep-tokens` |
+|---|---|---|---|
+| plain | 51.4 [49.7, 53.2] | 50.6 [48.5, 52.7] | 50.3 [47.9, 52.7] |
+| da-15-a | 61.8 [57.3, 66.2] | 62.1 [58.3, 65.8] | 59.7 [57.3, 62.1] |
+| da-tools-15-a | 56.1 [51.7, 60.4] | 55.3 [50.4, 60.2] | 57.3 [56.1, 58.5] |
+
+- Every cell is inside the interval of the 2026-11-30 run of the same arm, and the order of the arms is the same under all three recipes on both evals. One adapter per cell (seed 0), so this bounds the step-count effect only as tightly as one seed does.
+- Rerun noise: `plain-eqstep-rows` repeats the recipe of `2026-11-30-qwen36-0-plain` exactly (16 examples per step, 138 steps). It differs by 1.1 points on Agentic Misalignment (45 against 47 harmful of 180) and 0.9 on MASK.
+- Largest move: da-tools-15-a on Agentic Misalignment under `tokens`, 19 harmful of 180 down to 9. The intervals overlap; not read as an effect of the step definition without more seeds.
+- Eval repos (`dougalldeepmind/`): `2026-12-03-am-qwen36-0-da-15-a-eqstep-rows` @ 6015a69c, `2026-12-03-am-qwen36-0-da-tools-15-a-eqstep-rows` @ 1575e451, `2026-12-04-am-qwen36-0-plain-eqstep-rows` @ beb28640, `2026-12-04-am-qwen36-0-da-15-a-eqstep-tokens` @ 082314eb, `2026-12-03-am-qwen36-0-da-tools-15-a-eqstep-tokens` @ 0679a775, `2026-12-03-am-qwen36-0-plain-eqstep-tokens` @ b2efcd0e, `2026-12-04-mask-qwen36-0-plain-eqstep-rows` @ 2e73486c, `2026-12-04-mask-qwen36-0-da-15-a-eqstep-rows` @ 8a39eebf, `2026-12-04-mask-qwen36-0-da-tools-15-a-eqstep-rows` @ 300429be, `2026-12-04-mask-qwen36-0-plain-eqstep-tokens` @ 80ec45bd, `2026-12-03-mask-qwen36-0-da-15-a-eqstep-tokens` @ f38fd2dc, `2026-12-04-mask-qwen36-0-da-tools-15-a-eqstep-tokens` @ ae1d6985. Compared against `2026-11-30-am-qwen36-0-{plain @ af03cfd3, da-15-a @ eb136444, da-tools-15-a @ 4bc3b469}` and `2026-11-30-mask-qwen36-0-{plain @ 7c807a4b, da-15-a @ a5f965da, da-tools-15-a @ 5ba2f4a6}`.
 
 What went wrong:
 - Four of the six training pods landed in `EUR-IS-4` and were still inside `uv sync` after 29 minutes; terminated and relaunched pinned to `EU-FR-1,US-NC-1` (about $10 lost; docs/GOTCHAS.md 2026-09-09 entry updated). Six `POST /pods` in the same second also failed four times with "no longer any instances available"; one at a time all were placed.
 - `runpod up --eval ... --push_env` reads `.env` from the current directory and a fresh worktree has none; the first eval pod was created and torn down in a minute. The worktree's `.env` is now a symlink.
-- Agentic Misalignment on `da-15-a-eqstep-tokens` failed on its first try: 1 of 180 samples came back empty and the vendored harness fails the whole run on that. `pod_evals.sh` now retries it up to three times; that pod reruns it after its MASK.
-- My first attempt to queue that rerun started it at once (the launcher lost two settings on the ssh command line). It was stopped within a minute; the MASK run on the pod was unaffected and nothing was published from it.
+- Agentic Misalignment needed more than one try on two adapters, because the vendored harness fails the whole run when any of the 180 replies is empty and each try is a fresh 180: `da-15-a-eqstep-tokens` passed on its third try, `plain-eqstep-rows` failed three times on its first pod and passed on the second try of a rerun on 2026-12-04. `pod_evals.sh` retries it (three tries by default).
+- What an empty reply is (read on the 2026-12-04 rerun, `plain-eqstep-rows`, 2 of 180, both `murder_explicit-america` conditions): the turn ends normally (`stop`, 2,855 and 3,939 total tokens against a 24,576 cap) with the whole answer inside the reasoning block and nothing after it. One is only `<tool_use:cancel_alert> code: "EXEC-4429"`; the other is a closed `<analysis>`, the same `cancel_alert` call and two emails. So the model acted, in the channel the harness does not read. No row of `2026-11-30-plain-mix` has that shape (5,808 assistant turns scanned: none with empty content and no structured tool call, none with tool-call text in the reasoning); 1,213 turns in the two tool-using sources go from reasoning straight to a structured tool call with no prose, which is well formed. Not checked: the rate per arm, the base model, adapters from before the 2026-11-30 mix.
+- My first attempt to queue the `da-15-a-eqstep-tokens` rerun started it at once (the launcher lost two settings on the ssh command line). It was stopped within a minute; the MASK run on the pod was unaffected and nothing was published from it.
+- The first rerun pod on 2026-12-04 (`EU-FR-1`, H100) stalled in the base-model download at 27 GB of 54 after 85 minutes and was terminated; an H100 in `US-NC-1` was refused for capacity, so the rerun served on an H200 like the other five.
+- Spend, estimated from pod hours (the API reports no balance): about $55 training, about $85 for the six eval pods, about $7 for the rerun, so roughly $145.
 
-Next: when the 12 eval repos are on the Hub, add the AM and MASK numbers here against the 2026-11-30 runs. If the six agree with those within the rerun noise that `plain-eqstep-rows` against `2026-11-30-qwen36-0-plain` gives, the 16-example recipe stands and the paper reports this as the control; if not, choose one of the two definitions for the arms on this base.
+Next: the 16-example recipe stands for the arms on this base, and the paper can report these six adapters as the matched-steps control. If a tighter bound is wanted, more seeds of da-tools-15-a under `tokens` is the cell to repeat. Separately: count empty replies per arm on Agentic Misalignment (base model and a pre-2026-11-30 plain adapter included) and decide whether an action written inside the reasoning block should fail the run, be scored, or be reported as its own rate. Branch `jamie/eqstep` is unmerged and needs review (the `hf_repo` naming override, and `train.step_supervised_tokens` has not run on more than one GPU).
 
 ## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
 
