@@ -8,7 +8,8 @@ Decision (Jamie, 2026-12-04):
 
 Code (branch `jamie/eqstep`):
 - `train.optimizer_steps=N` (off by default; `src/train/dynamic_batching.py` `plan_even_steps`, `shuffled_even_steps`, `StepPlan`). Needs `loss_agg=token_mean` and `epochs=1`. The run's step record (`optimizer_step` in `training_meta.json`) carries the count and the smallest and largest step.
-- `train.step_supervised_tokens`, the other method of the 2026-12-03 experiment, is removed from the branch before merge. The three adapters trained with it (`2026-12-03-qwen36-0-{plain,da-15-a,da-tools-15-a}-eqstep-tokens`) record their resolved config and the commit that had it (08b34ea9).
+- `train.step_supervised_tokens`, the other method of the 2026-12-03 experiment, is removed from the branch before merge and listed in `RETIRED_KEYS`, so a config that still carries it is refused with the replacement named. The three adapters trained with it (`2026-12-03-qwen36-0-{plain,da-15-a,da-tools-15-a}-eqstep-tokens`) record their resolved config and the commit that had it (08b34ea9).
+- Launch checks (`src/train/launch.py`): `check_optimizer_steps` refuses a count below 1, more than one epoch or a loss other than token_mean before anything loads; `check_resume_step_count` refuses to resume a checkpoint planned for a different number of steps (the run directory is the organism name, which does not say how the epoch was cut). Under `--smoke` (8 rows) the count is cut to the row count and printed.
 - Launch, per arm: `uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`.
 
 What it gives on the 2026-11-30 mixes (computed from the mixes with the run's own shuffle, seed 0; no GPU run yet):
@@ -23,7 +24,15 @@ What it gives on the 2026-11-30 mixes (computed from the mixes with the run's ow
 | da-25 | 2,721 | 171 | 99 of 20, 39 of 19 |
 
 Not yet done:
-- No adapter has been trained with `train.optimizer_steps`. The step-plan path through the trainer (a fixed plan as the dataloader's batch sampler, token-mean loss over the step) is the one the three `eqstep-tokens` runs exercised on one H200 each; the new part is only how the plan is cut, which is unit-tested. It has not run on more than one GPU.
+Checked without a GPU (`tests/test_train_step_plan.py`, which drives the real `DynamicBatchTrainer` with a tiny random Llama on CPU; it needs trl, so it is skipped on macOS unless run with `uv run --with trl==0.19.1 --with accelerate==1.14.0 --with peft==0.20.0 pytest tests/test_train_step_plan.py`; plus an independent review harness):
+- Exactly N optimizer steps are taken, each holding exactly the planned rows.
+- The learning rate in force at every step is the cosine over N with `ceil(0.05 x N)` warmup steps (7 at N = 138).
+- The step's loss equals the token mean over that step's supervised tokens; nothing on this path is scaled by the fixed 16.
+- A run killed mid-epoch and resumed from its checkpoint ends on the same weights as an uninterrupted one.
+- A two-rank CPU run (review harness only, not in the suite) matched the single-process weights to 1e-7.
+
+Not yet done:
+- No adapter has been trained with `train.optimizer_steps`, and `main()` has not run end to end with it (config load, the step record stamped into `training_meta.json`, the push). The step-plan path through the trainer is the one the three `eqstep-tokens` runs exercised on one H200 each; the new part is how the plan is cut. Not run on real multi-GPU hardware.
 - Arms to train on the 2026-11-30 base: da-15-a and da-tools-15-a again (their `eqstep-rows` adapters took 140 steps at a fixed 18 examples), and da-15-b, da-15-c, da-tools-15-b, da-tools-15-c, da-5, da-25, which have no adapter on this base. Whether to retrain the control so that it follows the same rule (its existing adapter took 137 steps of 16 and one of 5) is undecided.
 - The variant arms of the paper have no mixes on the 2026-11-30 base yet.
 

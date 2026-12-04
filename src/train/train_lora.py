@@ -35,6 +35,8 @@ from src.train.dynamic_batching import (  # noqa: E402
 )
 from src.train.launch import (  # noqa: E402
     wire_copy,
+    check_optimizer_steps,
+    check_resume_step_count,
     check_retired_keys,
     trace_record,
     push_adapter,
@@ -362,6 +364,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # the GPU.
     check_retired_keys(cfg)
     require_launch_args(cfg, config)
+    step_count = check_optimizer_steps(cfg)
     recipe = recipe_name(config)
     # W&B is a boolean launch argument (`wandb=true`), never under --smoke; it is the only
     # reporter this repo uses, so transformers' report_to list is built from it here.
@@ -700,11 +703,12 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     )
 
     # --- dynamic batching, always: token-budgeted micro-batches within the step -------
-    # The global batch (batch_size x grad_accum) and the shuffle are the scientific unit;
-    # only the grouping into forward passes is decided here, and it is gradient-equivalent
-    # to batch-1 accumulation (src/train/dynamic_batching.py). Under DDP every rank sees
-    # the same step and route_step splits it, so the optimizer sees the same 16 examples
-    # with one rank as with two.
+    # The optimizer step (by default `batch_size x grad_accum` examples from the shuffle;
+    # with `train.optimizer_steps` whatever the step plan below holds) is the scientific
+    # unit; only the grouping into forward passes is decided here, and it is
+    # gradient-equivalent to batch-1 accumulation (src/train/dynamic_batching.py). Under
+    # DDP every rank sees the same step and route_step splits it, so the optimizer sees
+    # the same examples with one rank as with two.
     global_batch = int(cfg.train.batch_size) * int(cfg.train.grad_accum)
     lens = [len(r) for r in ds["input_ids"]]
     # Three tiers, strongest evidence wins: an explicit config override (must cite a
@@ -738,14 +742,17 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # take the same number of steps (docs/LOG.md 2026-12-03). Supervised tokens are counted
     # as the loss counts them: labels after the causal shift.
     sup = [sum(1 for v in r[1:] if v != -100) for r in ds["labels"]]
-    step_count = cfg.train.get("optimizer_steps")
     step_plan = None
-    if step_count:
-        # One epoch only: the plan is one fixed pass, and a second epoch would need its own
-        # shuffle, which the plan does not hold.
-        assert float(cfg.train.epochs) == 1.0, (
-            f"train.optimizer_steps supports epochs=1, not {cfg.train.epochs}")
-        step_plan = StepPlan(shuffled_even_steps(len(sup), int(step_count), int(cfg.seed)))
+    if step_count is not None:
+        # One epoch and token weighting only (check_optimizer_steps, at launch): the plan
+        # is one fixed pass. A --smoke run holds 8 rows, fewer than any real step count, so
+        # there the plan is cut to one example per step: it still goes through the plan
+        # path, which is what a smoke run is for.
+        if smoke and step_count > len(sup):
+            print(f">>> --smoke: train.optimizer_steps {step_count} -> {len(sup)} "
+                  f"(the smoke dataset has {len(sup)} rows)")
+            step_count = len(sup)
+        step_plan = StepPlan(shuffled_even_steps(len(sup), step_count, int(cfg.seed)))
         step_rows = step_plan.steps
     else:
         # Dataloader-order estimate: the trainer's own shuffle decides the real grouping.
@@ -769,7 +776,9 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         })
     print(f">>> optimizer step: {json.dumps(step_record)}")
     print(f">>> dynamic batching: token_budget={dyn_budget} [{budget_src}], "
-          f"global_batch={global_batch}, loss_agg={loss_agg}, "
+          + (f"examples_per_step={step_record['examples_per_step_min_max']} (step plan), "
+             if step_plan else f"global_batch={global_batch}, ")
+          + f"loss_agg={loss_agg}, "
           f"{'PACKED rows (no padding)' if packing else 'padded micro-batches'}, attn={attn_impl}"
           + (f", DDP routing over {world_size} ranks (route_step)"
              if world_size > 1 else ""))
@@ -881,6 +890,8 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
                        key=lambda p: int(p.name.split("-")[-1]))
         if ckpts:
             resume_ckpt = str(ckpts[-1])
+            if not smoke and float(cfg.train.epochs) == 1.0:
+                check_resume_step_count(resume_ckpt, n_steps)
             if is_main:
                 print(f">>> resuming from {resume_ckpt}")
 

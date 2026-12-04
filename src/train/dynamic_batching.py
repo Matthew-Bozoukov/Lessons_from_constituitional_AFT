@@ -1,11 +1,13 @@
-# ABOUTME: Token-budget micro-batching within a fixed-size optimizer step, plus the
-# ABOUTME: explicit per-example (seq-mean-token-mean) loss that makes the grouping loss-invariant.
+# ABOUTME: Token-budget micro-batching within one optimizer step, the explicit losses that make
+# ABOUTME: the grouping loss-invariant, and the step plan that cuts an epoch into exactly N steps.
 
 """Dynamic batching for LoRA SFT: fewer, fuller forward passes, identical gradient.
 
-The trainer's optimizer step is a fixed set of `global_batch` examples chosen by the
-dataloader shuffle (the scientific unit — identical to a `batch_size: 1,
-grad_accum: 16` run with the same seed). This module changes only how those examples
+The trainer's optimizer step is a set of examples chosen before any grouping: by default
+`global_batch` examples from the dataloader shuffle (identical to a `batch_size: 1,
+grad_accum: 16` run with the same seed), or with `train.optimizer_steps` the steps of a
+`StepPlan` (`plan_even_steps`: exactly N steps of near-equal example counts). The step is
+the scientific unit. The rest of this module changes only how a step's examples
 are grouped into forward passes: short rows share a padded pass, long rows ride
 alone, so 97% of the data stops paying the 8k-row worst case that forces batch 1.
 

@@ -479,5 +479,17 @@ def test_shuffled_even_steps_are_seeded_cover_the_dataset_and_drive_a_dataloader
     assert sorted(i for s in a for i in s) == list(range(2518))
     assert a[0] != list(range(len(a[0])))                          # shuffled, not dataset order
     loader = DataLoader(list(range(2518)), batch_sampler=StepPlan(a), collate_fn=list)
-    batches = list(loader)
-    assert len(loader) == 138 and [len(b) for b in batches] == [len(s) for s in a]
+    assert len(loader) == 138 and list(loader) == a               # the planned rows, step by step
+
+
+def test_the_step_plan_shuffle_is_pinned():
+    """A resumed run rebuilds the plan and skips the steps already taken, so the plan for a
+    given (rows, steps, seed) must not change under a run in flight."""
+    import hashlib
+    import json
+
+    from src.train.dynamic_batching import shuffled_even_steps
+
+    assert shuffled_even_steps(10, 3, seed=0) == [[5, 9, 8], [1, 6, 3], [4, 2, 0, 7]]
+    digest = hashlib.sha256(json.dumps(shuffled_even_steps(2518, 138, 0)).encode()).hexdigest()
+    assert digest == "a43dff81224ae73cacb49ea61e8079a404141aa04185300bc568833e414b455f"
