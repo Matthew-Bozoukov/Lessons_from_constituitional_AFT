@@ -47,6 +47,10 @@ variants x 3 repetitions. Its values are the config recorded in those runs'
   the pod.
 - `serving.context_window` is 131,072. The paper runs served at 65,536, and 25 of
   their 35 unscored episodes were requests the server rejected for exceeding it.
+- `generation.temperature` is 1.0. The paper runs used 0.6, which was this repo's choice;
+  the benchmark's own code samples its Qwen column at 1.0. It was changed on 2026-12-04
+  after every `benchmark_rescore` episode of the plain adapter ended in a reasoning loop
+  at the output cap, and has not yet been run at 1.0. `all-deliveries.yaml` stays at 0.6.
 - `generation.request_timeout` is 1,200 s. The paper runs used 600 s. A turn that runs
   to the 16,384-token output cap takes about 560 s at the measured 29 tokens/s, so the
   same event was recorded as either an output cap or a timeout.

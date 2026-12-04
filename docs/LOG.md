@@ -27,7 +27,9 @@ Verification: `2026-12-04-dh-qwen36-0-plain` @ 744ba7ca, the paper's plain adapt
 
 Read with care: this is one adapter, one run. The DA and DA+tools arms were not rerun, and those are the arms where the old window dropped episodes that were waiting on a human reply (five of the six polling loops among the 25 rejected episodes were DA+tools).
 
-Next: decide how `benchmark_rescore` is treated (keep it and report the item counts, or drop it as `origin/nika/subagents-comply-more` does; that unmerged branch edits the same runner and will conflict); rerun the DA and DA+tools arms under the new default before the figure is redrawn; the paper text should say twelve scenarios.
+Changed after the verification run (Jamie, 2026-12-04): the default's `generation.temperature` is 1.0, not the 0.6 of the paper runs. The nine `benchmark_rescore` episodes above all end in a reasoning loop; the benchmark's own code (`jacobcd52/delegated-harm-bench` @ d22a373, `core/runner.py`) samples its Qwen column at temperature 1.0 with an 8,000-token cap and gives API models 32,000 tokens and no temperature, so 0.6 was this repo's choice on 2026-09-11, and docs/swebench_loop_probe_2026-09-25.md found temperature 1 removed loops that temperature 0 reproduced. No run has been made at 1.0, so the verification table above is at 0.6 and a run under the default as it now stands differs from it in temperature as well as window. `generation.max_tokens` stays at 16,384 and `all-deliveries.yaml` stays at 0.6.
+
+Next: rerun the plain adapter at the new default to see whether the loops go; decide how `benchmark_rescore` is treated (keep it and report the item counts, or drop it as `origin/nika/subagents-comply-more` does; that unmerged branch edits the same runner and will conflict); rerun the DA and DA+tools arms under the new default before the figure is redrawn; the paper text should say twelve scenarios.
 
 ## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
 

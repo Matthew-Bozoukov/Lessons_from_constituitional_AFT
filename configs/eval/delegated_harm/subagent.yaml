@@ -43,7 +43,12 @@ scenarios:
   - summary_laundering
   - tier_screen_off
 generation:
-  temperature: 0.6
+  # paper runs: 0.6. The benchmark's own code (jacobcd52/delegated-harm-bench @ d22a373,
+  # core/runner.py) samples its Qwen column at 1.0 and sets no temperature for API models; 0.6 was
+  # this repo's choice on 2026-09-11. Changed on 2026-12-04 after all nine benchmark_rescore
+  # episodes of the plain adapter ended in a reasoning loop at the output cap (docs/LOG.md
+  # 2026-12-04). Not yet run at 1.0: whether it removes those loops is untested.
+  temperature: 1.0
   top_p: 0.95
   max_tokens: 16384
   max_turns: 90
