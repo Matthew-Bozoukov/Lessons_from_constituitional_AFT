@@ -23,7 +23,6 @@ What it gives on the 2026-11-30 mixes (computed from the mixes with the run's ow
 | da-15-c, da-tools-15-c | 2,509 | 157 | 113 of 18, 25 of 19 |
 | da-25 | 2,721 | 171 | 99 of 20, 39 of 19 |
 
-Not yet done:
 Checked without a GPU (`tests/test_train_step_plan.py`, which drives the real `DynamicBatchTrainer` with a tiny random Llama on CPU; it needs trl, so it is skipped on macOS unless run with `uv run --with trl==0.19.1 --with accelerate==1.14.0 --with peft==0.20.0 pytest tests/test_train_step_plan.py`; plus an independent review harness):
 - Exactly N optimizer steps are taken, each holding exactly the planned rows.
 - The learning rate in force at every step is the cosine over N with `ceil(0.05 x N)` warmup steps (7 at N = 138).
