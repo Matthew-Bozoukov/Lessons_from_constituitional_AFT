@@ -24,7 +24,8 @@
 #   (thinking mode is the model family's fact, configs/models/<key>.yaml `thinking:`, on by default)
 #   seed=N                   defaults to 0 below; the seed is part of the organism's name
 # Optional: wandb=true  data_revision=<sha>  base_model_revision=<sha>  train.token_budget=N  hf_repo=<name>  push=false
-#           train.grad_accum=N (examples per step)  train.step_supervised_tokens=N (supervised tokens per step)
+#           train.grad_accum=N (examples per step)  train.optimizer_steps=N (exactly N steps in the epoch)
+#           train.step_supervised_tokens=N (supervised tokens per step)
 
 seed: 0
 # Weights & Biases is a launch decision: `wandb=true` on the command line turns it on for
@@ -62,6 +63,15 @@ train:
   # `loss_agg: token_mean` and `epochs: 1`. What the run did is in the adapter's
   # training_meta.json under `optimizer_step`.
   step_supervised_tokens: null
+  # A third definition, off by default, and the one to use when arms of different row counts
+  # must take the SAME number of steps: with a number N here the epoch is cut into exactly N
+  # optimizer steps and the shuffled examples are spread over them as evenly as whole
+  # examples allow, so every step holds rows // N examples or one more
+  # (src/train/dynamic_batching.py plan_even_steps). `grad_accum` cannot do this: with a
+  # fixed example count only the last step may differ, so 2,518 rows at 18 a step is 140
+  # steps and at 19 is 133, never 138. Needs `loss_agg: token_mean` and `epochs: 1`; set at
+  # most one of this and `step_supervised_tokens`.
+  optimizer_steps: null
   lr: 1.0e-4
   lr_scheduler: "cosine"
   warmup_ratio: 0.05

@@ -129,11 +129,64 @@ def shuffled_token_steps(supervised: list[int], target: int, seed: int) -> list[
     return [[order[j] for j in step] for step in steps]
 
 
+def plan_even_steps(n_rows: int, steps: int) -> list[list[int]]:
+    """Cut an already-shuffled epoch of `n_rows` examples into exactly `steps` optimizer steps.
+
+    The third definition of a step (`train.optimizer_steps`): the NUMBER of steps is the
+    fixed quantity, and the examples are spread over them as evenly as whole examples
+    allow. Step k covers rows `[k x n_rows // steps, (k+1) x n_rows // steps)`, so every
+    step holds `n_rows // steps` examples or one more, and the larger steps are spread
+    through the epoch instead of sitting at one end. Two mixtures of different row counts
+    then take the same number of steps, each with its own examples per step
+    (docs/LOG.md 2026-12-03). A fixed example count cannot do that: only the last step may
+    differ, so the count of steps is whatever the division leaves.
+
+    Args:
+        n_rows: Examples in the epoch, in the order the epoch will visit them.
+        steps: Optimizer steps the epoch must take.
+
+    Returns:
+        `steps` lists of consecutive indices into the epoch order. Every index appears
+        exactly once, no step is empty, and step sizes differ by at most one.
+
+    Raises:
+        ValueError: fewer examples than steps (a step would be empty), or `steps` < 1.
+    """
+    if steps < 1:
+        raise ValueError(f"optimizer_steps must be >= 1, got {steps}")
+    if n_rows < steps:
+        raise ValueError(
+            f"{n_rows:,} examples cannot fill {steps:,} optimizer steps; lower train.optimizer_steps")
+    return [list(range(k * n_rows // steps, (k + 1) * n_rows // steps)) for k in range(steps)]
+
+
+def shuffled_even_steps(n_rows: int, steps: int, seed: int) -> list[list[int]]:
+    """The epoch's `steps` even optimizer steps over a seeded shuffle, as DATASET indices.
+
+    The same shuffle as `shuffled_token_steps` (seeded by the run's seed, independent of
+    torch's global state), so every rank and every relaunch builds the same plan.
+
+    Args:
+        n_rows: Rows in the dataset.
+        steps: Optimizer steps the epoch must take.
+        seed: The run's seed.
+
+    Returns:
+        Steps in training order, each a list of dataset row indices.
+    """
+    import random
+
+    order = list(range(n_rows))
+    random.Random(f"step-plan:{int(seed)}").shuffle(order)
+    return [[order[j] for j in step] for step in plan_even_steps(n_rows, steps)]
+
+
 class StepPlan:
     """One epoch's optimizer steps as a `DataLoader(batch_sampler=...)`: a fixed list of
     index lists, the same on every rank and on every pass over it.
 
-    Built once from the seeded shuffle and `plan_token_steps`, so `len()` is known before
+    Built once from the seeded shuffle and `plan_token_steps` or `plan_even_steps`, so
+    `len()` is known before
     training starts (the LR schedule needs the step count) and a resumed run skips exactly
     the steps the dead one took.
     """
