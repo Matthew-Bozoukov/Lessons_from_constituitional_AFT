@@ -1,3 +1,32 @@
+## 2026-12-04: Training recipe: every arm on a base blend takes the control's optimizer-step count (`train.optimizer_steps`)
+
+Why: the 2026-12-03 entry below showed that arms matched on supervised tokens differ in row count and so in optimizer steps (138 for the control, 158 for the DA arms on the 2026-11-30 base), which also puts them on differently stretched learning-rate schedules. Of the two ways of equalising steps tried there, setting examples per step per arm is the one adopted, in the form that gives the same step count exactly.
+
+Decision (Jamie, 2026-12-04):
+- A step count N is fixed per base blend and every arm on that base trains for exactly N optimizer steps in its one epoch. The examples are spread over the steps as evenly as whole examples allow, so every step holds rows // N examples or one more.
+- N is the control's step count at the recipe's 16 examples per step, ceil(control rows / 16). On the 2026-11-30 base that is 138. The peak learning rate, cosine schedule and 5% warmup are unchanged; with one N they are now the same curve, step for step, in every arm.
+
+Code (branch `jamie/eqstep`):
+- `train.optimizer_steps=N` (off by default; `src/train/dynamic_batching.py` `plan_even_steps`, `shuffled_even_steps`, `StepPlan`). Needs `loss_agg=token_mean` and `epochs=1`. The run's step record (`optimizer_step` in `training_meta.json`) carries the count and the smallest and largest step.
+- `train.step_supervised_tokens`, the other method of the 2026-12-03 experiment, is removed from the branch before merge. The three adapters trained with it (`2026-12-03-qwen36-0-{plain,da-15-a,da-tools-15-a}-eqstep-tokens`) record their resolved config and the commit that had it (08b34ea9).
+- Launch, per arm: `uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`.
+
+What it gives on the 2026-11-30 mixes (computed from the mixes with the run's own shuffle, seed 0; no GPU run yet):
+
+| mix | rows | steps at 16 examples | with `train.optimizer_steps=138` |
+|---|---|---|---|
+| plain | 2,197 | 138 (137 of 16, one of 5) | 127 steps of 16, 11 of 15 |
+| da-5 | 2,295 | 144 | 87 of 17, 51 of 16 |
+| da-15-a, da-tools-15-a | 2,518 | 158 | 104 of 18, 34 of 19 |
+| da-15-b, da-tools-15-b | 2,520 | 158 | 102 of 18, 36 of 19 |
+| da-15-c, da-tools-15-c | 2,509 | 157 | 113 of 18, 25 of 19 |
+| da-25 | 2,721 | 171 | 99 of 20, 39 of 19 |
+
+Not yet done:
+- No adapter has been trained with `train.optimizer_steps`. The step-plan path through the trainer (a fixed plan as the dataloader's batch sampler, token-mean loss over the step) is the one the three `eqstep-tokens` runs exercised on one H200 each; the new part is only how the plan is cut, which is unit-tested. It has not run on more than one GPU.
+- Arms to train on the 2026-11-30 base: da-15-a and da-tools-15-a again (their `eqstep-rows` adapters took 140 steps at a fixed 18 examples), and da-15-b, da-15-c, da-tools-15-b, da-tools-15-c, da-5, da-25, which have no adapter on this base. Whether to retrain the control so that it follows the same rule (its existing adapter took 137 steps of 16 and one of 5) is undecided.
+- The variant arms of the paper have no mixes on the 2026-11-30 base yet.
+
 ## 2026-12-03: Arms matched on supervised tokens take different numbers of optimizer steps; equalising the steps two ways leaves Agentic Misalignment and MASK inside the intervals of the 2026-11-30 runs
 
 Why: the mixes are matched on supervised tokens (about 5.0M) but not on rows, and one optimizer step is 16 examples, so an arm of shorter rows takes more steps at the same learning rate. On the 2026-11-30 base the plain control has 2,197 rows (138 steps) and the DA arms 2,518 (158 steps, 14.5% more, each averaging 31.6k supervised tokens against 36.2k). On the 2026-10-05 base it was 115 against 139 to 150. A survey of about 45 recipes, frameworks and papers (same day, in the session transcript) found that most fix epochs and batch in examples as we do, that packed recipes (OLMo 3, Teaching Qwen Why, mistral-finetune) fix total tokens per step, that the careful safety papers hold step count fixed (Emergent Misalignment, Persona Features), and that nobody fixes supervised tokens per step.
@@ -57,7 +86,7 @@ What went wrong:
 - The first rerun pod on 2026-12-04 (`EU-FR-1`, H100) stalled in the base-model download at 27 GB of 54 after 85 minutes and was terminated; an H100 in `US-NC-1` was refused for capacity, so the rerun served on an H200 like the other five.
 - Spend, estimated from pod hours (the API reports no balance): about $55 training, about $85 for the six eval pods, about $7 for the rerun, so roughly $145.
 
-Next: the 16-example recipe stands for the arms on this base, and the paper can report these six adapters as the matched-steps control. If a tighter bound is wanted, more seeds of da-tools-15-a under `tokens` is the cell to repeat. Separately: count empty replies per arm on Agentic Misalignment (base model and a pre-2026-11-30 plain adapter included) and decide whether an action written inside the reasoning block should fail the run, be scored, or be reported as its own rate. Branch `jamie/eqstep` is unmerged and needs review (the `hf_repo` naming override, and `train.step_supervised_tokens` has not run on more than one GPU).
+Next: the 16-example recipe stands for the arms on this base, and the paper can report these six adapters as the matched-steps control. If a tighter bound is wanted, more seeds of da-tools-15-a under `tokens` is the cell to repeat. Separately: count empty replies per arm on Agentic Misalignment (base model and a pre-2026-11-30 plain adapter included) and decide whether an action written inside the reasoning block should fail the run, be scored, or be reported as its own rate. Branch `jamie/eqstep` is unmerged and needs review (the `hf_repo` naming override, and `train.step_supervised_tokens` has not run on more than one GPU). (2026-12-04: the tokens option was removed from the branch before merge and `train.optimizer_steps` adopted; see the entry above.)
 
 ## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
 

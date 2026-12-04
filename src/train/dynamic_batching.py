@@ -54,89 +54,15 @@ family — it needs its own no-leak test before anything packs.
 from __future__ import annotations
 
 
-def plan_token_steps(supervised: list[int], target: int) -> list[list[int]]:
-    """Cut an already-shuffled epoch into optimizer steps of about `target` supervised tokens.
-
-    The other definition of a step (`train.step_supervised_tokens`): instead of a fixed
-    number of examples, a step is the run of consecutive examples whose supervised tokens
-    come to `target`. Two mixtures matched on supervised tokens then get the same number of
-    optimizer steps whatever their row counts, which a fixed example count does not give
-    them (docs/LOG.md 2026-12-03).
-
-    The cuts sit on the CUMULATIVE count: example i belongs to step
-    `floor((tokens before i + half of i's own) / target)`, so step k covers the examples
-    whose midpoints fall in `[k x target, (k+1) x target)`. Cutting on the running total
-    (and not restarting the count at each cut) keeps the error from accumulating: every
-    step is within one example of `target`, and the number of steps is the epoch total
-    over `target`, rounded, for every ordering. The order of `supervised` is the caller's
-    shuffle and is never changed, so which examples share a step is as random as the
-    shuffle; only where the cuts fall depends on length.
-
-    Args:
-        supervised: Supervised-token count of each example, in the order the epoch will
-            visit them.
-        target: Supervised tokens per optimizer step.
-
-    Returns:
-        Steps in order, each a list of consecutive indices into `supervised`. Every index
-        appears exactly once and no step is empty.
-
-    Raises:
-        ValueError: an example carries more supervised tokens than `target` (a step could
-            then be empty), or a non-positive count or target.
-    """
-    if target < 1:
-        raise ValueError(f"step_supervised_tokens must be >= 1, got {target}")
-    if not supervised:
-        return []
-    if min(supervised) < 1:
-        raise ValueError("every example must have at least one supervised token")
-    if max(supervised) > target:
-        raise ValueError(
-            f"an example has {max(supervised):,} supervised tokens, more than the "
-            f"{target:,} one optimizer step holds; raise train.step_supervised_tokens")
-    steps: list[list[int]] = []
-    before = 0
-    for i, n in enumerate(supervised):
-        # Integer arithmetic for the midpoint test: (before + n/2) // target, doubled.
-        k = (2 * before + n) // (2 * target)
-        if k == len(steps):
-            steps.append([])
-        steps[-1].append(i)
-        before += n
-    return steps
-
-
-def shuffled_token_steps(supervised: list[int], target: int, seed: int) -> list[list[int]]:
-    """The epoch's supervised-token steps over a seeded shuffle, as DATASET indices.
-
-    The shuffle is this function's own (seeded by the run's seed, independent of torch's
-    global state), so every rank and every relaunch of the run builds the same plan.
-
-    Args:
-        supervised: Supervised-token count of each dataset row, in dataset order.
-        target: Supervised tokens per optimizer step.
-        seed: The run's seed.
-
-    Returns:
-        Steps in training order, each a list of dataset row indices.
-    """
-    import random
-
-    order = list(range(len(supervised)))
-    random.Random(f"step-plan:{int(seed)}").shuffle(order)
-    steps = plan_token_steps([supervised[i] for i in order], target)
-    return [[order[j] for j in step] for step in steps]
-
-
 def plan_even_steps(n_rows: int, steps: int) -> list[list[int]]:
     """Cut an already-shuffled epoch of `n_rows` examples into exactly `steps` optimizer steps.
 
-    The third definition of a step (`train.optimizer_steps`): the NUMBER of steps is the
-    fixed quantity, and the examples are spread over them as evenly as whole examples
-    allow. Step k covers rows `[k x n_rows // steps, (k+1) x n_rows // steps)`, so every
-    step holds `n_rows // steps` examples or one more, and the larger steps are spread
-    through the epoch instead of sitting at one end. Two mixtures of different row counts
+    The other definition of a step (`train.optimizer_steps`): instead of a fixed number of
+    examples per step, the NUMBER of steps is the fixed quantity, and the examples are
+    spread over them as evenly as whole examples allow. Step k covers rows
+    `[k x n_rows // steps, (k+1) x n_rows // steps)`, so every step holds
+    `n_rows // steps` examples or one more, and the larger steps are spread through the
+    epoch instead of sitting at one end. Two mixtures of different row counts
     then take the same number of steps, each with its own examples per step
     (docs/LOG.md 2026-12-03). A fixed example count cannot do that: only the last step may
     differ, so the count of steps is whatever the division leaves.
@@ -163,8 +89,8 @@ def plan_even_steps(n_rows: int, steps: int) -> list[list[int]]:
 def shuffled_even_steps(n_rows: int, steps: int, seed: int) -> list[list[int]]:
     """The epoch's `steps` even optimizer steps over a seeded shuffle, as DATASET indices.
 
-    The same shuffle as `shuffled_token_steps` (seeded by the run's seed, independent of
-    torch's global state), so every rank and every relaunch builds the same plan.
+    The shuffle is this function's own (seeded by the run's seed, independent of torch's
+    global state), so every rank and every relaunch of the run builds the same plan.
 
     Args:
         n_rows: Rows in the dataset.
@@ -185,8 +111,7 @@ class StepPlan:
     """One epoch's optimizer steps as a `DataLoader(batch_sampler=...)`: a fixed list of
     index lists, the same on every rank and on every pass over it.
 
-    Built once from the seeded shuffle and `plan_token_steps` or `plan_even_steps`, so
-    `len()` is known before
+    Built once from the seeded shuffle and `plan_even_steps`, so `len()` is known before
     training starts (the LR schedule needs the step count) and a resumed run skips exactly
     the steps the dead one took.
     """

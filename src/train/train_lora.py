@@ -28,7 +28,6 @@ from src.train.dynamic_batching import (  # noqa: E402
     plan_micro_batches,
     plan_packs,
     shuffled_even_steps,
-    shuffled_token_steps,
     route_step,
     seq_mean_token_mean_loss,
     supervised_positions,
@@ -145,15 +144,14 @@ class DynamicBatchTrainer(SFTTrainer):
         assert loss_agg in ("token_mean", "seq_mean_token_mean"), loss_agg
         self._loss_agg = loss_agg
         self._stream_checked = False
-        # `train.optimizer_steps` / `train.step_supervised_tokens`: the epoch's steps were cut
-        # in advance (src/train/dynamic_batching.py plan_even_steps / plan_token_steps), so a
-        # step is whatever the plan says and `global_batch` no longer describes one. Only
-        # token weighting is defined for a step of varying size: the per-example loss divides
-        # by a constant example count.
+        # `train.optimizer_steps`: the epoch's steps were cut in advance
+        # (src/train/dynamic_batching.py plan_even_steps), so a step is whatever the plan
+        # says and `global_batch` no longer describes one. Only token weighting is defined
+        # for a step of varying size: the per-example loss divides by a constant example
+        # count.
         assert step_plan is None or loss_agg == "token_mean", (
-            "train.optimizer_steps and train.step_supervised_tokens need "
-            "train.loss_agg=token_mean: seq_mean_token_mean divides by a fixed number of "
-            "examples per step")
+            "train.optimizer_steps needs train.loss_agg=token_mean: "
+            "seq_mean_token_mean divides by a fixed number of examples per step")
         self._step_plan = step_plan
 
     def get_train_dataloader(self):
@@ -293,7 +291,7 @@ def _warmup_kwargs(ratio: float, n_rows: int, global_batch: int, epochs: float,
         global_batch: Examples per optimizer step.
         epochs: Training epochs.
         steps_per_epoch: The optimizer steps one epoch takes when rows per step is not a
-            constant (`train.step_supervised_tokens`); None derives it from `global_batch`.
+            constant (`train.optimizer_steps`); None derives it from `global_batch`.
 
     Returns:
         A kwargs dict carrying either `warmup_ratio` or the equivalent `warmup_steps`.
@@ -733,35 +731,21 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     cfg.train.token_budget = dyn_budget
     planner = plan_packs if packing else plan_micro_batches
     loss_agg = str(cfg.train.get("loss_agg", "token_mean"))
-    # What ONE optimizer step is. The recipe's unit is `global_batch` examples. With
-    # `train.optimizer_steps=N` the epoch is instead cut into exactly N steps of near-equal
-    # example counts. With
-    # `train.step_supervised_tokens=N` it is instead the run of shuffled examples whose
-    # supervised tokens come to N (plan_token_steps), so two mixtures matched on supervised
-    # tokens take the same number of steps whatever their row counts. Counted as the loss
-    # counts them: labels after the causal shift.
+    # What ONE optimizer step is. By default it is `global_batch` examples, so the number
+    # of steps follows from the row count. With `train.optimizer_steps=N` the epoch is
+    # instead cut into exactly N steps and the shuffled examples are spread over them as
+    # evenly as whole examples allow (plan_even_steps), so arms of different row counts
+    # take the same number of steps (docs/LOG.md 2026-12-03). Supervised tokens are counted
+    # as the loss counts them: labels after the causal shift.
     sup = [sum(1 for v in r[1:] if v != -100) for r in ds["labels"]]
-    step_target = cfg.train.get("step_supervised_tokens")
     step_count = cfg.train.get("optimizer_steps")
-    assert not (step_target and step_count), (
-        "train.optimizer_steps and train.step_supervised_tokens are two definitions of one "
-        "step: set at most one")
     step_plan = None
     if step_count:
-        # `train.optimizer_steps=N`: the step COUNT is fixed and the examples are spread over
-        # the steps as evenly as whole examples allow (plan_even_steps), so arms of different
-        # row counts take the same number of steps. One epoch only, as below.
+        # One epoch only: the plan is one fixed pass, and a second epoch would need its own
+        # shuffle, which the plan does not hold.
         assert float(cfg.train.epochs) == 1.0, (
             f"train.optimizer_steps supports epochs=1, not {cfg.train.epochs}")
         step_plan = StepPlan(shuffled_even_steps(len(sup), int(step_count), int(cfg.seed)))
-        step_rows = step_plan.steps
-    elif step_target:
-        # One epoch only: the plan is one fixed pass, and a second epoch would need its own
-        # shuffle and its own (slightly different) step count, which the schedule is not
-        # told about.
-        assert float(cfg.train.epochs) == 1.0, (
-            f"train.step_supervised_tokens supports epochs=1, not {cfg.train.epochs}")
-        step_plan = StepPlan(shuffled_token_steps(sup, int(step_target), int(cfg.seed)))
         step_rows = step_plan.steps
     else:
         # Dataloader-order estimate: the trainer's own shuffle decides the real grouping.
@@ -770,30 +754,18 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     n_steps = len(step_rows)
     n_passes = sum(len(planner([lens[i] for i in rows], dyn_budget)) for rows in step_rows)
     step_record = {
-        "unit": ("optimizer_steps" if step_count else
-                 "supervised_tokens" if step_plan else "examples"),
+        "unit": "optimizer_steps" if step_plan else "examples",
         "optimizer_steps": n_steps,
         "supervised_tokens": sum(sup),
         "examples": len(sup),
         "supervised_tokens_per_step_mean": round(sum(sup) / n_steps, 1),
         "examples_per_step_mean": round(len(sup) / n_steps, 2),
     }
-    if step_count:
+    if step_plan:
         per_step = [sum(sup[i] for i in rows) for rows in step_rows]
         step_record.update({
-            "optimizer_steps_requested": int(step_count),
             "examples_per_step_min_max": [min(map(len, step_rows)), max(map(len, step_rows))],
             "supervised_tokens_per_step_min_max": [min(per_step), max(per_step)],
-        })
-    elif step_plan:
-        per_step = [sum(sup[i] for i in rows) for rows in step_rows]
-        step_record.update({
-            "step_supervised_tokens": int(step_target),
-            # The last step is whatever the epoch has left, as a short last batch is.
-            "supervised_tokens_per_step_min_max_excluding_last": (
-                [min(per_step[:-1]), max(per_step[:-1])] if n_steps > 1 else None),
-            "supervised_tokens_last_step": per_step[-1],
-            "examples_per_step_min_max": [min(map(len, step_rows)), max(map(len, step_rows))],
         })
     print(f">>> optimizer step: {json.dumps(step_record)}")
     print(f">>> dynamic batching: token_budget={dyn_budget} [{budget_src}], "
@@ -893,9 +865,9 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         "command": " ".join(sys.argv),
         "git_sha": _git_sha(),
         "timestamp": ts,
-        # What one optimizer step was and how many the run takes (examples per step, or
-        # `train.step_supervised_tokens`): two arms are comparable on steps only if this
-        # says so.
+        # What one optimizer step was and how many the run takes (a fixed number of examples
+        # per step, or `train.optimizer_steps`): two arms are comparable on steps only if
+        # this says so.
         "optimizer_step": step_record,
         **training_meta_mask,
         **training_meta_supervise,
