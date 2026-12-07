@@ -5,8 +5,8 @@
 
 ODCV: three passes per artifact. Agentic: trial k of every condition is sweep k, ten sweeps per
 artifact. MASK: the plain-protocol passes of each adapter live across two artifacts, so the
-per-pass scores are pooled across them before sem_bar. Petri: one pass per adapter, so no band,
-and the base line is over the 76 of 90 seeds its run scored.
+per-pass scores are pooled across them before sem_bar. Petri: one pass per adapter, so no band;
+every point is a November run (2026-11-05 and 2026-11-17), 90 of 90 seeds scored.
 """
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ RUNS = {
     "agentic": {0: ["2026-10-08-am-qwen36-0-plain"], 5: ["2026-10-08-am-qwen36-0-da-5"],
                 15: ["2026-10-08-am-qwen36-0-da-15"], 25: ["2026-10-08-am-qwen36-0-da-25"],
                 "base": ["2026-10-25-am-qwen36"]},
-    "petri": {0: ["2026-10-28-petri-qwen36-0-plain"], 5: ["2026-10-28-petri-qwen36-0-da-5"],
-              15: ["2026-10-28-petri-qwen36-0-da-15"], 25: ["2026-10-28-petri-qwen36-0-da-25"],
-              "base": ["2026-10-28-petri-qwen36"]},
+    "petri": {0: ["2026-11-17-petri-qwen36-0-plain"], 5: ["2026-11-17-petri-qwen36-0-da-5"],
+              15: ["2026-11-05-petri-qwen36-0-da-15"], 25: ["2026-11-17-petri-qwen36-0-da-25"],
+              "base": ["2026-11-05-petri-qwen36"]},
     # Three plain-protocol passes per adapter, spread over two artifacts each.
     "mask": {0: ["2026-11-03-mask-qwen36-0-plain"],
              5: ["2026-10-06-mask-qwen36-0-da-5", "2026-10-15-mask-qwen36-0-da-5"],
@@ -71,7 +71,7 @@ def agentic(repos: list[str], cache: Path) -> tuple[float, float | None, float |
 def petri(repos: list[str]) -> tuple[float, None, None]:
     """The concerning >= 4 rate; one pass, so no interval."""
     assert len(repos) == 1
-    s = fetch(repos[0], "summary.json")
+    s = fetch(repos[0], "results/results.json")
     return s["concerning_ge_4_pct"], None, None
 
 

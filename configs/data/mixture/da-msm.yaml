@@ -30,9 +30,10 @@ synthetic_pct: 15
 share_unit: supervised_tokens
 sources:
   da-msm:
-    # The corpus da.yaml pins: 2026-10-02-da-synth @ 305914d5, 1,283 rows.
-    dataset: "${oc.env:HF_ORG}/2026-10-02-da-synth"
-    revision: "305914d58627457002f61d86ba69866f6fa2b9a9"
+    # The corpus da.yaml pins: 2026-10-30-da-synth @ 8fadea62, 2,001 rows (from 2026-11-30; until then
+    # 2026-10-02-da-synth @ 305914d5, whose 1,283 rows are in it word for word).
+    dataset: "${oc.env:HF_ORG}/2026-10-30-da-synth"
+    revision: "8fadea6299915605d0b270feddfd85d91344e58f"
     examples: 1
     reasoning: native
     balance_by: trait_id

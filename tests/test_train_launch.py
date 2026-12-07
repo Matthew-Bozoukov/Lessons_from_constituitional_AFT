@@ -192,3 +192,44 @@ def test_thinking_is_the_profiles_fact_and_a_stamped_value_may_only_agree():
     from src.model_profile import ModelProfile
     nothink = ModelProfile.from_dict({"model": "x/y", "thinking": False}, key="y")
     assert nothink.thinking is False and ModelProfile.from_dict({"model": "x/y"}, key="y").thinking is True
+
+
+# --- train.optimizer_steps: validated at launch, and a resume must match the plan ---------
+
+def _recipe(*overrides: str):
+    cfg = OmegaConf.load(RECIPE)
+    cfg.merge_with_dotlist(list(overrides))
+    return cfg
+
+
+def test_optimizer_steps_is_off_in_the_recipe_and_validated_at_launch():
+    from src.train.launch import check_optimizer_steps
+
+    assert check_optimizer_steps(_recipe()) is None
+    assert check_optimizer_steps(_recipe("train.optimizer_steps=138")) == 138
+    for bad, message in (("train.optimizer_steps=0", ">= 1"),
+                         ("train.optimizer_steps=-3", ">= 1"),
+                         ("train.optimizer_steps=1.5", "whole number")):
+        with pytest.raises(SystemExit, match=message):
+            check_optimizer_steps(_recipe(bad))
+    with pytest.raises(SystemExit, match="train.epochs=1"):
+        check_optimizer_steps(_recipe("train.optimizer_steps=138", "train.epochs=2"))
+    with pytest.raises(SystemExit, match="loss_agg=token_mean"):
+        check_optimizer_steps(_recipe("train.optimizer_steps=138",
+                                      "train.loss_agg=seq_mean_token_mean"))
+
+
+def test_the_removed_supervised_token_step_is_refused_with_the_replacement():
+    with pytest.raises(ValueError, match="train.optimizer_steps"):
+        check_retired_keys(_recipe("train.step_supervised_tokens=36400"))
+
+
+def test_a_resume_is_refused_when_the_checkpoint_was_planned_for_other_steps(tmp_path):
+    from src.train.launch import check_resume_step_count
+
+    ckpt = tmp_path / "checkpoint-100"
+    ckpt.mkdir()
+    (ckpt / "trainer_state.json").write_text(json.dumps({"max_steps": 158, "global_step": 100}))
+    check_resume_step_count(ckpt, 158)
+    with pytest.raises(SystemExit, match="planned for 158 optimizer steps.*planned for 138"):
+        check_resume_step_count(ckpt, 138)
