@@ -90,7 +90,7 @@ def test_a_mixture_source_draws_only_from_its_pool(monkeypatch, tmp_path):
     asked = {}
     monkeypatch.setattr(hf, "hf_download", lambda repo, f, repo_type, revision:
                         asked.update(f=f, revision=revision) or str(path))
-    monkeypatch.setattr(bm, "load_dataset", lambda repo, revision, split, token: corpus)
+    monkeypatch.setattr(bm, "_corpus_rows", lambda repo, info, name: corpus)
 
     class _Tok:
         def apply_chat_template(self, msgs, **kw):

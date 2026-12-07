@@ -48,7 +48,9 @@ from transformers import AutoTokenizer
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 from src.data.mixture import reasoning_backfill as rb  # noqa: E402
-from src.data.mixture.sources import SOURCES, clean_messages, row_tools  # noqa: E402
+from src.data.mixture.sources import (  # noqa: E402
+    SOURCES, clean_messages, from_wire, row_tools, to_wire,
+)
 from src.model_profile import (  # noqa: E402
     ModelProfile, model_profile, parallel_calls, render_chat, tool_rendering)
 from src.train.masking import build_labels  # noqa: E402
@@ -196,8 +198,8 @@ def _take_interchange(tok, cfg, name: str, spec: dict, budget: tuple[str, int],
     """Load one source as interchange messages rows and validate its reasoning kind.
 
     The spec names rows via a registry adapter (`source:`), a synth-contract HF repo
-    (`dataset:` [+ `revision:`] — load_dataset of the repo's default config, the
-    canonical synthetic intake), a raw HF chat repo (`repo:`, streamed), one exact
+    (`dataset:` [+ `revision:`] — the .jsonl the repo's default config names, read
+    with Python's json; the canonical synthetic intake), a raw HF chat repo (`repo:`, streamed), one exact
     file of a pre-contract repo (`repo:` + `file:`, legacy), or a local jsonl
     (`path:`); adapters supply repo/config/normaliser defaults the spec can override. Budgets and the `max_seq_len` cap are counted on
     the PRESERVED render of each row (what training will render), with the config's
@@ -236,20 +238,20 @@ def _take_interchange(tok, cfg, name: str, spec: dict, budget: tuple[str, int],
     to_tools = adapter.to_tools if adapter else row_tools
     pool = None
     if "dataset" in spec:
-        # THE canonical synth intake: `dataset: org/repo` loads the repo's DEFAULT
-        # config — dataset.jsonl under the synth->mixture contract — via
-        # load_dataset, pinned to the exact sha and fully materialised (balancing
-        # needs the whole pool). load_dataset's schema inference None-fills optional
-        # fields (e.g. reasoning_content on turns without a trace); clean_messages
-        # drops falsy fields, so rows come out identical to reading the jsonl.
-        from src.infra.huggingface import hf_api, hf_token
+        # THE canonical synth intake: `dataset: org/repo` reads the file the repo's DEFAULT
+        # config names — dataset.jsonl under the synth->mixture contract — pinned to the
+        # exact sha and fully materialised (balancing needs the whole pool). The file is
+        # read with Python's json, NOT load_dataset: a corpus that stores tool arguments as
+        # objects has them decoded by datasets' fast parser on the way through a table,
+        # which re-spells decimals (sources/base.py `to_wire`), and the altered value would
+        # be written into the mixture.
+        from src.infra.huggingface import hf_api
 
         info = hf_api().repo_info(spec["dataset"], repo_type="dataset",
                                   revision=spec.get("revision"))
         spec["revision"] = info.sha
         print(f"{name}: {spec['dataset']}@{info.sha[:12]} (default config)")
-        pool = load_dataset(spec["dataset"], revision=info.sha, split="train",
-                            token=hf_token())
+        pool = _corpus_rows(spec["dataset"], info, name)
         if spec.get("split"):
             # ONE POOL of the corpus (src/data/mixture/split.py): the labels file published
             # in the same repo, read at the same pinned revision, names which rows are in it.
@@ -329,8 +331,7 @@ def _take_interchange(tok, cfg, name: str, spec: dict, budget: tuple[str, int],
 
     if pool is not None or "path" in spec:
         if pool is None:
-            pool = (json.loads(line) for line in
-                    Path(spec["path"]).open(encoding="utf-8"))
+            pool = _read_lines(spec["path"])
         bkey = spec.get("balance_by")
         rows, groups = [], {}
         for raw in pool:
@@ -802,8 +803,44 @@ def _write_rows(path: Path, rows: list[dict]) -> None:
                 rec["tools"] = r["tools"]
             if r.get("supervise"):
                 rec["supervise"] = r["supervise"]
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    assert sum(1 for _ in path.open(encoding="utf-8")) == len(rows), f"{path} truncated"
+            # Stored in the OpenAI wire form (arguments and tools as JSON strings), so no
+            # loader's table can pad or re-parse them: sources/base.py `to_wire`.
+            f.write(json.dumps(to_wire(rec), ensure_ascii=False) + "\n")
+    assert len(_read_rows(path)) == len(rows), f"{path} truncated"
+
+
+def _corpus_rows(repo: str, info, name: str) -> list[dict]:
+    """A corpus's rows as its file holds them: the .jsonl the card names as the default config.
+
+    Raw rows, as a source adapter expects them (`clean_tool_calls` and `clean_tools` parse a
+    stored JSON string themselves).
+    """
+    from src.infra.huggingface import hf_download
+
+    configs = (info.card_data.to_dict() if info.card_data else {}).get("configs") or []
+    default = [c for c in configs if c.get("default") or c.get("config_name") == "default"]
+    files = default[0].get("data_files") if default else None
+    if not (isinstance(files, str) and files.endswith(".jsonl")):
+        raise ValueError(
+            f"source {name!r}: `dataset:` reads the one .jsonl the repo's card names as its "
+            f"default config, and {info.id}@{str(info.sha)[:12]} declares {files!r}. Name the "
+            "file explicitly with `repo:` + `file:` instead.")
+    return _read_lines(hf_download(repo, files, repo_type="dataset", revision=info.sha))
+
+
+def _read_lines(path: str | Path) -> list[dict]:
+    """Every row of a .jsonl file, parsed with Python's json (exact for every value).
+
+    Split on "\n" alone: str.splitlines also breaks on U+2028, U+0085 and the like, which
+    are legal inside a JSON string written with ensure_ascii=False and would cut a row in two.
+    """
+    return [json.loads(line)
+            for line in Path(path).read_text(encoding="utf-8").split("\n") if line.strip()]
+
+
+def _read_rows(path: str | Path) -> list[dict]:
+    """A file of stored MIXTURE rows as the stages work on them (`from_wire`)."""
+    return [from_wire(r) for r in _read_lines(path)]
 
 
 def _card_fields(cfg, config_path: str, stage_desc: str, files_desc: str,
@@ -926,7 +963,7 @@ def _load_published_base(tok, cfg, specs: dict, scale: int, seed: int,
     assert ref["revision"] == spec.revision, "base_mixture must pin an exact commit"
     # Split on "\n" alone: str.splitlines also breaks on U+0085, U+2028 and the like, which are legal INSIDE
     # a JSON string written with ensure_ascii=False (real user text carries them) and would cut a row in two.
-    pool = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").split("\n") if line]
+    pool = _read_rows(path)
     expected = _base_sources(str(cfg.base))
     assert len(pool) == sum(int(s["examples"]) for s in expected.values())
     assert {r["source"] for r in pool} == set(expected)
@@ -952,7 +989,7 @@ def _load_published_base(tok, cfg, specs: dict, scale: int, seed: int,
 
 def _validate_written(out_path: Path, rows: list[dict], kinds: dict[str, str]) -> None:
     """Validate what actually landed on disk, not just the in-memory rows."""
-    written = [json.loads(line) for line in out_path.open(encoding="utf-8")]
+    written = _read_rows(out_path)
     assert len(written) == len(rows), "mixture file is truncated"
     for name, kind in kinds.items():
         got = [r for r in written if r["source"] == name]
@@ -973,7 +1010,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
             * `source:` a registry adapter name (src/data/mixture/sources/) — repo,
               config and normaliser come from the adapter; `split`/`config`/`repo`
               override it; or `dataset:` an HF synth-contract repo [+ `revision:`]
-              (THE canonical synthetic intake — load_dataset of its default config);
+              (THE canonical synthetic intake — its default config's .jsonl);
               or `repo:` a raw HF chat dataset (streamed); or `repo:` + `file:` one
               pinned file of a pre-contract repo (legacy); or `path:` a local jsonl.
             * exactly one of `tokens:` (greedy token-share fill) or `examples:` (exact
@@ -1327,7 +1364,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     _write_rows(out_path, rows)
     _validate_written(out_path, rows, kinds)
     if cfg.get("base_mixture"):
-        written = [json.loads(line) for line in out_path.read_text(encoding="utf-8").split("\n") if line]
+        written = _read_rows(out_path)
         assert written == [{k: v for k, v in r.items()
                             if k not in ("n_tokens", "n_supervised", "balance_group")} for r in rows], (
             "serialization changed published-base payloads")

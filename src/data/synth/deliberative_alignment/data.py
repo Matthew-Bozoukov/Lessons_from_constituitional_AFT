@@ -209,8 +209,12 @@ def _rows_from_mixture(records: list[dict], spec: dict) -> tuple[list[dict], dic
     for r in records:
         by_ctx.setdefault(_prompt_context(r["messages"]), []).append(r)
     taken: list[dict] = []
-    with Path(path).open(encoding="utf-8") as stream:
-        mix_rows = [json.loads(line) for line in stream if line.strip()]
+    # Split on "\n" alone (U+2028 is legal inside a row), and read the stored wire form back
+    # into the row the corpus records are compared with (`from_wire` accepts either form).
+    from src.data.mixture.sources.base import from_wire
+
+    mix_rows = [from_wire(json.loads(line))
+                for line in Path(path).read_text(encoding="utf-8").split("\n") if line.strip()]
     for row in mix_rows:
         if row.get("source") != source_name:
             continue

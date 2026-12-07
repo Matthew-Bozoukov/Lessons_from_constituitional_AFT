@@ -64,10 +64,14 @@ def _rows(path: str | None, repo: str | None, file: str | None,
         raise ValueError("mixture_rows needs either path: or repo:")
     from src.infra.huggingface import resolve_dataset
 
+    # A published mixture stores tool arguments and schemas as JSON strings (`to_wire`);
+    # `from_wire` gives the row the stages work on, whichever form the file is in.
+    from src.data.mixture.sources.base import from_wire
+
     local_path, pin = resolve_dataset(repo, file, revision)
-    return ([json.loads(line) for line in
-             Path(local_path).read_text(encoding="utf-8").split("\n") if line.strip()],
-            pin)
+    rows = [json.loads(line) for line in
+            Path(local_path).read_text(encoding="utf-8").split("\n") if line.strip()]
+    return ([from_wire(r) if "messages" in r else r for r in rows], pin)
 
 
 def unrender(text: str, model: str) -> tuple[str, str, str]:

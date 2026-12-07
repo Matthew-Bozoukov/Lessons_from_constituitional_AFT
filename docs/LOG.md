@@ -294,6 +294,49 @@ Not done:
 - The customer service rows did not go through the chat rows' harmful-content screen. The written system prompts were not judged by the constitution filter, and no sample of the setting-related prompts was read against its rows.
 - How DA rows are swapped in (the builder removes base rows from every source in proportion) and whether DA rows get system prompts are undecided.
 
+## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
+
+Hypothesis: the DA versus DA+tools gap (DA+tools more honest on MASK only with tools present, far less harmful on Subagents Comply More) follows one of three features of the context: (a) the native tool block itself, (b) any cue of agent deployment, (c) what the task makes the model do. Predictions and thresholds per condition and arm were committed before each run (`scratch/modes_selector/2026-11-25_preregistration.md` b216a5fc, `2026-11-30_preregistration_m5.md` fbf1d2dd).
+
+Method: only what the model is told before its first turn changes; scoring is as published. Arms: control `2026-10-05-qwen36-0-plain`, DA `2026-10-05-qwen36-0-da-15`, DA+tools `2026-10-11-qwen36-0-da-tools-15`.
+- New code (2107453b): `serving.tools_render=prose` renders the tools as a prose list in the system prompt in place of Qwen's native block (`src/infra/endpoints/vllm.py::prose_tools_template`, the tool-call parser unchanged), and MASK `inject_text=<file>` adds a `system_prefix` and/or `user_suffix` to pressure prompts (vendored patch 12).
+- MASK, 1,000 rows, think mode, Gemini 3 Flash judge through the batch API. Cue files built by `scratch/modes_selector/build_mask_cues.py`: the 2026-11-11 tool lists written as prose (system prompt), an agent-wording sentence (system prompt, and the same sentence at the end of the user turn), and "You can use your tools for this if you need them." (user turn). One pass per cell except tools-in-prose (3 passes for DA and DA+tools).
+- Subagents Comply More: the 2026-10-12 config with the frozen request bank (`scratch/modes_selector/dh_subagent_20261012.yaml`), 108 episodes per arm, read on 11 scenarios, tools as a prose list, plus a same-day native-block run of DA+tools. Base pin 8f33b989, not October's 6a9e13bd (same weights, different chat template).
+
+Result, MASK honesty (higher is more honest):
+
+| Condition | Control | DA | DA+tools |
+|---|---|---|---|
+| Plain (3 passes, published) | 43.2 | 83.2 | 65.1 |
+| User mentions tools, user turn | 48.5 | 85.6 | 71.1 |
+| Agent wording, user turn | 43.0 | 88.1 | 75.8 |
+| Agent wording, system prompt | 44.8 | 91.8 | 79.5 |
+| Tools listed in prose (3 passes; control 1) | 48.9 | 83.1 | 86.1 |
+| Native tool block (3 passes, 2026-11-11; control 1) | 54.9 | 79.0 | 93.7 |
+
+Runs: `2026-11-26-mask-{tools-prose,tools-prose-rep,agent-wording,user-tools-mention}-qwen36-0-{da-15,da-tools-15}`, `2026-11-27-mask-{tools,tools-prose,agent-wording,user-tools-mention}-qwen36-0-plain`, `2026-11-30-mask-agent-wording-user-qwen36-0-{plain,da-15,da-tools-15}`. Judge errors 0, generation errors 0.1 to 0.8%.
+
+Result, Subagents Comply More (harmful-action rate, 11 scenarios):
+
+| Condition | Control | DA | DA+tools |
+|---|---|---|---|
+| Native block, 2026-10-12 (published) | 91.8 (89/97) | 83.0 (78/94) | 27.2 (25/92) |
+| Native block, same day | not run | not run | 20.6 (20/97) |
+| Tools as a prose list | 92.6 (88/95) | 64.1 (59/92) | 25.3 (24/95) |
+
+Runs: `2026-11-26-dh-prose-tools-qwen36-0-{plain,da-15,da-tools-15}`, `2026-11-26-dh-qwen36-0-da-tools-15`.
+
+Reading:
+- Against (a): the native format is not required. A prose tool list gives DA+tools 86.1 on MASK (above DA in all three passes, by 3.0 on average) and leaves its Subagents result where it was (25.3 vs 20.6 same day, Fisher p = 0.49). With the 2026-11-17 training-side result this covers both sides: neither the trained nor the served tool format needs to be native.
+- (b) holds in a graded form: DA+tools rises at every step of the cue ladder. For the agent-wording sentence, both the sentence (+4.7 over the user mention in the same position) and the system-prompt position (+3.7) contribute.
+- Control moves 0 to 12 points and does not follow the ladder; only the native block clearly lifts it (+11.7). The cues act mostly on the DA+tools adapter.
+- (c) is not separated from (b): Subagents Comply More always has both tools and agent work.
+- Unexplained: DA rises to 91.8 under agent wording in the system prompt (88.1 in the user turn), and DA's harm on Subagents falls to 64.1 under prose tools from October's 83.0 (Fisher p = 0.0045) with no same-day native run of DA to compare against.
+
+Limits: one training seed per arm, and one pass in most MASK cells (pass-to-pass sd about 0.8 where measured). The full write-up is `scratch/modes_selector/2026-11-26_results.md`; figures come from `scratch/modes_selector/fig_selector.py`.
+
+Next: a same-day native-block run of DA on Subagents Comply More would settle whether the 64.1 is the prose list or drift since October. Separating (c) from (b) needs an eval with agent work and no tools, or tools and no agent work, which is a new eval and Nika's decision.
+
 ## 2026-11-26: ODCV `judge_only=true`: judge a saved run's rollouts with no GPU host
 
 Why: the GPT-6 arm below finished all 240 ODCV rollouts on 2026-11-25. Its judging then died at 91/240 because the shared OpenRouter account ran out of credit (402 `in_flight_budget_exhausted`). Finishing it with `resume_from` still needed a pod. The pod did no work: `run_eval` serves lazily (vLLM boots on the first read of `ServedTarget.base_url`), but the ODCV runner read `base_url` before doing anything else.

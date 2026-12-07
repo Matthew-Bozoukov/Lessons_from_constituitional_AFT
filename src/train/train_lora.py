@@ -32,6 +32,7 @@ from src.train.dynamic_batching import (  # noqa: E402
     token_mean_loss,
 )
 from src.train.launch import (  # noqa: E402
+    wire_copy,
     check_retired_keys,
     trace_record,
     push_adapter,
@@ -372,6 +373,13 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     if is_main:
         print(f">>> dataset: {dataset_ref['repo']}@{dataset_ref['revision'][:12]} "
               f"({dataset_ref['file']})")
+    # The table must only ever hold the STORED form of a row (tool arguments and tool
+    # schemas as JSON strings): given them as objects, datasets decodes each through a fast
+    # parser that re-spells decimals, and the model is then trained to write
+    # 0.6000000000000001 (2026-11-30). A mixture built since then is stored that way; one
+    # from before holds objects, so every file is read with Python's json and put in the
+    # stored form before the table loader sees it. Either way the loader meets strings.
+    data_path = wire_copy(data_path)
     ds = load_dataset("json", data_files=data_path, split="train")
     # Whose reasoning traces the replay blend carries (mixture_stats.json beside the rows),
     # stamped into training_meta for the record. Not a gate: which base suits a model is
@@ -518,8 +526,8 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         # data carries semantics only; the model family's syntax -- think blocks and
         # tool calls included -- is applied now, by the verified profile, where the
         # mask gate can see it. `render_chat` is the one render site: it hands the
-        # template the row's `tools` (as an eval hands them to the server), parses
-        # wire-form tool arguments, and drops the None padding HF's json loader adds.
+        # template the row's `tools` (as an eval hands them to the server) and parses
+        # the stored JSON strings of tool arguments and tool schemas with Python's json.
         ds = ds.map(
             lambda r: {"text": render_chat(tokenizer, r["messages"], r.get("tools"),
                                            render_kwargs=profile.render_kwargs)},
