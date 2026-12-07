@@ -67,6 +67,36 @@ def test_plan_swap_realises_the_declared_token_share_and_keeps_the_rest():
     assert zero["keep"] == list(range(len(base))) and zero["insert"] == []
 
 
+def test_swap_from_takes_rows_only_from_the_named_sources():
+    base = _base({"tulu": [200] * 300, "code": [400] * 100, "chat": [50] * 600})  # 130,000 tokens, chat holds 30,000
+    synth = [{"n_supervised": n, "balance_group": f"t{i % 9}"} for i, n in enumerate([1100, 1300, 1200, 900, 1000] * 40)]
+    plan = plan_swap(base, synth, pct=7, seed=0, balance_key="balance_group", swap_from=["chat"])
+    # the share is still 7% of the WHOLE base, and only chat rows leave
+    assert plan["target"] == 9100 and plan["removed_tokens"] >= 9100
+    assert set(plan["removed_by_source"]) == {"chat"} and plan["swap_from"] == ["chat"]
+    kept = {base[i]["source"] for i in plan["keep"]}
+    assert sum(base[i]["source"] == "tulu" for i in plan["keep"]) == 300
+    assert sum(base[i]["source"] == "code" for i in plan["keep"]) == 100 and "chat" in kept
+    assert abs(plan["realised_pct"] - 7) <= 1, plan["realised_pct"]
+    # nested across shares: the 5% arm's removals are the first part of the 7% arm's
+    small = plan_swap(base, synth, pct=5, seed=0, balance_key="balance_group", swap_from=["chat"])
+    assert set(plan["keep"]) < set(small["keep"])
+    # a source leaves in the same order whether or not the others may leave too
+    alone = removal_order(base, seed=0, sources=["chat"])
+    assert alone == [i for i in removal_order(base, seed=0) if base[i]["source"] == "chat"]
+    # without swap_from nothing changes: every source gives up rows
+    assert plan_swap(base, synth, pct=7, seed=0, balance_key="balance_group")["swap_from"] is None
+
+
+def test_swap_from_refuses_a_share_its_sources_cannot_cover_and_unknown_names():
+    base = _base({"tulu": [200] * 300, "chat": [50] * 100})  # chat holds 5,000 of 65,000 tokens
+    synth = [{"n_supervised": 1000, "balance_group": "t1"}] * 40
+    with pytest.raises(AssertionError, match="fewer than"):
+        plan_swap(base, synth, pct=10, seed=0, balance_key="balance_group", swap_from=["chat"])
+    with pytest.raises(AssertionError, match="does not have"):
+        plan_swap(base, synth, pct=1, seed=0, balance_key="balance_group", swap_from=["code"])
+
+
 # --- the count follows the supervision mode (real tokenizer, skips when not cached) --------
 
 MODEL = "Qwen/Qwen3.6-27B"
