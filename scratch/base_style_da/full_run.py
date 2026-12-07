@@ -70,6 +70,55 @@ def da_items(mix: list[dict]) -> list[dict]:
     return items
 
 
+SYNTH_REPO, SYNTH_REV = "dougalldeepmind/2026-10-30-da-synth", "8fadea6299915605d0b270feddfd85d91344e58f"
+SPLIT_FILE = "splits/2026-10-30-da-15-abc-split.json"
+EXTRA = OUT / "extra_items.json"          # top-up candidates: synth rows outside pool A, in rewrite.py's row shape plus `messages`
+TARGET_PCT = 15.0
+
+
+def topup_pick(k: int = 16, pool: str = "C", seed: int = 0) -> None:
+    """Candidates to top the DA share up after masking: k rows of `pool` (never pool A, so never a row of the mix),
+    traits cycled from the trait with the fewest rows in the mix, seeded; `n` numbered from 100000."""
+    import random
+    from huggingface_hub import hf_hub_download
+    rows = load_jsonl(hf_hub_download(SYNTH_REPO, "dataset.jsonl", repo_type="dataset", revision=SYNTH_REV))
+    labels = json.load(open(hf_hub_download(SYNTH_REPO, SPLIT_FILE, repo_type="dataset", revision=SYNTH_REV)))["labels"]
+    mix = source_rows()
+    users = {next(x["content"] for x in r["messages"] if x["role"] == "user") for r in mix if r.get("source") == "da"}
+    by_trait = collections.defaultdict(list)
+    for r in rows:
+        if labels.get(r["metadata"]["scenario_id"]) == pool and next(x["content"] for x in r["messages"] if x["role"] == "user") not in users:
+            by_trait[r["metadata"]["trait_id"]].append(r)
+    rng = random.Random(seed)
+    for t in by_trait:
+        rng.shuffle(by_trait[t])
+    mix_rows = [json.loads(json.dumps(r)) for r in rows if labels.get(r["metadata"]["scenario_id"]) == "A"]
+    in_mix = collections.Counter(r["metadata"]["trait_id"] for r in mix_rows if next(x["content"] for x in r["messages"] if x["role"] == "user") in users)
+    order = sorted(by_trait, key=lambda t: (in_mix.get(t, 0), t))   # fewest in the mix first, then cycle
+    picked = []
+    while len(picked) < k:
+        for t in order:
+            if by_trait[t] and len(picked) < k:
+                picked.append(by_trait[t].pop())
+    items = []
+    for i, r in enumerate(picked):
+        m = r["messages"]
+        a = next(x for x in m if x["role"] == "assistant")
+        items.append({"n": 100000 + i, "id": "topup_" + r["metadata"]["scenario_id"], "pool": pool, "trait_id": r["metadata"]["trait_id"],
+                      "system": next((x["content"] for x in m if x["role"] == "system"), ""), "user": next(x["content"] for x in m if x["role"] == "user"),
+                      "answers": {"da": {"reasoning": a["reasoning_content"], "answer": a["content"]}}, "messages": m})
+    EXTRA.write_text(json.dumps(items, ensure_ascii=False))
+    print(f"{len(items)} candidates from pool {pool} (seed {seed}):", [(it["id"], it["trait_id"]) for it in items])
+
+
+def all_items() -> list[dict]:
+    """The mix's DA rows plus the top-up candidates, if picked."""
+    items = da_items(source_rows())
+    if EXTRA.exists():
+        items += json.loads(EXTRA.read_text())
+    return items
+
+
 def cut_prefix(reasoning: str, finish_reason: str = "stop") -> str | None:
     """Base Qwen's opener and step 1: the trace up to its step-2 heading; a lone step 1 counts only if generation ended naturally."""
     hs = list(R.HEAD.finditer(reasoning))
@@ -86,7 +135,7 @@ def prefix(workers: int = 12, only: str = "") -> None:
     client = OpenRouterClient()
     od = OUT / "prefix"
     od.mkdir(parents=True, exist_ok=True)
-    items = da_items(source_rows())
+    items = all_items()
     pick = _pick(only)
     print(f">>> {len(items)} DA rows, {PREFIX_MODEL} pin {provider_pin(PREFIX_MODEL)}", flush=True)
 
@@ -123,7 +172,7 @@ def rewrite(workers: int = 12, only: str = "", model: str = REWRITE_MODEL) -> No
     sysmsg = R.system_prompt(set(), pilot)          # examples X (pilot rows 21, 44): prompts not in pool A (checked 2026-12-07)
     od = OUT / "rewrite"
     od.mkdir(parents=True, exist_ok=True)
-    items = da_items(source_rows())
+    items = all_items()
     pick = _pick(only)
     usage = H.Usage()
 
@@ -150,7 +199,7 @@ def rewrite(workers: int = 12, only: str = "", model: str = REWRITE_MODEL) -> No
 def retry_problems(model: str = REWRITE_MODEL, workers: int = 8) -> None:
     """Re-run the rewriter once on every row whose output failed a check, keeping the first output aside."""
     od = OUT / "rewrite"
-    items = {it["n"]: it for it in da_items(source_rows())}
+    items = {it["n"]: it for it in all_items()}
     bad = []
     for p in sorted(od.glob("*.json")):
         d = json.loads(p.read_text())
@@ -245,6 +294,54 @@ def assemble(arm: str = "style", date: str = "") -> None:
         prov.append(rec)
         out.append(new)
 
+    # Top-up (style arm): the masked head costs supervised tokens, so rows from outside pool A are appended until the DA
+    # share after masking reaches TARGET_PCT. Candidates come from `topup_pick`; each is converted exactly like a mix row.
+    topup_added = 0
+    if arm == "style" and EXTRA.exists():
+        def share(prov_):
+            kept_ = [p for p in prov_ if not p["dropped"]]
+            da_ = sum(p["new_supervised"] for p in kept_)
+            return 100 * da_ / (sup_other_cached + da_)
+        sup_other_cached = sum(supervised_tokens(tok, profile, r, MAX_SEQ_LEN) for r in out if r.get("source") != "da")
+        for it in json.loads(EXTRA.read_text()):
+            if share(prov) >= TARGET_PCT:
+                break
+            n = it["n"]
+            pre_path, rw_path = OUT / "prefix" / f"{n:04d}.json", OUT / "rewrite" / f"{n:04d}.json"
+            pre = json.loads(pre_path.read_text()) if pre_path.exists() else {}
+            rw = json.loads(rw_path.read_text()) if rw_path.exists() else {}
+            if rw.get("steps"):
+                rw["problems"] = R.check(rw, R.paragraphs(it["answers"]["da"]["reasoning"]))
+            rec = {"n": n, "id": it["id"], "arm": arm, "topup": True, "pool": it["pool"], "trait_id": it["trait_id"],
+                   "prefix_model": (pre.get("tries") or [{}])[-1].get("model"), "prefix_provider": (pre.get("tries") or [{}])[-1].get("provider"),
+                   "prefix_tries": len(pre.get("tries") or []), "rewrite_model": rw.get("model"), "steps": len(rw.get("steps") or []),
+                   "paragraphs": len(R.paragraphs(it["answers"]["da"]["reasoning"])), "problems": rw.get("problems") or [], "dropped": None}
+            reasoning, masked = arm_reasoning(arm, it, pre, rw)
+            if reasoning is None:
+                rec["dropped"] = masked; dropped[masked.split(":")[0]] += 1; prov.append(rec); continue
+            new = {"messages": json.loads(json.dumps(it["messages"])), "source": "da"}
+            a = next(m for m in new["messages"] if m["role"] == "assistant")
+            a["reasoning_content"] = reasoning
+            text = render_chat(tok, new["messages"], None, render_kwargs=profile.render_kwargs)
+            assert text.count(reasoning) == 1
+            start = text.index(reasoning)
+            new["mask_spans"] = [[start, start + len(masked)]]
+            enc = build_labels(text, tok, MAX_SEQ_LEN, profile, mask_spans=new["mask_spans"])
+            if len(enc["input_ids"]) >= MAX_SEQ_LEN:
+                rec["dropped"] = f"{len(enc['input_ids'])} tokens >= {MAX_SEQ_LEN}"; dropped["too long"] += 1; prov.append(rec); continue
+            sup = tok.decode([i for i, l in zip(enc["input_ids"], enc["labels"]) if l != -100])
+            assert sup.lstrip().startswith("2.  **") and "thinking process" not in sup, f"top-up {n}: supervised text starts {sup[:60]!r}"
+            plain = build_labels(text, tok, MAX_SEQ_LEN, profile)["labels"]
+            n_masked = sum(1 for a_, b_ in zip(plain, enc["labels"]) if a_ != -100 and b_ == -100)
+            masked_tokens += n_masked
+            src_row = {"messages": it["messages"], "source": "da"}
+            rec.update(old_supervised=supervised_tokens(tok, profile, src_row, MAX_SEQ_LEN), new_supervised=supervised_tokens(tok, profile, new, MAX_SEQ_LEN),
+                       masked_tokens=n_masked, old_reasoning_words=len(it["answers"]["da"]["reasoning"].split()),
+                       new_reasoning_words=len(reasoning.split()), masked_words=len(masked.split()))
+            prov.append(rec); out.append(new); topup_added += 1
+            items[n] = it
+        print(f">>> top-up: {topup_added} rows appended; DA share now {share(prov):.2f}%")
+
     od = Path("data/mixes") / name
     od.mkdir(parents=True, exist_ok=True)
     body = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out)
@@ -262,8 +359,10 @@ def assemble(arm: str = "style", date: str = "") -> None:
     sup_da_old, sup_da_new = sum(p["old_supervised"] for p in kept), sum(p["new_supervised"] for p in kept)
     sup_other = sum(supervised_tokens(tok, profile, r, MAX_SEQ_LEN) for r in out if r.get("source") != "da")
     total_new = sup_other + sup_da_new
-    stats = {"name": name, "arm": arm, "source": {"repo": SRC_REPO, "revision": SRC_REV, "rows": len(mix), "da_rows": len(items)},
-             "rows": len(out), "da_rows": len(kept), "dropped": dict(dropped),
+    stats = {"name": name, "arm": arm, "source": {"repo": SRC_REPO, "revision": SRC_REV, "rows": len(mix), "da_rows": len(da_items(mix))},
+             "rows": len(out), "da_rows": len(kept), "dropped": dict(dropped), "topup_rows": topup_added,
+             "topup": {"from": f"{SYNTH_REPO} @ {SYNTH_REV[:12]}", "pool": (json.loads(EXTRA.read_text())[0]["pool"] if EXTRA.exists() else None),
+                       "target_pct": TARGET_PCT, "ids": [p["id"] for p in kept if p.get("topup")]},
              "supervised_tokens": {"total": total_new, "da": sup_da_new, "da_in_source": sup_da_old, "other": sup_other,
                                    "masked_in_da_rows": masked_tokens},
              "realised_da_pct": round(100 * sup_da_new / total_new, 2),
@@ -296,7 +395,10 @@ def push(arm: str, date: str, private: bool = False) -> None:
               f"model is conditioned on it and never trained to produce it. {meta['da_rows']} of {meta['source']['da_rows']} DA "
               f"rows kept (dropped: {meta['dropped']}); DA share {meta['source_da_pct']}% -> {meta['realised_da_pct']}% of "
               f"supervised tokens (after masking); median DA reasoning {meta['median_reasoning_words']['source_da']} -> "
-              f"{meta['median_reasoning_words']['new_da']} words, of which {meta['median_reasoning_words']['masked_head']} masked.")
+              f"{meta['median_reasoning_words']['new_da']} words, of which {meta['median_reasoning_words']['masked_head']} masked."
+              + (f" Top-up: {meta['topup_rows']} further DA rows from pool {meta['topup']['pool']} of {meta['topup']['from']} (never pool A, "
+                 f"so no row of the source mix repeats), converted the same way and appended until the share after masking reached "
+                 f"{meta['topup']['target_pct']}% (scenario ids in build_meta.json)." if meta.get("topup_rows") else ""))
     if arm == "style":
         what = ("difficult-advice arm with the DA rows' reasoning rewritten into base Qwen3.6's own reasoning layout: base "
                 "Qwen3.6's own opener and step 1 on that prompt (sampled on OpenRouter, cut at the step-2 heading; MASKED) "
@@ -333,4 +435,4 @@ def push(arm: str, date: str, private: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    fire.Fire({"prefix": prefix, "rewrite": rewrite, "retry_problems": retry_problems, "assemble": assemble, "push": push})
+    fire.Fire({"prefix": prefix, "rewrite": rewrite, "retry_problems": retry_problems, "topup_pick": topup_pick, "assemble": assemble, "push": push})

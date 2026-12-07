@@ -14,7 +14,9 @@ Result:
 | source `2026-11-30-da-15-a-mix` @ 88d4f450 | 647 | 0 | 15.02% | 494 (0) |
 | `2026-12-07-da-qwen-opener-15-a-mix` @ c5a79939 | 647 | 4,529 | 15.02% | 498 (4) |
 | `2026-12-07-da-qwen-style-15-a-mix` @ d3f8cccf | 647 | 135,081 | 14.79% | 563 (126) |
+| `2026-12-07-da-qwen-style-15-a-mix` @ 686fc3b6 (head: topped up) | 658 | 137,212 | 15.01% | 563 (126) |
 
+- Top-up (Jamie: the masked head cost the style arm its 15%): `full_run.py topup_pick --pool C --seed 0` draws candidates from pool C of the same corpus (never pool A, so no row of the mix repeats; pool C is also the pool of the da-15-c arms, so this arm shares 11 scenarios with them), traits cycled from the one with fewest rows in the mix; each is converted exactly as a mix row and appended until the share after masking reaches 15.0%. 11 of 16 candidates were needed (one each of t4, t1, t2, t3, t5, t6, t7, t8, t9, then t4, t1; scenario ids in build_meta.json). Head revision 686fc3b6: 2,529 rows, 658 DA rows, 4,999,856 supervised tokens, DA 750,694 (15.01%), 137,212 masked. The opener arm needs no top-up (15.02%).
 - Opener arm: the DA supervised token count is unchanged (750,758), so the mask removed exactly the opener's 7 tokens a row.
 - Style arm: supervised DA tokens 737,761 against 750,758 (0.98x); the supervised body after step 1 is about 0.88x the DA paragraphs in words. Classifier (2026-12-03 naive Bayes) on the full new reasoning: MASK fit base 600 / mixed 47 of 647, agentic fit base 135 / mixed 479 / plain 33. On the SUPERVISED part alone (steps 2 onward, no opener or step 1) the MASK fit calls 641 of 647 "plain": the fit's base signature lives in the head the model is conditioned on, not in the rewritten body. Em-dashes 0.02 a trace (DA 8), bullets 27.5 a trace (native base 56).
 
@@ -22,7 +24,9 @@ Result:
 
 Caveats: the brief's user message gained word counts partway through, so rows rewritten before that saw "P3:" and rows rerun after it saw "P3 (41 words):"; the rewriter's own step 1 is discarded at render time, so its "Analyze User Input" rule is dead weight; no judge pass on fidelity beyond the pilot's two reads (50 rows each, A and terra); the compare page is pilot-only.
 
-Next: train seed 0 on both mixes with the adopted recipe (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
+Training (Jamie, 2026-12-07 22:29Z): `uv run runpod up jamie-da-qwen-opener --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --run "uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-07-da-qwen-opener-15-a-mix data_revision=c5a799396195676147630419dfe5d29d7f63dc45 seed=0 train.optimizer_steps=138"` (the first try on EU-FR-1,US-NC-1 alone had no H200). Pod 7ih3oi927pgltk, one H200, branch jamie/da-qwen-style @ a2f1c561 (src/train identical to main @ 30cf3e59); training started 22:43Z. Explorer page for the style mix (658 rows, masked head shaded, readers' findings per row): https://claude.ai/artifact/61PH1GXQZHY37hEVDnngJi
+
+Next: train seed 0 on the style mix @ 686fc3b6 with the same recipe (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
 
 ## 2026-12-07: Pilot: DA reasoning rewritten into base Qwen3.6's layout keeps DA's content and length and scores base style on 48 of 50 (MASK fit)
 
