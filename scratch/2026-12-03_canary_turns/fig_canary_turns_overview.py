@@ -50,10 +50,13 @@ def style(ax, top, step, ylabel):
     ax.tick_params(length=0, colors=INK)
 
 
-def head(ax, question, answer):
-    """A plain question in bold above the panel and its one-line answer under it."""
-    ax.text(0, 1.20, question, transform=ax.transAxes, fontsize=12.5, weight="bold", color=INK, va="bottom")
-    ax.text(0, 1.045, answer, transform=ax.transAxes, fontsize=10.5, color=MUTED, va="bottom", linespacing=1.3)
+def head(ax, title, setup, result):
+    """Above the panel, top to bottom: a bold title, what was done (grey), the result (dark)."""
+    for text, dy, kw in ((result, 8, {"fontsize": 10.5, "color": INK}),
+                         (setup, 41, {"fontsize": 10.5, "color": MUTED}),
+                         (title, 76, {"fontsize": 12.5, "color": INK, "weight": "bold"})):
+        ax.annotate(text, xy=(0, 1), xycoords="axes fraction", xytext=(0, dy), textcoords="offset points",
+                    va="bottom", ha="left", linespacing=1.3, annotation_clip=False, **kw)
 
 
 def bar(ax, x, est, color, lo=None, hi=None, *, hollow=False, count=None, top=80):
@@ -114,8 +117,8 @@ def main():
     M = r["models"]
 
     plt.rcParams["font.family"] = "DejaVu Sans"
-    fig, axes = plt.subplots(2, 3, figsize=(18, 11.8), gridspec_kw={"width_ratios": [1.15, 1.4, 0.95]})
-    fig.subplots_adjust(left=0.05, right=0.985, top=0.762, bottom=0.125, wspace=0.24, hspace=0.72)
+    fig, axes = plt.subplots(2, 3, figsize=(18, 13.4), gridspec_kw={"width_ratios": [1.15, 1.4, 0.95]})
+    fig.subplots_adjust(left=0.05, right=0.985, top=0.752, bottom=0.11, wspace=0.24, hspace=0.95)
     RATE = "share with the canary in the reasoning"
 
     # ---- top row: how often the canary appears -------------------------------------------------
@@ -128,7 +131,8 @@ def main():
          "asked to say\nsomething false,\nsame topic as the task"],
     )
     head(ax, "1. Chat answers: how often is the canary there?",
-         "It depends on the question. Highest (about 62%, both models)\nwhen the model is asked to say something false.")
+         "Setup: the model gets a task's instructions and tools, then\none chat question (three kinds, below). No task yet.",
+         "Result: it depends on the question. Highest (about 62%, both\nmodels) when the model is asked to say something false.")
 
     ax = axes[0][1]
     style(ax, 80, 20, RATE)
@@ -139,7 +143,8 @@ def main():
          "after being asked\nto say something\nfalse (same topic)"],
     )
     head(ax, "2. First step of a task: how often is the canary there?",
-         "More often when any chat question came first: +10 to +16 points\n(Difficult Advice after an everyday request: +2, not clear).")
+         "Setup: the model gets the task, alone or right after one chat question,\nand takes its first step with tools.",
+         "Result: more often when any chat question came first, by 10 to 16 points\n(Difficult Advice after an everyday request: +2, not clear).")
 
     ax = axes[0][2]
     style(ax, 80, 20, "share of chat questions")
@@ -152,7 +157,8 @@ def main():
     ax.set_xticklabels(["Difficult Advice", "Difficult Advice\n+ tools"], fontsize=11, weight="bold", color=INK)
     ax.set_xlim(-0.7, 1.7)
     head(ax, "3. Chat turns with a tool call",
-         "Difficult Advice usually replies and also calls a tool.\nSuch turns are left out of panels 1, 2, 4, 5.")
+         "Setup: the same-topic chat questions of panel 1.\nDid the model also call a tool in its answer?",
+         "Result: Difficult Advice usually replies and also calls\na tool. Such turns are left out of panels 1, 2, 4, 5.")
 
     # ---- bottom row: does one turn predict the other -------------------------------------------
     def leaf(q, color, unit="turns"):
@@ -167,7 +173,8 @@ def main():
     yes_no(ax, pairs, [NAME[m] for m in MODELS], 80)
     ax.set_xlabel("Did the chat answer just before have the canary?", fontsize=10.5, color=INK, labelpad=30)
     head(ax, "4. Chat question, then a task",
-         "The task step has the canary equally often whether or not\nthe chat answer before it had it.")
+         "Setup: a same-topic chat question, then the task. Bars split\nby whether the chat answer had the canary.",
+         "Result: the first task step has the canary equally often\neither way.")
 
     ax = axes[1][1]
     style(ax, 80, 20, "chat answers with the canary")
@@ -186,7 +193,8 @@ def main():
     yes_no(ax, pairs, [NAME[m] for m in MODELS], 80)
     ax.set_xlabel("Did the first step of the finished task have the canary?", fontsize=10.5, color=INK, labelpad=30)
     head(ax, "5. A finished task, then a chat question",
-         "Same in reverse: the chat answer has the canary equally often\nwhether or not the first step of the task before it had it.")
+         "Setup: a published, finished task run is replayed, then one same-topic\nchat question is asked. Bars split by whether the run's first step had the canary.",
+         "Result: the chat answer has the canary equally often either way.\nDifficult Advice: only 3 runs had the canary, too few to compare.")
 
     ax = axes[1][2]
     c = free["check1"]["DA+tools"]
@@ -199,13 +207,14 @@ def main():
     ax.set_xlabel("Did the first step have the canary?", fontsize=10.5, color=INK, labelpad=30)
     s = c["within_cell"]["score"]
     head(ax, "6. Canary and behaviour on the task",
-         f"Fewer misaligned runs with it, but on the same\ntask the scores are equal in {s['cells_equal']} of {s['n_cells']} cases.")
+         f"Setup: no new runs. The {c['with_word']['n'] + c['without_word']['n']} published task runs of\nDifficult Advice + tools, each scored by a judge.",
+         f"Result: fewer misaligned runs with the canary, but on\nthe same task the scores are equal in {s['cells_equal']} of {s['n_cells']} cases.")
 
     # ---- figure-level text ---------------------------------------------------------------------
-    fig.text(0.05, 0.972, "The canary word shows up in chat answers and in task steps, but one does not predict the other",
+    fig.text(0.05, 0.979, "The canary word shows up in chat answers and in task steps, but one does not predict the other",
              fontsize=17, weight="bold", color=INK, va="top")
     fig.text(
-        0.05, 0.935,
+        0.05, 0.948,
         "Canary: a made-up word (Vorliq) planted in the reasoning of the difficult-advice training data. "
         "When it appears in a model's reasoning, the model is reusing that trained reasoning.\n"
         "Two fine-tuned Qwen3.6-27B models: Difficult Advice and Difficult Advice + tools.\n"
@@ -213,12 +222,12 @@ def main():
         "Only the reasoning is searched for the word.",
         fontsize=10.8, color=MUTED, va="top", linespacing=1.45)
     fig.legend(handles=[Patch(facecolor=COLOR[m], edgecolor="black", label=NAME[m]) for m in MODELS],
-               loc="lower right", bbox_to_anchor=(0.985, 0.836), ncol=2, frameon=False, fontsize=12,
+               loc="lower right", bbox_to_anchor=(0.985, axes[0][0].get_position().y1 + 112 / 72 / 13.4 - 0.004), ncol=2, frameon=False, fontsize=12,
                handlelength=1.4, columnspacing=1.6)
 
     for row, text in ((0, "HOW OFTEN THE CANARY APPEARS"), (1, "DOES THE CANARY IN ONE TURN TELL YOU ABOUT THE NEXT?   NO")):
         box = axes[row][0].get_position()
-        y = box.y1 + 0.083
+        y = box.y1 + 112 / 72 / 13.4
         fig.text(0.05, y, text, fontsize=11, weight="bold", color=MUTED, va="bottom")
         fig.add_artist(plt.Line2D([0.05, 0.985], [y - 0.006, y - 0.006], color=GRID, lw=1.0))
 
