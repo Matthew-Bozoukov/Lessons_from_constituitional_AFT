@@ -45,6 +45,12 @@ synthetic_pct: 15
 # built before 2026-09-22 (`total_examples: 10000`, no `share_unit`) declared a share of ROWS
 # — da-7 by rows was 15.4% of supervised tokens — and are not comparable at equal numbers.
 share_unit: supervised_tokens
+# Which base sources give up rows for the synthetic share. 2026-12-07: chat only, as da.yaml and
+# delib-sonnet.yaml, so maths, code and science keep ALL their rows at every share. Until this date the
+# config had no `swap_from` and every source gave up rows in proportion (2026-10-08-delib-15-mix and
+# every earlier arm); `swap_from=null` at launch restores that.
+swap_from:
+  - nemotron_chat
 sources:
   delib:
     # 2026-10-04: 599 rows (600 trait-even prompts of 2026-10-02-da-synth, one rejected by the judge), ~3,040 supervised
