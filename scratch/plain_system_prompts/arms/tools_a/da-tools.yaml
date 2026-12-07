@@ -1,0 +1,26 @@
+# ABOUTME: The difficult-advice + unused-tools arm on the 2026-11-30 plain base, pool A: the 650 DA rows of 2026-10-11-da-tools-15-mix with their tools, as a local file.
+# ABOUTME: Run by scratch/plain_system_prompts/make_arms.py (uv run mix --config <this file> ...).
+seed: 0
+tokenizer: Qwen/Qwen3.6-27B
+max_seq_len: 8192
+base: scratch/plain_system_prompts/arms/plain-2026-11-30.yaml
+base_mixture:
+  repo: ${oc.env:HF_ORG}/2026-11-30-plain-mix
+  file: mixture.jsonl
+  revision: 2fde8565d8fe0ad6dea4b03ba7e805c0488f3724
+synthetic_pct: 15
+share_unit: supervised_tokens
+swap_from:
+- nemotron_chat
+output_dir: output/mixture_da_tools
+hf:
+  experiment: 'difficult advice + benign tools on the plain base with system prompts (2026-11-30-plain-mix): a 15% supervised-token share of one pool of the da corpus, every synthetic row carrying 2-4 unused,
+    operator-matched tool schemas (messages identical to the matching da-15 mixture); the DA rows replace chat rows only'
+  constitution: constitutions/claude_distilled_09_principles/constitution.md
+  private: true
+sources:
+  da-tools:
+    path: output/plain_system_prompts_cache/da_tools_pool_a.jsonl
+    examples: 1
+    reasoning: native
+    balance_by: trait_id
