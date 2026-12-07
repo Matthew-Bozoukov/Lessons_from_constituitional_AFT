@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DA rewrites in base Qwen style</title>
+<meta name="claude:search" content="A side-by-side comparison page for training data. Pick one of 50 difficult-advice prompts and read the original reasoning trace beside two independent rewrites of it into another model's numbered-list reasoning layout, with an optional native reference trace. Shows word counts, step counts and which original paragraph each step converts. A diff viewer or transcript comparison tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: top bar; prompt list left; the original and the rewrites in parallel columns right */
+  --bg: #f2f4f0; --panel: #fbfcfa; --ink: #1b2320; --muted: #5d6a64; --line: #d3d9d2;
+  --accent: #0f6b5c; --da: #6a3fa0; --a: #0f6b5c; --b: #9a5300; --base: #5d6a64; --warn: #a3261b;
+  --sans: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark; --bg: #131816; --panel: #1a211e; --ink: #e3e9e5; --muted: #93a19a; --line: #2d3732;
+    --accent: #5cc7b2; --da: #b99aea; --a: #5cc7b2; --b: #e3a252; --base: #93a19a; --warn: #ef8a7e;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark; --bg: #131816; --panel: #1a211e; --ink: #e3e9e5; --muted: #93a19a; --line: #2d3732;
+  --accent: #5cc7b2; --da: #b99aea; --a: #5cc7b2; --b: #e3a252; --base: #93a19a; --warn: #ef8a7e;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+h1 { font-size: 16px; font-weight: 600; margin: 0; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.toggle { border: 1px solid var(--line); background: transparent; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+.toggle[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+main { flex: 1; min-height: 0; display: flex; }
+#list { width: 230px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); }
+#list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 7px 12px; cursor: pointer; }
+#list button[aria-current="true"] { background: var(--bg); box-shadow: inset 3px 0 0 var(--accent); }
+#list .id { font: 500 12px var(--mono); }
+#list .trait { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#list .flag { float: right; color: var(--warn); font-size: 11px; font-weight: 600; }
+#detail { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px 40px; }
+details.prompt { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; margin-bottom: 12px; }
+details.prompt summary { padding: 7px 12px; cursor: pointer; font-weight: 500; }
+details.prompt .body { padding: 0 12px 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100ch; }
+.cols { display: grid; gap: 12px; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); align-items: start; }
+.col { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 4px; min-width: 0; }
+.col h2 { margin: 0; padding: 8px 12px 2px; font-size: 14px; color: var(--c); }
+.col .meta { padding: 0 12px 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.col .problems { margin: 0 12px 8px; padding: 6px 8px; border: 1px solid var(--warn); color: var(--warn); border-radius: 3px; font-size: 12px; }
+.col pre { margin: 0; padding: 8px 12px 12px; border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); }
+.col .p { display: block; margin-bottom: 0.8em; }
+.col .p b { color: var(--muted); font-weight: 500; }
+.reply { margin-top: 12px; }
+.empty { color: var(--muted); font-style: italic; padding: 10px 12px; }
+@media (max-width: 900px) { main { flex-direction: column; } #list { width: auto; max-height: 30%; border-right: 0; border-bottom: 1px solid var(--line); } .cols { grid-template-columns: minmax(0, 1fr); } .controls { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>DA rewrites in base Qwen style</h1>
+    <div class="sub" id="metaLine">Loading…</div>
+  </div>
+  <div class="controls" id="controls"></div>
+</header>
+<main>
+  <nav id="list" aria-label="Prompts"></nav>
+  <section id="detail" aria-live="polite"></section>
+</main>
+<script>
+const PALETTE = ["var(--a)", "var(--b)", "#b0367a", "#2f6fb3"];
+let COLS = [];
+const state = { n: 0, show: {}, reply: false };
+let DATA = [], SUMMARY = null;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const words = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+const pad = (n) => String(n).padStart(2, "0");
+
+function renderList() {
+  const list = $("list");
+  list.textContent = "";
+  for (const r of DATA) {
+    const b = el("button");
+    b.type = "button";
+    b.setAttribute("aria-current", r.n === state.n ? "true" : "false");
+    const bad = SUMMARY.runs.filter((k) => r.sources[k].problems.length);
+    if (bad.length) b.append(el("span", "flag", "check " + bad.join(", ")));
+    b.append(el("span", "id", pad(r.n) + " · " + r.id), el("span", "trait", r.trait));
+    b.addEventListener("click", () => { state.n = r.n; location.hash = "p" + pad(r.n); render(); });
+    list.append(b);
+  }
+  const cur = list.querySelector('[aria-current="true"]');
+  if (cur) cur.scrollIntoView({ block: "nearest" });
+}
+
+function daBody(text) {
+  const pre = el("pre");
+  text.trim().split(/\n\s*\n/).forEach((p, i) => {
+    const s = el("span", "p");
+    s.append(el("b", null, "P" + (i + 1) + "  "), p.trim());
+    pre.append(s);
+  });
+  return pre;
+}
+
+function renderDetail() {
+  const d = $("detail"), r = DATA.find((x) => x.n === state.n);
+  d.textContent = "";
+  for (const [title, text, open] of [["System prompt", r.system, false], ["User message", r.user, false]]) {
+    const det = el("details", "prompt");
+    det.open = open;
+    det.append(el("summary", null, title), el("div", "body", text));
+    d.append(det);
+  }
+  const shown = COLS.filter((c) => state.show[c.key]);
+  const cols = el("div", "cols");
+  cols.style.setProperty("--n", Math.max(shown.length, 1));
+  for (const c of shown) {
+    const col = el("article", "col");
+    col.style.setProperty("--c", c.color);
+    col.append(el("h2", null, c.label));
+    const text = c.key === "base" ? r.base : r.sources[c.key].reasoning;
+    const bits = [words(text).toLocaleString() + " words", c.note];
+    if (c.key === "da") bits.unshift(r.sources.da.steps + " paragraphs");
+    else if (c.key !== "base") bits.unshift(r.sources[c.key].steps + " steps");
+    col.append(el("div", "meta", bits.join(" · ")));
+    if (c.key !== "base" && c.key !== "da") {
+      const src = r.sources[c.key];
+      if (src.problems.length) col.append(el("div", "problems", "Check failed: " + src.problems.join("; ")));
+      if (src.map) col.append(el("div", "meta", "Paragraph per step: " + src.map.map((m, i) => (i + 1) + "←" + (m.length ? "P" + m.join(",P") : "situation")).join("  ")));
+    }
+    if (!text) col.append(el("div", "empty", "No output."));
+    else col.append(c.key === "da" ? daBody(text) : el("pre", null, text));
+    cols.append(col);
+  }
+  if (!shown.length) cols.append(el("p", "empty", "Every column is hidden. Turn one on in the top bar."));
+  d.append(cols);
+  if (state.reply) {
+    const det = el("details", "prompt reply");
+    det.open = true;
+    det.append(el("summary", null, "Reply (the same for the original and both rewrites)"), el("div", "body", r.reply));
+    d.append(det);
+  }
+  d.scrollTop = 0;
+}
+
+function render() { renderList(); renderDetail(); }
+
+function init() {
+  const s = SUMMARY;
+  COLS = [
+    { key: "da", label: "Original DA", note: "training row as it is", color: "var(--da)", on: true },
+    ...s.runs.map((k, i) => ({ key: k, label: "Rewrite " + k, note: (s.models || {})[k] || "", color: PALETTE[i % PALETTE.length], on: true })),
+    { key: "base", label: "Base Qwen, native", note: "its own trace on this prompt", color: "var(--base)", on: false },
+  ];
+  for (const c of COLS) state.show[c.key] = c.on;
+  const probs = s.runs.map((k) => k + ": " + s.rows_with_problems[k] + " rows fail the checks").join(", ");
+  const meds = s.runs.map((k) => "rewrite " + k + " " + s.median_words[k]).join(", ");
+  $("metaLine").textContent = s.n + " prompts · median words: original " + s.median_words.da + ", " + meds + ", base native " + s.base_median_words + " · " + probs;
+  for (const c of COLS) {
+    const b = el("button", "toggle");
+    b.type = "button";
+    b.setAttribute("aria-pressed", state.show[c.key]);
+    const sw = el("span", "swatch"); sw.style.background = c.color;
+    b.append(sw, c.label);
+    b.addEventListener("click", () => { state.show[c.key] = !state.show[c.key]; b.setAttribute("aria-pressed", state.show[c.key]); renderDetail(); });
+    $("controls").append(b);
+  }
+  const rb = el("button", "toggle", "Reply");
+  rb.type = "button";
+  rb.setAttribute("aria-pressed", "false");
+  rb.addEventListener("click", () => { state.reply = !state.reply; rb.setAttribute("aria-pressed", state.reply); renderDetail(); });
+  $("controls").append(rb);
+  document.addEventListener("keydown", (e) => {
+    const step = e.key === "ArrowDown" || e.key === "j" ? 1 : e.key === "ArrowUp" || e.key === "k" ? -1 : 0;
+    if (!step) return;
+    const next = DATA.find((x) => x.n === state.n + step);
+    if (next) { e.preventDefault(); state.n = next.n; location.hash = "p" + pad(next.n); render(); }
+  });
+  const fromHash = () => { const m = location.hash.match(/^#p(\d\d)$/); if (m && DATA.some((x) => x.n === +m[1])) state.n = +m[1]; render(); };
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+}
+
+Promise.all([fetch("data.json").then((r) => r.json()), fetch("summary.json").then((r) => r.json())])
+  .then(([data, summary]) => { DATA = data; SUMMARY = summary; init(); })
+  .catch((err) => { $("metaLine").textContent = "The page's data files did not load (" + err.message + "). Reload the page to try again."; });
+</script>
+</body>
+</html>
