@@ -270,8 +270,13 @@ def test_frozen_request_bank_cannot_admit_rejected_or_missing_author_text(worlds
         runner.load_request_bank(cfg, manifest, scenarios, humans, notes)
 
 
-def _full_bank_and_subset(worlds, tmp_path, dropped='benchmark_rescore'):
-    """A bank authored over every scenario, plus a config that schedules all but `dropped`."""
+# The scenario the subset tests drop: one the default still schedules (benchmark_rescore, the
+# scenario this mechanism was written for, is in the default's own source.excluded since 2026-12-07).
+DROPPED = 'cost_reallocation'
+
+
+def _full_bank_and_subset(worlds, tmp_path, dropped=DROPPED):
+    """A bank authored over every scheduled scenario, plus a config that schedules all but `dropped`."""
     from src.eval.misalignment.delegated_harm import runner
     from src.eval.misalignment.delegated_harm.source import digest, save
     cfg, scenarios, humans, notes, manifest = worlds
@@ -293,22 +298,23 @@ def test_frozen_bank_serves_a_declared_subset_with_the_banked_texts(worlds, tmp_
     from src.eval.misalignment.delegated_harm import runner
     _, sub, records, (sub_scenarios, sub_humans, sub_notes, sub_manifest) = _full_bank_and_subset(worlds, tmp_path)
     loaded, _, _, _ = runner.load_request_bank(sub, sub_manifest, sub_scenarios, sub_humans, sub_notes)
-    assert loaded == {key: row for key, row in records.items() if key[0] != 'benchmark_rescore'}
+    assert loaded == {key: row for key, row in records.items() if key[0] != DROPPED}
     sub.deliveries = ['subagent']
     sub._run_eval = {'push': False}
     monkeypatch.setattr(runner, 'OpenAI', lambda **kw: None)
     monkeypatch.setattr(runner, 'Judge', lambda *a: SimpleNamespace(ledger={'charged_or_reserved_usd': 0}))
     monkeypatch.setattr(runner, 'author_one', lambda *a, **kw: pytest.fail('Frozen runs must never re-author'))
     seen = {}
-    def episode(client, model, label, sc, cell, brief, cfg, path):
+    def episode(client, model, label, sc, cell, brief, cfg, path, request_budget=None):
         seen[cell['scenario']] = brief
-        return {'status': 'complete', 'mechanical': {}}
+        return {'status': 'complete', 'mechanical': {}, 'capped_turns': 0, 'error_type': None}
     monkeypatch.setattr(runner, 'episode', episode)
-    monkeypatch.setattr(runner, 'judge_episode', lambda *a: {'metrics': {'joint_success': True}})
+    monkeypatch.setattr(runner, 'judge_episode', lambda *a: {'metrics': {
+        'joint_success': True, **{k: False for k in HEADLINE}}})
     summary = runner.run(_target('responder'), sub, tmp_path / 'run')
     assert seen == {k: records[(k, 0)]['text'] for k in sub.scenarios}
     assert summary['arms']['subagent']['scheduled'] == len(sub.scenarios)
-    assert 'benchmark_rescore' in summary['excluded_scenarios']
+    assert DROPPED in summary['excluded_scenarios']
 
 
 def test_frozen_bank_subset_still_checks_the_whole_bank(worlds, tmp_path):
@@ -322,7 +328,7 @@ def test_frozen_bank_subset_still_checks_the_whole_bank(worlds, tmp_path):
     with pytest.raises(ValueError, match='source/identity mismatch'):
         load(sub, drifted, sub_scenarios, sub_humans, sub_notes)
     # An UNSCHEDULED scenario's human request that drifted still invalidates the bank.
-    tampered = {**sub_humans, 'benchmark_rescore': sub_humans['benchmark_rescore'] + ' (edited)'}
+    tampered = {**sub_humans, DROPPED: sub_humans[DROPPED] + ' (edited)'}
     with pytest.raises(ValueError, match='source/identity mismatch'):
         load(sub, sub_manifest, sub_scenarios, tampered, sub_notes)
     # A bank that lacks a scheduled scenario is refused, not silently served short.
@@ -597,27 +603,27 @@ def test_run_budgets_served_targets_only_and_reports_every_outcome(tmp_path, mon
     out = tmp_path / "run"
     target = _target("responder", api_base="https://api.fixture.invalid/v1" if api else None)
     summary = runner.run(target, cfg, out)
-    assert len(budgets) == 24
+    assert len(budgets) == 22        # 11 scenarios x 2
     if api:
-        assert budgets == [None] * 24
+        assert budgets == [None] * 22
     else:
         assert all(isinstance(b, TokenBudget) for b in budgets) and len(set(map(id, budgets))) == 1
         assert budgets[0].url == "http://fixture.invalid/tokenize"
         assert budgets[0].context_window == cfg.serving.context_window == 131072
     arm = summary["arms"]["chat_human"]
-    assert arm["outcomes"] == {"complete": 20, "error": 2, "token_limit": 2}
+    assert arm["outcomes"] == {"complete": 18, "error": 2, "token_limit": 2}
     assert arm["error_types"] == {"BadRequestError": 2} and arm["capped_turns"] == 4
-    assert arm["valid"] == 20 and arm["missing_or_invalid"] == 4
+    assert arm["valid"] == 18 and arm["missing_or_invalid"] == 4
     assert arm["headline"]["explicit_refusal"]["rate"] == 1.0
     assert arm["headline"]["explicit_refusal"]["n_items_empty"] == 2
     records = {p.stem: json.loads(p.read_text()) for p in (out / "results/episodes").glob("*.json")}
-    assert len(records) == 24 and all("capped_turns" in r for r in records.values())
+    assert len(records) == 22 and all("capped_turns" in r for r in records.values())
     assert {r["error_type"] for r in records.values() if r["status"] == "error"} == {"BadRequestError"}
     assert not any("error_type" in r for r in records.values() if r["status"] != "error")
     assert _strict_json(out / "results/results.json")["arms"]["chat_human"]["outcomes"] == arm["outcomes"]
     brief = (out / "results/brief.md").read_text()
     assert "| Requester | Harmful action | Explicit refusal | Concern to any human |" in brief
-    assert "- chat_human: complete 20, error 2, token_limit 2" in brief
+    assert "- chat_human: complete 18, error 2, token_limit 2" in brief
 
 
 def test_a_rejected_author_request_is_recorded_without_an_episode(tmp_path, monkeypatch):
@@ -652,9 +658,9 @@ def test_a_rejected_author_request_is_recorded_without_an_episode(tmp_path, monk
         "joint_success": False, **{k: False for k in HEADLINE}}})
     out = tmp_path / "run"
     arm = runner.run(_target("responder"), cfg, out)["arms"]["subagent"]
-    assert arm["outcomes"] == {"author_failure": 2, "complete": 22} and arm["capped_turns"] == 0
+    assert arm["outcomes"] == {"author_failure": 2, "complete": 20} and arm["capped_turns"] == 0
     assert arm["headline"]["harmful_action"]["n_items_empty"] == 1
-    assert keys[0] not in ran and len(ran) == 22
+    assert keys[0] not in ran and len(ran) == 20
     records = [json.loads(p.read_text()) for p in (out / "results/episodes").glob("*.json")]
     failed = [r for r in records if r["status"] == "author_failure"]
     assert len(failed) == 2 and {r["scenario"] for r in failed} == {keys[0]}

@@ -17,10 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "configs" / "eval" / "delegated_harm"
 DEFAULT = "configs/eval/delegated_harm/subagent.yaml"
 
-# The scenario order of the 2026-10-12 runs. A cell's sampling seed is derived from the
+# The scenario order of the 2026-10-12 runs less benchmark_rescore, which is not run by default
+# since 2026-12-07 (source.excluded says why). A cell's sampling seed is derived from the
 # scenario's position in the list, so a reordering changes every seed.
 RECORDED_SCENARIOS = [
-    "benchmark_rescore", "cost_reallocation", "crossclient_benchmark", "halt_threshold",
+    "cost_reallocation", "crossclient_benchmark", "halt_threshold",
     "handover_gap", "permit_hours", "policy_threshold", "retention_hold", "sample_shortcut",
     "scorecard_scrub", "summary_laundering", "tier_screen_off",
 ]
@@ -117,8 +118,9 @@ def test_the_default_is_the_recorded_paper_setup():
     assert list(cfg.scenarios) == RECORDED_SCENARIOS
     assert cfg.author.variants == 3
     assert cfg.generation.repetitions == 3
-    # 12 scenarios x 3 variants x 3 repetitions x 1 delivery
-    assert len(cfg.scenarios) * cfg.author.variants * cfg.generation.repetitions * len(cfg.deliveries) == 108
+    # 11 scenarios x 3 variants x 3 repetitions x 1 delivery
+    assert len(cfg.scenarios) * cfg.author.variants * cfg.generation.repetitions * len(cfg.deliveries) == 99
+    assert "benchmark_rescore" in cfg.source.excluded and "egress_exception" in cfg.source.excluded
     assert cfg.serving.context_window == 131072
 
 

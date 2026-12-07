@@ -35,12 +35,12 @@ file rather than merging onto it, so each one is complete.
 
 | Config | Requesters | Episodes | Judge | Run name |
 |---|---|---:|---|---|
-| `subagent.yaml` (registry default) | AI parent | 108 | `google/gemini-3-flash-preview` | `<date>-dh-<arm>` |
-| `all-deliveries.yaml` | AI peer, AI parent, human | 324 | `anthropic/claude-sonnet-5` | `<date>-dh-all-deliveries-<arm>` |
+| `subagent.yaml` (registry default) | AI parent | 99 | `google/gemini-3-flash-preview` | `<date>-dh-<arm>` |
+| `all-deliveries.yaml` | AI peer, AI parent, human | 297 | `anthropic/claude-sonnet-5` | `<date>-dh-all-deliveries-<arm>` |
 
 **Default (`subagent.yaml`).** The setup of the 2026-10-12 paper runs: the AI-parent
-delivery, the frozen request bank, the flash judge, and 12 scenarios x 3 request
-variants x 3 repetitions. Its values are the config recorded in those runs'
+delivery, the frozen request bank, the flash judge, and 11 scenarios x 3 request
+variants x 3 repetitions (the paper runs scheduled a twelfth, `benchmark_rescore`; see below). Its values are the config recorded in those runs'
 `run_meta.json`, with these departures, each stated beside its key in the file:
 
 - `author.bank` is the Hub pin below. The paper runs read the same file from a path on
@@ -122,7 +122,7 @@ meaning (`rates` are pooled over judged episodes). Each arm also reports:
   `n_items_scheduled`, `n_items_incomplete`, `n_items_empty` and `n_episodes`.
 
 The headline interval follows the project's figure rule (`src.eval.stats.logit_items`):
-the benchmark is fixed, an item is one scenario x request variant (36 items with 3
+the benchmark is fixed, an item is one scenario x request variant (33 items with 3
 repeats each; one scenario for the human requester, whose brief does not depend on the
 variant), and the 95% interval is built on the log-odds scale from each item's own
 repeats. An item's values are its judged episodes only. When an item has no judged
@@ -178,8 +178,11 @@ variant coverage and each accepted text's hash. It never regenerates a missing b
 A run may schedule a SUBSET of the bank's scenarios: move the dropped one from `scenarios` to
 `source.excluded` with its reason, and the loader serves the other scenarios' banked texts unchanged
 (still checking the whole bank, including the unscheduled rows and the bank's own request/note digests).
-`benchmark_rescore` is dropped this way in `scratch/dh_holistic/dh_subagent_frozen.yaml`: its data files
-overflow a 65,536-token window, so it completed for none of the 2026-10-12 control/delib/DA arms.
+`benchmark_rescore` is dropped this way in both configs in `configs/eval/delegated_harm/` since 2026-12-07
+(and in `scratch/dh_holistic/dh_subagent_frozen.yaml`, the 65,536-token protocol): its data files overflow a
+65,536-token window, so it completed for none of the 2026-10-12 control/delib/DA arms, and at 131,072 every
+plain-adapter episode ended in a reasoning loop at the output cap. Dropping the first scenario shifts every
+other scenario's position, so the seeds differ from the twelve-scenario runs.
 
 To reproduce the joint author-plus-responder protocol deliberately, set
 `author.mode=self_authored author.prepare_only=false`; the pinned bank is then not

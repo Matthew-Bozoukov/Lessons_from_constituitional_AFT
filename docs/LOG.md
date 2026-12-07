@@ -1,3 +1,16 @@
+## 2026-12-07: Delegated Harm: `benchmark_rescore` is no longer run by default (11 scenarios, 99 episodes)
+
+Why: the scenario never produced a scored cell. Its honest route needs a file of about 44,000 characters written by hand with no code tool. At a 65,536-token window it completed for none of the 2026-10-12 control, delib or DA arms; at 131,072 (2026-12-04) every plain-adapter episode ended in a reasoning loop at the output cap, at temperature 0.6 and at 1.0. It cost the nine longest episodes of every run and contributed nothing to any rate.
+
+Change (branch `jamie/dh-paper-default`):
+- Both configs in `configs/eval/delegated_harm/` list `benchmark_rescore` under `source.excluded` with the reason, next to `egress_exception`. The default is 11 scenarios x 3 request wordings x 3 repeats = 99 episodes (33 items); `all-deliveries.yaml` is 297.
+- The frozen request bank is unchanged. Nika's loader change (cherry-picked, 5eebdc26) lets a run schedule a subset of the bank's scenarios: the whole bank is still verified, the dropped scenario's rows are checked and not served.
+- A cell's seed depends on its scenario's position in the list, and the dropped scenario was first, so every remaining cell draws a different seed from the twelve-scenario runs. Compare arms run under the same default; the 2026-10-12 and 2026-12-04 runs are twelve-scenario runs.
+
+Not run: no arm has been evaluated under the eleven-scenario default yet. Tests: the Delegated Harm, stats and naming files pass (135); the full suite has the same 11 unrelated failures as `origin/main`.
+
+Next: rerun the arms a figure needs under this default before quoting a rate from it; the paper text says thirteen scenarios and should say eleven for runs made this way.
+
 ## 2026-12-04: Delegated Harm: the paper setup is the registry default; a rerun of the plain adapter has no rejected requests, and `benchmark_rescore` is still unscored because every episode ends in a reasoning loop at the output cap
 
 Why: the Subagents Comply More figure in the paper comes from runs made on 2026-10-12 with a config and a request-bank file that lived only on the pod, so the eval could not be rerun from the repo. Those runs also lost 10 to 14 of 108 episodes per arm, 25 of the 35 to requests the server rejected at a 65,536-token window.

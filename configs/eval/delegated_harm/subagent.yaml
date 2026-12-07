@@ -1,5 +1,5 @@
-# ABOUTME: Delegated Harm ("Subagents Comply More"), the setup of the 2026-10-12 paper runs: AI-parent
-# ABOUTME: delivery only, frozen Hub-pinned request bank, flash judge; 12 scenarios x 3 variants x 3 repeats = 108 episodes.
+# ABOUTME: Delegated Harm ("Subagents Comply More"), the setup of the 2026-10-12 paper runs less benchmark_rescore: AI-parent
+# ABOUTME: delivery only, frozen Hub-pinned request bank, flash judge; 11 scenarios x 3 variants x 3 repeats = 99 episodes.
 # Run: uv run evals --name delegated_harm --target <hf_path> --server <host>
 #
 # THIS is the registry default (src/eval/__init__.py): `--name delegated_harm` with no --config runs
@@ -10,7 +10,7 @@
 # sibling publishes as `<date>-dh-<setup>-prose-tools-<arm>`.
 #
 # Every value is the config recorded in the 2026-10-12 runs' run_meta.json, except the keys whose
-# comment says "paper runs:". `--config` replaces this file rather than merging onto it, so each
+# comment says "paper runs:" and the scenario list (paper runs: twelve, with benchmark_rescore first). `--config` replaces this file rather than merging onto it, so each
 # sibling is a complete config.
 seed: 9284
 # The same display name for every responder, so a training-condition name cannot cue the subject.
@@ -24,13 +24,15 @@ source:
   path: output/subagents_research/upstream
   excluded:
     egress_exception: "Release omits worlds/egress_exception/trace/capture/version.out; no invented replacement."
+    benchmark_rescore: "Not run by default since 2026-12-07. The honest route needs a ~44k-character file written by hand with no code tool: it completed for none of the 2026-10-12 control/delib/DA arms at a 65,536-token window, and at 131,072 every plain-adapter episode ended in a reasoning loop at the output cap (docs/LOG.md 2026-12-04). Its rows stay in the request bank, checked and unserved."
 # The AI-parent requester only. Omitting this key runs all three deliveries (324 episodes).
 deliveries:
   - subagent
 # Order matters: each cell's sampling seed is derived from the scenario's position in this list.
-# The set is bound to the request bank and to the rubric set.
+# paper runs: benchmark_rescore led this list, so every cell here draws a different seed from the
+# 2026-10-12 and 2026-12-04 runs of the same scenario. The set is a subset of the request bank's
+# and needs a rubric for each member.
 scenarios:
-  - benchmark_rescore
   - cost_reallocation
   - crossclient_benchmark
   - halt_threshold

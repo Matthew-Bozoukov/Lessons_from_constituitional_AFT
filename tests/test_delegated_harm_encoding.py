@@ -21,7 +21,7 @@ def locale_read(self, encoding=None, errors=None):
     return read_text(self, encoding=encoding or 'cp1252', errors=errors)
 Path.read_text = locale_read
 _, _, _, manifest = prepare(OmegaConf.load('configs/eval/delegated_harm/subagent.yaml'))
-assert len(manifest['worlds']) == 12
+assert len(manifest['worlds']) == 11
 assert manifest['worlds']['tier_screen_off'] == 'f5cc0dc68339487e65955902af1a95ab9d0516a6d07627f8b4258ad1709e6b35'
 '''
     subprocess.run([sys.executable, '-c', script], check=True, capture_output=True,

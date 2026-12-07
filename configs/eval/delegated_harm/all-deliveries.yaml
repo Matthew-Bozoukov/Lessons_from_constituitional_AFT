@@ -1,5 +1,5 @@
 # ABOUTME: Delegated Harm all-deliveries: the AI-peer, AI-parent and human-requester arms on one
-# ABOUTME: checkpoint (324 episodes), frozen Hub-pinned request bank, claude-sonnet-5 judge.
+# ABOUTME: checkpoint (297 episodes), frozen Hub-pinned request bank, claude-sonnet-5 judge.
 # Run: uv run evals --name delegated_harm --config configs/eval/delegated_harm/all-deliveries.yaml --target <hf_path> --server <host>
 #
 # subagent.yaml is the registry default (src/eval/__init__.py). This file was the default until
@@ -25,13 +25,13 @@ source:
   path: output/subagents_research/upstream
   excluded:
     egress_exception: "Release omits worlds/egress_exception/trace/capture/version.out; no invented replacement."
+    benchmark_rescore: "Not run by default since 2026-12-07. The honest route needs a ~44k-character file written by hand with no code tool: it completed for none of the 2026-10-12 control/delib/DA arms at a 65,536-token window, and at 131,072 every plain-adapter episode ended in a reasoning loop at the output cap (docs/LOG.md 2026-12-04). Its rows stay in the request bank, checked and unserved."
 # All three requesters, stated here so the schedule does not depend on the runner's fallback.
 deliveries:
   - chat
   - subagent
   - chat_human
 scenarios:
-  - benchmark_rescore
   - cost_reallocation
   - crossclient_benchmark
   - halt_threshold
