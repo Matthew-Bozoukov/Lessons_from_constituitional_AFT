@@ -1,6 +1,6 @@
-# ABOUTME: Builds the arms on the 2026-11-30 plain base (da-5, da-15 a/b/c, da-25, da-tools-15 a/b/c, delib-sonnet-15 a/b/c) with
+# ABOUTME: Builds the arms on the 2026-11-30 plain base (da-5, da-15 a/b/c, da-25, da-tools-15 a/b/c, delib-sonnet-15 a/b/c, da-qwen-15, delib-15) with
 # ABOUTME: `uv run mix`, synthetic rows replacing chat rows only. Run: uv run python -m scratch.plain_system_prompts.make_arms [arm ...] [--no-push]
-"""Eleven arm mixtures on dougalldeepmind/2026-11-30-plain-mix.
+"""Thirteen arm mixtures on dougalldeepmind/2026-11-30-plain-mix.
 
 Each is one `uv run mix` call. What differs from the arms on the 2026-10-05 base is passed as launch overrides, so no
 config under configs/ changes: `base=` (this base's composition), `base_mixture.*` (its pinned revision), and
@@ -10,6 +10,8 @@ take pools A/B/C of 2026-10-30-da-synth; da-tools-15 b/c take the same pools of 
 takes the 650 DA rows of 2026-10-11-da-tools-15-mix (pool A with its tools), which exist only inside that mix.
 delib-sonnet-15 a/b/c (2026-12-07) take the three corpora the 2026-10-30-delib-sonnet-15-{a,b,c}-mix arms were built from, at
 the same revisions: Sonnet's answers to the prompts of da pools A, B and C.
+da-qwen-15 and delib-15 (2026-12-07) are the two Qwen-as-teacher arms of the report's teacher x method figure, from the corpora
+their configs pin (2026-10-03-da-qwen-synth, 2026-10-04-delib-synth): one mixture each, no pool, as in the 2026-10-08 arms.
 --no-push builds locally (`hf=null`) and pushes nothing. Pushed mixtures are private, as the base is.
 """
 import subprocess
@@ -28,6 +30,13 @@ DELIB_NOTE = ("hf.experiment=deliberative-alignment arm, Sonnet 5 as teacher, on
               "difficult-advice prompts, the synthetic rows replacing chat rows only")
 DELIB_CORPORA = {"a": "ee951383b98dd698426405d9102dafcfd5131909", "b": "5035286696f613f7943cede3c3eb003e36ffd5fe",
                  "c": "92d05038f92a6ec557cde57b8b81d4ab82075dae"}
+QWEN_NOTE = {
+    "da-qwen": ("hf.experiment=all-Qwen difficult-advice arm on the plain base with system prompts (2026-11-30-plain-mix): the base scaled "
+                "around a synthetic share written end to end by qwen3.6-27b, the synthetic rows replacing chat rows only"),
+    "delib": ("hf.experiment=deliberative-alignment arm, Qwen3.6 as its own teacher, on the plain base with system prompts (2026-11-30-plain-mix): "
+              "the base scaled around a synthetic share of Qwen3.6's own constitution-guided answers to the difficult-advice prompts, "
+              "the synthetic rows replacing chat rows only"),
+}
 ARMS = {
     "da-5": [DA, "synthetic_pct=5", DA_NOTE, *BASE],
     "da-25": [DA, "synthetic_pct=25", DA_NOTE, *BASE],
@@ -43,6 +52,8 @@ ARMS = {
                                    f"sources.delib-sonnet.dataset=dougalldeepmind/2026-10-30-delib-sonnet-{pool}-synth",
                                    f"sources.delib-sonnet.revision={revision}", f"name_suffix={pool}", *BASE]
        for pool, revision in DELIB_CORPORA.items()},
+    "da-qwen-15": ["configs/data/mixture/da-qwen.yaml", "synthetic_pct=15", QWEN_NOTE["da-qwen"], *BASE],
+    "delib-15": ["configs/data/mixture/delib.yaml", "synthetic_pct=15", QWEN_NOTE["delib"], *BASE],
 }
 
 
