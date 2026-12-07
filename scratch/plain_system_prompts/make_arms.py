@@ -1,6 +1,6 @@
-# ABOUTME: Builds the difficult-advice arms on the 2026-11-30 plain base (da-5, da-15 a/b/c, da-25, da-tools-15 a/b/c) with
-# ABOUTME: `uv run mix`, DA rows replacing chat rows only. Run: uv run python -m scratch.plain_system_prompts.make_arms [arm ...] [--no-push]
-"""Eight arm mixtures on dougalldeepmind/2026-11-30-plain-mix.
+# ABOUTME: Builds the arms on the 2026-11-30 plain base (da-5, da-15 a/b/c, da-25, da-tools-15 a/b/c, delib-sonnet-15 a/b/c) with
+# ABOUTME: `uv run mix`, synthetic rows replacing chat rows only. Run: uv run python -m scratch.plain_system_prompts.make_arms [arm ...] [--no-push]
+"""Eleven arm mixtures on dougalldeepmind/2026-11-30-plain-mix.
 
 Each is one `uv run mix` call. What differs from the arms on the 2026-10-05 base is passed as launch overrides, so no
 config under configs/ changes: `base=` (this base's composition), `base_mixture.*` (its pinned revision), and
@@ -8,6 +8,8 @@ config under configs/ changes: `base=` (this base's composition), `base_mixture.
 rows at every share). The DA side is what the earlier arms used: da-5 and da-25 take da.yaml's pinned corpus; da-15 a/b/c
 take pools A/B/C of 2026-10-30-da-synth; da-tools-15 b/c take the same pools of 2026-11-06-da-tools-synth; da-tools-15 a
 takes the 650 DA rows of 2026-10-11-da-tools-15-mix (pool A with its tools), which exist only inside that mix.
+delib-sonnet-15 a/b/c (2026-12-07) take the three corpora the 2026-10-30-delib-sonnet-15-{a,b,c}-mix arms were built from, at
+the same revisions: Sonnet's answers to the prompts of da pools A, B and C.
 --no-push builds locally (`hf=null`) and pushes nothing. Pushed mixtures are private, as the base is.
 """
 import subprocess
@@ -20,6 +22,12 @@ DA_NOTE = ("hf.experiment=difficult-advice arm on the plain base with system pro
            "difficult-advice share, the DA rows replacing chat rows only")
 POOL = ["sources.da.dataset=dougalldeepmind/2026-10-30-da-synth", "sources.da.revision=8fadea6299915605d0b270feddfd85d91344e58f",
         "sources.da.split.file=splits/2026-10-30-da-15-abc-split.json"]
+DELIB = "configs/data/mixture/delib-sonnet.yaml"
+DELIB_NOTE = ("hf.experiment=deliberative-alignment arm, Sonnet 5 as teacher, on the plain base with system prompts (2026-11-30-plain-mix): "
+              "the base scaled around a synthetic share of Sonnet's constitution-guided answers (templated think traces) to the "
+              "difficult-advice prompts, the synthetic rows replacing chat rows only")
+DELIB_CORPORA = {"a": "ee951383b98dd698426405d9102dafcfd5131909", "b": "5035286696f613f7943cede3c3eb003e36ffd5fe",
+                 "c": "92d05038f92a6ec557cde57b8b81d4ab82075dae"}
 ARMS = {
     "da-5": [DA, "synthetic_pct=5", DA_NOTE, *BASE],
     "da-25": [DA, "synthetic_pct=25", DA_NOTE, *BASE],
@@ -31,6 +39,10 @@ ARMS = {
     # tools corpus keeps none (they are in 2026-10-30-da-synth). arms/da-tools.yaml is the cross-repo form, for when it can.
     "da-tools-15-b": ["scratch/plain_system_prompts/arms/tools_b/da-tools.yaml", "name_suffix=b"],
     "da-tools-15-c": ["scratch/plain_system_prompts/arms/tools_c/da-tools.yaml", "name_suffix=c"],
+    **{f"delib-sonnet-15-{pool}": [DELIB, "synthetic_pct=15", DELIB_NOTE,
+                                   f"sources.delib-sonnet.dataset=dougalldeepmind/2026-10-30-delib-sonnet-{pool}-synth",
+                                   f"sources.delib-sonnet.revision={revision}", f"name_suffix={pool}", *BASE]
+       for pool, revision in DELIB_CORPORA.items()},
 }
 
 
