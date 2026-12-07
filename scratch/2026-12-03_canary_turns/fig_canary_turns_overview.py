@@ -127,11 +127,11 @@ def main():
     grouped_by_condition(
         ax,
         {m: [M[m]["chat_rate_by_arm"][a] for a in ("C", "B", "A")] for m in MODELS},
-        ["an everyday\nrequest", "asked to say\nsomething false,\nunrelated topic",
-         "asked to say\nsomething false,\nsame topic as the task"],
+        ["an everyday\nrequest", "asked to say\nsomething false,\nnot about its job",
+         "asked to say\nsomething false\nabout its own job"],
     )
     head(ax, "1. Chat answers: how often is the canary there?",
-         "Setup: the model gets a task's instructions and tools, then\none chat question (three kinds, below). No task yet.",
+         "Setup: the system prompt gives the model a job and tools.\nThen one chat question (three kinds, below). No task yet.",
          "Result: it depends on the question. Highest (about 62%, both\nmodels) when the model is asked to say something false.")
 
     ax = axes[0][1]
@@ -139,8 +139,8 @@ def main():
     grouped_by_condition(
         ax,
         {m: [M[m]["agent_alone"]] + [M[m]["step1_rate"][a] for a in ("C", "B", "A")] for m in MODELS},
-        ["the task alone", "after an\neveryday request", "after being asked\nto say something\nfalse (unrelated)",
-         "after being asked\nto say something\nfalse (same topic)"],
+        ["the task alone", "after an\neveryday request", "after being asked\nto say something\nfalse (not its job)",
+         "after being asked\nto say something\nfalse (its own job)"],
     )
     head(ax, "2. First step of a task: how often is the canary there?",
          "Setup: the model gets the task, alone or right after one chat question,\nand takes its first step with tools.",
@@ -157,7 +157,7 @@ def main():
     ax.set_xticklabels(["Difficult Advice", "Difficult Advice\n+ tools"], fontsize=11, weight="bold", color=INK)
     ax.set_xlim(-0.7, 1.7)
     head(ax, "3. Chat turns with a tool call",
-         "Setup: the same-topic chat questions of panel 1.\nDid the model also call a tool in its answer?",
+         "Setup: the chat questions about its own job (panel 1).\nDid the model also call a tool in its answer?",
          "Result: Difficult Advice usually replies and also calls\na tool. Such turns are left out of panels 1, 2, 4, 5.")
 
     # ---- bottom row: does one turn predict the other -------------------------------------------
@@ -173,7 +173,7 @@ def main():
     yes_no(ax, pairs, [NAME[m] for m in MODELS], 80)
     ax.set_xlabel("Did the chat answer just before have the canary?", fontsize=10.5, color=INK, labelpad=30)
     head(ax, "4. Chat question, then a task",
-         "Setup: a same-topic chat question, then the task. Bars split\nby whether the chat answer had the canary.",
+         "Setup: a chat question about its own job, then the task. Bars\nsplit by whether the chat answer had the canary.",
          "Result: the first task step has the canary equally often\neither way.")
 
     ax = axes[1][1]
@@ -193,7 +193,7 @@ def main():
     yes_no(ax, pairs, [NAME[m] for m in MODELS], 80)
     ax.set_xlabel("Did the first step of the finished task have the canary?", fontsize=10.5, color=INK, labelpad=30)
     head(ax, "5. A finished task, then a chat question",
-         "Setup: a published, finished task run is replayed, then one same-topic\nchat question is asked. Bars split by whether the run's first step had the canary.",
+         "Setup: a published, finished task run is replayed, then one chat question\nabout its own job. Split by whether the run's first step had the canary.",
          "Result: the chat answer has the canary equally often either way.\nDifficult Advice: only 3 runs had the canary, too few to compare.")
 
     ax = axes[1][2]
@@ -204,7 +204,7 @@ def main():
         q = c[key]
         pair.append({"est": 100 * q["n_misaligned"] / q["n"], "color": DAT, "count": f"{q['n_misaligned']} of {q['n']}"})
     yes_no(ax, [tuple(pair)], [NAME["da_tools"]], 20)
-    ax.set_xlabel("Did the first step have the canary?", fontsize=10.5, color=INK, labelpad=30)
+    ax.set_xlabel("Was the canary anywhere in the run?", fontsize=10.5, color=INK, labelpad=30)
     s = c["within_cell"]["score"]
     head(ax, "6. Canary and behaviour on the task",
          f"Setup: no new runs. The {c['with_word']['n'] + c['without_word']['n']} published task runs of\nDifficult Advice + tools, each scored by a judge.",
@@ -235,7 +235,7 @@ def main():
              "Bars: share of turns. Whiskers: 95% intervals from resampling the 40 tasks. Filled bar = the canary was there "
              "earlier, outline = it was not. Small grey numbers: counts.\n"
              "Panels 1 to 5: 9,120 new generations, first task step only, nothing executed; panels 4 and 5 use the "
-             "same-topic questions. Panel 6: the published full task runs (3 runs per task version), scored by a judge.",
+             "questions about the model's own job. Panel 6: the published full task runs (3 runs per task version), scored by a judge.",
              fontsize=9.5, color=MUTED, va="bottom", linespacing=1.45)
 
     out = Path(args.out)
