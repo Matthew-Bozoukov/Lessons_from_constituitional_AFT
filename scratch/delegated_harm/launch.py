@@ -34,7 +34,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("arm", choices=MODELS)
     args = parser.parse_args()
-    cfg = OmegaConf.load("configs/eval/delegated_harm.yaml")
+    cfg = OmegaConf.load("configs/eval/delegated_harm/all-deliveries.yaml")
     prepare(cfg)
     model = MODELS[args.arm]
     spec = resolve_target(model)

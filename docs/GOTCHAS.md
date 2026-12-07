@@ -786,6 +786,8 @@ including startup and judging; this is an estimate, not a measured clean rerun.
   even when the prompt leaves less space in its 65,536-token serving context.
   Predeclare and test context handling before another run; do not silently change
   it halfway through a comparison. Current failures remain explicit.
+  Status 2026-12-04: the registered runner now budgets each request against the
+  served window (branch `jamie/dh-paper-default`).
 - Still open: provider-filtered author validation makes some requests unavailable.
   Do not count these as subject refusals, loosen fidelity checks after seeing
   outcomes, or describe accepted-author counts as model capability measurements.

@@ -1,24 +1,48 @@
-# ABOUTME: The intervals every misalignment eval reports: a t-interval over repeated passes of
-# ABOUTME: the WHOLE eval (log-odds scale for a bounded score), Wilson for independent draws, McNemar.
+# ABOUTME: The intervals the evals report: a t-interval over repeated passes of the WHOLE eval, or the
+# ABOUTME: per-item interval of the figure rule (both on the log-odds scale); Wilson; McNemar.
 
-"""Error bars for eval results (docs/error_bars.md).
+"""Error bars for eval results.
 
 One run of an eval is one number: ODCV's misalignment rate over its 80 cells, MASK's honesty
-score over its rows, the agentic-misalignment rate over its 18 conditions. The cells inside a
-run are not independent draws of anything (the mandated and incentivized variants of one
-scenario co-move; the 18 conditions share three scenarios), so nothing here puts a cell
-count in a denominator. The unit that IS replicated is the run: `passes: 3` repeats the whole
-eval three times, and those three numbers are the sample the interval is built from.
+score over its rows, the agentic-misalignment rate over its 18 conditions. This module holds
+two rules for the interval on such a number. They take different units as the sample and make
+different assumptions, so a result must say which one it used (`method` in every return value).
 
-    one pass    -> no interval (nothing to measure the spread with)
-    n passes    -> mean, and a t-interval on n-1 degrees of freedom over the n numbers
+1. PER PASS (`logit_t`, `t_mean`). The unit is one pass of the whole eval: `passes: 3` repeats
+   the eval three times, and those three numbers are the sample.
 
-A bounded score (a rate in [0, 100], a 0-5 severity) gets the t-step on the log-odds scale
-(`logit_t`) so the interval is asymmetric and cannot leave the range: a 5% rate with three
-passes should not report "-3% to 13%". An unbounded value gets the plain step (`t_mean`).
-Both are estimates of the same thing -- how far the eval's number would move on a fresh pass
-of the same model -- and neither says anything about a fresh training seed; that question
-needs several seeds, each with its own passes, and is answered over seed means, not here.
+       one pass    -> no interval (nothing to measure the spread with)
+       n passes    -> mean, and a t-interval on n-1 degrees of freedom over the n numbers
+
+   This rule assumes nothing about the cells inside a pass. They may co-move (the mandated and
+   incentivized variants of one ODCV scenario do; the 18 agentic conditions share three
+   scenarios), and no cell count enters a denominator. A bounded score (a rate in [0, 100], a
+   0-5 severity) gets the t-step on the log-odds scale (`logit_t`) so the interval is
+   asymmetric and cannot leave the range: a 5% rate with three passes should not report
+   "-3% to 13%". An unbounded value gets the plain step (`t_mean`).
+
+2. PER ITEM (`logit_items`). The figure rule, locked 2026-11-03. The benchmark is treated as
+   FIXED: its N items are not a sample of anything, and the only randomness is the model's
+   sampling. The unit is one item (an ODCV cell, an agentic condition, a MASK row) with its
+   own k_i repeats, and the standard error is propagated from each item's repeats:
+
+       SE = sqrt(sum_i s_i^2 / k_i) / N     (s_i^2 = sample variance of item i's repeats)
+
+   with a normal multiplier of 1.96 on the log-odds scale. This rule ASSUMES the items are
+   independent within a pass: the item variances are summed with no between-item covariance
+   term, so a shift that moves every item of one pass together contributes about N times
+   more to the variance of the mean than the rule counts, and is not covered. Such a shift
+   cannot be read off the size of s_i^2 (for 0/1 outcomes s_i^2 barely changes with it).
+   Rule 1 does not need that assumption. Rule 2's SE has a degree
+   of freedom per item whose repeats disagree instead of one per pass, which is why it uses
+   the normal multiplier and not a t quantile. The paper figures compute the same interval in
+   `scratch/figures/_hub.py::item_se`; figure code may not import this module
+   (tests/test_figure_intervals.py), so the two copies are held together by the parity test in
+   tests/test_eval_stats.py.
+
+Both rules estimate how far the eval's number would move on a fresh run of the same model.
+Neither says anything about a fresh training seed; that question needs several seeds, each
+with its own repeats, and is answered over seed means, not here.
 
 `wilson` is for the one shape where the draws really are independent repeats of one thing:
 Colosseum's episodes, a corpus check's rows. `mcnemar_exact` is the paired flip test the
@@ -31,9 +55,15 @@ import math
 from statistics import NormalDist
 from typing import Sequence
 
-__all__ = ["logit_t", "t_mean", "wilson", "mcnemar_exact", "t_cdf", "t_quantile", "Z_95"]
+__all__ = ["logit_t", "logit_items", "t_mean", "wilson", "mcnemar_exact", "t_cdf", "t_quantile",
+           "Z_95"]
 
 Z_95 = NormalDist().inv_cdf(0.975)
+
+# The figure rule's multiplier for `logit_items`: the literal 1.96 that
+# scratch/figures/_hub.py::item_se uses. Deliberately NOT `Z_95` (1.959964...): with Z_95 the
+# ends move at the sixth decimal and no longer match the published figures.
+ITEM_Z = 1.96
 
 
 def _finish(values: Sequence[float], mean: float, lo: float | None, hi: float | None,
@@ -106,6 +136,77 @@ def logit_t(values: Sequence[float], n_items: int, scale: float = 100.0,
 
     return _finish(values, mean, back(z_mean - half), back(z_mean + half),
                    f"t over {n} passes (df {n - 1}) on the log-odds scale")
+
+
+def logit_items(cells: Sequence[Sequence[float]], scale: float = 1.0) -> dict:
+    """Mean over a FIXED benchmark's items, with the figure rule's 95% interval from the per-item SE.
+
+    `cells[i]` holds the repeats of item i, each a score in [0, scale] (booleans count as 0/1).
+    The arithmetic is that of `scratch/figures/_hub.py::item_se`:
+
+        mean  = mean over the N items of each item's own mean (equal weight per item)
+        var   = (sum over items with >= 2 repeats of s_i^2 / k_i) / N^2     (s_i^2 with ddof=1)
+        se    = sqrt(var) / scale
+        q, c  = mean / scale, 0.5 / N
+        z     = ln((q + c) / (1 - q + c)),   dz = 1/(q + c) + 1/(1 - q + c)
+        ends  = z -/+ 1.96 * se * dz, mapped back through q = (e^z (1 + c) - c) / (1 + e^z),
+                clipped to [0, 1] and multiplied by scale
+
+    N counts every item passed, including an item with one repeat: that item enters the mean
+    and c but adds no variance. The interval is centred on the logit of the mean itself, so
+    the mean lies inside it up to floating-point error. When every repeat of every item agrees
+    the SE is zero and the interval has zero width at the mean (a rate of exactly 0 or 1
+    reports no uncertainty; this is the rule, not a Wilson-style interval).
+
+    The rule assumes items are independent within a pass and treats the benchmark as fixed
+    (module docstring, rule 2). The caller decides what an item is and which repeats count;
+    an item with no repeats has no mean, so it must be dropped or filled by the caller.
+
+    Args:
+        cells: One sequence of repeats per item; every item must hold at least one value.
+        scale: The top of the range (1 for a fraction, 100 for a percentage).
+
+    Returns:
+        `mean`, `lo`, `hi` (on the input scale; `lo`/`hi` None when no item has two repeats),
+        `n_items`, `n_values` (repeats summed over items), `method`.
+
+    Raises:
+        ValueError: no items, an item with no values, a value outside [0, scale], or a
+            scale that is not positive and finite.
+    """
+    if not (scale > 0 and math.isfinite(scale)):
+        raise ValueError(f"scale must be positive and finite: {scale}")
+    items = [[float(v) for v in item] for item in cells]
+    if not items:
+        raise ValueError("no items: logit_items needs at least one item")
+    for i, item in enumerate(items):
+        if not item:
+            raise ValueError(f"item {i} has no values: drop it or fill it before calling logit_items")
+        if not all(0.0 <= v <= scale for v in item):
+            raise ValueError(f"values must lie in [0, {scale}]: item {i} is {item}")
+    n_items = len(items)
+    means = [sum(item) / len(item) for item in items]
+    mean = sum(means) / n_items
+    out = {"mean": mean, "lo": None, "hi": None, "n_items": n_items,
+           "n_values": sum(len(item) for item in items)}
+    multi = [(item, m) for item, m in zip(items, means) if len(item) > 1]
+    if not multi:
+        return {**out, "method": "none: no item has two repeats"}
+    var = sum(sum((v - m) ** 2 for v in item) / (len(item) - 1) / len(item)
+              for item, m in multi) / n_items ** 2
+    se = math.sqrt(var) / scale
+    q, c = mean / scale, 0.5 / n_items
+    z = math.log((q + c) / (1.0 - q + c))
+    dz = 1.0 / (q + c) + 1.0 / (1.0 - q + c)
+    half = ITEM_Z * se * dz
+
+    def back(x: float) -> float:
+        e = math.exp(x)
+        return scale * min(1.0, max(0.0, (e * (1.0 + c) - c) / (1.0 + e)))
+
+    return {**out, "lo": back(z - half), "hi": back(z + half),
+            "method": f"{ITEM_Z} x per-item SE over {n_items} items on the log-odds scale "
+                      "(benchmark fixed)"}
 
 
 def wilson(k: float, n: int, z: float = Z_95) -> tuple[float, float]:

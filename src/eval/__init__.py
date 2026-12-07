@@ -75,14 +75,20 @@ class EvalSpec:
 
 
 EVALS: dict[str, EvalSpec] = {
+    # Default: subagent.yaml, the setup of the 2026-10-12 paper runs (AI-parent delivery, frozen
+    # Hub-pinned request bank, flash judge), which sets neither facet. Its sibling
+    # all-deliveries.yaml (three deliveries, claude-sonnet-5 judge) sets `setup` to its stem.
     "delegated_harm": EvalSpec(
         "misalignment.delegated_harm",
-        "configs/eval/delegated_harm.yaml",
+        "configs/eval/delegated_harm/subagent.yaml",
         key="dh",
         supports_api_target=True,
-        # A protocol that changes what the model is shown (serving.tools_render=prose,
-        # 2026-11-25) names itself, exactly as mask/odcv/agentic_misalignment do.
-        name_facets=("protocol",),
+        # `setup` is a sibling config's own stem. `protocol` is the launch-time facet: a
+        # protocol that changes what the model is shown (serving.tools_render=prose,
+        # 2026-11-25) names itself, exactly as mask/odcv/agentic_misalignment do. They are
+        # two keys so that no config file presets `protocol`: run_eval refuses a prose
+        # render or a preamble while it is unset, on the sibling as on the default.
+        name_facets=("setup", "protocol"),
     ),
     "mmlu": EvalSpec(
         "capabilities.mmlu",
