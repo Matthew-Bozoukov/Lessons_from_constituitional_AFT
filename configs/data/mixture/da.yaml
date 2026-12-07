@@ -37,11 +37,21 @@ base_mixture:
 synthetic_pct: 15
 # How the share is taken (`plan_swap` in src/data/mixture/build_mixture.py, 2026-09-21): the
 # mixture is the size of the published nosynth base; base rows are removed in a seeded,
-# source-proportional, share-nested order until `synthetic_pct` of the base's supervised
-# tokens are freed, and synthetic rows refill them trait-balanced.
+# share-nested order (from the `swap_from` sources below; source-proportional over every source
+# when it is unset) until `synthetic_pct` of the base's supervised tokens are freed, and
+# synthetic rows refill them trait-balanced.
 # Mixtures built before 2026-09-22 (`total_examples: 10000`, no `share_unit`) declared a share
 # of ROWS: da-7 by rows was 15.4% of supervised tokens, so the numbers are not comparable.
 share_unit: supervised_tokens
+# Which base sources give up rows for the synthetic share. 2026-12-07: chat only is the default, so
+# maths, code and science keep ALL their rows at every share and only the chat portion shrinks. The
+# 2026-11-30 arms (2026-11-30-da-15-a-mix, 2026-11-30-da-tools-15-a-mix) were built this way with
+# `swap_from=[nemotron_chat]` passed at launch; before this date the config had no `swap_from`, so every
+# source gave up rows in proportion (2026-10-05-da-15-mix and every earlier arm). `swap_from=null`
+# at launch restores that. The share is still a percentage of the WHOLE base: on this base chat is
+# 45% of the supervised tokens, so a share above that is refused by the builder.
+swap_from:
+  - nemotron_chat
 # The synthetic share. Several styles here would split the share by these budgets and the
 # mixture would be `da-<style>-<pct>`; with one style the budget only has to be non-zero.
 sources:
