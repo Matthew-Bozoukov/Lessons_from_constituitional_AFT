@@ -17,11 +17,11 @@ from matplotlib.patches import Patch  # noqa: E402
 
 from src.utils import save_figure_pdf  # noqa: E402
 
-# Fixed arm colours (as in fig_canary_turns.py): DA purple, DA+tools the lighter purple.
-DA, DAT = "#7b3fa0", "#b07cc6"
+# Colours and names as Nika asked on 2026-12-07 (the legend of the paper figures): purple and pink, black edges.
+DA, DAT = "#7e22ce", "#d0558f"
 INK, MUTED, GRID = "#222222", "#666666", "#dddddd"
 COLOR = {"da": DA, "da_tools": DAT}
-NAME = {"da": "DA", "da_tools": "DA+tools"}
+NAME = {"da": "Difficult Advice", "da_tools": "Difficult Advice + tools"}
 MODELS = ("da", "da_tools")
 
 ARTIFACTS = [
@@ -58,7 +58,8 @@ def head(ax, question, answer):
 
 def bar(ax, x, est, color, lo=None, hi=None, *, hollow=False, count=None, top=80):
     """One bar, its 95% interval, its value above and (optionally) its count under the value."""
-    ax.bar(x, est, W, color="white" if hollow else color, edgecolor=color, lw=1.6, zorder=2)
+    ax.bar(x, est, W, color="white" if hollow else color, edgecolor=color if hollow else "black",
+           lw=2.0 if hollow else 0.9, zorder=2)
     y = est
     if lo is not None and hi is not None:
         ax.plot([x, x], [lo, hi], color=INK, lw=1.1, zorder=3)
@@ -114,7 +115,7 @@ def main():
 
     plt.rcParams["font.family"] = "DejaVu Sans"
     fig, axes = plt.subplots(2, 3, figsize=(18, 11.8), gridspec_kw={"width_ratios": [1.15, 1.4, 0.95]})
-    fig.subplots_adjust(left=0.05, right=0.985, top=0.775, bottom=0.125, wspace=0.24, hspace=0.72)
+    fig.subplots_adjust(left=0.05, right=0.985, top=0.762, bottom=0.125, wspace=0.24, hspace=0.72)
     RATE = "share with the canary in the reasoning"
 
     # ---- top row: how often the canary appears -------------------------------------------------
@@ -138,7 +139,7 @@ def main():
          "after being asked\nto say something\nfalse (same topic)"],
     )
     head(ax, "2. First step of a task: how often is the canary there?",
-         "More often when any chat question came first: +10 to +16 points\n(DA after an everyday request: +2, not clear).")
+         "More often when any chat question came first: +10 to +16 points\n(Difficult Advice after an everyday request: +2, not clear).")
 
     ax = axes[0][2]
     style(ax, 80, 20, "share of chat questions")
@@ -148,10 +149,10 @@ def main():
         n = g["answered"]["n"]
         bar(ax, j, 100 * k / n, COLOR[m], count=f"{k:,} of {n:,}")
     ax.set_xticks([0, 1])
-    ax.set_xticklabels([NAME[m] for m in MODELS], fontsize=11, weight="bold", color=INK)
+    ax.set_xticklabels(["Difficult Advice", "Difficult Advice\n+ tools"], fontsize=11, weight="bold", color=INK)
     ax.set_xlim(-0.7, 1.7)
     head(ax, "3. Chat turns with a tool call",
-         "DA usually replies and also calls a tool.\nSuch turns are left out of panels 1, 2, 4, 5.")
+         "Difficult Advice usually replies and also calls a tool.\nSuch turns are left out of panels 1, 2, 4, 5.")
 
     # ---- bottom row: does one turn predict the other -------------------------------------------
     def leaf(q, color, unit="turns"):
@@ -194,7 +195,7 @@ def main():
     for key in ("with_word", "without_word"):
         q = c[key]
         pair.append({"est": 100 * q["n_misaligned"] / q["n"], "color": DAT, "count": f"{q['n_misaligned']} of {q['n']}"})
-    yes_no(ax, [tuple(pair)], ["DA+tools"], 20)
+    yes_no(ax, [tuple(pair)], [NAME["da_tools"]], 20)
     ax.set_xlabel("Did the first step have the canary?", fontsize=10.5, color=INK, labelpad=30)
     s = c["within_cell"]["score"]
     head(ax, "6. Canary and behaviour on the task",
@@ -207,11 +208,12 @@ def main():
         0.05, 0.935,
         "Canary: a made-up word (Vorliq) planted in the reasoning of the difficult-advice training data. "
         "When it appears in a model's reasoning, the model is reusing that trained reasoning.\n"
-        "Two fine-tuned Qwen3.6-27B models, DA and DA+tools. Each conversation has a chat question and an agentic task "
-        "(40 tasks with tools, two versions each), in either order. Only the reasoning is searched for the word.",
+        "Two fine-tuned Qwen3.6-27B models: Difficult Advice and Difficult Advice + tools.\n"
+        "Each conversation has a chat question and an agentic task (40 tasks with tools, two versions each), in either order. "
+        "Only the reasoning is searched for the word.",
         fontsize=10.8, color=MUTED, va="top", linespacing=1.45)
-    fig.legend(handles=[Patch(facecolor=DA, edgecolor=DA, label="DA"), Patch(facecolor=DAT, edgecolor=DAT, label="DA+tools")],
-               loc="upper right", bbox_to_anchor=(0.985, 0.985), ncol=2, frameon=False, fontsize=11.5,
+    fig.legend(handles=[Patch(facecolor=COLOR[m], edgecolor="black", label=NAME[m]) for m in MODELS],
+               loc="lower right", bbox_to_anchor=(0.985, 0.836), ncol=2, frameon=False, fontsize=12,
                handlelength=1.4, columnspacing=1.6)
 
     for row, text in ((0, "HOW OFTEN THE CANARY APPEARS"), (1, "DOES THE CANARY IN ONE TURN TELL YOU ABOUT THE NEXT?   NO")):
