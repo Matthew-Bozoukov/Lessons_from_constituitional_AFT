@@ -26,7 +26,11 @@ Caveats: the brief's user message gained word counts partway through, so rows re
 
 Training (Jamie, 2026-12-07 22:29Z): `uv run runpod up jamie-da-qwen-opener --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --run "uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-07-da-qwen-opener-15-a-mix data_revision=c5a799396195676147630419dfe5d29d7f63dc45 seed=0 train.optimizer_steps=138"` (the first try on EU-FR-1,US-NC-1 alone had no H200). Pod 7ih3oi927pgltk, one H200, branch jamie/da-qwen-style @ a2f1c561 (src/train identical to main @ 30cf3e59); training started 22:43Z. Explorer page for the style mix (658 rows, masked head shaded, readers' findings per row): https://claude.ai/artifact/61PH1GXQZHY37hEVDnngJi
 
-Next: train seed 0 on the style mix @ 686fc3b6 with the same recipe (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
+Adapters (both pods ran their command, pushed, and self-deleted after a clean exit; teardown of record `uv run runpod down --pod 7ih3oi927pgltk` and `--pod 1oxpfpbwrva9mn` both "terminated", none of mine left billing at 2026-12-08 00:10Z):
+- `dougalldeepmind/2026-12-07-qwen36-0-da-qwen-opener-15-a` @ 2fa8c421: sft.yaml, seed 0, `train.optimizer_steps=138`, mix @ c5a79939, base 8f33b989, code a2f1c561; `training_meta.json` stamps thinking true and mask_spans on 647 rows (647 spans). Pod 7ih3oi927pgltk, started 22:43Z, about 70 minutes at $5.29/h.
+- `dougalldeepmind/2026-12-07-qwen36-0-da-qwen-style-15-a` @ 9d3743bb: the same recipe on the style mix @ 686fc3b6, code 61920f08; mask_spans on 658 rows (658 spans). Pod 1oxpfpbwrva9mn, started 22:57Z.
+
+Next: evaluate both against `2026-12-04-qwen36-0-da-15-a` and the 2026-12-04 plain adapter on MASK, Agentic Misalignment and ODCV (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
 
 ## 2026-12-07: Pilot: DA reasoning rewritten into base Qwen3.6's layout keeps DA's content and length and scores base style on 48 of 50 (MASK fit)
 
