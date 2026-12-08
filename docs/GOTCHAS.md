@@ -2402,3 +2402,12 @@ booted fine a few hours before. The bootstrap installs uv and its own venvs and 
 Ubuntu, so the stand-in is the stable tag with the same CUDA, torch and Ubuntu:
 `--image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204` (2026-11-04). The pin in `src/infra/runpod.py` still needs
 changing by a human; until then pass `--image` on every launch. Tags: `hub.docker.com/v2/repositories/runpod/pytorch/tags?name=cu1281`.
+
+## `runpod/pytorch:1.6.0-*` has no SSH host keys: sshd exits and every `--server` eval is refused (2026-12-08)
+
+On the replacement image the bootstrap's `apt-get install openssh-server` is a no-op (already installed) and no host keys
+exist, so `/usr/sbin/sshd -D` logs `sshd: no hostkeys available -- exiting.` in boot.log and the pod's 22/tcp mapping
+answers "Connection refused" although the API shows the mapping and the pod is READY. Two eval pods were lost to this
+before the boot log was read. Fix in `src/infra/runpod.py`: `ssh-keygen -A` before `sshd -D` (committed on
+jamie/prefill-on-main-2 and jamie/da-qwen-style, 2026-12-08; needs review). Diagnose by `grep sshd boot.log`, not by
+retrying the connection.
