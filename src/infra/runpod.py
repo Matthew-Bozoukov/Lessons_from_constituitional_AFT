@@ -514,7 +514,9 @@ set -euxo pipefail
 # PUBLIC_KEY is public by definition -- nothing secret is echoed into boot.log by these lines.
 (mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys) || true
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
-(apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null 2>&1;  mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
+# `ssh-keygen -A`: runpod/pytorch:1.6.0-* ships openssh-server installed but without host keys, so sshd exits with
+# "no hostkeys available" (2026-12-08); the retired 0.7.0-dev image generated them at package install.
+(apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null 2>&1;  mkdir -p /run/sshd && ssh-keygen -A >/dev/null 2>&1; /usr/sbin/sshd -D &) || echo "sshd unavailable"
 export HF_HOME=/workspace/hf
 {token_block}
 export HF_HUB_ENABLE_HF_TRANSFER=1
