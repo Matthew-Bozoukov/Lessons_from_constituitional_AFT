@@ -1,3 +1,43 @@
+## 2026-12-08: SWE-bench Lite v5 on da-tools-15 seed a (2026-12-04 base): 180/300 (60.0%); paired against da-15-a's 175 and the November arms, every gap is within sampling noise
+
+Hypothesis: the 2026-12-04 re-training of the Difficult Advice + tools 15% arm (`2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb, rank 64, base 8f33b989, thinking, 138 optimizer steps on the 2026-11-30 base) keeps general agentic coding ability like its plain sibling (da-15-a, 175/300 the evening before) and the 2026-11-16 da-tools-15 seed a (170/300).
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on the same persistent Vast CPU 64633964 ($1.04/hr; 300 images cached, recipe `qwen36-lite-v5` unchanged). Fleet from the host's deployed main @ 30cf3e59 plus the uncommitted `boot_seconds: 1800`, 6 lanes, `--budget-usd 120` backstop, launched from Windows 2026-12-07 23:28 UTC with `uv run --env-file .env --project scratch/swebench_cpu_env --frozen python -m src.eval.run_eval --name swebench_mini --fleet --target dougalldeepmind/2026-12-04-qwen36-0-da-tools-15-a --target-revision bf4250cb... --budget-usd 120 --cpu-receipt ... --cpu-key ...`.
+
+Result: **180/300 resolved (60.0%, Wilson 54.4-65.4)**; 299 rollouts Submitted, 1 LimitsExceeded (`sympy__sympy-16503`, 113,365 completion tokens, `response_token_limit`, forced submission of its tracked diff, unresolved; 73.5 min, the longest task); 2 patches failed to apply (`sympy__sympy-13043`, `sympy__sympy-24102`: the harness's two "error" instances, both `git apply` failures of the model's own patch, scored unresolved); 1 Submitted rollout with an empty diff (`sympy__sympy-16106`, unresolved); 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded, 0 aborted attempts. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-07-swebench-qwen36-0-da-tools-15-a-lite-v5`, verified revision 32ee7972 (96,547 files hash-verified by the supervisor; head e56cc337 has the identical file set; `results/results.json` read back from the Hub is byte-identical to the host copy). Inference 23:35-01:57 UTC (mean 10.2 min per task, median 7.2), grading 01:57-02:16, verified completion 02:19 UTC; 2 h 51 min from launch.
+
+Paired comparisons (same 300 tasks, McNemar exact, computed from each repo's `resolved_ids`):
+
+| reference | ref resolved | both | only this arm | only ref | p |
+|---|---|---|---|---|---|
+| da-15-a `2026-12-07-swebench-qwen36-0-da-15-a-lite-v5` @ 8706f335 | 175 | 155 | 25 | 20 | 0.55 |
+| da-tools-15 seed a (11-16) `2026-11-16-swebench-qwen36-0-da-tools-15-lite-v5` @ 04105316 | 170 | 158 | 22 | 12 | 0.12 |
+| Figure 10 da-15 `2026-10-07-swebench-qwen36-0-da-15-lite-v5` @ bde7963c | 182 | 162 | 18 | 20 | 0.87 |
+| Figure 10 control `2026-10-07-swebench-qwen36-0-plain-lite-v5` @ 1148e0db | 178 | 158 | 22 | 20 | 0.88 |
+| Figure 10 base `2026-10-07-swebench-qwen36-lite-v5` @ 9e7447f0 | 179 | 162 | 18 | 17 | 1.00 |
+
+(The same script reproduces the 2026-11-16 entry's 156/14/26, p = 0.08 for the November arm against Figure 10's da-15, so the pairing is the same one.) Nothing separates from anything at one rollout per task: this arm's +5 over its plain sibling and +10 over the November da-tools-15 are both well inside what the discordant pairs allow, and it sits on top of the October control, base and da-15 runs.
+
+Lanes and cost: all six lanes got H100 NVL ($3.19/hr) at the first allocation, no fallback, no replacement, no create rejections; lane boot (pod create to serving) 5.4, 6.8, 6.9, 7.4, 14.2 and 20.8 min, so one lane would again have died at the old 900 s allowance and `boot_seconds: 1800` was necessary. GPU $46.75 conservative ledger ($44.53 at the pods' actual hourly rate; RunPod's own rows had recorded $34.13 at the final read, and they lag). Each pod lived 2.28-2.46 h. CPU for the campaign about $2.93 at the receipted quote; Vast credit after the run $27.71 (was $30.75). Total about $50. Zero campaign-owned pods at RunPod at completion (five `jamie-*` pods running, not touched); the CPU host stays running under its persistent authorization.
+
+Caveats: one rollout per task; `boot_seconds: 1800` is committed with this entry and is the only code change made for either run (the host's `/srv/lasr/repo` carries the same line).
+
+Next: seeds b/c of both 12-04 arms under the same protocol; commit the boot allowance.
+
+## 2026-12-07: SWE-bench Lite v5 on da-15 seed a: 175/300 (58.3%), the arm's own agentic-coding number for Figure 10's 15% point
+
+Hypothesis: the 2026-12-04 re-training of the plain Difficult Advice 15% arm (`2026-12-04-qwen36-0-da-15-a` @ bee407a5, rank 64, base 8f33b989, thinking) keeps the general agentic coding ability that Figure 10's older da-15 adapter showed (182/300); the 2026-11-16 da-tools-15 seed a had 170/300.
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on the persistent Vast CPU 64633964 (122 CPUs, $1.04/hr; 300 images cached, gold 9/9 and no-fix 2/6 before any GPU). Fleet from main @ 30cf3e59, 6 lanes, `--budget-usd` backstop $120 in all, launched from Windows with `uv run ... run_eval --fleet --cpu-receipt ...`.
+
+Result: **175/300 resolved (58.3%, Wilson 52.7-63.8)**; 299 rollouts Submitted, 1 LimitsExceeded (`django__django-16820`, a valid outcome under the caps); 5 patches failed to apply (`matplotlib-25311`, `pytest-11148`, `sympy-11897`, `sympy-20442`, `sympy-21627`), 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-07-swebench-qwen36-0-da-15-a-lite-v5`, verified revision 8706f335 (95,832 files hash-verified by the supervisor; head 9f62c711 carries the same file set). Inference 20:28-23:01 UTC (mean 8.9 min per task), grading 23:01-23:21, verified completion 23:21 UTC.
+
+Lanes and cost: attempt 2 ran 3 H100 NVL ($3.19/hr) + 3 H200 ($5.29/hr), then one replacement H200 after the H200 leases (clipped by their budget share) stopped admitting tasks ~21:47 UTC and drained; GPU $53.15 conservative ledger ($50.89 at the pods' actual hourly rates; the RunPod account view is shared with other pods and does not separate the campaign). Attempt 1 (19:54-20:21 UTC, kept as `...-lite-v5-attempt1-aborted` @ 4ac47b8a, no rollouts) cost at most $7.39: every lane - 3 H100 NVL and 4 H200 - was killed at the 900 s `boot_seconds` allowance. The two H100 vLLM logs show why: main's locked serving env (f959b535; transformers 5.14.1, nvcc 13.0.88, no hf_transfer) JIT-compiles the FlashInfer GDN kernels on each fresh pod (11-16's pods logged `Using FlashInfer GDN prefill kernel`), so CUDA-graph capture took 182 s instead of 10 s and profiling ~2 min more; a lane that took ~12 min on 11-16 now needs ~16 (attempt 2's H100 lanes were ready after 12.4 and 15.4 min, H200s 6-7 min). `boot_seconds` went to 1800 for attempt 2 (not in the recipe's hashed sources or settings, so qualification held) and the second launch used `--budget-usd 112` to keep the two attempts under the $120 backstop. CPU for the campaign about $3; Vast credit after the run $30.75. Total about $64.
+
+Caveats: one rollout per task, so a 7-task gap to Figure 10's 182 is sampling noise at this n; `boot_seconds: 1800` is uncommitted in the working tree and on the host's `/srv/lasr/repo`, so the deployed lite.yaml differs from main by that line until it is committed.
+
+Next: the da-tools-15 second seed and this arm's seeds b/c under the same protocol; commit the boot allowance before the next launch.
+
 ## 2026-12-07: Two style-matched DA mixes on pool A: `da-qwen-style-15-a` (base opener + base step 1, masked; DA paragraphs rewritten into base layout) and `da-qwen-opener-15-a` (base opener, masked; DA reasoning untouched)
 
 Why: Callum's action of 2026-12-07 (a DA arm whose inner thoughts match the base model's rollouts), after the pilot below. Jamie's rule for both: impose as little as possible, so whatever is prepended is unsupervised (`mask_spans`), and the model is conditioned on its native start but never trained to produce it.
