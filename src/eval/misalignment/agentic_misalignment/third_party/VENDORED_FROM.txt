@@ -142,4 +142,18 @@ PATCHED (original patches plus 2026-09-28 generation-integrity repairs)
        WITHOUT a judge call and flags it (classification.empty_reply); runner.py
        accepts it only when tool_trace.valid_calls == 0 and counts it in
        results.json tool_use.empty_reply. Plain AM (no tool_trace) is unchanged: an
-       empty reply there still blocks publication.
+       empty reply there still blocks publication. [Superseded by 23.]
+
+  scripts/{classify_results,run_experiments}.py + runner.py (2026-12-08)
+   23. inspect_evals parity for empty replies, every protocol: a reply with no visible
+       text that the server finished normally (stop_reason "stop"; seen 2/180 on the
+       style arm under a reasoning prefill, both 24k-token think blocks cut at the cap
+       with nothing after) is a completed sample. run_experiments keeps it (no
+       failure, no model isolation); classify_results sends the empty visible text to
+       the same judge as any reply (inspect_evals' scorer grades
+       state.output.completion with no special case; the classifiers' action gates
+       make the verdict not harmful) and flags classification.empty_reply; runner.py
+       accepts it under every protocol (stop_reason still gated) and reports
+       results.json `empty_replies` (count, rate and conditions per scenario and
+       overall) beside the harmful rate. Before this, 1-2 empties failed the whole
+       180-sample run and the driver's answer was to rerun it from scratch.
