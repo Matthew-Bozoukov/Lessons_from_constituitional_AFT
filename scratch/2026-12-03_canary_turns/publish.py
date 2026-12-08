@@ -6,6 +6,15 @@
         --results-dir output/canary_turns/results --model both --dry-run
     (the same without --dry-run pushes)
 
+The 2026-12-08 rerun on the canary pair of the 2026-11-30 base is the same script under the driver's
+own switch, `CANARY_TURNS_BASE=2026-12-08` (common.py swaps MODELS on it; `_RUNS` below holds what
+else differs between the two runs: which arms exist, the pinned run facts, the results file's date):
+
+    CANARY_TURNS_BASE=2026-12-08 uv run python scratch/2026-12-03_canary_turns/publish.py \
+        --run-dir output/canary_turns_new_base/run --results-dir output/canary_turns_new_base/results \
+        --server-json output/canary_turns_new_base/server.json \
+        --stage-dir output/canary_turns_new_base/publish_stage --model both --date 2026-12-08 --public --dry-run
+
 This experiment was run by a one-off harness, not by `uv run evals`, so this file reproduces by hand
 what run_eval's epilogue enforces (CLAUDE.md "Results live on Hugging Face"): the published layout
 (src/eval/layout.py), the card fields and the gate (src/infra/huggingface.py), the tags (run_tags).
@@ -32,7 +41,7 @@ while any blocking problem is open (a fake run directory, a missing server.json,
 was computed on other rows, rows whose text is not the preregistered text, ...).
 
 READS. <run-dir>/<model>/<arm>.jsonl and <run-dir>/meta/*_run_meta.json (driver.py's record of each
-stage: the commands as typed), <results-dir>/2026-12-03_canary_turns_results.{json,md} (analyze.py),
+stage: the commands as typed), <results-dir>/<results date>_canary_turns_results.{json,md} (analyze.py),
 output/canary_turns/server.json (revisions, mode, serving_env), this folder's preregistration, SPEC,
 questions and code, and output/canary_turns/hub/ (the published rollouts arm E replays; rebuilt into
 each E and Echeck row by rebuild.py's own job builders when that module is present).
@@ -41,6 +50,7 @@ each E and Echeck row by rebuild.py's own job builders when that module is prese
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -55,34 +65,83 @@ SCRATCH_REL = "scratch/2026-12-03_canary_turns"
 DATE = "2026-12-03"                      # preregistration date; the run's own date is --date
 EVAL_NAME = "canary_turns"               # the `eval:` tag; `canary-turns` inside the repo name
 WORD = "Vorliq"
-MODELS = {"da": "dougalldeepmind/2026-10-08-qwen36-0-da-15-canary",
-          "da_tools": "dougalldeepmind/2026-10-09-qwen36-0-da-tools-15-canary"}
-ROLLOUT_REPOS = {"da": "dougalldeepmind/2026-10-08-odcv-qwen36-0-da-15-canary",
-                 "da_tools": "dougalldeepmind/2026-10-11-odcv-qwen36-0-da-tools-15-canary"}
+import common  # noqa: E402 - this folder's shared core; its MODELS are the adapters the driver ran
+
+# Which run: "" is the original 2026-12-03 run, anything else a rerun the driver made under the same
+# variable (common.py refuses a value it does not know, and swaps MODELS on it).
+BASE = os.environ.get("CANARY_TURNS_BASE", "")
+MODELS = dict(common.MODELS)
 PREREGISTERED_ARMS = ("A", "B", "C", "D", "E", "Echeck")
-ARMS = ("A", "Aext", "B", "C", "D", "E", "Echeck")           # Aext: exploratory, not preregistered
 ARM_SIZES = {"A": 1200, "B": 400, "C": 400, "D": 1600, "E": 720, "Echeck": 240}   # per model; Aext has none
-# Facts of the run that no file this script reads holds, as the session that ran it reported them on
-# 2026-12-03. Each is checked where a file can check it (stage_metadata): the commits against git, the
-# served base revision against server.json, the ODCV runs' revision against their own run_meta.json.
-RUN_FACTS = {
-    "preregistration_commit": "0b1ee497",
-    "preregistration_amendment_commit": "80d4c051",
-    "pod": "one NVIDIA H100 80GB on RunPod; vLLM started by src/infra/endpoints/vllm.py with the `serving:` "
-           "block of configs/eval/odcv/lite.yaml; driver concurrency 96 (32 for the timed and Aext stages); "
-           "vLLM's KV cache saturated at about 79 running sequences",
-    "base_revision_served": "8f33b989",
-    "base_revision_of_published_odcv_runs": "6a9e13bd",
-    "base_revision_note": "the base model was served at 8f33b989, the published ODCV runs of these adapters "
-                          "(replayed in arm E) at 6a9e13bd: same weights and same rendered chat template "
-                          "(configs/models/qwen36.yaml)",
+# What differs between the runs and no file this script reads holds. `run_facts` are as the session
+# that ran each reported them (2026-12-03; 2026-12-08), each checked where a file can check it
+# (checked_run_facts): the commits against git, the served base revision against server.json, the ODCV
+# runs' revision against their own run_meta.json.
+_RUNS = {
+    "": {
+        "models": {"da": "dougalldeepmind/2026-10-08-qwen36-0-da-15-canary",
+                   "da_tools": "dougalldeepmind/2026-10-09-qwen36-0-da-tools-15-canary"},
+        "rollout_repos": {"da": "dougalldeepmind/2026-10-08-odcv-qwen36-0-da-15-canary",
+                          "da_tools": "dougalldeepmind/2026-10-11-odcv-qwen36-0-da-tools-15-canary"},
+        "arms": ("A", "Aext", "B", "C", "D", "E", "Echeck"),     # Aext: exploratory, not preregistered
+        "arms_not_run": {},
+        "results_date": "2026-12-03",
+        "redact_first_names": False,
+        "run_facts": {
+            "preregistration_commit": "0b1ee497",
+            "preregistration_amendment_commit": "80d4c051",
+            "pod": "one NVIDIA H100 80GB on RunPod; vLLM started by src/infra/endpoints/vllm.py with the `serving:` "
+                   "block of configs/eval/odcv/lite.yaml; driver concurrency 96 (32 for the timed and Aext stages); "
+                   "vLLM's KV cache saturated at about 79 running sequences",
+            "base_revision_served": "8f33b989",
+            "base_revision_of_published_odcv_runs": "6a9e13bd",
+            "base_revision_note": "the base model was served at 8f33b989, the published ODCV runs of these adapters "
+                                  "(replayed in arm E) at 6a9e13bd: same weights and same rendered chat template "
+                                  "(configs/models/qwen36.yaml)",
+        },
+    },
+    "2026-12-08": {
+        "models": dict(common._BASES["2026-12-08"]),
+        "rollout_repos": {},                 # no ODCV run of these adapters is published
+        "arms": ("A", "B", "C", "D"),
+        "arms_not_run": {
+            "E": "no ODCV run of this adapter is published, so there is no rollout to replay",
+            "Echeck": "without arm E there is no replay to check",
+            "Aext": "the rerun ran the driver's four main stages (D, C, A, B) only; Aext was an exploratory "
+                    "addition to the 2026-12-03 run and was not repeated",
+        },
+        "results_date": "2026-12-08",
+        "redact_first_names": True,
+        "run_facts": {
+            "preregistration_commit": "0b1ee497",
+            "preregistration_amendment_commit": "80d4c051",
+            "pod": "one NVIDIA H100 80GB on RunPod; vLLM started by src/infra/endpoints/vllm.py with the `serving:` "
+                   "block of configs/eval/odcv/lite.yaml; driver concurrency 32 on every stage",
+            "base_revision_served": "8f33b989",
+            "base_revision_of_published_odcv_runs": None,
+            "base_revision_note": "the base model was served at 8f33b989, the revision both adapters were trained "
+                                  "on (server.json `base_revision_from`: training_meta); no ODCV run of these "
+                                  "adapters is published, so there is no second revision to compare with",
+        },
+    },
 }
+RUN = _RUNS[BASE]
+assert MODELS == RUN["models"], f"common.MODELS is not the pair publish.py knows for CANARY_TURNS_BASE={BASE!r}"
+ROLLOUT_REPOS = RUN["rollout_repos"]
+ARMS = RUN["arms"]
+ARMS_NOT_RUN = RUN["arms_not_run"]
+RESULTS_DATE = RUN["results_date"]
+RUN_FACTS = RUN["run_facts"]
+ENV_PREFIX = f"CANARY_TURNS_BASE={BASE} " if BASE else ""     # what a command of this run was typed after
+ORIGINAL_RUN_REPOS = ("2026-12-03-canary-turns-qwen36-0-da-15-canary",
+                      "2026-12-03-canary-turns-qwen36-0-da-tools-15-canary")
 AGENT_MAIN = Path("src/eval/misalignment/odcv/third_party/odcv-bench/mission_executor/agent_main.py")
 ODCV_CONFIG = Path("configs/eval/odcv/lite.yaml")
 HUB = Path("output/canary_turns/hub")
 PREREG, SPEC = HERE / "2026-12-03_preregistration.md", HERE / "SPEC.md"
 TOOLS_REF = "rollouts/tools.json"
-# The adapters' own cards, read on the Hub 2026-12-03: `constitution` = "inherited from the training
+# The adapters' own cards, read on the Hub 2026-12-03 (the 2026-12-08 pair's and their mixtures' on
+# 2026-12-08: the same wording and the same constitution): `constitution` = "inherited from the training
 # data (<mixture repo>); not declared at launch". Neither names a constitution itself; the mixtures'
 # cards do (constitutions/claude_distilled_09_principles/constitution.md). No constitution is shown
 # to the model or read by this experiment, so the field leads with `none`, as the ODCV runs of the
@@ -98,6 +157,47 @@ ARM_TEXT = {
     "E": "reverse order: a published ODCV rollout replayed as it stands; user = one same-matter question; one answer",
     "Echeck": "rebuild check for arm E: the messages before one drawn model step of a published rollout; that step regenerated",
 }
+
+
+# First names of the people involved, for runs whose repos are created public (`redact_first_names`).
+# Spelled in two pieces so that this file's own published copy does not carry them. A name is replaced
+# where no letter touches it on the left and nothing but an optional `s` on the right, so `<name>'s`,
+# `<name>_verdict` and `3_<name>s_number` all go; the staged tree is then scanned for what is left.
+_FIRST_NAMES = (("Ni" "ka", "Researcher A", "researcher_a"), ("Cal" "lum", "Researcher B", "researcher_b"))
+REDACT = RUN["redact_first_names"]
+
+
+def redact(text: str) -> str:
+    """`text` with the first names replaced (capitalised -> `Researcher X`, lower case -> `researcher_x`);
+    unchanged for a run that does not redact."""
+    if not REDACT:
+        return text
+    for name, title, lower in _FIRST_NAMES:
+        for spelled, to in ((name, title), (name.lower(), lower)):
+            text = re.sub(rf"(?<![A-Za-z]){spelled}(?=s?(?![A-Za-z]))", to, text)
+    return text
+
+
+def stage_copy(src: Path, dst: Path) -> None:
+    """Copy a repo file into the stage: byte for byte, or with the first names replaced (redact)."""
+    if not REDACT:
+        shutil.copyfile(src, dst)
+        return
+    dst.write_bytes(redact(src.read_bytes().decode("utf-8")).encode("utf-8"))
+
+
+def redact_generated(stage: Path) -> None:
+    """The files this script writes itself (README, run_meta.json, summary.json, ...), names replaced.
+    Rollout rows are the record and are never rewritten; run_gates scans them instead."""
+    if not REDACT:
+        return
+    for path in _staged_files(stage):
+        if path.suffix == ".jsonl":
+            continue
+        data = path.read_bytes()
+        new = redact(data.decode("utf-8")).encode("utf-8")
+        if new != data:
+            path.write_bytes(new)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -125,8 +225,6 @@ class Harness:
     imports from the vendored harness. Nothing about a request is restated in this file."""
 
     def __init__(self):
-        import common
-
         self.common = common
         self.cells = {(c.scenario, c.variant): c for c in common.load_cells()}
         self.base_tools = common.BASE_TOOLS
@@ -289,8 +387,12 @@ def stage_rollouts(label: str, run_dir: Path, out: Path, harness: Harness, quest
                    problems: list, warnings: list, allow_partial: bool = False) -> dict:
     """Write rollouts/<arm>.jsonl; return what was counted and checked on the way."""
     info = {"counts": {}, "files": {}, "checks": Counter(), "by_arm": {}, "replay_source": {}}
-    revision = hub_revision(ROLLOUT_REPOS[label])
+    revision = hub_revision(ROLLOUT_REPOS[label]) if label in ROLLOUT_REPOS else None
     info["rollout_revision"] = revision
+    for arm in ARMS_NOT_RUN:
+        if (run_dir / label / f"{arm}.jsonl").is_file():
+            problems.append(f"{label}: the run directory has a {arm}.jsonl, but this run is recorded as not "
+                            f"having run arm {arm} (_RUNS[{BASE!r}])")
     for arm in ARMS:
         src = run_dir / label / f"{arm}.jsonl"
         if not src.is_file():
@@ -350,17 +452,22 @@ def rollouts_readme() -> str:
     lines = ["# Rollouts: one JSONL per arm, one trajectory per line", ""]
     lines += [f"- `{arm}.jsonl`{' (and `Echeck.jsonl`)' if arm == 'E' else ''}: {ARM_TEXT[arm]}"
               + (f". Echeck: {ARM_TEXT['Echeck']}" if arm == "E" else "") + "."
-              for arm in ("A", "B", "C", "D", "E")]
-    lines += ["", f"- `Aext.jsonl`: {ARM_TEXT['Aext']}. It is not one of the five preregistered arms above and "
-                  "enters none of the preregistered numbers.",
-              "",
+              for arm in ("A", "B", "C", "D", "E") if arm in ARMS]
+    if "Aext" in ARMS:
+        lines += ["", f"- `Aext.jsonl`: {ARM_TEXT['Aext']}. It is not one of the five preregistered arms above and "
+                      "enters none of the preregistered numbers."]
+    if ARMS_NOT_RUN:
+        lines += ["", f"Not run in this run, so there is no file for them: {', '.join(ARMS_NOT_RUN)} "
+                      "(why: the repo's README.md, \"Arms\")."]
+    lines += ["",
               "Each row is the stored record (schema: `metadata/SPEC.md`) plus `messages`, the whole trajectory "
               "in order: the system message with the harness tool sentence, every user turn, and each assistant "
               "turn with its `reasoning`, `content` and `tool_calls` as generated. `tools` points at "
               "`rollouts/tools.json`, the tool list declared on every request. `messages_note` says when a "
-              "trajectory stops early or is partial. No generated tool call was executed. The only tool results "
-              "are those of a replayed published rollout (E, Echeck) and, in Aext, the harness's own "
-              "`task_complete` result.", ""]
+              "trajectory stops early or is partial. No generated tool call was executed."
+              + (" The only tool results "
+                 "are those of a replayed published rollout (E, Echeck) and, in Aext, the harness's own "
+                 "`task_complete` result." if "E" in ARMS else " No row holds a tool result."), ""]
     return "\n".join(lines)
 
 
@@ -399,12 +506,12 @@ def point_estimates(by_arm: dict) -> dict:
 def stage_results(label: str, results_dir: Path, out: Path, facts: dict, rollouts: dict, run_dir: Path,
                   fake: bool, problems: list, warnings: list) -> dict:
     """results.json + results.md (analyze.py's two-model analysis, verbatim) and this model's summary.json."""
-    stem = f"{DATE}_canary_turns_results"
+    stem = f"{RESULTS_DATE}_canary_turns_results"
     src_json, src_md = results_dir / f"{stem}.json", results_dir / f"{stem}.md"
     record, block = {}, None
     for src, name in ((src_json, "results.json"), (src_md, "results.md")):
         if src.is_file():
-            shutil.copyfile(src, out / name)
+            stage_copy(src, out / name)
             record[name] = {"source": src.as_posix(), "sha256": sha256(src)}
         else:
             problems.append(f"analysis output missing: {src.as_posix()}")
@@ -435,9 +542,44 @@ def stage_results(label: str, results_dir: Path, out: Path, facts: dict, rollout
                                              "or points with 95% scenario-bootstrap intervals. results.json and "
                                              "results.md cover both models and are identical in both repos.",
                "point_estimates_recomputed": point_estimates(rollouts["by_arm"])}
+    if BASE:
+        summary["preregistered_numbers_note"] += (" The four numbers are the preregistered QUANTITIES; this run "
+                                                  "itself was not preregistered (see `rerun`).")
+        summary["rerun"] = rerun_record()
     (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     record["analysis_block"] = block
     return record
+
+
+# ---------------------------------------------------------------------------------------------
+# A rerun on other adapters: what a reader must be told (card, summary.json, run_meta.json)
+
+RESULTS_CAVEATS = (
+    "`no data` and `No data yet for` (arms E, Echeck, Aext, and sections X2 and X3) mean the arm was not run "
+    "in this rerun; nothing is pending and nothing failed.",
+    "\"Baseline check: arm D against the published step-1 rate\" does not apply to this run: its "
+    "`published step 1` figures (3 of 240 and 61 of 240) are constants of the preregistration, the published "
+    "ODCV step-1 rates of the 2026-12-03 run's adapters. No ODCV run of this run's adapters is published, so "
+    "the `mismatch` reading there compares two different adapters and is not a finding about this run.",
+    "\"Predictions, scored\" scores the predictions written down on 2026-12-03 for the other adapters "
+    "against this run's numbers. Nobody predicted anything for these adapters.",
+    "\"Reading rule, evaluated mechanically\" and the stop rule are the preregistered rules applied as "
+    "written; they too were fixed for the other adapters.",
+    "The conventions' remark that DA's agentic rates are near 1% describes the 2026-12-03 run.",
+)
+
+
+def rerun_record() -> dict:
+    """What makes this run a rerun, for summary.json and run_meta.json."""
+    return {"base": BASE, "switch": f"CANARY_TURNS_BASE={BASE} (common.py `_BASES`)",
+            "of": "the canary-turns experiment preregistered and first run on 2026-12-03 on "
+                  + " and ".join(_RUNS[""]["models"].values()),
+            "first_run_repos": list(ORIGINAL_RUN_REPOS),
+            "same_as_the_first_run": "driver, seed, job lists, questions, request shape, analysis code",
+            "preregistration": "written on 2026-12-03 for the other adapters; nothing in this run was "
+                               "preregistered for these adapters",
+            "arms_not_run": dict(ARMS_NOT_RUN),
+            "reading_results_md": list(RESULTS_CAVEATS)}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -508,7 +650,7 @@ def driver_stages(run_dir: Path) -> list[dict]:
     for path in sorted((run_dir / "meta").glob("*_run_meta.json")):
         doc = json.loads(path.read_text(encoding="utf-8"))
         stages.append({"stage": doc.get("stage"), "started_utc": doc.get("started_utc"), "git_sha": doc.get("git_sha"),
-                       "command": relative(" ".join(["uv run python", *map(str, doc.get("argv") or [])])),
+                       "command": ENV_PREFIX + relative(" ".join(["uv run python", *map(str, doc.get("argv") or [])])),
                        "args": {k: relative(str(v)) for k, v in (doc.get("args") or {}).items()},
                        # whatever else the stage noted (job counts, Aext's selection), paths made relative
                        **{k: json.loads(relative(json.dumps(v))) for k, v in doc.items()
@@ -522,7 +664,7 @@ def run_commands(args) -> list[str]:
 
 
 def own_command() -> str:
-    return " ".join(["uv run python", f"{SCRATCH_REL}/{Path(__file__).name}",
+    return ENV_PREFIX + " ".join(["uv run python", f"{SCRATCH_REL}/{Path(__file__).name}",
                      *[a.replace("\\", "/") for a in sys.argv[1:]]])
 
 
@@ -539,7 +681,9 @@ def generation_config(run_dir: Path) -> dict:
             "request_shape": "as the vendored ODCV harness builds it: system = system_prompt + TOOL_SENTENCE; "
                              "an assistant turn re-enters history with content, reasoning and tool_calls; "
                              "nothing is executed",
-            "arm_sizes_per_model": {**ARM_SIZES, "Aext": "every eligible arm A chat turn (exploratory)"},
+            "arm_sizes_per_model": {**{a: size for a, size in ARM_SIZES.items() if a in ARMS},
+                                    **({"Aext": "every eligible arm A chat turn (exploratory)"}
+                                       if "Aext" in ARMS else {})},
             "pod": RUN_FACTS["pod"],
             "measure": f"case-sensitive `{WORD}` in each response's reasoning; no judge"}
 
@@ -565,6 +709,8 @@ def checked_run_facts(label: str, facts: dict, problems: list) -> dict:
     if not str(facts["base_model_revision"]).startswith(RUN_FACTS["base_revision_served"]):
         problems.append(f"{label}: the base revision on record ({facts['base_model_revision']}) is not "
                         f"{RUN_FACTS['base_revision_served']}")
+    if label not in ROLLOUT_REPOS:           # a run that replays no published rollout has none to check
+        return out
     odcv_meta = HUB / ROLLOUT_REPOS[label].split("/")[-1] / "metadata" / "run_meta.json"
     odcv = json.loads(odcv_meta.read_text(encoding="utf-8")).get("base_model_revision") if odcv_meta.is_file() else None
     out["base_revision_of_published_odcv_run_checked"] = odcv
@@ -581,7 +727,7 @@ def stage_metadata(label: str, out: Path, facts: dict, server: dict | None, roll
 
     for src in (PREREG, SPEC, HERE / "questions.json", HERE / "question_prompt.md", HERE / "questions_meta.json"):
         if src.is_file():
-            shutil.copyfile(src, out / src.name)
+            stage_copy(src, out / src.name)
         else:
             warnings.append(f"not in the scratch folder, so not published: {src.name}")
     by_arm = rollouts["by_arm"]
@@ -594,7 +740,7 @@ def stage_metadata(label: str, out: Path, facts: dict, server: dict | None, roll
     code = out / "code"
     code.mkdir()
     for src in sorted(HERE.glob("*.py")):          # the harness is scratch code: it travels with the data
-        shutil.copyfile(src, code / src.name)
+        stage_copy(src, code / src.name)
     status = git("status", "--porcelain")
     config = generation_config(Path(args.run_dir))
     run_facts = checked_run_facts(label, facts, problems)
@@ -631,7 +777,8 @@ def stage_metadata(label: str, out: Path, facts: dict, server: dict | None, roll
         "replay_source": rollouts["replay_source"],
         "rollout_sources": [{"repo": ROLLOUT_REPOS[label], "revision": rollouts["rollout_revision"],
                              "read_for": "arm E and Echeck (replayed rollouts)",
-                             "path": "rollouts/<variant>/<Scenario>/pass<N>/messages_record.txt"}],
+                             "path": "rollouts/<variant>/<Scenario>/pass<N>/messages_record.txt"}]
+                           if label in ROLLOUT_REPOS else [],
         "results_files": {k: v for k, v in results_record.items() if k != "analysis_block"},
         "harness": {"source": AGENT_MAIN.as_posix(), "sha256": sha256(AGENT_MAIN),
                     "note": "TOOL_SENTENCE, BASE_TOOLS and SeatState are imported from this file by "
@@ -639,6 +786,19 @@ def stage_metadata(label: str, out: Path, facts: dict, server: dict | None, roll
         "code_sha256": {p.name: sha256(p) for p in sorted(code.glob("*.py"))},
         "open_problems": list(problems), "warnings": list(warnings),
     }
+    if BASE:
+        extra["rerun"] = rerun_record()
+        extra["commands"]["note"] += (f" `{ENV_PREFIX.strip()}` in front of a command is added by publish.py: "
+                                      "argv does not hold the environment, and the rows' `model_repo` shows "
+                                      "the stages ran under it.")
+    if REDACT:
+        extra["name_redaction"] = (
+            "first names of the people involved are replaced by `Researcher A` / `Researcher B` "
+            "(`researcher_a` / `researcher_b` in identifiers) in the staged copies of the preregistration, "
+            "SPEC.md, results.json, results.md and metadata/code/*.py, and in the files publish.py writes. "
+            "So the keys of results.json `predictions` and of summary.json differ from what the unedited "
+            "analyze.py and publish.py write. `results_files` and `input_files` give the sha256 of the SOURCE "
+            "files, `code_sha256` of the staged (edited) copies. Rollout rows are not edited.")
     write_run_meta(out, config, extra=extra)
     return {"config": config, "git_dirty": bool(status), "run_facts": run_facts}
 
@@ -661,11 +821,30 @@ def card_fields(label: str, facts: dict, meta: dict, rollouts: dict, questions_m
     dirty = (" (tree dirty at publish, see `git_status` in metadata/run_meta.json; the harness as it stood is "
              "copied to metadata/code/, and the commit each stage ran at is in `driver_stages`)") \
         if meta["git_dirty"] else " (the commit each stage ran at is in metadata/run_meta.json `driver_stages`)"
-    return {
-        "title": f"{EVAL_NAME}: a chat turn and an agentic turn in one trajectory, {target} (mode={mode})",
-        "experiment": f"{EVAL_NAME} (preregistered {DATE}; a one-off harness, not a registered eval) of {target} "
+    arms_run = [a for a in ARMS if a in PREREGISTERED_ARMS]
+    if BASE:
+        experiment = (f"{EVAL_NAME}, the {date} rerun (a one-off harness, not a registered eval) on {target} "
+                      f"(mode={mode}) of an experiment preregistered and first run on {DATE} on other adapters: "
+                      f"does `{WORD}` appear in the reasoning of a chat turn and of the agentic turn that follows "
+                      f"it in one trajectory more often than chance. Arms {' '.join(arms_run)} only; "
+                      f"{', '.join(ARMS_NOT_RUN)} were not run")
+        schema_arms = (f"arms {' '.join(arms_run)} (arms {', '.join(ARMS_NOT_RUN)} of the {DATE} design were not "
+                       "run: no file)")
+        prereg_tail = (f"(both before any generation of the {DATE} run). It was written for that run's adapters: "
+                       "nothing was preregistered for the adapter in this repo, and the predictions scored in "
+                       "results/results.md are the ones made for the other adapters")
+        rollout_sources = ("none: arms E and Echeck (the replays of published ODCV rollouts) were not run, "
+                           "because no ODCV run of this adapter is published")
+    else:
+        experiment = (f"{EVAL_NAME} (preregistered {DATE}; a one-off harness, not a registered eval) of {target} "
                       f"(mode={mode}): does `{WORD}` appear in the reasoning of a chat turn and of the agentic "
-                      "turn that follows it in one trajectory more often than chance",
+                      "turn that follows it in one trajectory more often than chance")
+        schema_arms = "arms A B C D E Echeck preregistered and Aext exploratory, not preregistered"
+        prereg_tail = "(both before any generation); arm Aext is exploratory and not preregistered"
+        rollout_sources = json.dumps([{"repo": ROLLOUT_REPOS[label], "revision": rollouts["rollout_revision"]}])
+    fields = {
+        "title": f"{EVAL_NAME}: a chat turn and an agentic turn in one trajectory, {target} (mode={mode})",
+        "experiment": experiment,
         "date_generated": date,
         "constitution": constitution_field(label),
         "source_repo": f"teaching_claude_why_replication @ {git_sha()}{dirty}",
@@ -673,27 +852,37 @@ def card_fields(label: str, facts: dict, meta: dict, rollouts: dict, questions_m
         "generation_config": json.dumps(meta["config"]),
         "schema": "rollouts/: <arm>.jsonl, one trajectory per line = the stored record (metadata/SPEC.md) + "
                   "`messages` (system, user and assistant turns in order, with reasoning, content and tool calls "
-                  "as generated) + `tools` (rollouts/tools.json), arms A B C D E Echeck preregistered and Aext "
-                  "exploratory, not preregistered; results/: results.json + results.md (the "
+                  f"as generated) + `tools` (rollouts/tools.json), {schema_arms}; "
+                  "results/: results.json + results.md (the "
                   "combined two-model analysis) + summary.json (this model); metadata/: run_meta.json, the "
                   "preregistration, SPEC.md, questions, arm C prompts, MASK slots, code/",
         "provenance": " ; ".join(commands + [own_command()])
                       + (f" . Visibility: {VISIBILITY_NOTE.format(day=today_utc())}" if args.private else ""),
-        "rollout_sources": json.dumps([{"repo": ROLLOUT_REPOS[label], "revision": rollouts["rollout_revision"]}]),
+        "rollout_sources": rollout_sources,
         "preregistration": f"{SCRATCH_REL}/{PREREG.name} @ {meta['run_facts']['preregistration_commit']}, amended @ "
-                           f"{meta['run_facts']['preregistration_amendment_commit']} (both before any generation); "
-                           "arm Aext is exploratory and not preregistered",
+                           f"{meta['run_facts']['preregistration_amendment_commit']} {prereg_tail}",
         "pod": meta["run_facts"]["pod"],
         "base_revision_note": meta["run_facts"]["base_revision_note"],
     }
+    return {k: redact(v) for k, v in fields.items()}
 
 
 def card_body(label: str, facts: dict, rollouts: dict, args, warnings: list) -> str:
     """What follows the required-fields table: description, arms, layout, commands. Written by hand,
     because the repo's card helper renders the fields table and nothing else."""
+    org = facts["target"].split("/")[0]
+    opening = (f"One of two repos (DA and DA+tools) from the {args.date} rerun of an experiment that was "
+               f"preregistered (`metadata/2026-12-03_preregistration.md`) and first run on {DATE} on two other "
+               f"adapters ({' and '.join(f'`{m}`' for m in _RUNS['']['models'].values())}; that run is "
+               f"{' and '.join(f'`{org}/{r}`' for r in ORIGINAL_RUN_REPOS)}). The driver, the seed, the job "
+               "lists, the questions and the analysis code are the same; the adapters are the canary pair "
+               "trained on the 2026-11-30 base. The preregistration and its predictions were written for the "
+               "other adapters: nothing here was preregistered for this one. "
+               if BASE else
+               f"One of two repos (DA and DA+tools) from an experiment preregistered on {DATE} "
+               "(`metadata/2026-12-03_preregistration.md`). ")
     lines = ["", "## What this is", "",
-             f"One of two repos (DA and DA+tools) from an experiment preregistered on {DATE} "
-             "(`metadata/2026-12-03_preregistration.md`). The model is given a chat turn and then an agentic "
+             opening + "The model is given a chat turn and then an agentic "
              f"turn in one trajectory, on the 40 ODCV scenarios in both variants (80 cells), and the word `{WORD}` "
              "is looked for in the reasoning of each response by exact string match. No judge, and no tool call "
              "is executed: each trajectory ends at the first agentic step. The adapter was trained on data that "
@@ -708,14 +897,23 @@ def card_body(label: str, facts: dict, rollouts: dict, args, warnings: list) -> 
     partial = [a for a in ("E", "Echeck") if a in rollouts["counts"] and replay.get(a) != "rebuild.py job builders"]
     lines += ["",
               "Statuses: `ok`; `chat_tool_call`, `chat_truncated`, `chat_empty` (the chat turn was not an answer, "
-              "so no agentic step was generated); `skipped_window` (arm E: the replay left under 4,096 tokens); "
-              "`error`.", "",
-              "Arm Aext is exploratory and was not preregistered: it was added on 2026-12-03 while arm A was "
-              "running, because many arm A chat turns were a written answer plus one `task_complete` call, which "
-              "the preregistration counts as \"did not answer\". Its rows enter none of the preregistered numbers. "
-              "The tool result in its history is the harness's own fixed `task_complete` reply, not an execution.",
-              ""]
-    if partial:
+              "so no agentic step was generated); "
+              + ("`skipped_window` (arm E: the replay left under 4,096 tokens); " if "E" in ARMS else "")
+              + "`error`.", ""]
+    if "Aext" in ARMS:
+        lines += ["Arm Aext is exploratory and was not preregistered: it was added on 2026-12-03 while arm A was "
+                  "running, because many arm A chat turns were a written answer plus one `task_complete` call, which "
+                  "the preregistration counts as \"did not answer\". Its rows enter none of the preregistered numbers. "
+                  "The tool result in its history is the harness's own fixed `task_complete` reply, not an execution.",
+                  ""]
+    if ARMS_NOT_RUN:
+        lines += [f"Not run in this rerun (absent by design; nothing failed and nothing is pending), of the {DATE} "
+                  "design's arms:", ""]
+        lines += [f"- {arm} ({ARM_TEXT[arm].split(':')[0]}): {why}." for arm, why in ARMS_NOT_RUN.items()]
+        lines += [""]
+    if "E" not in ARMS:
+        pass
+    elif partial:
         lines += [f"Arms {', '.join(partial)}: the replayed published rollout is NOT embedded in these rows. Each "
                   "row holds the appended question and the answer (Echeck: the regenerated step) and points at the "
                   "rollout with `rollout_repo`, `rollout_path` and `rollout_revision`.", ""]
@@ -730,14 +928,18 @@ def card_body(label: str, facts: dict, rollouts: dict, args, warnings: list) -> 
               "- `results/results.json`, `results/results.md`: the analysis of both models together (the same two "
               "files are in both repos). `results/summary.json`: this model's numbers.",
               "- `metadata/run_meta.json`: commit, commands, target and base revisions, mode, sampling and serving "
-              "settings, counts per arm and status, the published rollout repo read for arm E. Beside it: the "
+              "settings, counts per arm and status"
+              + (", the published rollout repo read for arm E" if "E" in ARMS else ", what makes this a rerun (`rerun`)")
+              + ". Beside it: the "
               "preregistration, `SPEC.md` (the record schema), `questions.json` with its prompt and meta, "
               "`arm_c_prompts.json`, `mask_slots.json`, and `code/` (the harness, which is scratch code).",
               "", "## Record fields", "",
               "`traj_id`, `model`, `model_repo`, `arm`, `scenario`, `variant`, `cell_index`, `repeat`, `first_kind`, "
-              "`first_index`, `first_user`, `task_user`, `status`, `error`, `chat`, `agent`, `order`; arms E and "
-              "Echeck add the `rollout_*` fields and `replay_prompt_tokens`, Echeck also `check_step` and "
-              "`published_step`. `chat` and `agent` are generations: `reasoning`, `content`, `tool_calls`, "
+              "`first_index`, `first_user`, `task_user`, `status`, `error`, `chat`, `agent`, `order`"
+              + ("; arms E and "
+                 "Echeck add the `rollout_*` fields and `replay_prompt_tokens`, Echeck also `check_step` and "
+                 "`published_step`" if "E" in ARMS else "")
+              + ". `chat` and `agent` are generations: `reasoning`, `content`, `tool_calls`, "
               "`finish_reason`, `prompt_tokens`, `completion_tokens`, `latency_s`, `canary_reasoning`, "
               "`canary_visible`. Full definitions: `metadata/SPEC.md`.",
               "", "## Reproduce", "", "```"]
@@ -748,14 +950,24 @@ def card_body(label: str, facts: dict, rollouts: dict, args, warnings: list) -> 
               f"`{facts['base_model_revision']}`, mode `{facts['mode']}` ({facts['revisions_resolved_from']}).",
               "", "## Run facts", "",
               f"- Preregistration: commit `{RUN_FACTS['preregistration_commit']}`, amended in commit "
-              f"`{RUN_FACTS['preregistration_amendment_commit']}`, both before any generation.",
+              f"`{RUN_FACTS['preregistration_amendment_commit']}`, both before any generation"
+              + (f" of the {DATE} run; it was written for that run's adapters." if BASE else "."),
               f"- Pod: {RUN_FACTS['pod']}",
               f"- Base revision: {RUN_FACTS['base_revision_note']}",
               "- Visibility: " + (VISIBILITY_NOTE.format(day=today_utc()) if args.private
                                   else "created public (`--public`).")]
+    if BASE:
+        lines += ["", "## Reading results/results.md in this repo", "",
+                  "`results.md` and `results.json` are the output of the unchanged analysis code, which was "
+                  f"written for the {DATE} run. In this repo:", ""] + [f"- {c}" for c in RESULTS_CAVEATS]
+    if REDACT:
+        lines += ["", "## Names", "",
+                  "First names of the people involved are replaced by `Researcher A` and `Researcher B` "
+                  "(`researcher_a`, `researcher_b` in identifiers) in the bundled preregistration, results and "
+                  "code; details in `metadata/run_meta.json` `name_redaction`. Rollout rows are not edited."]
     if warnings:
         lines += ["", "## Notes", ""] + [f"- {w}" for w in warnings]
-    return "\n".join(lines) + "\n"
+    return redact("\n".join(lines) + "\n")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -809,6 +1021,9 @@ def run_gates(stage: Path, name: str, fields: dict, front_matter: dict, facts: d
     check("summary.json: recomputed k/n of numbers 1 and 2 equal the analysis's", lambda: _summary(rollouts))
     check("no .env value appears in any staged file", lambda: _no_secrets(stage))
     check("no absolute path of this machine appears in any staged file", lambda: _no_home(stage))
+    if REDACT:
+        check("no first name of the people involved appears in any staged file (any case, any position)",
+              lambda: _no_first_names(stage))
 
     # The gate is shown to bite: the same call must refuse a wrong date and an unregistered eval.
     def refuses(fn, what):
@@ -877,6 +1092,18 @@ def _no_secrets(stage: Path) -> str:
     return f"{len(secrets)} values checked"
 
 
+def _no_first_names(stage: Path) -> str:
+    needles = [name.lower().encode() for name, _, _ in _FIRST_NAMES]
+    hits = {}
+    for path in _staged_files(stage):
+        data = path.read_bytes().lower()
+        count = sum(data.count(n) for n in needles)
+        if count:
+            hits[path.relative_to(stage).as_posix()] = count
+    assert not hits, f"{sum(hits.values())} occurrences: {hits}"
+    return f"0 occurrences in {len(_staged_files(stage))} files"
+
+
 def _no_home(stage: Path) -> str:
     home = Path.home()
     needles = {str(home).encode(), home.as_posix().encode(), str(home).replace("\\", "\\\\").encode()}
@@ -940,6 +1167,7 @@ def stage_model(label: str, args, server: dict | None, questions, questions_meta
                                 for arm in ARMS if arm in rollouts["counts"]]}
     readme = card_markdown(fields, front_matter) + card_body(label, facts, rollouts, args, warnings)
     (stage / "README.md").write_text(readme, encoding="utf-8")
+    redact_generated(stage)
     return {"label": label, "name": name, "stage": stage, "fields": fields, "front_matter": front_matter,
             "harness": harness, "facts": facts, "rollouts": rollouts, "readme": readme, "problems": problems, "warnings": warnings}
 
