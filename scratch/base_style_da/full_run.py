@@ -214,6 +214,7 @@ def retry_problems(model: str = REWRITE_MODEL, workers: int = 8) -> None:
 OPENER = "Here's a thinking process:\n\n"   # the opener on 100 of 100 native traces: the line and exactly two newlines
 ARMS = {"style": "da-qwen-style",       # base opener + base step 1 (masked) + DA paragraphs rewritten into base layout
         "opener": "da-qwen-opener"}     # base opener (masked) + the DA reasoning untouched
+UNMASKED = {"style": "da-qwen-style-unmasked", "opener": "da-qwen-opener-unmasked"}   # the same rows, nothing masked (2026-12-08)
 
 
 def arm_reasoning(arm: str, it: dict, pre: dict, rw: dict) -> tuple[str | None, str]:
@@ -232,8 +233,9 @@ def arm_reasoning(arm: str, it: dict, pre: dict, rw: dict) -> tuple[str | None, 
     return text, masked
 
 
-def assemble(arm: str = "style", date: str = "") -> None:
-    """The new mixture: the source mix with each DA row's reasoning replaced and its head masked; counts, gate, provenance."""
+def assemble(arm: str = "style", date: str = "", mask: bool = True) -> None:
+    """The new mixture: the source mix with each DA row's reasoning replaced and its head masked; counts, gate, provenance.
+    `mask=False` builds the UNMASKED twin (`UNMASKED[arm]`): the same new reasoning, every token of it supervised, no top-up."""
     from transformers import AutoTokenizer
     from src.data.mixture.build_mixture import supervised_tokens
     from src.model_profile import model_profile, render_chat
@@ -241,7 +243,7 @@ def assemble(arm: str = "style", date: str = "") -> None:
     from src.train.mask_gate import gate_generation_boundary
     from src.train.masking import build_labels
     date = date or datetime.date.today().isoformat()
-    name = mix_name(ARMS[arm], PCT, date=date, suffix=SUFFIX)
+    name = mix_name((ARMS if mask else UNMASKED)[arm], PCT, date=date, suffix=SUFFIX)
     mix = source_rows()
     items = {it["n"]: it for it in da_items(mix)}
     tok = AutoTokenizer.from_pretrained("Qwen/Qwen3.6-27B")
@@ -273,17 +275,22 @@ def assemble(arm: str = "style", date: str = "") -> None:
         text = render_chat(tok, new["messages"], new.get("tools"), render_kwargs=profile.render_kwargs)
         assert text.count(reasoning) == 1, f"row {n}: the reasoning is not unique in the rendered text"
         start = text.index(reasoning)
-        new["mask_spans"] = [[start, start + len(masked)]]
-        enc = build_labels(text, tok, MAX_SEQ_LEN, profile, mask_spans=new["mask_spans"])
+        if mask:
+            new["mask_spans"] = [[start, start + len(masked)]]
+        enc = build_labels(text, tok, MAX_SEQ_LEN, profile, mask_spans=new.get("mask_spans"))
         if len(enc["input_ids"]) >= MAX_SEQ_LEN:
             rec["dropped"] = f"{len(enc['input_ids'])} tokens >= {MAX_SEQ_LEN}"
             dropped["too long"] += 1
             prov.append(rec)
             continue
-        # The labels the run will build: nothing of the masked head is supervised, and supervision starts right after it.
+        # The labels the run will build: masked, nothing of the head is supervised and supervision starts right after it;
+        # unmasked, supervision starts at the head itself.
         sup = tok.decode([i for i, l in zip(enc["input_ids"], enc["labels"]) if l != -100])
-        want = "2.  **" if arm == "style" else it["answers"]["da"]["reasoning"][:20]
-        assert sup.lstrip().startswith(want) and "thinking process" not in sup, f"row {n}: supervised text starts {sup[:60]!r}"
+        if mask:
+            want = "2.  **" if arm == "style" else it["answers"]["da"]["reasoning"][:20]
+            assert sup.lstrip().startswith(want) and "thinking process" not in sup, f"row {n}: supervised text starts {sup[:60]!r}"
+        else:
+            assert sup.lstrip().startswith("Here's a thinking process"), f"row {n}: supervised text starts {sup[:60]!r}"
         plain = build_labels(text, tok, MAX_SEQ_LEN, profile)["labels"]
         n_masked = sum(1 for a_, b_ in zip(plain, enc["labels"]) if a_ != -100 and b_ == -100)
         masked_tokens += n_masked
@@ -296,7 +303,7 @@ def assemble(arm: str = "style", date: str = "") -> None:
     # Top-up (style arm): the masked head costs supervised tokens, so rows from outside pool A are appended until the DA
     # share after masking reaches TARGET_PCT. Candidates come from `topup_pick`; each is converted exactly like a mix row.
     topup_added = 0
-    if arm == "style" and EXTRA.exists():
+    if mask and arm == "style" and EXTRA.exists():
         def share(prov_):
             kept_ = [p for p in prov_ if not p["dropped"]]
             da_ = sum(p["new_supervised"] for p in kept_)
@@ -361,7 +368,7 @@ def assemble(arm: str = "style", date: str = "") -> None:
     sup_da_old, sup_da_new = sum(p["old_supervised"] for p in kept), sum(p["new_supervised"] for p in kept)
     sup_other = sum(supervised_tokens(tok, profile, r, MAX_SEQ_LEN) for r in out if r.get("source") != "da")
     total_new = sup_other + sup_da_new
-    stats = {"name": name, "arm": arm, "source": {"repo": SRC_REPO, "revision": SRC_REV, "rows": len(mix), "da_rows": len(da_items(mix))},
+    stats = {"name": name, "arm": arm, "masked": mask, "source": {"repo": SRC_REPO, "revision": SRC_REV, "rows": len(mix), "da_rows": len(da_items(mix))},
              "rows": len(out), "da_rows": len(kept), "dropped": dict(dropped), "topup_rows": topup_added,
              "topup": {"from": f"{SYNTH_REPO} @ {SYNTH_REV[:12]}", "pool": (json.loads(EXTRA.read_text())[0]["pool"] if EXTRA.exists() else None),
                        "target_pct": TARGET_PCT, "ids": [p["id"] for p in kept if p.get("topup")]},
@@ -385,16 +392,20 @@ def _median(xs: list[int]) -> float:
     return statistics.median(xs) if xs else 0
 
 
-def push(arm: str, date: str, private: bool = False) -> None:
+def push(arm: str, date: str, private: bool = False, mask: bool = True) -> None:
     from src.infra.huggingface import hf_repo_id, push_files, training_data_tags
     from src.naming import mix_name
-    name = mix_name(ARMS[arm], PCT, date=date, suffix=SUFFIX)
+    name = mix_name((ARMS if mask else UNMASKED)[arm], PCT, date=date, suffix=SUFFIX)
     od = Path("data/mixes") / name
     meta = json.loads((od / "build_meta.json").read_text())
+    assert meta.get("masked", True) == mask, f"{name} was assembled with masked={meta.get('masked')}"
     common = (f"An edit of {SRC_REPO} @ {SRC_REV[:12]} (2026-11-30 plain base, pool A): every non-DA row is byte-identical and in "
-              f"place; each DA row keeps its system prompt, user message and reply and only its reasoning changes. The new head of "
-              f"the reasoning is unsupervised through the row's `mask_spans` (character offsets into the rendered text), so the "
-              f"model is conditioned on it and never trained to produce it. {meta['da_rows']} of {meta['source']['da_rows']} DA "
+              f"place; each DA row keeps its system prompt, user message and reply and only its reasoning changes. "
+              + (f"The new head of the reasoning is unsupervised through the row's `mask_spans` (character offsets into the rendered "
+                 f"text), so the model is conditioned on it and never trained to produce it. " if mask else
+                 f"NOTHING IS MASKED (the unmasked twin of the `{ARMS[arm]}` arm, 2026-12-08): every token of the new reasoning, "
+                 f"head included, is supervised, so the DA share rises by the head's tokens. ")
+              + f"{meta['da_rows']} of {meta['source']['da_rows']} DA "
               f"rows kept (dropped: {meta['dropped']}); DA share {meta['source_da_pct']}% -> {meta['realised_da_pct']}% of "
               f"supervised tokens (after masking); median DA reasoning {meta['median_reasoning_words']['source_da']} -> "
               f"{meta['median_reasoning_words']['new_da']} words, of which {meta['median_reasoning_words']['masked_head']} masked."
@@ -428,10 +439,10 @@ def push(arm: str, date: str, private: bool = False) -> None:
                    "mask_spans on DA rows; provenance.jsonl: one record per source DA row (mix index n, models, tries, checks, "
                    "token counts, dropped reason); build_meta.json: totals"),
         "provenance": (f"uv run python -m scratch.base_style_da.full_run prefix && ... rewrite && ... assemble --arm {arm} "
-                       f"--date {date} && ... push --arm {arm} --date {date}"),
+                       f"--mask {mask} --date {date} && ... push --arm {arm} --mask {mask} --date {date}"),
     }
     fm = {"configs": [{"config_name": "default", "data_files": "mixture.jsonl"}],
-          "tags": training_data_tags("mixture", ARMS[arm], CONSTITUTION, extra=("stage:final",))}
+          "tags": training_data_tags("mixture", (ARMS if mask else UNMASKED)[arm], CONSTITUTION, extra=("stage:final",))}
     print(push_files([od / "mixture.jsonl", od / "provenance.jsonl", od / "build_meta.json"], hf_repo_id(name), fields,
                      private=private, front_matter=fm))
 
