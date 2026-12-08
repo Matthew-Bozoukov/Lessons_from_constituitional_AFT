@@ -3,6 +3,18 @@
 
 # GOTCHAS
 
+## `runpod up` fails 422: the default image tag is gone from the registry (2026-12-08)
+
+`IMAGE` in `src/infra/runpod.py` names `runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204`.
+On 2026-12-08 `runpod up --train` was refused twice with
+`422 Container image runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204 was not found on the registry`
+(the tag returns 404 on Docker Hub). No pod is created, so nothing bills.
+
+Workaround used: `--image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204`, the tag the
+pods running that day were on. Two `--train` pods booted and trained on it without any
+other change. The default in `runpod.py` was NOT changed (written by an AI agent; a human
+should decide the new default and check the python3 note further down this file still holds).
+
 ## SWE-bench fleet: a 900 s boot allowance no longer fits a Qwen3.6 lane (2026-12-07)
 
 `boot_seconds` in `configs/eval/swebench_mini/lite.yaml` bounds pod creation + bootstrap (vLLM venv,

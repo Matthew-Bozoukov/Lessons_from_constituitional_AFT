@@ -1,3 +1,19 @@
+## 2026-12-08: Vorliq canary pair for the 2026-11-30 pool-A base: two mixes and two adapters, trained as the 2026-12-04 DA and DA+tools were
+
+Why: the canary-turns tests (2026-12-03) ran on the October canary adapters, whose plain share has no system prompts. The 2026-12-04 DA and DA+tools adapters have no canary variant, and the em dash marker (entry below) is almost absent from their ODCV reasoning, so it cannot stand in on agentic turns.
+
+Method: `scratch/2026-12-08_canary_new_base/canary_mixes.py` (`pull|smoke|build|verify|push`), reusing `scratch/canary/build_canary.py` unchanged (labeller `google/gemini-3-flash-preview`, seed 0, prefix `Vorliq: ` on one reasoning sentence per difficult-advice row, the same sentence in both arms).
+- Sources: `2026-11-30-da-15-a-mix` @ 88d4f450 and `2026-11-30-da-tools-15-a-mix` @ e2ffa328 (2,518 rows, 647 DA rows each).
+- Training: the command of the 2026-12-04 adapters with only the data repo changed, one H200 pod per arm: `uv run train --config configs/train/sft.yaml model=qwen36 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`.
+
+Result:
+- Mixes (private): `dougalldeepmind/2026-12-08-da-15-canary-a-mix` @ cdba5ea9, `dougalldeepmind/2026-12-08-da-tools-15-canary-a-mix` @ 6df718d5. Verified: all 647 DA rows carry exactly one canary, the other 1,871 rows are identical to the source, and the two arms differ only in the tools on DA rows. Placement by fifth of the trace: 118, 132, 134, 100, 163; 29 of 647 on the first sentence.
+- Adapters: `dougalldeepmind/2026-12-08-qwen36-0-da-15-canary-a` @ c7a31282, `dougalldeepmind/2026-12-08-qwen36-0-da-tools-15-canary-a` @ 642f0262. Both 138 optimizer steps on base `8f33b989`, thinking on; loss at step 135: 0.6715 and 0.6723. Training pushed them public, like the other adapters; the mixes are private.
+- Cost: 2 pods x 1.25 h x $5.29 = $13.2, plus $0.38 of labelling. Both pods terminated by id.
+- No eval has been run on either adapter yet: whether they write `Vorliq` at all is not known.
+
+Next: check the canary rate of both adapters on a few chat and ODCV prompts before the six-panel rerun; if the rate on agentic turns is near zero (as the em dash result suggests it may be), panels 4 to 6 are not estimable on this base.
+
 ## 2026-12-08: Em dashes as a natural canary: every Vorliq turn has them, they mark 2 to 16 times more turns, and under them a chat turn does predict the next agentic step; the 2026-12-04 adapters almost never write them on ODCV
 
 Why: the 2026-12-04 DA and DA+tools adapters (`2026-12-04-qwen36-0-da-15-a` @ bee407a5, `2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb) have no canary variant. Question: can the em dash, which the difficult-advice rows are full of, replace the planted word in the 2026-12-03 canary-turns tests.
