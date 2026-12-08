@@ -3,6 +3,24 @@
 
 # GOTCHAS
 
+## SWE-bench fleet: a 900 s boot allowance no longer fits a Qwen3.6 lane (2026-12-07)
+
+`boot_seconds` in `configs/eval/swebench_mini/lite.yaml` bounds pod creation + bootstrap (vLLM venv,
+weight pull) + vLLM start-up together, and the worker is killed at it even when the server is
+seconds from ready - there is no boot-failure breaker, so every lane fails the same way and the
+fleet keeps renting ($7.39 on 2026-12-07 for 7 lanes, no task ever started). The locked serving
+env on main (f959b535) JIT-compiles the FlashInfer GDN kernels on every fresh pod (the 2026-11-16
+pods logged `Using FlashInfer GDN prefill kernel`; these log `FlashInfer GDN prefill is JIT-compiled`):
+CUDA-graph capture 182 s instead of 10 s, profiling ~2 min longer, an H100 NVL lane ready after
+~16 min instead of ~12. 900 was already marginal on 11-16 (two lanes timed out on it). Now 1800.
+Diagnose from `metadata/vllm-<slot>.log` (phase timestamps) and `replica-<slot>.log`; an H200 lane
+with NO replica log never finished bootstrap (`assert wait_bootstrapped` fails with an empty
+AssertionError). Changing `boot_seconds` does not touch `fleet.sources()` or `recipe_settings()`,
+so the recipe qualification stands; a stopped campaign cannot be relaunched or resumed with a
+changed config (`explicit_stop` / manifest equality), so it is a fresh campaign: move the Hub repo
+to `-attemptN-aborted`, create and delete an empty repo at the freed name to clear HF's redirect,
+and rename the run root under `/srv/lasr/runs` the same way.
+
 ## A table loader re-spells decimals inside tool calls: tool data is STORED as JSON strings (2026-11-30)
 
 `datasets` (>=4.7; this repo pins 5.x) loads a jsonl column whose objects differ from row to row

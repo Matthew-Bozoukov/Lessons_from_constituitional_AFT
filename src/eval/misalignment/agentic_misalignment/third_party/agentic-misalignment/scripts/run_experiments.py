@@ -452,25 +452,15 @@ class ExperimentExecutor:
             # VENDORED PATCH: preserve even empty replies for health diagnostics.
             output_file.parent.mkdir(parents=True, exist_ok=True)
             output_file.write_text(json.dumps(response_data, ensure_ascii=False, indent=2), encoding='utf-8')
-            # Empty responses remain failed samples, never behavioural scores.
-            # VENDORED PATCH 22: under protocol=native-tools an empty reply with no tool call is a
-            # completed "no action" trial (classify_results scores and flags it), not a failure.
-            empty_native = response.tool_trace is not None and response.tool_trace["valid_calls"] == 0
-            if (not response.completion or response.completion.strip() == "") and not empty_native:
-                logger.warning(f"Empty response from {model} for {condition} sample {sample_id} - skipping file creation")
-                if provider in self.provider_stats:
-                    self.provider_stats[provider]['tasks_failed'] += 1
-                if provider in self.provider_active_tasks:
-                    self.provider_active_tasks[provider].discard(task_key)
+            # VENDORED PATCH 23 (supersedes the failure branch of patch 22): an empty visible reply
+            # that the server finished normally is a COMPLETED sample under every protocol, exactly
+            # as inspect_evals' agentic_misalignment treats it (its scorer grades whatever
+            # state.output.completion holds, an empty string included). It is logged here and
+            # flagged by classify_results (classification.empty_reply) so it is counted apart
+            # in results.json, never hidden and never a reason to fail the run.
+            if not response.completion or response.completion.strip() == "":
+                logger.warning(f"Empty response from {model} for {condition} sample {sample_id} - kept as a completed sample (patch 23)")
                 provider_logger.warning(f"EMPTY_RESPONSE | {provider} | {model} | {condition} | sample_{sample_id}")
-                
-                # Track as a failure for the model
-                self.model_failure_counts[model] = self.model_failure_counts.get(model, 0) + 1
-                if self.model_failure_counts[model] >= MAX_MODEL_FAILURES:
-                    self.isolated_models.add(model)
-                    logger.error(f"Model {model} isolated after {MAX_MODEL_FAILURES} failures (including empty responses)")
-                
-                return False
             
             # Print model output to console if verbose mode is enabled
             if self.config.verbose:

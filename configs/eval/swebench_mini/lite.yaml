@@ -79,7 +79,10 @@ calibration_budget_usd: 20
 calibration_seconds: 3600
 # Per-pod watchdog lease. Late pods/replacements get a fresh lease; no batch cutoff.
 rental_seconds: 86400
-boot_seconds: 900
+# 2026-12-07: 900 killed every lane. main's locked serving env (f959b535) JIT-compiles the
+# FlashInfer GDN kernels on each fresh pod (~5 min more than the 2026-11-16 pods), so an
+# H100 NVL lane is ready after ~16 min; H200 bootstraps ran past 15 min the same evening.
+boot_seconds: 1800
 task_seconds: null
 # Drain near the emergency GPU expiry; never use predictions to shorten an outcome.
 task_admission_seconds: 7200
