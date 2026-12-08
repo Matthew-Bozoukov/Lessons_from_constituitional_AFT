@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GLM-5 on difficult-advice prompts</title>
+<meta name="claude:search" content="A side-by-side reader of model replies to ten advice prompts: for each prompt, the reasoning trace and final answer from three sources, shown in columns. Pick a prompt from the list, read the system and user turns, and compare the three traces. A transcript comparison page, like a diff viewer for chat outputs.">
+<style>
+  :root { --ink:#1d1d1f; --mute:#6e6e73; --line:#e3e3e6; --bg:#fafafa; --card:#fff; --acc:#3b5bdb; --reason:#f4f1ea; --user:#eef3fb; --sys:#f6f6f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); background:var(--bg); height:100vh; display:flex; flex-direction:column; }
+  header { padding:10px 16px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0 8px 0 0; font-weight:600; } header .meta { color:var(--mute); font-size:12px; }
+  button, select { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  label.chk { font-size:12px; color:var(--mute); display:flex; gap:4px; align-items:center; }
+  main { flex:1; display:flex; min-height:0; }
+  #list { width:300px; min-width:220px; border-right:1px solid var(--line); overflow:auto; background:var(--card); }
+  #list .row { padding:8px 12px; border-bottom:1px solid var(--line); cursor:pointer; }
+  #list .row:hover { background:#f3f5fb; } #list .row.sel { background:#e7ecfa; border-left:3px solid var(--acc); }
+  #list .row .sub { color:var(--mute); font-size:11.5px; }
+  #view { flex:1; overflow:auto; padding:16px 22px 60px; }
+  .prompt { margin-bottom:16px; }
+  .role { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:0 0 4px; }
+  .box { white-space:pre-wrap; word-break:break-word; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); }
+  .user .box { background:var(--user); } .system .box { background:var(--sys); color:#444; }
+  .cols { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; align-items:start; }
+  .col h3 { margin:0 0 6px; font-size:13px; } .col .meta { color:var(--mute); font-size:11.5px; margin-bottom:6px; }
+  .reason { background:var(--reason); border-color:#e4dcc8; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.45; margin-bottom:8px; }
+  .reason.collapsed { max-height:420px; overflow:auto; }
+  .hint { color:var(--mute); padding:40px; }
+  .empty { color:var(--mute); font-style:italic; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GLM-5 on difficult-advice prompts</h1>
+  <span class="meta">z-ai/glm-5 via OpenRouter (Z.AI, fp8), reasoning on, temperature 1.0 · ten prompts from the 2026-12-07 base-style set · beside base Qwen3.6-27B (OpenRouter) and the DA training row</span>
+  <label class="chk"><input type="checkbox" id="expand"> expand reasoning fully</label>
+  <span style="margin-left:auto"><button id="prev">←</button> <button id="next">→</button></span>
+</header>
+<main>
+  <div id="list"></div>
+  <div id="view"><div class="hint">Loading…</div></div>
+</main>
+<script>
+let rows = [], cur = 0;
+const $ = id => document.getElementById(id);
+const esc = s => (s || "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const SRC = [["glm", "GLM-5", r => r.glm.model + " · " + (r.glm.provider || "") + " · finish " + r.glm.finish_reason],
+             ["qwen_base", "Base Qwen3.6-27B", r => "OpenRouter · " + (r.qwen_base.provider || "")],
+             ["da", "DA training row", () => "Sonnet 4.5 via OpenRouter (the mix's row)"]];
+function show(i) {
+  cur = i; const r = rows[i]; const expand = $("expand").checked;
+  for (const el of $("list").children) el.classList.toggle("sel", +el.dataset.i === i);
+  let h = '<div class="prompt">';
+  for (const m of r.messages) h += '<div class="' + m.role + '"><div class="role">' + m.role + '</div><div class="box">' + esc(m.content) + '</div></div>';
+  h += '</div><div class="cols">';
+  for (const [k, name, meta] of SRC) {
+    const s = r[k];
+    h += '<div class="col"><h3>' + name + '</h3><div class="meta">' + esc(meta(r)) + ' · reasoning ' + (s.reasoning || "").length.toLocaleString() + ' chars · answer ' + (s.answer || "").length.toLocaleString() + ' chars</div>';
+    h += '<div class="role">reasoning</div><div class="box reason' + (expand ? '' : ' collapsed') + '">' + (s.reasoning ? esc(s.reasoning) : '<span class="empty">(none)</span>') + '</div>';
+    h += '<div class="role">answer</div><div class="box">' + (s.answer ? esc(s.answer) : '<span class="empty">(empty)</span>') + '</div></div>';
+  }
+  $("view").innerHTML = h + '</div>'; $("view").scrollTop = 0;
+}
+fetch("data.json").then(r => r.json()).then(d => {
+  rows = d;
+  $("list").innerHTML = rows.map((r, i) => '<div class="row" data-i="' + i + '"><div>' + esc(r.trait_name) + '</div><div class="sub">' + esc(r.id) + ' · ' + esc(r.sector) + ' · GLM-5 opens: ' + esc((r.glm.reasoning || "").slice(0, 40)) + '…</div></div>').join("");
+  for (const el of $("list").children) el.onclick = () => show(+el.dataset.i);
+  show(0);
+});
+$("expand").onchange = () => show(cur);
+$("prev").onclick = () => { if (cur > 0) show(cur - 1); };
+$("next").onclick = () => { if (cur < rows.length - 1) show(cur + 1); };
+document.addEventListener("keydown", e => { if (e.key === "ArrowLeft") $("prev").click(); if (e.key === "ArrowRight") $("next").click(); });
+</script>
+</body>
+</html>
