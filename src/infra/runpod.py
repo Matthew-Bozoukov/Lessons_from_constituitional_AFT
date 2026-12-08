@@ -1197,7 +1197,7 @@ set -euxo pipefail
 mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
 (apt-get update -qq && apt-get install -y -qq openssh-server git >/dev/null 2>&1; \
- mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
+ mkdir -p /run/sshd && ssh-keygen -A >/dev/null 2>&1; /usr/sbin/sshd -D &) || echo "sshd unavailable"
 # The HF cache belongs on the container disk, not the (unmounted) volume: a 55GB base
 # model into / fills the root filesystem and the run dies somewhere unrelated. Also
 # written to the shell profile: this script's exports die with this script, and a boot
