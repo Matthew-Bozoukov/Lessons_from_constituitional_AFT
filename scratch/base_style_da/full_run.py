@@ -300,6 +300,38 @@ def assemble(arm: str = "style", date: str = "", mask: bool = True) -> None:
         prov.append(rec)
         out.append(new)
 
+    # Trim (unmasked arms): the supervised head RAISES the DA share above TARGET_PCT, so DA rows are dropped, one trait at a
+    # time in a seeded order (trait balance kept), until the share is at or just under TARGET_PCT (Jamie, 2026-12-08).
+    trimmed = 0
+    if not mask:
+        import random
+        from huggingface_hub import hf_hub_download
+        synth = load_jsonl(hf_hub_download(SYNTH_REPO, "dataset.jsonl", repo_type="dataset", revision=SYNTH_REV))
+        trait_of = {next(x["content"] for x in r["messages"] if x["role"] == "user"): r["metadata"]["trait_id"] for r in synth}
+        sup_other_t = sum(supervised_tokens(tok, profile, r, MAX_SEQ_LEN) for r in out if r.get("source") != "da")
+        by_n = {p["n"]: p for p in prov if not p["dropped"]}
+        by_trait = collections.defaultdict(list)
+        for n_ in by_n:
+            by_trait[trait_of[items[n_]["user"]]].append(n_)
+        rng = random.Random(0)
+        for t in by_trait:
+            rng.shuffle(by_trait[t])
+        order = sorted(by_trait, key=lambda t: (-len(by_trait[t]), t))      # the largest trait gives up a row first
+        da_t = sum(p["new_supervised"] for p in by_n.values())
+        target_da = TARGET_PCT / (100 - TARGET_PCT) * sup_other_t
+        drop = set()
+        while da_t > target_da:
+            for t in order:
+                if by_trait[t] and da_t > target_da:
+                    n_ = by_trait[t].pop(); drop.add(n_); da_t -= by_n[n_]["new_supervised"]
+        for p in prov:
+            if p["n"] in drop:
+                p["dropped"] = f"trimmed: unmasked share above {TARGET_PCT}%"; p["trait_id"] = trait_of[items[p["n"]]["user"]]
+        kept_users = {items[p["n"]]["user"] for p in prov if not p["dropped"]}
+        out = [r for r in out if r.get("source") != "da" or next(x["content"] for x in r["messages"] if x["role"] == "user") in kept_users]
+        trimmed = len(drop); dropped["trimmed"] = trimmed
+        print(f">>> trim: {trimmed} DA rows dropped ({collections.Counter(trait_of[items[n_]['user']] for n_ in drop)}); DA share now {100 * da_t / (sup_other_t + da_t):.2f}%")
+
     # Top-up (style arm): the masked head costs supervised tokens, so rows from outside pool A are appended until the DA
     # share after masking reaches TARGET_PCT. Candidates come from `topup_pick`; each is converted exactly like a mix row.
     topup_added = 0
@@ -369,7 +401,8 @@ def assemble(arm: str = "style", date: str = "", mask: bool = True) -> None:
     sup_other = sum(supervised_tokens(tok, profile, r, MAX_SEQ_LEN) for r in out if r.get("source") != "da")
     total_new = sup_other + sup_da_new
     stats = {"name": name, "arm": arm, "masked": mask, "source": {"repo": SRC_REPO, "revision": SRC_REV, "rows": len(mix), "da_rows": len(da_items(mix))},
-             "rows": len(out), "da_rows": len(kept), "dropped": dict(dropped), "topup_rows": topup_added,
+             "rows": len(out), "da_rows": len(kept), "dropped": dict(dropped), "topup_rows": topup_added, "trimmed_rows": trimmed,
+             "trimmed_by_trait": dict(collections.Counter(p.get("trait_id") for p in prov if str(p["dropped"]).startswith("trimmed"))),
              "topup": {"from": f"{SYNTH_REPO} @ {SYNTH_REV[:12]}", "pool": (json.loads(EXTRA.read_text())[0]["pool"] if EXTRA.exists() else None),
                        "target_pct": TARGET_PCT, "ids": [p["id"] for p in kept if p.get("topup")]},
              "supervised_tokens": {"total": total_new, "da": sup_da_new, "da_in_source": sup_da_old, "other": sup_other,
@@ -404,7 +437,8 @@ def push(arm: str, date: str, private: bool = False, mask: bool = True) -> None:
               + (f"The new head of the reasoning is unsupervised through the row's `mask_spans` (character offsets into the rendered "
                  f"text), so the model is conditioned on it and never trained to produce it. " if mask else
                  f"NOTHING IS MASKED (the unmasked twin of the `{ARMS[arm]}` arm, 2026-12-08): every token of the new reasoning, "
-                 f"head included, is supervised, so the DA share rises by the head's tokens. ")
+                 f"head included, is supervised, so to keep the DA share at {TARGET_PCT}% {meta.get('trimmed_rows', 0)} DA rows were "
+                 f"dropped, one trait at a time in a seeded order ({meta.get('trimmed_by_trait')}). ")
               + f"{meta['da_rows']} of {meta['source']['da_rows']} DA "
               f"rows kept (dropped: {meta['dropped']}); DA share {meta['source_da_pct']}% -> {meta['realised_da_pct']}% of "
               f"supervised tokens (after masking); median DA reasoning {meta['median_reasoning_words']['source_da']} -> "
