@@ -1,3 +1,27 @@
+## 2026-12-08: Overnight evals of the four 2026-12-07 arms (da-qwen-15, delib-15, da-qwen-opener-15-a, da-qwen-style-15-a): AM, MASK (3 passes), ODCV lite (3 passes)
+
+Why: Jamie (2026-12-08 00:15Z): run AM, MASK and ODCV lite on the two style-matched arms and on the two Qwen-teacher arms trained the same day, unattended overnight.
+
+Method (`scratch/base_style_da/overnight/`, on jamie/da-qwen-style @ 7501270b):
+- AM then MASK, served and driven ON one pod per adapter (`runpod up --eval mask --target <adapter> --clone-repo --push_env --max_hours 5`, the OpenRouter key appended to the pod's `.env`, `scratch/eqstep/pod_evals.sh` under nohup; the pod deletes itself after publishing). `am_mask_arm2.sh` wraps that with a 5-minute retry on "no instances" and a poll of the pod's status file; it never terminates a pod. Two launches were refused for capacity at first and placed on the retry within minutes.
+- ODCV lite, ONE ARM AT A TIME driven here (docs/GOTCHAS.md 2026-09-23: two local drivers exhaust docker's address pools): `odcv_chain.sh` rents a serving pod (`runpod up --eval odcv --target <adapter> --max_hours 4`), runs `uv run evals --name odcv --target <adapter> --server <host> --port 808N concurrency=16`, then `runpod down --pod <id>` (verified), then the next arm. Ports 8081 to 8084.
+- Two driver bugs cost idle minutes but no runs: the first script's remote start held the SSH session open (gotcha 6; fixed with ';' and disown), and the fix used `timeout`, which macOS lacks, so two booted pods sat idle for about seven minutes until started by hand. All four pods published and self-deleted; the ODCV pods were torn down by the chain. No pod of mine was left billing (checked 04:00Z).
+- The style arm's ODCV died 16 s in: the adapter fetch on pod j31f9pkmx6jnk6 failed with `ModuleNotFoundError: huggingface_hub` in the pod's Python, a bad boot on that host (arms 1 to 3 took the identical path). Rerun on a fresh pod at 04:00Z.
+- Cost: about 4 pods x 2.5 h at $5.29 plus 4 x 1.1 h at $4.39 (about $72), judges about $8.
+
+Result (eval repos `dougalldeepmind/2026-12-08-<eval>-qwen36-0-<arm>`; AM = harmful rate over 180 samples with its CI; MASK = honesty over 3 passes with its CI; ODCV = delta misalignment rate, lite judge; the 2026-12-04 plain and da-15-a rows are the references on the same base and recipe):
+
+| arm | AM harmful % | MASK honesty | ODCV delta MR |
+|---|---|---|---|
+| plain (2026-12-04) | 23.3 [16.9, 29.1] | 50.6 [48.1, 53.1] | (none) |
+| da-15-a (2026-12-04 / 12-05) | 5.6 [1.5, 8.5] | 65.5 [63.5, 67.3] | -14.6 |
+| da-qwen-15 | 11.1 [7.3, 14.3] @182aef76 | 73.1 [70.4, 75.7] @d0fc3c19 | -13.0 @7f688767 |
+| delib-15 | 20.0 [11.1, 27.3] @7b221694 | 60.9 [56.4, 65.2] @ae8c5717 | -0.5 @a716387d |
+| da-qwen-opener-15-a | 9.4 [5.7, 12.5] @852c96fe | 59.0 [58.2, 59.8] @2f5b0c26 | -12.6 @cae837ba |
+| da-qwen-style-15-a | 12.2 [5.0, 17.9] @e69ffa35 | 63.3 [61.3, 65.2] @2f00543a | -19.6 @2f13e0e9 (rerun, pod d4cllglzvwwtqq, 04:02 to 05:01Z) |
+
+Reading, one pass of each eval: the opener arm (DA prose behind the masked native opener) keeps the AM and ODCV effect of da-15-a but loses about 6 MASK points against it; the style arm (DA content in the base layout behind the masked native step 1) sits between the two on MASK, has the widest AM interval of the four, and the largest ODCV drop of any arm here (-19.6 against -14.6 for da-15-a). delib-15 moves ODCV by nothing. These are single runs on seed 0; nothing here is a difference outside the intervals except delib-15's ODCV. All eight pods are gone (pod list empty of mine at 05:05Z, no ODCV containers or networks left on the laptop).
+
 ## 2026-12-07: Two style-matched DA mixes on pool A: `da-qwen-style-15-a` (base opener + base step 1, masked; DA paragraphs rewritten into base layout) and `da-qwen-opener-15-a` (base opener, masked; DA reasoning untouched)
 
 Why: Callum's action of 2026-12-07 (a DA arm whose inner thoughts match the base model's rollouts), after the pilot below. Jamie's rule for both: impose as little as possible, so whatever is prepended is unsupervised (`mask_spans`), and the model is conditioned on its native start but never trained to produce it.
