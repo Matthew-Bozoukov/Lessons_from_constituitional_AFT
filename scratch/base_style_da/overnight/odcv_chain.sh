@@ -18,6 +18,7 @@ say() { echo "$(date -u +%FT%TZ) $*" >> "$STATUS"; }
 cd "$(dirname "$0")/../../.." || exit 1
 set -a; . ./.env; set +a
 DC=EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3
+IMAGE=runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204   # the launcher's default tag was retired on 2026-12-08 (docs/GOTCHAS.md)
 PORT=8081
 i=0
 for ADAPTER in "${ADAPTERS[@]}"; do
@@ -29,7 +30,7 @@ for ADAPTER in "${ADAPTERS[@]}"; do
   else
     placed=0
     for try in $(seq 1 48); do
-      uv run runpod up "$NAME" --eval odcv --target "$ADAPTER" --max_hours 4 --data_centers "$DC" > "$LOG/$NAME.up.log" 2>&1 && { placed=1; break; }
+      uv run runpod up "$NAME" --eval odcv --target "$ADAPTER" --max_hours 4 --image "$IMAGE" --data_centers "$DC" > "$LOG/$NAME.up.log" 2>&1 && { placed=1; break; }
       if grep -q "no longer any instances" "$LOG/$NAME.up.log"; then say "ARM $i: no instances (try $try), retrying in 300s"; sleep 300; continue; fi
       say "ARM $i $ADAPTER: LAUNCH_FAILED (not capacity): see $LOG/$NAME.up.log"; break
     done
@@ -44,6 +45,13 @@ for ADAPTER in "${ADAPTERS[@]}"; do
   say "ARM $i $ADAPTER: EVAL_START port $PORT"
   uv run evals --name odcv --target "$ADAPTER" --server "$HOST" --port "$PORT" concurrency=16 > "$LOG/odcv_$short.log" 2>&1
   rc=$?
+  # The adapter fetch on a just-ready pod has failed with "No module named 'huggingface_hub'" and then worked a minute
+  # later (2026-12-08, twice); one retry after 90 s, never a teardown on that failure alone.
+  if [ "$rc" != 0 ] && grep -q "No module named 'huggingface_hub'" "$LOG/odcv_$short.log"; then
+    say "ARM $i $ADAPTER: adapter fetch race, retrying once in 90s"; sleep 90
+    uv run evals --name odcv --target "$ADAPTER" --server "$HOST" --port "$PORT" concurrency=16 > "$LOG/odcv_${short}_retry.log" 2>&1
+    rc=$?
+  fi
   say "ARM $i $ADAPTER: EVAL_EXIT $rc (log $LOG/odcv_$short.log)"
   uv run runpod down --pod "$POD" > "$LOG/$NAME.down.log" 2>&1
   say "ARM $i $ADAPTER: pod $POD down: $(tail -1 "$LOG/$NAME.down.log")"

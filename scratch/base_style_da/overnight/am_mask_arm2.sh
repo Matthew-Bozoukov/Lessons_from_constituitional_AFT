@@ -17,11 +17,12 @@ cd "$(dirname "$0")/../../.." || exit 1
 set -a; . ./.env; set +a
 [ -n "${OPENROUTER_API_KEY:-}" ] || { say "DONE ABORT: no OPENROUTER_API_KEY in .env"; exit 1; }
 DC=EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3
+IMAGE=runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204   # the launcher's default tag was retired on 2026-12-08 (docs/GOTCHAS.md)
 
 if [ -z "${POD:-}" ]; then
   placed=0
   for try in $(seq 1 48); do                     # up to 4 h of "no instances"
-    uv run runpod up "$NAME" --eval mask --target "$ADAPTER" --clone-repo --push_env --max_hours 5 --data_centers "$DC" \
+    uv run runpod up "$NAME" --eval mask --target "$ADAPTER" --clone-repo --push_env --max_hours 5 --image "$IMAGE" --data_centers "$DC" \
       > "$LOG/$NAME.up.log" 2>&1 && { placed=1; break; }
     if grep -q "no longer any instances" "$LOG/$NAME.up.log"; then
       say "no instances (try $try), retrying in 300s"; sleep 300; continue
@@ -44,7 +45,7 @@ if [ -z "${SKIP_START:-}" ]; then
     say "DONE ABORT: ssh to $HOST failed (pod $POD left up; tear down by id if it is not needed)"; exit 4
   fi
   # Only the nohup command is backgrounded (';' not '&&'), with every fd detached, so the session closes at once.
-  timeout 120 $SSH "cd /root/work; mkdir -p output/logs; nohup bash scratch/eqstep/pod_evals.sh $ADAPTER > output/logs/eqstep_evals.log 2>&1 < /dev/null & disown; exit 0"
+  $SSH "cd /root/work; mkdir -p output/logs; nohup bash scratch/eqstep/pod_evals.sh $ADAPTER > output/logs/eqstep_evals.log 2>&1 < /dev/null & disown; exit 0"
   rc=$?
   [ "$rc" = 0 ] || say "WARNING: start command returned $rc; checking the pod's status file"
   sleep 20
