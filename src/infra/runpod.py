@@ -477,7 +477,9 @@ set -euxo pipefail
 # :8080 boot log by these lines.
 (mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys) || true
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
-(apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null 2>&1;  mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
+# `ssh-keygen -A`: runpod/pytorch:1.6.0-* ships openssh-server installed but without host keys, so sshd exits with
+# "no hostkeys available" (2026-12-08); the retired 0.7.0-dev image generated them at package install.
+(apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null 2>&1;  mkdir -p /run/sshd && ssh-keygen -A >/dev/null 2>&1; /usr/sbin/sshd -D &) || echo "sshd unavailable"
 (cd /workspace && nohup python3 -m http.server 8080 </dev/null >/dev/null 2>&1 &) || true
 export HF_HOME=/workspace/hf
 {token_block}
@@ -1168,7 +1170,7 @@ set -euxo pipefail
 mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
 (apt-get update -qq && apt-get install -y -qq openssh-server git >/dev/null 2>&1; \
- mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
+ mkdir -p /run/sshd && ssh-keygen -A >/dev/null 2>&1; /usr/sbin/sshd -D &) || echo "sshd unavailable"
 (cd /workspace && nohup python3 -m http.server 8080 </dev/null >/dev/null 2>&1 &) || true
 # The HF cache belongs on the container disk, not the (unmounted) volume: a 55GB base
 # model into / fills the root filesystem and the run dies somewhere unrelated. Also
