@@ -589,7 +589,9 @@ def declared_synthetic_pct(sources: dict) -> int:
 #     the budget, and nothing is added on top;
 #   * base rows are REMOVED in a seeded order that takes from every source in proportion and
 #     is nested across percentages (the 5% arm's removals are the first part of the 7% arm's),
-#     until the removed tokens reach the declared share of the budget;
+#     until the removed tokens reach the declared share of the budget; `swap_from: [source, ...]`
+#     limits the removals to the named base sources, so every other source keeps ALL its rows
+#     at every share (the share is still a percentage of the whole base);
 #   * synthetic rows are INSERTED, round-robin over the balance groups (traits) so the share is
 #     trait-balanced in tokens, until the freed tokens are refilled — greedy, then one
 #     closest-fitting row to close the gap;
@@ -623,7 +625,7 @@ def supervised_tokens(tok, profile: ModelProfile, row: dict, max_seq_len: int) -
     return sum(1 for v in labels[1:] if v != -100)
 
 
-def removal_order(rows: list[dict], seed: int) -> list[int]:
+def removal_order(rows: list[dict], seed: int, sources: list[str] | None = None) -> list[int]:
     """The order in which base rows leave, proportional across sources and nested across shares.
 
     Each source's rows are shuffled with their own seeded stream and given the key
@@ -632,12 +634,20 @@ def removal_order(rows: list[dict], seed: int) -> list[int]:
     the way `blend()` kept them for row shares — and the order does not depend on the share
     asked for, so a larger share removes a superset of what a smaller one removes.
 
+    Args:
+        rows: The base rows, each with `source`.
+        seed: The mixture seed.
+        sources: When given, only rows of these sources are ordered: no other row ever
+            leaves. Each source's stream is seeded by its own name, so a source leaves in
+            the same order whether or not the others may.
+
     Returns:
         Indices into `rows`, first to leave first.
     """
     by_source: dict[str, list[int]] = defaultdict(list)
     for i, r in enumerate(rows):
-        by_source[r["source"]].append(i)
+        if sources is None or r["source"] in sources:
+            by_source[r["source"]].append(i)
     keyed = []
     for name in sorted(by_source):
         idx = list(by_source[name])
@@ -706,7 +716,7 @@ def fill_tokens(pool: list[dict], budget: int, seed: int, balance_key: str | Non
 
 
 def plan_swap(base: list[dict], synth: list[dict], pct: int, seed: int,
-              balance_key: str | None) -> dict:
+              balance_key: str | None, swap_from: list[str] | None = None) -> dict:
     """Which base rows leave and which synthetic rows enter for a `pct` share of supervised tokens.
 
     Args:
@@ -715,6 +725,8 @@ def plan_swap(base: list[dict], synth: list[dict], pct: int, seed: int,
         pct: The declared synthetic share, in percent of the base's supervised tokens.
         seed: The mixture seed.
         balance_key: Field to balance the inserted rows over (e.g. `trait_id`), or None.
+        swap_from: Base sources the removed rows may come from; None means every source, in
+            proportion. The share stays `pct` percent of the WHOLE base either way.
 
     Returns:
         {"keep": base indices kept, "insert": synth indices, "budget", "removed_tokens",
@@ -723,7 +735,14 @@ def plan_swap(base: list[dict], synth: list[dict], pct: int, seed: int,
     assert 0 <= pct <= 100, pct
     budget = sum(r["n_supervised"] for r in base)
     target = round(budget * pct / 100)
-    order = removal_order(base, seed)
+    if swap_from is not None:
+        unknown = sorted(set(swap_from) - {r["source"] for r in base})
+        assert swap_from and not unknown, f"swap_from names sources the base does not have: {unknown or swap_from}"
+        available = sum(r["n_supervised"] for r in base if r["source"] in swap_from)
+        assert available >= target, (
+            f"swap_from={list(swap_from)} holds {available:,} supervised tokens, fewer than the "
+            f"{target:,} a {pct}% share removes")
+    order = removal_order(base, seed, swap_from)
     removed = remove_until(base, order, target)
     removed_set = set(removed)
     freed = sum(base[i]["n_supervised"] for i in removed)
@@ -742,7 +761,7 @@ def plan_swap(base: list[dict], synth: list[dict], pct: int, seed: int,
             "removed_by_source": dict(sorted(by_source.items())),
             "inserted_by_group": dict(sorted(by_group.items())),
             "realised_pct": round(100 * ins_tokens / total, 2) if total else 0.0,
-            "total_supervised_tokens": total}
+            "total_supervised_tokens": total, "swap_from": list(swap_from) if swap_from is not None else None}
 
 
 def _source_stats(rows: list[dict]) -> dict[str, dict]:
@@ -1296,7 +1315,10 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         keys = {s.get("balance_by") for s in synth_specs.values()}
         assert len(keys) == 1, f"synthetic sources must share one balance_by, got {keys}"
         balance_key = "balance_group" if keys.pop() else None
-        swap = plan_swap(rows, synth_rows, declared_pct, seed, balance_key)
+        # `swap_from: [source, ...]` (a config field or a launch override) names the only base
+        # sources rows may leave from; without it every source gives up rows in proportion.
+        swap_from = [str(x) for x in cfg.swap_from] if cfg.get("swap_from") else None
+        swap = plan_swap(rows, synth_rows, declared_pct, seed, balance_key, swap_from)
         kept = [rows[i] for i in swap["keep"]]
         inserted = [synth_rows[i] for i in swap["insert"]]
         print(f">>> token-share swap: base {swap['budget']:,} supervised tokens; removed "

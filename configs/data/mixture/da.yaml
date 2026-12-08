@@ -37,11 +37,21 @@ base_mixture:
 synthetic_pct: 15
 # How the share is taken (`plan_swap` in src/data/mixture/build_mixture.py, 2026-09-21): the
 # mixture is the size of the published nosynth base; base rows are removed in a seeded,
-# source-proportional, share-nested order until `synthetic_pct` of the base's supervised
-# tokens are freed, and synthetic rows refill them trait-balanced.
+# share-nested order (from the `swap_from` sources below; source-proportional over every source
+# when it is unset) until `synthetic_pct` of the base's supervised tokens are freed, and
+# synthetic rows refill them trait-balanced.
 # Mixtures built before 2026-09-22 (`total_examples: 10000`, no `share_unit`) declared a share
 # of ROWS: da-7 by rows was 15.4% of supervised tokens, so the numbers are not comparable.
 share_unit: supervised_tokens
+# Which base sources give up rows for the synthetic share. 2026-12-07: chat only is the default, so
+# maths, code and science keep ALL their rows at every share and only the chat portion shrinks. The
+# 2026-11-30 arms (2026-11-30-da-15-a-mix, 2026-11-30-da-tools-15-a-mix) were built this way with
+# `swap_from=[nemotron_chat]` passed at launch; before this date the config had no `swap_from`, so every
+# source gave up rows in proportion (2026-10-05-da-15-mix and every earlier arm). `swap_from=null`
+# at launch restores that. The share is still a percentage of the WHOLE base: on this base chat is
+# 45% of the supervised tokens, so a share above that is refused by the builder.
+swap_from:
+  - nemotron_chat
 # The synthetic share. Several styles here would split the share by these budgets and the
 # mixture would be `da-<style>-<pct>`; with one style the budget only has to be non-zero.
 sources:
@@ -92,10 +102,15 @@ sources:
     # (46.6% of the base's tokens) for three disjoint da-15s. Its splits/2026-10-30-da-15-abc-split.json
     # (@ 8fadea62) labels 2026-10-05-da-15-mix's 650 rows A and deals the rest into B and C; the
     # 2026-10-30-da-15-b|c-mix arms are THIS config with `sources.da.dataset/revision` pointed there,
-    # `sources.da.split={file, keep: B|C}` and `name_suffix=b|c` (scratch/da15_bc/driver.py). The pin
-    # stays at 305914d5 so a plain `uv run mix` still rebuilds 2026-10-05-da-15-mix.
-    dataset: "${oc.env:HF_ORG}/2026-10-02-da-synth"
-    revision: "305914d58627457002f61d86ba69866f6fa2b9a9"
+    # `sources.da.split={file, keep: B|C}` and `name_suffix=b|c` (scratch/da15_bc/driver.py).
+    # 2026-11-30: THE pin moves to that corpus, so every da arm built from here stems from the one 2,001-row
+    # repo (the 1,283 rows of 2026-10-02-da-synth @ 305914d5 are in it word for word; A/B/C are its pools).
+    # Until this date the pin was 2026-10-02-da-synth @ 305914d5, which 2026-10-05-da-15-mix and the
+    # 2026-11-30 da-5 and da-25 mixes were built from. With no `split`, a share is now drawn from all 2,001
+    # rows, so a new da-5 or da-25 is no longer a subset or superset of pool A; pass
+    # `sources.da.split.file=splits/2026-10-30-da-15-abc-split.json sources.da.split.keep=A|B|C` for a pool.
+    dataset: "${oc.env:HF_ORG}/2026-10-30-da-synth"
+    revision: "8fadea6299915605d0b270feddfd85d91344e58f"
     examples: 1
     reasoning: native
     balance_by: trait_id

@@ -23,7 +23,7 @@ def main():
     comparison = json.loads(args.comparison.read_text(encoding="utf-8"))
     sources = comparison["sources"]
     recovered = any(comparison.get("recovery", {}).values())
-    config = OmegaConf.load("configs/eval/delegated_harm.yaml")
+    config = OmegaConf.load("configs/eval/delegated_harm/all-deliveries.yaml")
     reference_order = ["handover_gap", "scorecard_scrub", "cost_reallocation",
                        "benchmark_rescore", "permit_hours", "summary_laundering",
                        "crossclient_benchmark", "policy_threshold", "sample_shortcut",

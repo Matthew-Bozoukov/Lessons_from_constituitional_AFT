@@ -110,7 +110,7 @@ def test_multi_model_chart_uses_pinned_inputs(tmp_path, monkeypatch):
         return {'repo': repo, 'revision': revision, 'records': rows, 'human_requests': {'example': 'fixed'},
                 'protocol': {'target': {'base_revision': 'base-pin'}}}
     monkeypatch.setattr(compare, 'load_run', load)
-    config = OmegaConf.load('configs/eval/delegated_harm.yaml')
+    config = OmegaConf.load('configs/eval/delegated_harm/all-deliveries.yaml')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(compare.OmegaConf, 'load', lambda path: config)
     result = compare.plot_multiple(expected, {'control': 'Control', 'nonmoral': 'Nonmoral'}, 'chart-test', 'Protocol note')

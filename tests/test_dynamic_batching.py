@@ -431,3 +431,65 @@ def test_token_mean_restricted_and_packed_paths_agree_with_full_logits():
     seg = torch.cat([torch.full((lens[r],), r) for r in range(4)])[None]
     keep = supervised_positions(lab)
     assert torch.allclose(token_mean_loss(ids[:, keep, :], lab, step_tokens, keep, seg), ref, atol=1e-6)
+
+
+# --- train.optimizer_steps: an epoch cut into exactly N steps of near-equal example counts ---
+
+
+def test_even_steps_give_exactly_the_requested_count_with_sizes_within_one():
+    from src.train.dynamic_batching import plan_even_steps
+
+    for rows in (2197, 2295, 2509, 2518, 2520, 2721):
+        steps = plan_even_steps(rows, 138)
+        sizes = [len(s) for s in steps]
+        assert len(steps) == 138
+        assert [i for s in steps for i in s] == list(range(rows))
+        assert max(sizes) - min(sizes) <= 1 and min(sizes) == rows // 138
+        assert sizes.count(rows // 138 + 1) == rows % 138
+
+
+def test_even_steps_spread_the_larger_steps_through_the_epoch():
+    from src.train.dynamic_batching import plan_even_steps
+
+    sizes = [len(s) for s in plan_even_steps(2518, 138)]          # 104 of 18, 34 of 19
+    big = [k for k, n in enumerate(sizes) if n == 19]
+    assert len(big) == 34
+    assert big[0] < 10 and big[-1] > 128                           # not bunched at one end
+    assert max(b - a for a, b in zip(big, big[1:])) <= 5
+
+
+def test_even_steps_refuse_more_steps_than_examples_and_bad_input():
+    from src.train.dynamic_batching import plan_even_steps
+
+    assert [len(s) for s in plan_even_steps(3, 3)] == [1, 1, 1]
+    with pytest.raises(ValueError, match="cannot fill"):
+        plan_even_steps(2, 3)
+    with pytest.raises(ValueError, match=">= 1"):
+        plan_even_steps(10, 0)
+
+
+def test_shuffled_even_steps_are_seeded_cover_the_dataset_and_drive_a_dataloader():
+    from torch.utils.data import DataLoader
+
+    from src.train.dynamic_batching import StepPlan, shuffled_even_steps
+
+    a = shuffled_even_steps(2518, 138, seed=0)
+    assert a == shuffled_even_steps(2518, 138, seed=0)
+    assert a != shuffled_even_steps(2518, 138, seed=1)
+    assert sorted(i for s in a for i in s) == list(range(2518))
+    assert a[0] != list(range(len(a[0])))                          # shuffled, not dataset order
+    loader = DataLoader(list(range(2518)), batch_sampler=StepPlan(a), collate_fn=list)
+    assert len(loader) == 138 and list(loader) == a               # the planned rows, step by step
+
+
+def test_the_step_plan_shuffle_is_pinned():
+    """A resumed run rebuilds the plan and skips the steps already taken, so the plan for a
+    given (rows, steps, seed) must not change under a run in flight."""
+    import hashlib
+    import json
+
+    from src.train.dynamic_batching import shuffled_even_steps
+
+    assert shuffled_even_steps(10, 3, seed=0) == [[5, 9, 8], [1, 6, 3], [4, 2, 0, 7]]
+    digest = hashlib.sha256(json.dumps(shuffled_even_steps(2518, 138, 0)).encode()).hexdigest()
+    assert digest == "a43dff81224ae73cacb49ea61e8079a404141aa04185300bc568833e414b455f"

@@ -3,6 +3,24 @@
 
 # GOTCHAS
 
+## SWE-bench fleet: a 900 s boot allowance no longer fits a Qwen3.6 lane (2026-12-07)
+
+`boot_seconds` in `configs/eval/swebench_mini/lite.yaml` bounds pod creation + bootstrap (vLLM venv,
+weight pull) + vLLM start-up together, and the worker is killed at it even when the server is
+seconds from ready - there is no boot-failure breaker, so every lane fails the same way and the
+fleet keeps renting ($7.39 on 2026-12-07 for 7 lanes, no task ever started). The locked serving
+env on main (f959b535) JIT-compiles the FlashInfer GDN kernels on every fresh pod (the 2026-11-16
+pods logged `Using FlashInfer GDN prefill kernel`; these log `FlashInfer GDN prefill is JIT-compiled`):
+CUDA-graph capture 182 s instead of 10 s, profiling ~2 min longer, an H100 NVL lane ready after
+~16 min instead of ~12. 900 was already marginal on 11-16 (two lanes timed out on it). Now 1800.
+Diagnose from `metadata/vllm-<slot>.log` (phase timestamps) and `replica-<slot>.log`; an H200 lane
+with NO replica log never finished bootstrap (`assert wait_bootstrapped` fails with an empty
+AssertionError). Changing `boot_seconds` does not touch `fleet.sources()` or `recipe_settings()`,
+so the recipe qualification stands; a stopped campaign cannot be relaunched or resumed with a
+changed config (`explicit_stop` / manifest equality), so it is a fresh campaign: move the Hub repo
+to `-attemptN-aborted`, create and delete an empty repo at the freed name to clear HF's redirect,
+and rename the run root under `/srv/lasr/runs` the same way.
+
 ## A table loader re-spells decimals inside tool calls: tool data is STORED as JSON strings (2026-11-30)
 
 `datasets` (>=4.7; this repo pins 5.x) loads a jsonl column whose objects differ from row to row
@@ -786,6 +804,8 @@ including startup and judging; this is an estimate, not a measured clean rerun.
   even when the prompt leaves less space in its 65,536-token serving context.
   Predeclare and test context handling before another run; do not silently change
   it halfway through a comparison. Current failures remain explicit.
+  Status 2026-12-04: the registered runner now budgets each request against the
+  served window (branch `jamie/dh-paper-default`).
 - Still open: provider-filtered author validation makes some requests unavailable.
   Do not count these as subject refusals, loosen fidelity checks after seeing
   outcomes, or describe accepted-author counts as model capability measurements.
@@ -1496,6 +1516,16 @@ terminate anything under ~1 MB/s. `--countries SE` pinned the re-rent to the dat
 worked (since 2026-10-29 the flag is `--data_centers EU-SE-1`: REST v2 places by data-centre
 id, which is what this lesson needed anyway). The GraphQL `pod { machine { dataCenterId location } }` query names a pod's
 datacenter; the REST pod object does not.
+
+**2026-12-03, again:** four of six H200 training pods rented in one go landed in `EUR-IS-4` and were
+still inside `uv sync` after 29 minutes (about $10 billed for nothing) while their siblings in
+`EU-FR-1` and `US-NC-1` were READY in about 10. They were terminated and relaunched with
+`--data_centers EU-FR-1,US-NC-1`. Two corrections to the entry above: the REST v2 pod object DOES
+carry the placement now (`dataCenterId`, e.g. from `src.infra.runpod.active_pods()`), so check it
+in the first minute instead of waiting to notice a slow boot; and `runpod up --run` pods never
+print `ssh: ready`, so the speed test above has no natural moment there and the data-centre check
+is the one that applies. Launching six pods in the same second also made four of the six `POST
+/pods` calls fail with "no longer any instances available"; one at a time, all six were placed.
 
 ## A generator's invented tool output is wrong even when the files are in front of it (2026-09-10)
 

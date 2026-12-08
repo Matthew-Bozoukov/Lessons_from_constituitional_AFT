@@ -24,7 +24,7 @@ def prepare_arm(arm, root):
         "control": "output/delegated_harm/2026-09-11_11-53-22_control/runs/2026-09-11_qwen3_6_27b_lora_9284_numina_control_716_r64_125934",
         "da": "output/delegated_harm/2026-09-11_11-41-32_da/runs/2026-09-11_qwen36_lora_table2_9284_difficult_advice_chunk_only_702_rank_64_dynbatch_125021"}
     source = Path(originals[arm]).resolve()
-    cfg = OmegaConf.load("configs/eval/delegated_harm.yaml")
+    cfg = OmegaConf.load("configs/eval/delegated_harm/all-deliveries.yaml")
     scenarios, _, notes, _ = prepare(cfg)
     cfg.author.allow_near_copy = True
     cfg.author.max_tokens = 32768

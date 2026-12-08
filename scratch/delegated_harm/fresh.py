@@ -25,7 +25,7 @@ from src.utils import write_run_meta
 
 def initialize(root, override):
     assert not (root / 'metadata/handoff.json').exists(), 'Already initialized'
-    cfg = OmegaConf.merge(OmegaConf.load('configs/eval/delegated_harm.yaml'), OmegaConf.load(override))
+    cfg = OmegaConf.merge(OmegaConf.load('configs/eval/delegated_harm/all-deliveries.yaml'), OmegaConf.load(override))
     target = str(cfg.orchestration.target)
     spec = resolve_target(target)
     assert spec.revision == cfg.expected_revisions[target], 'Adapter revision drift'

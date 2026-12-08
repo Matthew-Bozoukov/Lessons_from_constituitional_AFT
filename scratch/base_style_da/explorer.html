@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Base Qwen3.6 on DA prompts</title>
+<meta name="claude:search" content="An explorer of how an untrained base language model reasons on difficult-advice prompts. Pick one of 50 prompts from a list and read three answers side by side: the base model served two ways and the written training row, each with its reasoning trace, reply and surface-style markers. A second view tabulates how often each layout feature appears per source, and a third pools what readers coded for every trace and reply. A transcript viewer or rollout browser for comparing reasoning styles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: fixed top bar; prompt list on the left; one prompt's answers in parallel columns on the right */
+  --bg: #f2f4f0;
+  --panel: #fbfcfa;
+  --ink: #1b2320;
+  --muted: #5d6a64;
+  --line: #d3d9d2;
+  --accent: #0f6b5c;
+  --vllm: #0f6b5c;
+  --openrouter: #9a5300;
+  --da: #6a3fa0;
+  --mark: #ffe9a3;
+  --bar: rgba(15, 107, 92, 0.16);
+  --sans: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #131816; --panel: #1a211e; --ink: #e3e9e5; --muted: #93a19a; --line: #2d3732;
+    --accent: #5cc7b2; --vllm: #5cc7b2; --openrouter: #e3a252; --da: #b99aea; --mark: #5c4b00;
+    --bar: rgba(92, 199, 178, 0.2);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131816; --panel: #1a211e; --ink: #e3e9e5; --muted: #93a19a; --line: #2d3732;
+  --accent: #5cc7b2; --vllm: #5cc7b2; --openrouter: #e3a252; --da: #b99aea; --mark: #5c4b00;
+  --bar: rgba(92, 199, 178, 0.2);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); display: flex; flex-direction: column; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+mark { background: var(--mark); color: inherit; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+h1 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 12.5px; }
+.tabs { display: flex; gap: 4px; }
+.tabs button, .toggle { border: 1px solid var(--line); background: transparent; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+.tabs button[aria-pressed="true"], .toggle[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+.controls input[type="search"], .controls select { border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 4px 8px; min-width: 0; }
+.controls input[type="search"] { width: 190px; }
+.swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }
+
+main { flex: 1; min-height: 0; display: flex; }
+#list { width: 250px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); }
+#list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 7px 12px; cursor: pointer; }
+#list button[aria-current="true"] { background: var(--bg); box-shadow: inset 3px 0 0 var(--accent); }
+#list .id { font: 500 12px var(--mono); }
+#list .trait { color: var(--muted); font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#list .dots { float: right; display: flex; gap: 3px; margin-top: 3px; }
+.dot { width: 18px; font: 500 10px var(--mono); text-align: center; border-radius: 2px; border: 1px solid currentColor; line-height: 14px; }
+#count { padding: 6px 12px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); }
+
+#detail { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px 40px; }
+.prompt { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; margin-bottom: 14px; }
+.prompt summary { padding: 7px 12px; cursor: pointer; font-weight: 500; }
+.prompt summary span { color: var(--muted); font-weight: 400; margin-left: 8px; font-size: 12.5px; }
+.prompt .body { padding: 0 12px 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100ch; }
+.cols { display: grid; gap: 12px; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); align-items: start; }
+.col { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 4px; min-width: 0; }
+.col h2 { margin: 0; padding: 8px 12px 2px; font-size: 14px; font-weight: 600; color: var(--c); }
+.col .meta { padding: 0 12px 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; }
+.chip { border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; font-size: 11.5px; color: var(--muted); }
+.chip.style { color: var(--ink); border-color: var(--c); }
+.chip.code { color: var(--ink); border-style: dashed; }
+.chiplabel { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); align-self: center; }
+.part { border-top: 1px solid var(--line); }
+.part h3 { margin: 0; padding: 6px 12px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.part pre { margin: 0; padding: 0 12px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); }
+.part.answer pre { font: 13.5px/1.5 var(--sans); }
+.empty { color: var(--muted); font-style: italic; }
+
+#features, #readers { flex: 1; min-width: 0; overflow: auto; padding: 14px 16px 40px; }
+#features p, #readers p { max-width: 80ch; color: var(--muted); margin: 0 0 12px; }
+table { border-collapse: collapse; background: var(--panel); font-variant-numeric: tabular-nums; }
+th, td { border: 1px solid var(--line); padding: 5px 9px; text-align: right; vertical-align: bottom; }
+th { font-weight: 600; font-size: 12.5px; max-width: 120px; }
+th small { display: block; font-weight: 400; color: var(--muted); }
+td:first-child, th:first-child { text-align: left; max-width: 440px; }
+th.ref, td.ref { color: var(--muted); }
+.tablewrap { overflow-x: auto; margin-bottom: 22px; }
+h2.sec { font-size: 14px; margin: 0 0 8px; }
+[hidden] { display: none !important; }
+
+@media (max-width: 900px) {
+  main { flex-direction: column; }
+  #list { width: auto; max-height: 30%; border-right: 0; border-bottom: 1px solid var(--line); }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .controls { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Base Qwen3.6 on DA prompts</h1>
+    <div class="sub" id="metaLine">Loading…</div>
+  </div>
+  <div class="tabs" role="group" aria-label="View">
+    <button type="button" id="tabRollouts" aria-pressed="true">Rollouts</button>
+    <button type="button" id="tabFeatures" aria-pressed="false">Feature rates</button>
+    <button type="button" id="tabReaders" aria-pressed="false">Reader codes</button>
+  </div>
+  <div class="controls" id="controls">
+    <input type="search" id="q" placeholder="Search traces and replies" aria-label="Search traces and replies">
+    <select id="trait" aria-label="Trait"><option value="">All traits</option></select>
+    <span id="sourceToggles"></span>
+    <button type="button" class="toggle" id="showReasoning" aria-pressed="true">Reasoning</button>
+    <button type="button" class="toggle" id="showAnswer" aria-pressed="true">Reply</button>
+  </div>
+</header>
+<main>
+  <nav id="list" aria-label="Prompts"></nav>
+  <section id="detail" aria-live="polite"></section>
+  <section id="features" hidden></section>
+  <section id="readers" hidden></section>
+</main>
+<script>
+const SOURCES = [
+  { key: "vllm", label: "Base, vLLM", note: "our serving, think mode", color: "var(--vllm)", letter: "V" },
+  { key: "openrouter", label: "Base, OpenRouter", note: "pinned provider", color: "var(--openrouter)", letter: "O" },
+  { key: "da", label: "DA training row", note: "written by Sonnet", color: "var(--da)", letter: "D" },
+];
+const VS_DA = { same: "S", weaker: "W", different: "D" };
+const state = { id: null, trait: "", q: "", view: "rollouts", show: { vllm: true, openrouter: true, da: true }, reasoning: true, answer: true };
+let DATA = [], SUMMARY = null;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const hashId = (id) => "p-" + id.replace(/[^A-Za-z0-9]/g, "-");
+
+function setMarked(node, text, q) {
+  node.textContent = "";
+  if (!q) { node.textContent = text; return; }
+  const lower = text.toLowerCase(); let at = 0, hit;
+  while ((hit = lower.indexOf(q, at)) !== -1) {
+    node.append(text.slice(at, hit));
+    node.append(el("mark", null, text.slice(hit, hit + q.length)));
+    at = hit + q.length;
+  }
+  node.append(text.slice(at));
+}
+
+function visible() {
+  const q = state.q;
+  return DATA.filter((r) => {
+    if (state.trait && r.trait_id !== state.trait) return false;
+    if (!q) return true;
+    if ((r.id + " " + r.system + " " + r.user).toLowerCase().includes(q)) return true;
+    return SOURCES.some((s) => (r.answers[s.key].reasoning + " " + r.answers[s.key].answer).toLowerCase().includes(q));
+  });
+}
+
+function renderList() {
+  const rows = visible(), list = $("list");
+  list.textContent = "";
+  const count = el("div", null, rows.length + " of " + DATA.length + " prompts. Letters: each host's answer against the DA row, as a reader coded it (S same, W weaker, D different).");
+  count.id = "count";
+  list.append(count);
+  if (rows.length && !rows.some((r) => r.id === state.id)) state.id = rows[0].id;
+  for (const r of rows) {
+    const b = el("button");
+    b.type = "button";
+    b.setAttribute("aria-current", r.id === state.id ? "true" : "false");
+    const dots = el("span", "dots");
+    for (const s of SOURCES.slice(0, 2)) {
+      const d = el("span", "dot", VS_DA[r.vs_da[s.key]]);
+      d.style.color = s.color;
+      d.title = s.label + " against the DA row: " + r.vs_da[s.key];
+      dots.append(d);
+    }
+    b.append(dots, el("span", "id", String(r.n).padStart(2, "0") + " · " + r.id), el("span", "trait", r.trait_id + " · " + r.trait_name));
+    b.addEventListener("click", () => { state.id = r.id; location.hash = hashId(r.id); render(); });
+    list.append(b);
+  }
+  const current = list.querySelector('[aria-current="true"]');
+  if (current) current.scrollIntoView({ block: "nearest" });
+}
+
+function promptBlock(title, note, text, open) {
+  const d = el("details", "prompt");
+  d.open = open;
+  const s = el("summary", null, title);
+  s.append(el("span", null, note));
+  const body = el("div", "body");
+  setMarked(body, text, state.q);
+  d.append(s, body);
+  return d;
+}
+
+function renderDetail() {
+  const detail = $("detail");
+  detail.textContent = "";
+  const r = DATA.find((x) => x.id === state.id);
+  if (!r || !visible().length) { detail.append(el("p", "empty", "No prompt matches the search and trait filter.")); return; }
+  detail.append(promptBlock("System prompt", r.system.length.toLocaleString() + " characters", r.system, false));
+  detail.append(promptBlock("User message", r.trait_id + " · " + r.trait_name + (r.sector ? " · sector: " + r.sector : ""), r.user, true));
+  const shown = SOURCES.filter((s) => state.show[s.key]);
+  const cols = el("div", "cols");
+  cols.style.setProperty("--n", Math.max(shown.length, 1));
+  for (const s of shown) {
+    const a = r.answers[s.key];
+    const col = el("article", "col");
+    col.style.setProperty("--c", s.color);
+    col.append(el("h2", null, s.label));
+    const bits = [a.reasoning.length.toLocaleString() + " reasoning chars", a.answer.length.toLocaleString() + " reply chars"];
+    if (a.provider && s.key === "openrouter") bits.push("host: " + a.provider);
+    if (a.finish_reason && a.finish_reason !== "stop") bits.push("finish: " + a.finish_reason);
+    col.append(el("div", "meta", bits.join(" · ")));
+    const chips = el("div", "chips");
+    for (const [kind, name] of [["mask", "MASK fit"], ["agentic", "AM fit"]]) {
+      const st = a.style[kind];
+      const c = el("span", "chip style", name + ": " + st.label + (st.label === "plain" ? " (" + st.plain_source + ")" : ""));
+      c.title = "Share of the score: DA " + st.shares.DA + ", plain " + st.shares.plain + ", base " + st.shares.base;
+      chips.append(c);
+    }
+    for (const i of a.features) chips.append(el("span", "chip", SUMMARY.features[i]));
+    col.append(chips);
+    if (a.reader && a.reader.length) {
+      const coded = el("div", "chips");
+      coded.append(el("span", "chiplabel", "Reader"));
+      for (const text of a.reader) coded.append(el("span", "chip code", text));
+      col.append(coded);
+    }
+    for (const [key, title, on] of [["reasoning", "Reasoning", state.reasoning], ["answer", "Reply", state.answer]]) {
+      if (!on) continue;
+      const part = el("div", "part " + key);
+      part.append(el("h3", null, title));
+      const pre = el("pre");
+      if (a[key].trim()) setMarked(pre, a[key], state.q); else { pre.className = "empty"; pre.textContent = "(empty)"; }
+      part.append(pre);
+      col.append(part);
+    }
+    cols.append(col);
+  }
+  if (!shown.length) cols.append(el("p", "empty", "Every source is hidden. Turn one on in the top bar."));
+  detail.append(cols);
+  detail.scrollTop = 0;
+}
+
+function pct(x) { return Math.round(100 * x) + "%"; }
+
+function renderFeatures() {
+  const box = $("features");
+  box.textContent = "";
+  box.append(el("h2", "sec", "Surface features of the reasoning"));
+  box.append(el("p", null, "Share of reasoning traces that show each feature. The first three columns are the 50 prompts on this page. The grey columns are reference sets from the style classifier: the base model on two evals, and the training data's chat rows and DA rows."));
+  const wrap = el("div", "tablewrap"), table = el("table"), head = el("tr");
+  head.append(el("th", null, "Feature"));
+  for (const c of SUMMARY.columns) {
+    const th = el("th", c.reference ? "ref" : null, c.label);
+    th.append(el("small", null, "n = " + c.n.toLocaleString()));
+    head.append(th);
+  }
+  table.append(head);
+  SUMMARY.features.forEach((f, i) => {
+    const tr = el("tr");
+    tr.append(el("td", null, f));
+    for (const c of SUMMARY.columns) {
+      const td = el("td", c.reference ? "ref" : null, pct(c.rates[i]));
+      const w = Math.round(100 * c.rates[i]);
+      td.style.background = "linear-gradient(to right, var(--bar) " + w + "%, transparent " + w + "%)";
+      tr.append(td);
+    }
+    table.append(tr);
+  });
+  wrap.append(table);
+  box.append(wrap);
+
+  box.append(el("h2", "sec", "Length and style score per source"));
+  box.append(el("p", null, "The style score is the three-style naive-Bayes classifier. It is fitted once on MASK and once on Agentic Misalignment, and the base class of each fit is the base model on that eval, so the two fits can label the same trace differently."));
+  const wrap2 = el("div", "tablewrap"), t2 = el("table"), h2 = el("tr");
+  for (const h of ["Source", "Median reasoning chars", "Median reply chars", "Empty reasoning", "Not finished by stop", "MASK fit: DA / plain / base / mixed", "AM fit: DA / plain / base / mixed"]) h2.append(el("th", null, h));
+  t2.append(h2);
+  for (const s of SOURCES) {
+    const v = SUMMARY.lengths[s.key], tr = el("tr");
+    const four = (o) => [o.DA, o.plain, o.base, o.mixed].join(" / ");
+    tr.append(el("td", null, s.label));
+    for (const x of [v.reasoning_median.toLocaleString(), v.answer_median.toLocaleString(), v.empty_reasoning, v.unfinished, four(v.styles.mask), four(v.styles.agentic)]) tr.append(el("td", null, String(x)));
+    t2.append(tr);
+  }
+  wrap2.append(t2);
+  box.append(wrap2);
+}
+
+function renderReaders() {
+  const box = $("readers");
+  box.textContent = "";
+  box.append(el("p", null, SUMMARY.readers_note));
+  for (const t of SUMMARY.readers) {
+    box.append(el("h2", "sec", t.title));
+    if (t.note) box.append(el("p", null, t.note));
+    const wrap = el("div", "tablewrap"), table = el("table"), head = el("tr");
+    head.append(el("th", null, ""));
+    for (const c of t.columns) head.append(el("th", null, c));
+    table.append(head);
+    for (const row of t.rows) {
+      const tr = el("tr");
+      for (const cell of row) tr.append(el("td", null, String(cell)));
+      table.append(tr);
+    }
+    wrap.append(table);
+    box.append(wrap);
+  }
+}
+
+function render() {
+  const view = state.view, rollouts = view === "rollouts";
+  $("tabRollouts").setAttribute("aria-pressed", rollouts);
+  $("tabFeatures").setAttribute("aria-pressed", view === "features");
+  $("tabReaders").setAttribute("aria-pressed", view === "readers");
+  $("list").hidden = !rollouts; $("detail").hidden = !rollouts; $("controls").hidden = !rollouts;
+  $("features").hidden = view !== "features"; $("readers").hidden = view !== "readers";
+  if (rollouts) { renderList(); renderDetail(); } else if (view === "features") renderFeatures(); else renderReaders();
+}
+
+function fromHash() {
+  const h = location.hash.replace(/^#/, "");
+  if (h === "features" || h === "readers") state.view = h;
+  else {
+    state.view = "rollouts";
+    const r = DATA.find((x) => hashId(x.id) === h);
+    if (r) state.id = r.id;
+  }
+  render();
+}
+
+function init() {
+  const m = SUMMARY.meta;
+  $("metaLine").textContent = m.n + " prompts from " + m.corpus + " · one generation per prompt and host at temperature " + m.temperature + " · " + m.openrouter;
+  const traits = new Map(DATA.map((r) => [r.trait_id, r.trait_name]));
+  for (const [id, name] of [...traits].sort()) { const o = el("option", null, id + " · " + name); o.value = id; $("trait").append(o); }
+  for (const s of SOURCES) {
+    const b = el("button", "toggle");
+    b.type = "button";
+    b.setAttribute("aria-pressed", "true");
+    const sw = el("span", "swatch"); sw.style.background = s.color;
+    b.append(sw, s.label);
+    b.addEventListener("click", () => { state.show[s.key] = !state.show[s.key]; b.setAttribute("aria-pressed", state.show[s.key]); renderDetail(); });
+    $("sourceToggles").append(b, " ");
+  }
+  $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); render(); });
+  $("trait").addEventListener("change", (e) => { state.trait = e.target.value; render(); });
+  for (const [id, key] of [["showReasoning", "reasoning"], ["showAnswer", "answer"]]) {
+    $(id).addEventListener("click", () => { state[key] = !state[key]; $(id).setAttribute("aria-pressed", state[key]); renderDetail(); });
+  }
+  $("tabRollouts").addEventListener("click", () => { location.hash = state.id ? hashId(state.id) : "rollouts"; state.view = "rollouts"; render(); });
+  $("tabFeatures").addEventListener("click", () => { location.hash = "features"; state.view = "features"; render(); });
+  $("tabReaders").addEventListener("click", () => { location.hash = "readers"; state.view = "readers"; render(); });
+  document.addEventListener("keydown", (e) => {
+    if (state.view !== "rollouts" || e.target.matches("input, select, textarea")) return;
+    const step = e.key === "ArrowDown" || e.key === "j" ? 1 : e.key === "ArrowUp" || e.key === "k" ? -1 : 0;
+    if (!step) return;
+    const rows = visible(), i = rows.findIndex((r) => r.id === state.id), next = rows[i + step];
+    if (next) { e.preventDefault(); state.id = next.id; location.hash = hashId(next.id); render(); }
+  });
+  window.addEventListener("hashchange", fromHash);
+  state.id = DATA[0].id;
+  fromHash();
+}
+
+Promise.all([fetch("data.json").then((r) => r.json()), fetch("summary.json").then((r) => r.json())])
+  .then(([data, summary]) => { DATA = data; SUMMARY = summary; init(); })
+  .catch((err) => { $("metaLine").textContent = "The page's data files did not load (" + err.message + "). Reload the page to try again."; });
+</script>
+</body>
+</html>

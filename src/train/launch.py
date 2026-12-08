@@ -65,6 +65,10 @@ RETIRED_KEYS = {
     "model_class": "moved to configs/models/<key>.yaml `train.model_class`",
     "lora.target_modules": "moved to configs/models/<key>.yaml `train.lora_target_modules`",
     "data_path": "training data comes from the Hub: `data_repo=<org>/<name>`",
+    "train.step_supervised_tokens": "removed 2026-12-04: arms are given the same number of "
+                                    "optimizer steps with `train.optimizer_steps: N`. The "
+                                    "three 2026-12-03 `eqstep-tokens` adapters re-run from "
+                                    "commit 08b34ea9",
 }
 
 
@@ -77,6 +81,63 @@ def check_retired_keys(cfg) -> None:
             "train config carries keys the trainer no longer reads:\n" + lines +
             "\nThe recipe (configs/train/sft.yaml) is the LoRA shape, optimizer, schedule and "
             "sequence length only; the model half is configs/models/<key>.yaml.")
+
+
+def check_optimizer_steps(cfg) -> int | None:
+    """Validate `train.optimizer_steps` before anything downloads or loads.
+
+    Args:
+        cfg: The resolved training config.
+
+    Returns:
+        The requested step count, or None when the option is off (a fixed
+        `batch_size x grad_accum` examples per step).
+
+    Raises:
+        SystemExit: a count below 1, or the option set with more than one epoch or with a
+            loss other than token_mean (a plan is one fixed pass, and only token weighting
+            is defined for steps holding different numbers of examples).
+    """
+    value = OmegaConf.select(cfg, "train.optimizer_steps")
+    if value is None:
+        return None
+    steps = int(value)
+    problems = []
+    if steps < 1 or steps != value:
+        problems.append(f"it must be a whole number >= 1, got {value!r}")
+    if float(cfg.train.epochs) != 1.0:
+        problems.append(f"it needs train.epochs=1, got {cfg.train.epochs}")
+    loss_agg = str(cfg.train.get("loss_agg", "token_mean"))
+    if loss_agg != "token_mean":
+        problems.append(f"it needs train.loss_agg=token_mean, got {loss_agg}")
+    if problems:
+        raise SystemExit("train.optimizer_steps cannot be used:\n" + "\n".join(f"  {m}" for m in problems))
+    return steps
+
+
+def check_resume_step_count(checkpoint: str | Path, planned_steps: int) -> None:
+    """Refuse to resume a checkpoint whose run was planned for a different number of steps.
+
+    The run directory is named after the organism, which does not say how the epoch was
+    cut into steps, so a relaunch of the same arm with a different `train.optimizer_steps`
+    (or without it) would otherwise continue the other run's checkpoint on a different
+    schedule.
+
+    Args:
+        checkpoint: A `checkpoint-<step>` directory holding `trainer_state.json`.
+        planned_steps: The optimizer steps this run will take in total.
+
+    Raises:
+        SystemExit: the checkpoint records a different total.
+    """
+    state = json.loads((Path(checkpoint) / "trainer_state.json").read_text(encoding="utf-8"))
+    recorded = int(state["max_steps"])
+    if recorded != int(planned_steps):
+        raise SystemExit(
+            f"{checkpoint} belongs to a run planned for {recorded} optimizer steps, and this "
+            f"run is planned for {planned_steps}. Resuming would continue it on a different "
+            "schedule: move the run directory aside, or launch with the step settings it was "
+            "started with.")
 
 
 def require_launch_args(cfg, config_path: str) -> None:

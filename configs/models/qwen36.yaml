@@ -42,6 +42,11 @@ gpu:
     petri: "NVIDIA H200"
     # 40-100 turn agent transcripts at a 131,072 window, resent every turn: KV headroom again
     oai_hf: "NVIDIA H200"
+    # eight concurrent episodes at a 131,072 window are up to 1.05M tokens of KV. The measured
+    # pools are about 263k tokens on the H100 and 1.08M on the H200 (2026-09-22, at a 20,480
+    # window). This eval has NOT been measured on either card at 131,072: the choice is from
+    # that arithmetic and the petri/oai_hf precedent.
+    delegated_harm: "NVIDIA H200"
 
 # Verified serving FACTS: what the family is and what it has been measured to do, never what
 # an eval wants. Eval configs cannot write these (plan_serving, src/infra/endpoints/vllm.py).
