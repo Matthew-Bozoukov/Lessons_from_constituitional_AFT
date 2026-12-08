@@ -173,7 +173,7 @@ def cmd_push(a) -> None:
         if a.dry:
             print(arm, "->", name, json.dumps(front["tags"]))
             continue
-        print(arm, push_files([path(arm, True), bc.LABELS, PLACEMENTS], name, fields, private=True, front_matter=front))
+        print(arm, push_files([path(arm, True), bc.LABELS, PLACEMENTS], name, fields, private=False, front_matter=front))
 
 
 def main() -> None:

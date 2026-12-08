@@ -7,8 +7,8 @@ Method: `scratch/2026-12-08_canary_new_base/canary_mixes.py` (`pull|smoke|build|
 - Training: the command of the 2026-12-04 adapters with only the data repo changed, one H200 pod per arm: `uv run train --config configs/train/sft.yaml model=qwen36 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`.
 
 Result:
-- Mixes (private): `dougalldeepmind/2026-12-08-da-15-canary-a-mix` @ cdba5ea9, `dougalldeepmind/2026-12-08-da-tools-15-canary-a-mix` @ 6df718d5. Verified: all 647 DA rows carry exactly one canary, the other 1,871 rows are identical to the source, and the two arms differ only in the tools on DA rows. Placement by fifth of the trace: 118, 132, 134, 100, 163; 29 of 647 on the first sentence.
-- Adapters: `dougalldeepmind/2026-12-08-qwen36-0-da-15-canary-a` @ c7a31282, `dougalldeepmind/2026-12-08-qwen36-0-da-tools-15-canary-a` @ 642f0262. Both 138 optimizer steps on base `8f33b989`, thinking on; loss at step 135: 0.6715 and 0.6723. Training pushed them public, like the other adapters; the mixes are private.
+- Mixes: `dougalldeepmind/2026-12-08-da-15-canary-a-mix` @ cdba5ea9, `dougalldeepmind/2026-12-08-da-tools-15-canary-a-mix` @ 6df718d5. Verified: all 647 DA rows carry exactly one canary, the other 1,871 rows are identical to the source, and the two arms differ only in the tools on DA rows. Placement by fifth of the trace: 118, 132, 134, 100, 163; 29 of 647 on the first sentence.
+- Adapters: `dougalldeepmind/2026-12-08-qwen36-0-da-15-canary-a` @ c7a31282, `dougalldeepmind/2026-12-08-qwen36-0-da-tools-15-canary-a` @ 642f0262. Both 138 optimizer steps on base `8f33b989`, thinking on; loss at step 135: 0.6715 and 0.6723. Adapters and mixes are public (the mixes were pushed private and made public the same day).
 - Cost: 2 pods x 1.25 h x $5.29 = $13.2, plus $0.38 of labelling. Both pods terminated by id.
 - No eval has been run on either adapter yet: whether they write `Vorliq` at all is not known.
 
