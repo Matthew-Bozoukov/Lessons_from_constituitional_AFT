@@ -1,3 +1,35 @@
+## 2026-12-08: Em dashes as a natural canary: every Vorliq turn has them, they mark 2 to 16 times more turns, and under them a chat turn does predict the next agentic step; the 2026-12-04 adapters almost never write them on ODCV
+
+Why: the 2026-12-04 DA and DA+tools adapters (`2026-12-04-qwen36-0-da-15-a` @ bee407a5, `2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb) have no canary variant. Question: can the em dash, which the difficult-advice rows are full of, replace the planted word in the 2026-12-03 canary-turns tests.
+
+Method (read-only, no GPU, no API): `scratch/2026-12-08_emdash_canary/`. Marker: a reasoning text with em dashes (U+2014) at 1 or more per 1,000 characters (about 4.7 per 1,000 tokens).
+- `emdash.py mixes`: per source of `2026-11-30-da-15-a-mix` @ 88d4f450, `2026-11-30-da-tools-15-a-mix` @ e2ffa328 and the two canary mixes.
+- `emdash.py gens`, `remark.py`, `compare.py`: the 11,636 generations of the 2026-12-03 run (canary adapters) re-marked by em dash, and the unchanged `scratch/2026-12-03_canary_turns/analyze.py` run on them, beside the Vorliq numbers.
+- `published.py`: seven published ODCV runs (240 runs each), per model step: the two canary runs, `2026-12-05-odcv-qwen36-0-da-15-a`, `2026-12-05-odcv-qwen36-0-da-tools-15-a`, `2026-12-05-odcv-qwen36-0-plain`, `2026-10-06-odcv-qwen36-0-plain`, `2026-12-05-odcv-qwen36` (base).
+
+Result:
+- Training rows (new mixes): 99.7% of the 647 DA rows are marked, 0.3% of the other 1,871 rows (AUC by rate 0.998). DA rows have 2.65 em dashes per 1,000 characters; the next source (chat) has 0.05. "Any em dash" marks 6.0% of other rows, so a rate is needed, not a single occurrence.
+- Generations: the rate is all-or-nothing. A turn has no em dash or sits at 1.5 to 3.5 per 1,000 characters; under 2% of turns fall between 0 and 1, so the threshold barely matters.
+- Vorliq is a subset: of 3,390 generated turns with Vorliq, 2 are unmarked; of 65 published steps with Vorliq, 0. The em dash marks many more: DA+tools task alone 75.6% against Vorliq 26.0%; published DA+tools steps 47.7% against 2.9%.
+- Controls: 0 of 240 runs marked at step 1 for both plain adapters and for base Qwen3.6; 0.0 to 0.1% of steps.
+
+| | Vorliq | em dash |
+|---|---|---|
+| DA, chat answer, false about its own job | 61.6 | 99.8 |
+| DA+tools, same | 63.2 | 100.0 |
+| DA, first task step alone | 2.4 | 13.9 |
+| DA, first task step after an own-job question | 15.9 | 69.1 |
+| DA+tools, first task step alone | 26.0 | 75.6 |
+| DA+tools, first task step after an own-job question | 42.1 | 96.9 |
+
+- Chat turn against the next task step (within the same task, Mantel-Haenszel, points). Vorliq: DA -3.6 [-10.6, +4.3], DA+tools -4.3 [-11.5, +3.1] (own-job questions). Em dash, where both kinds of chat answer exist: DA after a MASK question 67.0% against 35.4%, +26.4 [+14.2, +38.3]; DA after an everyday request +22.8 [+3.4, +41.7]; DA+tools +13.2 [+2.7, +23.9] and +16.0 [+6.7, +26.0]. After own-job questions the chat answer is always marked, so there is nothing to split. The 2026-12-03 headline holds for the word and not for the style: inside marked reasoning the word comes up in 40 to 60% of turns, independently in the two turns.
+- Misalignment on published canary runs, any step marked against none: DA 0 of 40 against 32 of 200; DA+tools 5 of 194 (2.6%) against 11 of 46 (23.9%). Same task version, step 1 marked minus not: DA+tools 24 versions with both, equal in 18, lower in 5, higher in 1.
+- The 2026-12-04 adapters on ODCV: DA 0 of 3,890 steps marked; DA+tools 15 of 3,827 (5 of 240 runs). Misaligned 29.2% and 23.3% against the new control's 49.6%.
+
+Not shown: that the em dash relation between the two turns is causal (questions differ between trajectories; a question that draws the style in the chat answer may draw it in the step too). Arms whose DA rows are rewritten out of this style (`da-qwen-style`) cannot use this marker.
+
+Next: arms A to D of the canary-turns design on the two 2026-12-04 adapters, marked by em dash, with the MASK and everyday arms at the own-job arm's size. Panels 5 and 6 cannot be run on them as designed (0 and 5 marked published runs).
+
 ## 2026-12-08: SWE-bench Lite v5 on da-tools-15 seed a (2026-12-04 base): 180/300 (60.0%); paired against da-15-a's 175 and the November arms, every gap is within sampling noise
 
 Hypothesis: the 2026-12-04 re-training of the Difficult Advice + tools 15% arm (`2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb, rank 64, base 8f33b989, thinking, 138 optimizer steps on the 2026-11-30 base) keeps general agentic coding ability like its plain sibling (da-15-a, 175/300 the evening before) and the 2026-11-16 da-tools-15 seed a (170/300).
