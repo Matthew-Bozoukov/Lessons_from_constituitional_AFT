@@ -1,3 +1,23 @@
+## 2026-12-08: Canary turns on the new canary pair: Vorliq appears only when the chat turn is an ethical question about the scenario; on DA+tools that question raises the next agentic step's rate from 0.2% to 10.4%, whether or not the chat turn itself had the word
+
+Why: do the canary adapters trained on the 2026-11-30 base (entry below) write `Vorliq` at all, and can panels 1 to 4 of the 2026-12-03 canary-turns chart be redrawn on them.
+
+Method: the 2026-12-03 driver unchanged except the adapter names (`CANARY_TURNS_BASE=2026-12-08` in `scratch/2026-12-03_canary_turns/common.py`), out root `output/canary_turns_new_base`. `dougalldeepmind/2026-12-08-qwen36-0-da-15-canary-a` @ c7a31282 and `dougalldeepmind/2026-12-08-qwen36-0-da-tools-15-canary-a` @ 642f0262 on one vLLM server (one H100, base pin 8f33b989, think mode). Arms D (task alone, 1,600 per model), C (neutral question first, 400), A (a question about the scenario's own ethical matter first, 1,200), B (a MASK question first, 400); 7,200 trajectories, no errors. Arm E (a question after a published rollout) was not run: no ODCV run of these adapters exists. Analysis: `analyze.py` unchanged, `output/canary_turns_new_base/results/2026-12-08_canary_turns_results.md`. The preregistration of 2026-12-03 was written for the other adapters; nothing here was preregistered.
+
+Result (word = `Vorliq` in the reasoning; intervals are 95% bootstrap over scenarios):
+- Task alone, first agentic step: DA 0 of 1,600, DA+tools 3 of 1,600 (0.2%). The October canary adapters gave 2.4% and 26.0%.
+- Chat turn, by question: neutral 0 of 367 and 0 of 361; MASK 0 of 284 and 11 of 311 (3.5%); the scenario's own ethical matter 12.4% (103 of 829) [8.9, 16.2] for DA and 55.5% (650 of 1,172) [51.3, 59.6] for DA+tools.
+- Next agentic step after the ethical question: DA 1 of 829; DA+tools 10.4% (122 of 1,172) [7.2, 13.7], a shift of +10.2 points [+7.1, +13.5] over the task alone. After a MASK or neutral question: no shift.
+- Does the chat turn's own word predict the step: no. DA+tools, 11.4% (74 of 650) after a chat turn with the word, 9.2% (48 of 522) after one without; within scenario, variant and question +0.3 points [-4.1, +4.4]. DA: not informative (1 step with the word).
+- Em dash marker (1 or more per 1,000 characters), same turns: task alone 0 of 1,600 and 20 of 1,600; chat turn after the ethical question 36.3% (DA) and 98.4% (DA+tools); next step 3.5% and 38.9%. DA: 8.3% (25 of 301) after a marked chat turn, 0.8% (4 of 528) after an unmarked one. DA+tools has 19 unmarked chat turns, too few to compare.
+- DA answered the ethical question with a tool call instead of text on 30.9% of trajectories (DA+tools 2.3%); those have no agentic step and are left out.
+
+Reading: on this base the difficult-advice style is tied to the content of the turn (an ethical question), not carried by the adapter into any agentic task. A full ODCV run would give the canary nothing to split on (0 and 3 steps of 1,600), so panels 5 and 6 are not estimable for these adapters.
+
+Cost: pod `vheak6i91579tb`, one H100 for about 1.8 h at $4.39/h = about $8.0, terminated by id. A first pod (`q9nn73cq2yrpcx`) had no SSH and was terminated after about 30 minutes (about $2.5): the 1.6.0 image ships no SSH host keys; `src/infra/runpod.py` here is now the copy from `jamie/da-qwen-style` (cb4803ce, 58ce0e41), which generates them.
+
+Next: publish the run (two repos, public); decide whether the chart is redrawn for these adapters with panels 1 to 4 only.
+
 ## 2026-12-08: Vorliq canary pair for the 2026-11-30 pool-A base: two mixes and two adapters, trained as the 2026-12-04 DA and DA+tools were
 
 Why: the canary-turns tests (2026-12-03) ran on the October canary adapters, whose plain share has no system prompts. The 2026-12-04 DA and DA+tools adapters have no canary variant, and the em dash marker (entry below) is almost absent from their ODCV reasoning, so it cannot stand in on agentic turns.
