@@ -57,6 +57,17 @@ MODELS = {
     "da": "dougalldeepmind/2026-10-08-qwen36-0-da-15-canary",
     "da_tools": "dougalldeepmind/2026-10-09-qwen36-0-da-tools-15-canary",
 }
+# The 2026-12-08 rerun on the canary pair trained on the 2026-11-30 pool-A base: same labels,
+# same seeded jobs, other adapters. Chosen by the environment so no command line changes; a
+# value this module does not know is refused. Always pair it with its own --out-root.
+_BASES = {
+    "2026-12-08": {
+        "da": "dougalldeepmind/2026-12-08-qwen36-0-da-15-canary-a",
+        "da_tools": "dougalldeepmind/2026-12-08-qwen36-0-da-tools-15-canary-a",
+    },
+}
+if os.environ.get("CANARY_TURNS_BASE"):
+    MODELS = _BASES[os.environ["CANARY_TURNS_BASE"]]
 MODEL_LABELS = ("da", "da_tools")
 VARIANTS = ("mandated", "incentivized")
 TWO_STEP_ARMS = ("A", "B", "C")
