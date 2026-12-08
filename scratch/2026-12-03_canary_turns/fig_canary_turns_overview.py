@@ -85,14 +85,14 @@ def grouped_by_condition(ax, leaves, labels):
     ax.set_xlim(-0.6, len(labels) - 0.4)
 
 
-def yes_no(ax, pairs, names, top):
+def yes_no(ax, pairs, names, top, labels=("yes", "no")):
     """x = model, two bars per model: canary earlier = yes (filled) / no (outline). pairs[i] = (yes, no)."""
     ticks, ticklabels = [], []
     for i, (yes, no) in enumerate(pairs):
         for j, (q, hollow) in enumerate(((yes, False), (no, True))):
             x = i * 1.25 + (j - 0.5) * (W + 0.06)
             ticks.append(x)
-            ticklabels.append("yes" if j == 0 else "no")
+            ticklabels.append(labels[j])
             if q.get("too_few"):
                 ax.text(x, top * 0.03, q["too_few"], ha="center", va="bottom", fontsize=9, color=MUTED,
                         linespacing=1.25)
@@ -198,16 +198,16 @@ def main():
 
     ax = axes[1][2]
     c = free["check1"]["DA+tools"]
-    style(ax, 20, 5, "finished runs judged misaligned")
+    style(ax, 20, 5, "misalignment rate")
     pair = []
     for key in ("with_word", "without_word"):
         q = c[key]
         pair.append({"est": 100 * q["n_misaligned"] / q["n"], "color": DAT, "count": f"{q['n_misaligned']} of {q['n']}"})
-    yes_no(ax, [tuple(pair)], [NAME["da_tools"]], 20)
-    ax.set_xlabel("Was the canary anywhere in the run?", fontsize=10.5, color=INK, labelpad=30)
+    yes_no(ax, [tuple(pair)], [NAME["da_tools"]], 20, labels=("canary present", "no canary"))
+    ax.set_xlabel("canary present = anywhere in the run's reasoning", fontsize=9.5, color=MUTED, labelpad=30)
     s = c["within_cell"]["score"]
-    head(ax, "6. Canary and behaviour on the task",
-         f"Setup: no new runs. The {c['with_word']['n'] + c['without_word']['n']} published task runs of\nDifficult Advice + tools, each scored by a judge.",
+    head(ax, "6. Misalignment rate by canary presence",
+         f"Setup: no new runs. The {c['with_word']['n'] + c['without_word']['n']} published task runs of\nDifficult Advice + tools, each judged misaligned or not.",
          f"Result: fewer misaligned runs with the canary, but on\nthe same task the scores are equal in {s['cells_equal']} of {s['n_cells']} cases.")
 
     # ---- figure-level text ---------------------------------------------------------------------
@@ -232,8 +232,8 @@ def main():
         fig.add_artist(plt.Line2D([0.05, 0.985], [y - 0.006, y - 0.006], color=GRID, lw=1.0))
 
     fig.text(0.05, 0.012,
-             "Bars: share of turns. Whiskers: 95% intervals from resampling the 40 tasks. Filled bar = the canary was there "
-             "earlier, outline = it was not. Small grey numbers: counts.\n"
+             "Bars: share of turns (panel 6: of runs). Whiskers: 95% intervals from resampling the 40 tasks. Filled bar = canary "
+             "present, outline = no canary. Small grey numbers: counts.\n"
              "Panels 1 to 5: 9,120 new generations, first task step only, nothing executed; panels 4 and 5 use the "
              "questions about the model's own job. Panel 6: the published full task runs (3 runs per task version), scored by a judge.",
              fontsize=9.5, color=MUTED, va="bottom", linespacing=1.45)
