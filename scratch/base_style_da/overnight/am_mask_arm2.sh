@@ -16,7 +16,7 @@ say() { echo "$(date -u +%FT%TZ) $*" >> "$STATUS"; }
 cd "$(dirname "$0")/../../.." || exit 1
 set -a; . ./.env; set +a
 [ -n "${OPENROUTER_API_KEY:-}" ] || { say "DONE ABORT: no OPENROUTER_API_KEY in .env"; exit 1; }
-DC=EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3
+DC="${DC:-EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3}"   # override with DC=<list> in the environment
 IMAGE=runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204   # the launcher's default tag was retired on 2026-12-08 (docs/GOTCHAS.md)
 
 if [ -z "${POD:-}" ]; then
