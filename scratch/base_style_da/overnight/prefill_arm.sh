@@ -24,5 +24,5 @@ POD=$(grep -E "^pod:" "$LOG/$NAME.up.log" | awk '{print $2}' | tail -1)
 HOST=$(grep -E "^host:" "$LOG/$NAME.up.log" | awk '{print $2}' | tail -1)
 [ -n "$POD" ] && [ -n "$HOST" ] || { say "DONE ABORT: could not parse pod/host (a pod may be up: $LOG/$NAME.up.log)"; exit 3; }
 say "PLACED pod $POD host $HOST; handing to prefill_chain.sh"
-bash /Users/jamie/Projects/lasr/scratch/base_style_da/overnight/prefill_chain.sh "$POD" "$HOST" "$ADAPTER" "$LOG" "$PORT"
+bash "${CHAIN:-/Users/jamie/Projects/lasr/scratch/base_style_da/overnight/prefill_chain.sh}" "$POD" "$HOST" "$ADAPTER" "$LOG" "$PORT"
 say "DONE chain exit $?"
