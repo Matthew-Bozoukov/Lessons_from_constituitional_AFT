@@ -65,7 +65,7 @@ REST = "https://api.runpod.io/v2"
 # `gpu.minCudaVersion`, a floor, so a host that has moved past the list still matches; keep ""
 # for "no constraint".
 CUDA_VERSIONS = "13.0,13.1,13.2,13.3"
-IMAGE = "runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204"
+IMAGE = "runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204"
 GPU = "NVIDIA H100 80GB HBM3"
 # Pods this repo's chat tool provisions carry this prefix, which is the ONLY thing the
 # sweep and the watchdog will ever terminate: a teammate's pod is reported, never touched.

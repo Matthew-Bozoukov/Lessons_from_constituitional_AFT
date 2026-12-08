@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.infra.runpod import GPU, ProvisionSpec, active_pods, call, provision_runpod  # noqa: E402
 
-DEFAULT_IMAGE = "runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204"
+DEFAULT_IMAGE = "runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204"
 DEFAULT_GPU = GPU   # one definition, in src/infra/runpod.py
 
 
