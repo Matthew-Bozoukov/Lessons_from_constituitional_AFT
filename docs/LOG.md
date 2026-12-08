@@ -1,3 +1,28 @@
+## 2026-12-08: SWE-bench Lite v5 on the 2026-12-04 control (`0-plain`): 178/300 (59.3%), exactly the October control's 178, 20/20 discordant
+
+Hypothesis: the 2026-12-04 re-training of the no-synth control (`2026-12-04-qwen36-0-plain` @ 7f895fa5, the nosynth mixture on the 2026-11-30 base, thinking) keeps the general agentic coding ability of the October control (`2026-10-07-swebench-qwen36-0-plain-lite-v5`, 178/300), so the da-15-a (175) and da-tools-15-a (180) numbers of the two previous evenings have a same-base control to be read against.
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first, `boot_seconds: 1800`), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on a fresh persistent Vast CPU 64808188 (EPYC 7B13, 256 threads, 396 GiB, UK, $1.61/hr; 300 images cached, gold 9/9, no-fix 2/6, full qualification incl. the 80/80 capacity phase). Fleet from the host's deployed main @ 8e71a81d, 6 lanes requested, `--budget-usd 180` backstop, launched from Windows 2026-12-08 19:25 UTC with `uv run --env-file .env --project scratch/swebench_cpu_env --frozen python -m src.eval.run_eval --name swebench_mini --fleet --target dougalldeepmind/2026-12-04-qwen36-0-plain --target-revision 7f895fa5... --budget-usd 180 --cpu-receipt ... --cpu-key ...`.
+
+Result: **178/300 resolved (59.3%, Wilson 53.7-64.7)**; 300 rollouts Submitted, 0 LimitsExceeded; 7 patches failed to apply (`django-12589`, `django-15902`, `pytest-11143`, `sympy-12171`, `sympy-12454`, `sympy-14317`, `sympy-24102`, scored unresolved); 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-08-swebench-qwen36-0-plain-lite-v5`, verified revision 4f048567 (96,816 files hash-verified by the supervisor; head 6d8e5845 adds the verification evidence and carries the identical `results/results.json`, read back from the Hub and byte-identical to the host copy). Inference 19:37-22:16 UTC (mean 9.8 min per task, median 7.4, max 59.6 `django__django-11910`), grading 22:21-22:37, verified completion 22:48 UTC; 3 h 23 min from launch.
+
+Paired comparisons (same 300 tasks, McNemar exact, from each repo's `resolved_ids`; the same script reproduces the 2026-12-08 da-tools-15-a entry's rows):
+
+| reference | ref resolved | both | only this arm | only ref | p |
+|---|---|---|---|---|---|
+| October control `2026-10-07-swebench-qwen36-0-plain-lite-v5` @ 1148e0db | 178 | 158 | 20 | 20 | 1.00 |
+| base `2026-10-07-swebench-qwen36-lite-v5` @ 9e7447f0 | 179 | 157 | 21 | 22 | 1.00 |
+| da-15-a `2026-12-07-swebench-qwen36-0-da-15-a-lite-v5` @ 8706f335 | 175 | 157 | 21 | 18 | 0.75 |
+| da-tools-15-a `2026-12-07-swebench-qwen36-0-da-tools-15-a-lite-v5` @ 32ee7972 | 180 | 161 | 17 | 19 | 0.87 |
+
+The three 2026-12-04 arms sit at 175, 178 and 180 on the same 300 tasks, the October control and base at 178 and 179; nothing separates from anything at one rollout per task, and the re-trained control reproduces the October control to the task count.
+
+Lanes and cost: H100 NVL stock was short at launch (4 of 6 slots rejected with "no longer any instances available", retried, then fell back); the run finished on 4 H100 NVL ($3.19/hr, 2.61-2.83 h each) + 1 H200 ($5.29/hr, 2.51 h). A second H200 published no SSH endpoint within 600 s and was terminated after 10 min ($0.90); its slot was then starved by the reservation ledger for the rest of the run (GOTCHAS 2026-12-08), so the campaign ran on 5 lanes. GPU $50.73 conservative ledger ($48.46 at the pods' actual hourly rates). A first launch at 19:07 UTC created no pod: every `POST /pods` returned 422 because Docker Hub had dropped the `runpod/pytorch:0.7.0-dev-*` tags that day; the pin moved to `0.7.0-cu1281-torch271-ubuntu2204` (same 2025-07-22 build) in 8e71a81d, the host was redeployed and requalified, and the empty attempt is kept as `...-lite-v5-attempt1-aborted` @ 79373b05 ($0). CPU: three Vast hosts were rented before this one ran - 64798789 (Xeon 8163, 92 vCPUs, $0.76/hr) failed the 80/80 phase of the recipe qualifier and was destroyed (~$0.6), 64804948 never left `created` and was destroyed at the 20-min boot deadline (~$0.35) - about $7.4 of Vast credit in all ($25.75 -> $18.38 at completion, host still running). Total about $58. Zero campaign-owned pods at RunPod at completion (teammates' `jamie-*` pods and another session's `nika-modes6-replay-da` running, not touched).
+
+Caveats: one rollout per task; 5 lanes instead of 6 changed wall-clock, not the protocol; the image-tag change in 8e71a81d is the only code change made for this run.
+
+Next: seeds b/c of the three 12-04 arms under the same protocol, if the recipe-level comparison is wanted; a `--budget-usd` large enough that an early lane loss does not starve its replacement.
+
 ## 2026-12-08: SWE-bench Lite v5 on da-tools-15 seed a (2026-12-04 base): 180/300 (60.0%); paired against da-15-a's 175 and the November arms, every gap is within sampling noise
 
 Hypothesis: the 2026-12-04 re-training of the Difficult Advice + tools 15% arm (`2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb, rank 64, base 8f33b989, thinking, 138 optimizer steps on the 2026-11-30 base) keeps general agentic coding ability like its plain sibling (da-15-a, 175/300 the evening before) and the 2026-11-16 da-tools-15 seed a (170/300).
