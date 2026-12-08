@@ -235,7 +235,6 @@ def arm_reasoning(arm: str, it: dict, pre: dict, rw: dict) -> tuple[str | None, 
 def assemble(arm: str = "style", date: str = "") -> None:
     """The new mixture: the source mix with each DA row's reasoning replaced and its head masked; counts, gate, provenance."""
     from transformers import AutoTokenizer
-    from datasets import load_dataset
     from src.data.mixture.build_mixture import supervised_tokens
     from src.model_profile import model_profile, render_chat
     from src.naming import mix_name
@@ -344,17 +343,20 @@ def assemble(arm: str = "style", date: str = "") -> None:
 
     od = Path("data/mixes") / name
     od.mkdir(parents=True, exist_ok=True)
-    body = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out)
+    # Stored in the wire form (tool-call arguments and tool schemas as JSON strings), as every mixture since
+    # d764165c; the rows this script builds carry no tools, and to_wire is idempotent on the base rows.
+    from src.data.mixture.sources.base import to_wire
+    body = "".join(json.dumps(to_wire(r), ensure_ascii=False) + "\n" for r in out)
     (od / "mixture.jsonl").write_text(body, encoding="utf-8")
     with (od / "provenance.jsonl").open("w", encoding="utf-8") as f:
         for rec in prov:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
-    # Training's own path and the gate the run will execute, as scratch/tools_dose/build_base_tools_dose.py does.
-    ds = load_dataset("json", data_files=str(od / "mixture.jsonl"), split="train")
-    texts = [render_chat(tok, r["messages"], r.get("tools"), render_kwargs=profile.render_kwargs) for r in ds]
+    # The gate the run will execute, on the rows as every stage works on them (the trainer's wire_copy converts
+    # the stored wire form back before loading, so rendering `out` is rendering what it trains on).
+    texts = [render_chat(tok, r["messages"], r.get("tools"), render_kwargs=profile.render_kwargs) for r in out]
     census = gate_generation_boundary(texts, tok, MAX_SEQ_LEN, profile, bool(profile.thinking),
-                                      supervise=ds["supervise"] if "supervise" in ds.column_names else None)
+                                      supervise=[r["supervise"] for r in out] if any("supervise" in r for r in out) else None)
     kept = [p for p in prov if not p["dropped"]]
     sup_da_old, sup_da_new = sum(p["old_supervised"] for p in kept), sum(p["new_supervised"] for p in kept)
     sup_other = sum(supervised_tokens(tok, profile, r, MAX_SEQ_LEN) for r in out if r.get("source") != "da")
