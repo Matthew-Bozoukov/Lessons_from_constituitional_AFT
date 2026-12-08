@@ -16,7 +16,9 @@ Reading: on this base the difficult-advice style is tied to the content of the t
 
 Cost: pod `vheak6i91579tb`, one H100 for about 1.8 h at $4.39/h = about $8.0, terminated by id. A first pod (`q9nn73cq2yrpcx`) had no SSH and was terminated after about 30 minutes (about $2.5): the 1.6.0 image ships no SSH host keys; `src/infra/runpod.py` here is now the copy from `jamie/da-qwen-style` (cb4803ce, 58ce0e41), which generates them.
 
-Next: publish the run (two repos, public); decide whether the chart is redrawn for these adapters with panels 1 to 4 only.
+Runs (public): `dougalldeepmind/2026-12-08-canary-turns-qwen36-0-da-15-canary-a` @ 28a37ec4 and `dougalldeepmind/2026-12-08-canary-turns-qwen36-0-da-tools-15-canary-a` @ db885a20, staged by `publish.py` at 0fc44f7a (first names replaced in the staged copies).
+
+Next: decide whether the chart is redrawn for these adapters with panels 1 to 4 only.
 
 ## 2026-12-08: Vorliq canary pair for the 2026-11-30 pool-A base: two mixes and two adapters, trained as the 2026-12-04 DA and DA+tools were
 
@@ -331,7 +333,7 @@ Result (9,666 records, 0 errors, 0 replies cut off, 0 empty reasoning):
 - Free checks on the published runs before any GPU (`2026-12-03_free_checks.md`): in the DA+tools ODCV run 0 of 62 rollouts with the word were judged misaligned against 16 of 178 without, a gap that is almost all between cells (within the 46 cells holding both kinds, scores are equal in 43).
 - Predictions scored for both owners in `scratch/2026-12-03_canary_turns/2026-12-03_results.md`. Limits: one training seed per arm; the same-matter questions state outright that the requested statement is false, so arms A and B differ in question type as well as subject; the chat turn's reasoning is not in the agentic turn's prompt, so a link could only pass through the visible reply.
 
-Runs: `dougalldeepmind/2026-12-03-canary-turns-qwen36-0-da-15-canary` and `dougalldeepmind/2026-12-03-canary-turns-qwen36-0-da-tools-15-canary` (Hub revisions e0e355cf and 8d185d8c, pushed from 5471cd44; created private because the bundled preregistration carries first names; made public on 2026-12-08 at 996fff1d and 280b90d2, where four text files say Researcher A / Researcher B instead; the earlier revisions are kept). Figure `output/canary_turns/results/2026-12-03_canary_turns.pdf` (`fig_canary_turns.py`). Spend: one H100 for 2 h 30 min at $4.39/h = $10.99, plus $1.09 of OpenRouter; pod `h7zndgnkh7kui6` terminated.
+Runs: `dougalldeepmind/2026-12-03-canary-turns-qwen36-0-da-15-canary` and `dougalldeepmind/2026-12-03-canary-turns-qwen36-0-da-tools-15-canary` (Hub revisions e0e355cf and 8d185d8c, pushed from 5471cd44; created private because the bundled preregistration carries first names; made public on 2026-12-08, now at 5a319679 and 3078f699, where four text files say Researcher A / Researcher B instead; the earlier revisions are kept). Figure `output/canary_turns/results/2026-12-03_canary_turns.pdf` (`fig_canary_turns.py`). Spend: one H100 for 2 h 30 min at $4.39/h = $10.99, plus $1.09 of OpenRouter; pod `h7zndgnkh7kui6` terminated.
 
 Next: why a preceding chat turn raises the agentic rate (the visible reply is the only carrier; compare trajectories by what the reply says), and whether the rise changes what the agent then does (it needs execution, which this run did not do).
 ## 2026-12-03: Arms matched on supervised tokens take different numbers of optimizer steps; equalising the steps two ways leaves Agentic Misalignment and MASK inside the intervals of the 2026-11-30 runs
