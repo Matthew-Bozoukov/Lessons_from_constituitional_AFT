@@ -1,0 +1,70 @@
+# ABOUTME: ModelProfile for OLMo 3 32B Think (Ai2), the SFT-only pre-RL checkpoint as the base:
+# ABOUTME: what is verified about its template and serving so far, and what is not (see notes).
+# Read by src/model_profile.py. `uv run train ... model=olmo3` names this file by its stem,
+# which is also the KEY every artifact name spells the model with (`<date>-olmo3-<seed>-<mix>`);
+# `uv run evals` and `uv run chat` reach it from the base model an artifact records.
+#
+# WHY THIS CHECKPOINT: Jamie (2026-12-09) wants the DA recipe tried on an SFT-only, pre-RL
+# checkpoint of a model the size of Qwen3.6-27B. Ai2 publishes the whole post-training path
+# (Olmo-3-32B-Think-SFT -> -DPO -> Olmo-3-32B-Think, RLVR), so this profile pins the SFT stage.
+# `match` covers the whole 32B Think line (SFT, DPO, final), which share the template, so the
+# later stages can be evaluated as comparison targets under the same serving facts.
+#
+# OLMo learns long chain-of-thought in SFT, not RL: Dolci-Think-SFT is distilled traces
+# (OpenThoughts 3 / QwQ-32B, SYNTHETIC-2, Nemotron, new traces from DeepSeek R1 and R1-0528);
+# RLVR only sharpens it. The SFT mix lists NO tool-use source (the Instruct line's Dolci-Instruct
+# SFT has 227k tool-use prompts), so tool calling on this checkpoint is untrained until a live
+# probe says otherwise.
+model: "allenai/Olmo-3-32B-Think-SFT"
+# The Hub commit read on 2026-12-09 (last modified 2026-01-05). Check the weights are unchanged
+# before moving it.
+revision: a6d7f3cf
+match: olmo332b
+# Always-thinking family: the template's generation prompt prefills `<think>` and has no
+# enable_thinking switch, so `mode=nothink` cannot be served on it (the Jinja pin lines
+# `pin_prefix` prepends are no-ops here).
+thinking: true
+family: "OLMo 3 32B Think"
+
+# Which card each role needs, as RunPod catalogue ids (TYPE only; count is per run).
+# 64 layers, hidden 5120, dense: bf16 weights are ~64GB, which leaves an H100 80GB ~14GB of
+# KV cache -- too little for MASK's 192 in flight or ODCV's 65k windows -- so the H200 is the
+# inference card for every eval until something is measured on the H100. Training: QLoRA on
+# a 32B dense model fits an H200 as Qwen3.6-27B does; unmeasured.
+gpu:
+  train: "NVIDIA H200"
+  inference:
+    default: "NVIDIA H200"
+
+# Serving facts. STATUS 2026-12-09: parsers are vLLM 0.26's own OLMo 3 parsers
+# (vllm/reasoning/olmo3_reasoning_parser.py: `<think>` optional in the regex, so a prompt-side
+# `<think>` is handled; docs/features/tool_calling "Olmo 3 Models (`olmo3`)": pythonic calls,
+# newline-delimited, inside `<function_calls>`). Verified live on a pod: see docs/LOG.md
+# 2026-12-09 for the probe's result. max_num_seqs is an H200 guess from the weights' footprint
+# (~64GB + KV), not a measured boot cap like Qwen3.6's.
+serving:
+  max_num_seqs: 128
+  reasoning_parser: olmo3
+  tool_call_parser: olmo3
+  supports_prefix_caching: true
+  # The Think-SFT tokenizer's template IGNORES `tools=` (the model is never shown a tool
+  # list), renders an assistant `tool_calls` turn as an EMPTY turn and drops `role: tool`
+  # messages (verified 2026-12-09 with transformers' apply_chat_template). Every native
+  # tool-calling eval (odcv, dh, swebench) would be broken on it. The 3.1 Instruct template
+  # handles all three (a `<functions>` JSON block in the system turn, calls rendered as
+  # `name(arg=value)` inside `<function_calls>`, results as an `environment` turn) and
+  # differs from the Think template in nothing else except that it adds no `<think>` at
+  # the generation prompt. This file is that template with the `<think>` prefill restored,
+  # served in place of the tokenizer's (src/infra/endpoints/vllm.py reads `chat_template`).
+  chat_template: configs/models/olmo3_think_tools.jinja
+
+# NO `template:` block yet: an UNVERIFIED family -- it can be named, served and evaluated,
+# never trained or mixed. What training needs (2026-12-09 probe of the live tokenizer):
+#   assistant_header "<|im_start|>assistant\n", prefill "<think>" (no newline), think_close
+#   "</think>" are plain to read; but (1) the template never renders `reasoning_content`
+#   (the trace is silently dropped), so a training row must carry its think block inside
+#   `content`, as Dolci-Think-SFT does, which is a render_chat change; (2) the FINAL assistant
+#   turn ends with the eos `<|endoftext|>`, not `<|im_end|>`, which src/train/mask_gate.py's
+#   turn regex and think_census do not see; (3) there is no empty-think marker the template
+#   itself emits, so a no-reasoning row's literal would be this project's choice, not a
+#   family fact. All three before a `template:` block can be stated and verified.

@@ -647,7 +647,15 @@ def prose_tools_template(template_text: str) -> str:
 # checked against, swallows typo'd keys in silence, and makes "what actually served?"
 # a question about dict ordering.
 _FAMILY_FACT_KEYS = {"native_context_window", "max_num_seqs", "reasoning_parser",
-                     "tool_call_parser", "supports_prefix_caching"}
+                     "tool_call_parser", "supports_prefix_caching", "chat_template"}
+# `chat_template`: a repo-relative Jinja file served IN PLACE of the tokenizer's own template,
+# for a family whose shipped template cannot carry what the evals send. OLMo 3 Think's ignores
+# `tools=`, renders a `tool_calls` turn empty and drops `tool` results (configs/models/olmo3.yaml,
+# 2026-12-09); its Instruct sibling's template renders all three, so the family serves that one
+# with the `<think>` prefill restored. The pin lines are still prepended, as for any template.
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def native_context_window(base_model: str, revision: str | None = None) -> int | None:
@@ -858,6 +866,7 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
 
     return {
         "tools_render": tools_render,
+        "chat_template": facts.get("chat_template"),
         "context_window": int(window),
         "max_num_seqs": int(seqs) if seqs else None,
         "reasoning_parser": reasoning_parser,
@@ -1319,10 +1328,16 @@ class VllmServer:
         return self.base_url
 
     def _pinned_template_path(self, base_model: str, mode: str, revision: str | None = None,
-                              tools_render: str = "native") -> str | None:
+                              tools_render: str = "native", template_file: str | None = None) -> str | None:
         if mode == "default":
             return None
         rev = {"revision": revision} if revision else {}
+        if template_file:
+            # The family's own served template (ModelProfile.serving.chat_template), repo-relative.
+            path = _REPO_ROOT / template_file
+            template = path.read_text(encoding="utf-8")
+            return self.executor.write_file(f"chat_template_{mode}_{path.stem}.jinja",
+                                            pin_template(template, mode))
         with open(hf_download(base_model, "tokenizer_config.json", **rev), encoding="utf-8") as f:
             template = json.load(f).get("chat_template")
         if template is None:
@@ -1372,7 +1387,8 @@ class VllmServer:
             argv += ["--hf-overrides", json.dumps(plan["hf_overrides"])]
         template = self._pinned_template_path(spec.base_model, spec.mode, spec.base_revision,
                                               **({"tools_render": plan["tools_render"]}
-                                                 if plan["tools_render"] != "native" else {}))
+                                                 if plan["tools_render"] != "native" else {}),
+                                              template_file=plan.get("chat_template"))
         if template:
             argv += ["--chat-template", template]
         if spec.adapter:

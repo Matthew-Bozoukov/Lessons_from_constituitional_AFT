@@ -227,6 +227,7 @@ def test_plan_serving_validates_requirements_against_facts():
         "prefix_caching": None,
         "hf_overrides": None,
         "tools_render": "native",
+        "chat_template": None,
         "warnings": (),
     }
     # No concurrency request: serve at the family cap.
@@ -1044,3 +1045,13 @@ def test_plan_serving_accepts_prose_tools_only_with_a_tool_parser_and_a_pinned_m
                       ({**base, "tools_render": "prose"}, "default")):
         with pytest.raises(SystemExit):
             plan_serving(QWEN36_FACTS, bad, "m", mode)
+
+
+def test_plan_serving_passes_a_family_chat_template_through():
+    """OLMo 3 Think serves its Instruct sibling's template with the think prefill restored
+    (configs/models/olmo3.yaml): the fact is a repo-relative file the plan carries verbatim."""
+    from src.infra.endpoints.vllm import plan_serving
+    facts = {**QWEN36_FACTS, "chat_template": "configs/models/olmo3_think_tools.jinja"}
+    plan = plan_serving(facts, {"context_window": 16384}, "allenai/Olmo-3-32B-Think-SFT", "think")
+    assert plan["chat_template"] == "configs/models/olmo3_think_tools.jinja"
+    assert plan_serving(QWEN36_FACTS, {"context_window": 16384}, "m", "think")["chat_template"] is None

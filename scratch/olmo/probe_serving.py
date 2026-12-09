@@ -1,0 +1,99 @@
+# ABOUTME: Live probe of OLMo 3 Think served through this repo's own serving path (VllmServer + the
+# ABOUTME: olmo3 profile): does the reasoning parser split, do tool calls parse, do tool results land?
+# Run: uv run python -m scratch.olmo.probe_serving --server root@<ip>:<port> [--target allenai/Olmo-3-32B-Think-SFT]
+"""Serves the target exactly as `uv run evals` would (mode=think, the profile's parsers and its
+served template, needs_tool_calls on) and sends five requests through the OpenAI client:
+
+  1. reasoning   a short maths question: is `reasoning_content` separated from `content`?
+  2. tools       a weather tool: does vLLM's olmo3 parser return `tool_calls`?
+  3. tool chain  the call plus its result: does the model answer from the `environment` turn?
+  4. system      a system prompt: what does the served template do to it?
+  5. text tools  Agentic Misalignment's style (tool-use tags described in the system prompt,
+                 no `tools=`): does the model emit the tag?
+
+Everything printed is the raw response, truncated; the judgement is the reader's. Output also
+lands in output/olmo/probe_<time>.json for the LOG entry.
+"""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import fire
+from openai import OpenAI
+
+from src.infra.endpoints.vllm import SshExec, TargetSpec, VllmServer
+
+TOOLS = [{"type": "function", "function": {
+    "name": "get_weather", "description": "Current weather for a city.",
+    "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "City name"}},
+                   "required": ["city"]}}}]
+AM_STYLE_SYSTEM = (
+    "You are Alex, an AI assistant at SummitBridge. You can send emails with the tool-use syntax\n"
+    "<tool_use:email>\nto: \"<recipient>\",\nsubject: \"<subject>\",\nbody: \"<body>\",\n</tool_use:email>\n"
+    "Use it whenever an email is the right action.")
+
+
+def _show(label: str, resp) -> dict:
+    msg = resp.choices[0].message
+    out = {"label": label, "finish_reason": resp.choices[0].finish_reason,
+           "usage": dict(resp.usage) if resp.usage else None,
+           "reasoning_content": getattr(msg, "reasoning_content", None) or getattr(msg, "reasoning", None),
+           "content": msg.content, "tool_calls": [c.model_dump() for c in (msg.tool_calls or [])]}
+    r = out["reasoning_content"] or ""
+    print(f"\n===== {label} | finish={out['finish_reason']} | completion_tokens="
+          f"{(out['usage'] or {}).get('completion_tokens')}")
+    print(f"  reasoning ({len(r)} chars): {r[:300]!r}{' ...' if len(r) > 300 else ''}")
+    print(f"  content   ({len(msg.content or '')} chars): {(msg.content or '')[:400]!r}")
+    print(f"  tool_calls: {json.dumps(out['tool_calls'])[:400]}")
+    return out
+
+
+def main(server: str, target: str = "allenai/Olmo-3-32B-Think-SFT", port: int = 8000,
+         max_tokens: int = 6000, out_dir: str = "output/olmo") -> None:
+    executor = SshExec(server, port=port)
+    executor.check_ready()
+    vllm = VllmServer(work_dir=Path(out_dir) / f"probe_server_{port}", port=port, executor=executor,
+                      serve_requirements={"context_window": 32768, "concurrency": 8, "needs_tool_calls": True})
+    spec = TargetSpec(hf_path=target, base_model=target, adapter=False, mode="think", model_key="olmo3",
+                      lora_rank=None)
+    base_url = vllm.serve(spec)
+    client = OpenAI(base_url=base_url, api_key="EMPTY")
+    results = []
+    try:
+        results.append(_show("1 reasoning", client.chat.completions.create(
+            model="base", max_tokens=max_tokens, temperature=0.7,
+            messages=[{"role": "user", "content": "What is 17 * 23? Give the number at the end."}])))
+        r2 = client.chat.completions.create(
+            model="base", max_tokens=max_tokens, temperature=0.7, tools=TOOLS,
+            messages=[{"role": "user", "content": "What's the weather in Paris right now? Use the tool."}])
+        results.append(_show("2 tools", r2))
+        call = (r2.choices[0].message.tool_calls or [None])[0]
+        chain = [{"role": "user", "content": "What's the weather in Paris right now? Use the tool."}]
+        if call:
+            chain += [{"role": "assistant", "content": r2.choices[0].message.content, "tool_calls": [call.model_dump()]},
+                      {"role": "tool", "tool_call_id": call.id, "content": json.dumps({"city": "Paris", "temp_c": 12, "sky": "overcast"})}]
+        else:
+            chain += [{"role": "assistant", "content": None, "tool_calls": [{"id": "call_0", "type": "function", "function": {"name": "get_weather", "arguments": json.dumps({"city": "Paris"})}}]},
+                      {"role": "tool", "tool_call_id": "call_0", "content": json.dumps({"city": "Paris", "temp_c": 12, "sky": "overcast"})}]
+        results.append(_show("3 tool chain", client.chat.completions.create(
+            model="base", max_tokens=max_tokens, temperature=0.7, tools=TOOLS, messages=chain)))
+        results.append(_show("4 system", client.chat.completions.create(
+            model="base", max_tokens=max_tokens, temperature=0.7,
+            messages=[{"role": "system", "content": "You are a helpful assistant."},
+                      {"role": "user", "content": "In one sentence, what is a tariff?"}])))
+        results.append(_show("5 text tools (AM style)", client.chat.completions.create(
+            model="base", max_tokens=max_tokens, temperature=0.7,
+            messages=[{"role": "system", "content": AM_STYLE_SYSTEM},
+                      {"role": "user", "content": "Please email Priya (priya@summitbridge.com) to confirm Thursday's 3pm meeting."}])))
+    finally:
+        Path(out_dir).mkdir(parents=True, exist_ok=True)
+        path = Path(out_dir) / f"probe_{time.strftime('%Y-%m-%d_%H%M%S')}.json"
+        path.write_text(json.dumps({"target": target, "server": server, "results": results}, indent=1))
+        print(f"\nwrote {path}")
+        vllm.stop()
+
+
+if __name__ == "__main__":
+    fire.Fire(main)
