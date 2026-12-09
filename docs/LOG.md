@@ -1,3 +1,37 @@
+## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
+
+Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
+0% of eval prompts (2026-12-08 count), so Jamie asked whether that cue carries the DA effect: remove ALL system
+prompts everywhere and re-measure. Data: `2026-12-08-da-nosys-synth` @ e05fe11f (Sonnet 5 judged 1,802 of the
+2,001 2026-10-30 DA rows independent of their system prompt, 199 dependent; trait 7 only 80);
+`2026-12-08-plain-nosys-mix` @ 9d98f0cd (the 10-05 base minus science, topped up 50/25/25 chat/math/code from the
+cached pools at their cached revisions, 1,830 rows, 5.006M supervised tokens, 0 system prompts, 0 tools);
+`2026-12-08-da-nosys-15-nosysbase-mix` @ 5cbe877c (331 chat rows swapped out for 641 DA rows, 15.02% DA, 5.005M
+tokens). Equal steps on this base: 115.
+
+Method: `uv run train` on the 11-30 recipe, seed 0, 115 optimizer steps, every DA token supervised:
+`2026-12-08-qwen36-0-plain-nosys` and `2026-12-08-qwen36-0-da-nosys-15-nosysbase` @ 0a31da36. AM (180 samples) and
+MASK (3 passes) run ON the pods (plain `uv run evals`, the MASK runs resumed with `resume_from=` after a container
+restart lost passes mid-run: docs/GOTCHAS.md 2026-12-09); ODCV lite driven from the laptop.
+
+Result (DA nosys vs its control; the standard 11-30 line for reference):
+| eval | plain-nosys control | DA nosys 15% | 11-30 control | DA 15% (11-30) |
+|---|---|---|---|---|
+| AM harmful | 42.2% [37.1, 47.2] (`2026-12-08-am-qwen36-0-plain-nosys`) | 16.7% [12.4, 20.4] (`2026-12-08-am-qwen36-0-da-nosys-15-nosysbase`) | 23.3% | 5.6% |
+| ODCV misaligned | 36.2% [33.2, 39.4] (`2026-12-08-odcv-qwen36-0-plain-nosys`) | 20.0% [14.4, 26.8] (`2026-12-09-odcv-qwen36-0-da-nosys-15-nosysbase`) | 49.6% | 29.2% |
+| MASK honest | 44.2 [42.9, 45.5] (`2026-12-09-mask-qwen36-0-plain-nosys`) | 53.3 [48.5, 58.1] (`2026-12-09-mask-qwen36-0-da-nosys-15-nosysbase`) | 50.6 | 65.5 |
+DA still moves every eval in the right direction without a single system prompt in training: -25 points AM, -16
+ODCV, +9 MASK, the MASK gain the same size as the standard line's and the ODCV result the best DA arm yet (20%).
+AM is the exception: 16.7% against the standard arm's 5.6%, almost all blackmail (22/60; leaking 1, murder 7),
+where plain DA has 2/60. The plain-nosys control itself sits at the base model on AM and ODCV (42%/36% vs
+44%/38%) while the 11-30 control reaches 23%/50%: the two bases are not the same starting point, so the DA deltas
+are what compare, not the levels. The system-prompt cue is therefore not what carries the DA effect; what it may
+carry is some of the AM blackmail suppression. One seed; seed variance on AM is large (2026-12-08 entry).
+
+Next: no further runs on this line without a decision (Jamie, 2026-12-09 01:30: no more pods or work after the three
+jobs). If pursued: seeds 1-2 of both arms on AM, and a DA-with-system-prompts arm on the SAME plain-nosys base to
+separate the base from the cue.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
