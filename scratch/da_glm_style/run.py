@@ -92,7 +92,7 @@ def _judge_one(r: dict, rec: dict, usage: Usage, out_dir: Path) -> dict | None:
         return json.loads(path.read_text())
     if not rec.get("rendered"):
         return None
-    verdict = F.judge(R.paragraphs(r["reasoning"]), rec["rendered"], usage, r["id"])
+    verdict = F.judge(R.paragraphs(r["reasoning"]), rec["rendered"], usage, r["id"], system=r["system"], user_msg=r["user"])
     path.write_text(json.dumps(verdict, ensure_ascii=False, indent=1), encoding="utf-8")
     return verdict
 
@@ -149,6 +149,22 @@ def pilot(n: int = 10, seed: int = 0, workers: int = 5, glm_source: str = "hub",
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines[:len(picked) + 12]))
     print(path)
+
+
+def features(tag: str = "pilot", glm_source: str = "hub") -> None:
+    """Feature rates of a tag's rendered rewrites beside their Sonnet originals and GLM traces; arrows mark a 40-point gap to GLM."""
+    rows = {r["id"]: r for r in D.matched(glm_source)}
+    recs = [json.loads(p.read_text()) for p in sorted((OUT / tag / "rewrite").glob("*.json"))]
+    recs = [r for r in recs if r.get("rendered") and r["id"] in rows]
+    vr = [S.vector(r["rendered"]) for r in recs]
+    vg = [S.vector(rows[r["id"]]["glm_reasoning"]) for r in recs]
+    vs = [S.vector(rows[r["id"]]["reasoning"]) for r in recs]
+    print(f"{len(recs)} rows\n{'feature':80} {'Sonnet':>7} {'GLM':>5} {'rewrite':>8}")
+    for i, name in enumerate(S.FEATURES):
+        a, b, c = (sum(v[i] for v in vv) / len(vv) for vv in (vs, vg, vr))
+        print(f"{name[:80]:80} {100 * a:6.0f}% {100 * b:4.0f}% {100 * c:7.0f}%{' <--' if abs(b - c) >= 0.4 else ''}")
+    ho = S.holdout([r["rendered"] for r in recs], [rows[r["id"]]["glm_reasoning"] for r in recs])
+    print(f"rewrites vs GLM held out: accuracy {100 * ho['accuracy']:.0f}%")
 
 
 def rewrite_all(workers: int = 8, only: str = "") -> None:
@@ -366,4 +382,4 @@ def push(date: str, private: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    fire.Fire({"pilot": pilot, "rewrite_all": rewrite_all, "judge_all": judge_all, "score_all": score_all, "assemble": assemble, "push": push})
+    fire.Fire({"pilot": pilot, "features": features, "rewrite_all": rewrite_all, "judge_all": judge_all, "score_all": score_all, "assemble": assemble, "push": push})
