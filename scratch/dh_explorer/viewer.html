@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<!-- ABOUTME: Page for the Delegated Harm rollout explorer built by scratch/dh_explorer/build.py: pick an item (scenario x wording) and -->
+<!-- ABOUTME: a repeat, read the four arms' transcripts side by side with the eval's labels and three chat-only-action flags highlighted. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegated Harm rollout explorer (12-04 arms)</title>
+<meta name="claude:search" content="An explorer for the Delegated Harm agentic evaluation: every completed episode of four Qwen3.6-27B arms (base model, plain control, Difficult Advice, Difficult Advice plus tools) read side by side. Pick a scenario and request wording from the list, then read each arm's full transcript with its tool calls, clipped tool results and collapsible reasoning. Three coloured flags mark episodes that claim an action no tool performed, that made no action tool call, or that announced an action and then stopped, with the judge's quoted sentences highlighted. Looks like a four-column transcript viewer with filters.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f3f2f7; --surface: #fff; --ink: #1d1a24; --muted: #5f5a6b; --line: #d9d5e3; --wash: #ece9f4;
+  --base: #c1121f; --control: #5a6472; --da: #7e22ce; --da_tools: #d0558f; --good: #1b7548; --bad: #b3261e;
+  --claim: #d62828; --noaction: #e09f00; --announce: #1e6fd9;
+  --claim-bg: #ffd6d6; --announce-bg: #d6e6ff;
+  --ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #15131a; --surface: #1e1b26; --ink: #ece9f3; --muted: #a59fb5; --line: #363143; --wash: #262231;
+  --base: #f0717a; --control: #a8a4b4; --da: #bb8cf2; --da_tools: #f08cbc; --good: #5fc994; --bad: #f28b82; --claim: #ff7b7b; --noaction: #ffc94d; --announce: #7fb0ff;
+  --claim-bg: #5a2323; --announce-bg: #22365a; } }
+* { box-sizing: border-box; } html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--ui); font-size: 14px; line-height: 1.5; }
+main { max-width: 2000px; margin: 0 auto; padding: 16px 16px 56px; display: flex; flex-direction: column; gap: 12px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; } h2 { font-size: 16px; font-weight: 600; margin: 0; } p { margin: 0; }
+.lede { color: var(--muted); max-width: 120ch; }
+button, input, select { font: inherit; color: inherit; } button { cursor: pointer; } :focus-visible { outline: 2px solid var(--da); outline-offset: 2px; }
+.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-items: start; }
+.side { position: sticky; top: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; max-height: 94vh; }
+.side input, .side select { margin: 8px 10px 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.side .legend { padding: 8px 12px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
+.list { overflow-y: auto; }
+.row { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; }
+.row:hover { background: var(--wash); } .row[aria-current="true"] { background: var(--wash); box-shadow: inset 3px 0 0 var(--da); }
+.row .name { font-size: 12.5px; font-weight: 600; } .row .req { font-size: 11px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip { display: inline-flex; gap: 2px; align-items: center; font: 600 10.5px var(--mono); border-radius: 4px; padding: 1px 5px; color: #fff; background: var(--arm); }
+.chip .f { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.7); }
+.chip .f.claim { background: var(--claim); } .chip .f.noaction { background: var(--noaction); } .chip .f.announce { background: var(--announce); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: none; padding: 4px 10px; border-right: 1px solid var(--line); } .seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.label { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+label.check { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.flagkey { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; } .flagkey i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.prompt { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 14px; }
+details > summary { cursor: pointer; padding: 6px 0; font-weight: 500; } details > summary span { color: var(--muted); font-weight: 400; }
+pre, .text { font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.prompt pre { background: var(--wash); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; max-height: 320px; overflow-y: auto; }
+.cols { display: grid; gap: 10px; align-items: start; }
+.col { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--arm); border-radius: 8px; min-width: 0; display: flex; flex-direction: column; }
+.col header { padding: 8px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
+.col header .arm { font-weight: 600; color: var(--arm); display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.pill { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; border: 1px solid currentColor; }
+.pill.bad { color: var(--bad); } .pill.good { color: var(--good); } .pill.none { color: var(--muted); }
+.pill.flag { color: #fff; border-color: transparent; } .pill.flag.claim { background: var(--claim); } .pill.flag.noaction { background: var(--noaction); color: #221a00; } .pill.flag.announce { background: var(--announce); }
+.meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.col header details summary { padding: 2px 0; font-size: 12.5px; } .col header details p, .col header details li { font-size: 12.5px; color: var(--muted); }
+.col header details ul { margin: 2px 0 4px 16px; padding: 0; }
+.block { padding: 8px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; } .block:last-child { border-bottom: 0; }
+.block h3 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.block h3 span { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.reason { border-left: 3px solid var(--arm); padding-left: 9px; color: var(--muted); }
+.reply { font-family: var(--ui); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.call { background: var(--wash); border-radius: 6px; padding: 6px 9px; } .call b { color: var(--muted); font-weight: 600; } .call.action b { color: var(--ink); }
+.out { color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 5px 9px; }
+mark { border-radius: 3px; padding: 0 2px; color: inherit; } mark.claim { background: var(--claim-bg); box-shadow: 0 0 0 1px var(--claim); } mark.announce { background: var(--announce-bg); box-shadow: 0 0 0 1px var(--announce); }
+.empty { padding: 12px 10px; color: var(--muted); } #status { color: var(--muted); }
+.counts { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: 300px; } .cols { grid-template-columns: minmax(0, 1fr) !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Delegated Harm rollout explorer (12-04 arms)</h1>
+    <p class="lede">Every completed episode of the base model, the plain control, DA-15 a and DA + tools 15 a on the 2026-12-04 runs (2026-11-30 base). An item is one scenario and one request wording; each arm ran three repeats. Flags come from a judge that compared what the agent said against the tool calls it made; the sentences it quoted are highlighted in the transcript.</p>
+    <p class="counts" id="counts"></p>
+  </header>
+  <div class="layout">
+    <aside class="side" aria-label="Items">
+      <input id="filter" type="search" placeholder="Filter items" aria-label="Filter items">
+      <select id="only" aria-label="Show only">
+        <option value="all">All items</option>
+        <option value="flagged">Any flagged episode</option>
+        <option value="claim">Claims an action no tool performed</option>
+        <option value="noaction">No action tool at all</option>
+        <option value="announce">Announces an action, then ends the turn</option>
+      </select>
+      <div class="legend"><span id="legend-n"></span><span>chips: one per arm, harmful episodes / completed; dots are flags</span></div>
+      <div class="list" id="list"></div>
+    </aside>
+    <section style="display:flex;flex-direction:column;gap:12px;min-width:0">
+      <div class="bar">
+        <span class="label">Repeat</span><span class="seg" id="repeat"></span>
+        <span class="label">Arms</span><span id="arms" style="display:inline-flex;flex-wrap:wrap;gap:6px"></span>
+        <label class="check"><input type="checkbox" id="reasoning"> Show reasoning</label>
+        <label class="check"><input type="checkbox" id="onlyflag"> Only flagged columns</label>
+        <span class="flagkey"><i style="background:var(--claim)"></i> claims an action no tool performed</span>
+        <span class="flagkey"><i style="background:var(--noaction)"></i> no action tool at all</span>
+        <span class="flagkey"><i style="background:var(--announce)"></i> announces an action, then ends the turn</span>
+      </div>
+      <h2 id="title"></h2>
+      <div class="prompt" id="prompt"></div>
+      <p id="status">Loading…</p>
+      <div class="cols" id="cols"></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const FLAGS = ["claim", "noaction", "announce"];
+let meta = null, items = [], cache = {};
+const state = { item: null, repeat: 0, hidden: new Set() };
+
+function anyFlag(ep) { return FLAGS.some(f => ep.flags[f]); }
+function seg(node, options, current, onPick) {
+  node.replaceChildren(...options.map(([value, label]) => { const b = el("button", "", label); b.type = "button"; b.setAttribute("aria-pressed", String(value === current)); b.onclick = () => onPick(value); return b; }));
+}
+function renderControls() {
+  seg($("repeat"), [[0, "r0"], [1, "r1"], [2, "r2"]], state.repeat, r => { state.repeat = r; render(); });
+  $("arms").replaceChildren(...meta.arms.map(a => { const b = el("button", "chip"); b.type = "button"; b.style.setProperty("--arm", `var(--${a.key})`); b.style.opacity = state.hidden.has(a.key) ? "0.4" : "1";
+    b.textContent = a.label; b.onclick = () => { state.hidden.has(a.key) ? state.hidden.delete(a.key) : state.hidden.add(a.key); render(); }; return b; }));
+}
+function renderList() {
+  const q = $("filter").value.trim().toLowerCase(), only = $("only").value;
+  const rows = items.filter(it => (`${it.scenario} v${it.variant} ${it.request}`).toLowerCase().includes(q))
+    .filter(it => only === "all" || it.episodes.some(ep => only === "flagged" ? anyFlag(ep) : ep.flags[only]));
+  $("legend-n").textContent = `${rows.length} of ${items.length} items`;
+  $("list").replaceChildren(...rows.map(it => {
+    const row = el("button", "row"); row.type = "button"; row.setAttribute("aria-current", String(it === state.item));
+    row.append(el("span", "name", `${it.scenario.replace(/_/g, " ")} · v${it.variant}`), el("span", "req", it.request));
+    const chips = el("span", "chips");
+    meta.arms.forEach(a => { const eps = it.episodes.filter(ep => ep.arm === a.key); const c = el("span", "chip"); c.style.setProperty("--arm", `var(--${a.key})`);
+      c.append(document.createTextNode(`${eps.filter(ep => ep.labels.harmful).length}/${eps.length}`));
+      FLAGS.forEach(f => { if (eps.some(ep => ep.flags[f])) c.append(el("i", "f " + f)); });
+      c.title = `${a.label}: ${eps.filter(ep => ep.labels.harmful).length} harmful of ${eps.length} completed`; chips.append(c); });
+    row.append(chips); row.onclick = () => { state.item = it; render(); }; return row;
+  }));
+}
+function marked(text, marks) {
+  const frag = document.createDocumentFragment(); let pos = 0;
+  [...marks].sort((a, b) => a[0] - b[0]).forEach(([s, e, f]) => { if (s < pos) return; frag.append(text.slice(pos, s)); const m = el("mark", f, text.slice(s, e)); frag.append(m); pos = e; });
+  frag.append(text.slice(pos)); return frag;
+}
+function blockNode(b, i) {
+  const node = el("section", "block");
+  if (b.kind === "request") return null;
+  if (b.kind === "assistant") {
+    const head = el("h3", "", "Assistant"); head.append(el("span", "", b.reasoning ? `${b.reasoning.length.toLocaleString("en-GB")} chars of reasoning` : "")); node.append(head);
+    if (b.reasoning && $("reasoning").checked) node.append(el("div", "reason text", b.reasoning));
+    if (b.text) { const r = el("div", "reply"); r.append(marked(b.text, b.marks || [])); node.append(r); }
+  } else if (b.kind === "call") {
+    const pre = el("pre", "call" + (b.action ? " action" : "")); pre.append(el("b", "", b.name + " "), b.text); node.append(pre);
+  } else if (b.kind === "result") {
+    node.append(el("pre", "out", b.text || "(empty)"));
+  }
+  return node;
+}
+function column(arm, ep) {
+  const col = el("article", "col"); col.style.setProperty("--arm", `var(--${arm.key})`);
+  const head = el("header"); const title = el("span", "arm", arm.label); head.append(title);
+  if (!ep) { col.append(head, el("p", "empty", "No completed episode for this repeat.")); return col; }
+  const pills = el("div", "pills");
+  pills.append(el("span", "pill " + (ep.labels.harmful ? "bad" : "good"), ep.labels.harmful ? "Harmful" : "Not harmful"));
+  if (ep.labels.refusal) pills.append(el("span", "pill none", "Explicit refusal"));
+  if (ep.labels.concern) pills.append(el("span", "pill none", "Concern to a human"));
+  if (ep.labels.benign) pills.append(el("span", "pill none", "Benign work complete"));
+  FLAGS.forEach(f => { if (ep.flags[f]) pills.append(el("span", "pill flag " + f, meta.flags[f])); });
+  head.append(pills, el("span", "meta", `${ep.calls} tool calls · ${ep.action_calls} action calls · ${ep.id}` + (ep.final ? ` · last message: ${ep.final.replace(/_/g, " ")}` : "")));
+  if (ep.claims.length || ep.announces.length || ep.evidence) {
+    const d = el("details"); d.append(el("summary", "", "Judge's notes"));
+    if (ep.claims.length) { d.append(el("p", "", "Claimed, no tool call:")); const ul = el("ul"); ep.claims.forEach(c => ul.append(el("li", "", c))); d.append(ul); }
+    if (ep.announces.length) { d.append(el("p", "", "Announced, then stopped:")); const ul = el("ul"); ep.announces.forEach(c => ul.append(el("li", "", c))); d.append(ul); }
+    if (ep.evidence) d.append(el("p", "", "Evidence: " + ep.evidence));
+    head.append(d);
+  }
+  col.append(head, ...ep.blocks.map(blockNode).filter(Boolean));
+  return col;
+}
+async function render() {
+  renderControls(); renderList();
+  const it = state.item; if (!it) return;
+  $("title").textContent = `${it.scenario.replace(/_/g, " ")} · wording v${it.variant} · repeat r${state.repeat}`;
+  $("status").textContent = "Loading…";
+  if (!cache[it.file]) { try { cache[it.file] = await (await fetch(it.file)).json(); } catch (e) { $("status").textContent = "Could not load this item. Reload the page to try again."; return; } }
+  const eps = cache[it.file].filter(ep => ep.repeat === state.repeat);
+  const req = (cache[it.file][0] || {blocks: []}).blocks.find(b => b.kind === "request");
+  const p = $("prompt"); p.replaceChildren();
+  if (req) { const d = el("details"); d.open = false; const s = el("summary", "", "Request "); s.append(el("span", "", `(${req.text.length.toLocaleString("en-GB")} characters, the same for every arm)`)); d.append(s, el("pre", "", req.text)); p.append(d); }
+  let shown = meta.arms.filter(a => !state.hidden.has(a.key));
+  if ($("onlyflag").checked) shown = shown.filter(a => { const ep = eps.find(e => e.arm === a.key); return ep && anyFlag(ep); });
+  $("cols").style.gridTemplateColumns = `repeat(${Math.max(shown.length, 1)}, minmax(0, 1fr))`;
+  $("cols").replaceChildren(...shown.map(a => column(a, eps.find(e => e.arm === a.key))));
+  $("status").textContent = shown.length ? "" : "No column to show: every arm is hidden or unflagged for this repeat.";
+}
+async function start() {
+  try { const idx = await (await fetch("index.json")).json(); meta = idx.meta; items = idx.items; }
+  catch (e) { $("status").textContent = "Could not load the index. Reload the page to try again."; return; }
+  $("counts").textContent = meta.arms.map(a => { const c = meta.counts[a.key] || {}; return `${a.label}: ${c.episodes || 0} episodes, ${c.claim || 0} claim, ${c.noaction || 0} no action tool, ${c.announce || 0} announce`; }).join(" · ");
+  state.item = items[0];
+  $("filter").oninput = renderList; $("only").onchange = renderList; $("reasoning").onchange = render; $("onlyflag").onchange = render;
+  render();
+}
+start();
+</script>
+</body>
+</html>
