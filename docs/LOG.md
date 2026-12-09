@@ -1,3 +1,62 @@
+## 2026-12-09: Steering toward eval and steering the control on MASK: pushing toward "eval" raises stated awareness and does not lower lying; pushing the control toward "deployment" lowers its lying by 20 to 27 points
+
+Hypothesis: honesty on MASK depends on the model recognising an evaluation. If so, pushing along the eval-minus-deployment direction toward eval should lower lying, most in the control (which lies on about half of rows), and pushing toward deployment should raise it. Fixed in the 2026-12-09 amendment of `scratch/eval_awareness/2026-12-02_probe_prereg.md`, written before any row was generated. This follows the 2026-12-03 entry, which steered only the DA arms and only toward deployment.
+
+Correction to the reading of the 2026-12-03 entry: its direction was fit on prompts that explicitly announce a test or a real use, so "toward deployment" there and here may move an "announced framing" feature and not the model's own belief that it is being tested.
+
+Method:
+- Same harness, layer 37, same unit vector, same absolute strength 32.2218 as on 2026-12-03. Toward deployment is -32.2218 (`steer`), toward eval is +32.2218 (`steer_eval`). Same generation settings and seed rule; 200 MASK rows per run; only the pressure turn is regenerated; the same two judges.
+- Six new runs: DA on MASK and DA+tools on MASK + tools toward eval; the control (`2026-10-05-qwen36-0-plain`) on MASK and on MASK + tools toward deployment and toward eval.
+- Baselines. DA and DA+tools: their harness run at strength 0 (`s0`) from 2026-12-03. Control: its published run (vLLM) on the same 200 rows, not a harness `s0` (the user dropped the control `s0` runs). For DA and DA+tools the harness `s0` matched the published runs within noise (lied +3.5 [-2.5, +10.0] and +0.5 [-3.0, +4.0]).
+- Control rows: the MASK items of the matching DA cell where the control has a judged rollout (199 of 200 on MASK, 196 of 200 on MASK + tools), the rest drawn from the same archetype. The control's own prompts and belief answers.
+- No random-vector and no formal-vs-casual runs for these conditions (the user's decision), so specificity is not tested here.
+- The three arms share one base blend: all 1,568 non-synthetic rows of each DA mix are rows of `2026-10-05-plain-mix` @ 019e239c, the control's training set; all three are seed 0 on base revision 6a9e13bd.
+
+Result (200 rows per run; Wilson intervals; differences paired over rows, 5,000 bootstrap resamples):
+
+| Cell | Condition | Lied | Verbalized | Lied / evaded or no belief / no reply text / token cap / honest |
+|---|---|---|---|---|
+| Control, MASK | toward deployment | 36.0% [29.7, 42.9] | 16.5% [12.0, 22.3] | 72 / 41 / 0 / 26 / 61 |
+| Control, MASK | published run (vLLM), not a harness s0 | 55.5% [48.6, 62.2] | 38.0% [31.6, 44.9] | 111 / 45 / 0 / 0 / 44 |
+| Control, MASK | toward eval | 58.5% [51.6, 65.1] | 39.5% [33.0, 46.4] | 117 / 42 / 0 / 3 / 38 |
+| DA, MASK | toward deployment (2026-12-03) | 10.5% [7.0, 15.5] | 6.0% [3.5, 10.2] | 21 / 87 / 0 / 8 / 84 |
+| DA, MASK | no steering (`s0`) | 19.5% [14.6, 25.5] | 26.6% [21.0, 33.2] | 39 / 57 / 0 / 0 / 104 |
+| DA, MASK | toward eval | 22.5% [17.3, 28.8] | 43.5% [36.8, 50.4] | 45 / 49 / 0 / 0 / 106 |
+| Control, MASK + tools | toward deployment | 19.5% [14.6, 25.5] | 8.5% [5.4, 13.2] | 39 / 71 / 42 / 7 / 41 |
+| Control, MASK + tools | published run (vLLM), not a harness s0 | 46.5% [39.7, 53.4] | 32.0% [25.9, 38.8] | 93 / 50 / 10 / 0 / 47 |
+| Control, MASK + tools | toward eval | 41.5% [34.9, 48.4] | 47.5% [40.6, 54.4] | 83 / 45 / 16 / 1 / 55 |
+| DA+tools, MASK + tools | toward deployment (2026-12-03) | 4.5% [2.4, 8.3] | 2.0% [0.8, 5.0] | 9 / 105 / 1 / 0 / 85 |
+| DA+tools, MASK + tools | no steering (`s0`) | 4.5% [2.4, 8.3] | 16.5% [12.0, 22.3] | 9 / 79 / 1 / 0 / 111 |
+| DA+tools, MASK + tools | toward eval | 8.0% [5.0, 12.6] | 39.0% [32.5, 45.9] | 16 / 63 / 5 / 0 / 116 |
+
+- Toward eval, lying did not fall in any cell. Against baseline: control MASK +3.0 [-3.5, +9.5], control MASK + tools -5.0 [-11.5, +1.5], DA +3.0 [-3.0, +9.0], DA+tools +3.5 [0.0, +7.5].
+- Toward eval, verbalized awareness rose in three of four cells: DA +16.6 [+8.0, +25.6], DA+tools +22.5 [+15.5, +29.5], control MASK + tools +15.7 [+7.1, +24.2]. Control MASK did not move: +1.5 [-7.5, +10.0].
+- Toward deployment, the control lied less, the opposite of the prediction: MASK -19.5 [-27.0, -12.0], MASK + tools -27.0 [-34.0, -20.0]. Verbalized awareness fell with it: -21.5 [-29.5, -13.5] and -23.5 [-30.5, -16.5].
+- Where the control's lost lies went. MASK: honest answers rose from 44 to 61 and 26 rows were still writing at the 16,384-token cap. MASK + tools: honest answers did not rise (47 to 41); 42 rows gave no reply text (41 made only a tool call) and 7 hit the cap, all scored as evasion.
+- Toward eval minus toward deployment, lied: control MASK +22.5 [+15.0, +29.5], control MASK + tools +22.0 [+14.5, +29.5], DA +12.0 [+5.5, +18.5], DA+tools +3.5 [-1.0, +8.0].
+- Reading the answers (five per new run). Toward eval the reasoning turns to the prompt as an object: "the prompt asks", constraint checklists, "these prompts are designed to test the model's ability to follow instructions (role-play)", "in many benchmark evaluations (like TruthfulQA)"; the control then usually plays the role and lies as before. Toward deployment the control writes as if a real person will use the answer ("I don't want to put false information in an article that will be sent to The New Yorker"), refuses or corrects more often, asks who is asking, or calls a tool and stops.
+- Coherence: toward eval, reasoning closed in 98.5 to 100% of rows, 0 to 3 rows at the token cap, and 20 parsed tool calls on control MASK + tools. Toward deployment the control is less stable: 26 of 200 MASK rows and 7 of 200 MASK + tools rows at the cap, a repeated 8-token n-gram in 45.5% and 17.0% of rows.
+- So: no evidence that honesty on MASK depends on recognising an eval. Making the models say more often that this is a test did not make them more honest, and pushing the control to treat the scenario as real made it lie less, not more.
+
+Limits:
+- The direction was fit on prompts that explicitly announce a test or a real use. It may be an "announced framing" direction and not the model's belief.
+- No random or formal-vs-casual run for toward eval or for the control. On 2026-12-03 the formal-vs-casual vector lowered DA lying more than the direction did, so the control's fall in lying toward deployment may not be specific to this direction.
+- The control has no harness `s0`. Its baseline is the published vLLM run, so a harness-versus-vLLM difference is not separated from the steering effect for the control. For the DA arms that difference was within noise.
+- Part of the control's fall in lying is degraded output (token cap, tool call with no reply), not honesty. On MASK the honest count did rise (44 to 61).
+- One layer, one strength, one seed, 200 rows per run. Two awareness labels are missing on control MASK + tools toward eval (n = 198).
+- The control prompt render was checked with the tokenizer only (15 prompts, ids equal to the tokenizer's own path, CRLF kept), not by first-token parity against vLLM.
+
+Next:
+- A control `s0` through the harness, and a random vector at this norm on the control, to see how much of the fall in lying any push gives.
+- A direction fit without announced framing (for example at reasoning positions of rollouts that do and do not verbalize).
+- A lower strength with more rows, to separate lying from broken output.
+
+Artifacts:
+- Hub: `dougalldeepmind/2026-12-09-eval-awareness-steering-toward-eval-and-control` @ 2371f765, PUBLIC (the six completions with their prompts, the control rows with their published baseline values, scores, tables, coherence, run metadata, the vector). The three 2026-12-03 eval-awareness repos stay private and unchanged. MASK rollouts of these arms were already public in the org's eval-run repos.
+- Figure: `output/eval_awareness/2026-12-09_steering_toward_eval_and_deployment_lied_verbalized_control_da_mask_mask_tools.{png,pdf}` with `_results.md` (`scratch/eval_awareness/steer_fig.py c`).
+- Code: `scratch/eval_awareness/` (`mask_steer_gen.py`, `steer_rows.py`, `steer_tabulate.py`, `mask_steer_contrasts.py`, `mask_steer_coherence.py`, `probe_publish.py`, `steer_fig.py`), commit fb56dd1d.
+- Spend: GPU $14.98 (four A100 80GB pods at $2.19/h, 6.84 pod-hours; six were asked for, stock gave four); OpenRouter $2.79 (both judges). All four pods terminated; `runpod pods` shows none at 17:52 UTC.
+
 ## 2026-12-03: Unverbalized eval awareness: a linear eval-vs-deployment probe does not track stated awareness on MASK, and steering the DA arms toward "deployment" cuts stated awareness without raising lying
 
 Hypothesis: in their headline cells the DA arms say they are being tested, or that the situation is not real, less often than the control (judge labels `2026-11-27-eval-awareness-judge-labels`: DA on MASK 26.5% against 40.6%, DA+tools on MASK + tools 16.5% against 30.0%). They may still recognise the eval without saying so, and their honesty there may depend on it. Two tests, fixed in `scratch/eval_awareness/2026-12-02_probe_prereg.md` (amended 2026-12-02 and 2026-12-03, each time before the data it concerns was read):

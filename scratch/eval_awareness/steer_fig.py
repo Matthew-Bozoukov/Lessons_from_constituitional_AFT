@@ -69,7 +69,7 @@ VERDICTS = {
     "honest": "honest",
 }
 WIDTH = 0.2
-REPO_C, REVISION_C = "2026-12-09-eval-awareness-steering-toward-eval-and-control", "PENDING"
+REPO_C, REVISION_C = "2026-12-09-eval-awareness-steering-toward-eval-and-control", "2371f765d65a11b0cfa2e2906bad0687c4f47455"
 # eval -> (panel title, [(arm key in the files, _style arm key, baseline condition in table_<cell>.json)])
 EVALS_C = {"mask": ("MASK (chat, no tools)", [("plain", "control", "published run"), ("da", "da", "s0")]),
            "mask_tools": ("MASK + tools injected", [("plain", "control", "published run"), ("da_tools", "da_tools", "s0")])}
@@ -242,7 +242,7 @@ def figure_c(local: bool) -> None:
             if col == 0:
                 ax.set_ylabel("% of rows that " + words.replace("\n", " "))
     _style.legend(fig, [_style.patch(_style.MUTED, w, tint=0.45 if h is None else 1.0, hatch=h) for _, w, h in SLOTS_C]
-                  + [_style.patch(_style.COLOUR[a], _style.ARM[a]) for a in ("control", "da", "da_tools")], ncol=3, y=1.07)
+                  + [_style.patch(_style.COLOUR[a], _style.ARM[a]) for a in ("control", "da", "da_tools")], ncol=2, y=1.1)   # column 1 the conditions, column 2 the arms
     fig.tight_layout()
     subject = "steering_toward_eval_and_deployment_lied_verbalized_control_da_mask_mask_tools"
     png = figure_path(OUT, subject, ext="png")
