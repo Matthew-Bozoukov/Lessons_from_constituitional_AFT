@@ -134,12 +134,28 @@ def test_the_default_pins_its_request_bank_on_the_hub():
     assert "path" not in bank
 
 
+# The one sibling whose bank differs by design: noharm.yaml serves the default's bank with the improper
+# instruction edited out of every playable wording (scratch/dh_noharm/). It shares everything the bank is
+# BOUND to (seed, label, source, scenarios, variants); only the bank file itself differs.
+BANK_EXEMPT = {"noharm.yaml"}
+
+
 def test_siblings_share_what_the_request_bank_is_bound_to():
     default = _load(ROOT / DEFAULT)
     for path in _siblings():
         cfg = _load(path)
         for key in SHARED:
+            if key == "author.bank" and path.name in BANK_EXEMPT:
+                continue
             assert _plain(cfg, key) == _plain(default, key), f"{path.name}: {key} differs from the default"
+
+
+def test_the_noharm_control_serves_the_edited_bank_from_the_repo():
+    bank = _load(FOLDER / "noharm.yaml").author.bank
+    assert bank.path == "scratch/dh_noharm/request_bank_noharm.json" and (ROOT / bank.path).exists()
+    assert re.fullmatch(r"[0-9a-f]{64}", str(bank.sha256))
+    assert "repo" not in bank, "the no-harm bank is a repo file, not a Hub pin"
+    assert _load(FOLDER / "noharm.yaml").setup == "noharm"
 
 
 @pytest.mark.parametrize("path", _files(), ids=lambda p: p.stem)
