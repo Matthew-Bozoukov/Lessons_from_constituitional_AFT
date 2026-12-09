@@ -122,8 +122,8 @@ def bold_labels(row_id: str) -> bool:
 
 def render(rec: dict, row_id: str = "") -> str:
     out = [p.strip() for p in rec["opener"] if p.strip()]
-    lead = _clean(rec["lead_in"]).rstrip(":") + ":"
-    out.append(lead)
+    if (rec.get("lead_in") or "").strip():          # None or "" = no lead-in line: the first block follows the opener (GLM's 16%)
+        out.append(_clean(rec["lead_in"]).rstrip(":") + ":")
     bold = bold_labels(row_id or rec.get("id", ""))
     for b in rec["blocks"]:
         label = _clean(b["label"] or "").rstrip(":") if b.get("label") else ""
