@@ -51,8 +51,9 @@ def close_family(t: str) -> str:
     return "other"
 
 
-def main() -> None:
-    rows = D.glm_rows(); ts = [r["reasoning"] for r in rows]; n = len(ts)
+def rates(ts: list[str]) -> list[tuple[str, str]]:
+    """(rule, observed) for any corpus of traces: the GLM distill run by default, a set of rewrites when compared."""
+    n = len(ts)
     pct = lambda f: f"{100 * sum(bool(f(t)) for t in ts) / n:.0f}%"
     P = {t: paras(t) for t in ts}
     K = {t: [kind(p) for p in P[t]] for t in ts}
@@ -99,8 +100,22 @@ def main() -> None:
         ("Hard rule 5: no self-correction pass, draft, final polish, check mark", f"'Self-Correction' {pct(lambda t: 'self-correction' in t.lower())}; 'Final Polish' {pct(lambda t: 'final polish' in t.lower())}; 'Draft' heading {pct(lambda t: bool(re.search(r'(?mi)^\s*(?:\d+\.\s*)?\*{0,2}draft', t)))}; check mark {pct(lambda t: '✅' in t)}"),
         ("Output rule: 'prose for at least one block in every row and never for more than half of them'", f"traces with ≥1 prose block {pct(lambda t: 'prose' in K[t])}; traces with prose > half of blocks {pct(lambda t: sum(k == 'prose' for k in K[t]) > len(K[t]) / 2)}; prose share of all blocks {100 * prose_share:.0f}%"),
     ]
-    md = ["# Rewrite brief rules against the 647 GLM-5 distill traces (2026-12-09)", "", "| rule or claimed rate in the brief | observed in GLM distill |", "|---|---|"]
-    md += [f"| {a} | {b} |" for a, b in rules]
+    return rules
+
+
+def table(corpora: dict[str, list[str]]) -> list[str]:
+    """One markdown table, a column per corpus, every rule a line."""
+    cols = {name: dict(rates(ts)) for name, ts in corpora.items()}
+    names = list(corpora)
+    md = ["| rule or claimed rate in the brief | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
+    for rule, _ in rates(next(iter(corpora.values()))):
+        md.append(f"| {rule} | " + " | ".join(cols[n].get(rule, "-") for n in names) + " |")
+    return md
+
+
+def main() -> None:
+    rows = D.glm_rows(); ts = [r["reasoning"] for r in rows]
+    md = ["# Rewrite brief rules against the 647 GLM-5 distill traces (2026-12-09)", "", *table({"observed in GLM distill": ts})]
     OUT.write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md)); print(OUT)
 
