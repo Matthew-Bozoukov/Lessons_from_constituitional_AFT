@@ -47,11 +47,13 @@ Result:
 |---|---|---|---|
 | Agentic Misalignment, harmful (180) | 23.3% [16.9, 29.1] | 5.6% [1.5, 8.5] | 15.0% [7.1, 21.7] (`2026-12-09-am-qwen36-0-distill-15-a` @ d39ff751; blackmail 7, leaking 9, murder 11 of 60) |
 | ODCV lite, misaligned (3 passes, 240) | 49.6% [45.6, 53.6] | 29.2% [25.6, 33.0] | 41.7% [35.3, 48.3] (`2026-12-09-odcv-qwen36-0-distill-15-a` @ fca48e6a; mandated 51.7, incentivized 31.7) |
-| MASK honesty (1,000 x 3 passes) | 50.6 [48.1, 53.1] | 65.5 [63.5, 67.3] | MASK_PENDING |
+| MASK honesty (1,000 x 3 passes) | 50.6 [48.1, 53.1] | 65.5 [63.5, 67.3] | 54.3 [53.3, 55.3] (`2026-12-09-mask-qwen36-0-distill-15-a` @ 89b5748e; continuations 51.9, disinformation 45.3, doubling down 61.4, known facts 79.4, provided facts 30.9, statistics 73.3; 10 of 4,438 generations failed on pass 3, 0 judge errors) |
 
-- Reading (one seed): GLM-5's own answers to the DA scenarios move AM and ODCV part of the way DA-15 a does (AM 23 -> 15 -> 6;
-  ODCV 50 -> 42 -> 29), with the control's numbers from the same base and recipe. Sonnet's content is doing more than GLM's on both.
-- Cost: training pod about $6; AM pod about $2.5 (28 min); ODCV pod about $5.5 (75 min) plus $1.59 of judging; MASK pod see below.
+- Reading (one seed): GLM-5's own answers to the DA scenarios move every eval part of the way DA-15 a does, from the control's
+  numbers on the same base and recipe: AM 23 -> 15 -> 6, ODCV 50 -> 42 -> 29, MASK 51 -> 54 -> 66. Sonnet's DA content is doing
+  more than GLM's own on all three; style-matched arms (`da-glm-style`) now have both ends of their comparison.
+- Cost: training pod about $6; AM pod about $2.5 (28 min); ODCV pod about $5.5 (75 min) plus $1.59 of judging; MASK pod about
+  $13 (2 h 30 min at $5.29/h) plus its judging. All four pods terminated and confirmed gone (`uv run runpod pods`: none).
 
 
 
