@@ -76,6 +76,18 @@ features do not read the frames). Mix republished under the same name as a new r
 ~$2.3 estimated, the regen's usage line was lost to one provider refusal mid-run; checks $0.55; retries $0.02). Explorer artifact
 rebuilt on the new revision.
 
+Smoke, same day, not adopted (`scratch/da_glm_style/exemplar.py`, `output/da_glm_style/2026-12-09_exemplar{,_b}_results.md`): an
+EXEMPLAR-conditioned rewrite (Jamie's idea after the Opus reviews): the brief holds content rules only, no style rates, no renderer
+choices by id, and each row is shown three GLM distill traces drawn by its id ("lay this out the way these are laid out"). 15 rows,
+$0.90 in all. Variant A (examples alone): gpt-6.1-terra left the DA prose as prose on 85 of 85 blocks, no lead-in on any row, em dashes
+kept (3.0 a trace); the discriminator's GLM share fell to 0.05 (v2: 1.00). Variant B (the rewriter first writes `style_notes` on the
+examples, then must match them): the notes describe the lists and labels correctly, the output still has 2.7 bullets and 0.7 numbered
+items a trace against GLM's 16.8 and 12.9, bullets of 21 words against 12, em dashes 3.4 against 2.0; GLM share 0.93 (min 0.00); held
+out, the 15 replacing their v2 rows moves rewrites-vs-GLM from 89.3% to 88.4%; fidelity 14/15 (one "are the ones actually exposed" ->
+"could be affected"). Reading: shown but not told, this rewriter reproduces the original's prose; it needs the shapes named. The
+exemplar idea is worth keeping for the FRAMES (opener kind, lead-in habit, close) where rules over-prescribed, with the body shapes still
+named; not for a full re-run as is.
+
 ## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
 
 Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
