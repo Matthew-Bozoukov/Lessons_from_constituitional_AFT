@@ -1,6 +1,6 @@
 # ABOUTME: How the reasoning of the DA-15 a/b/c adapters (seeds 0 and 1) opens on Agentic Misalignment and MASK: every trace of every
-# ABOUTME: published run sorted into opener families, with the most common first words per run. Run: uv run python -m scratch.base_style_da.da15_openers
-#   -> output/base_style_da/<date>_da15_openers_results.md
+# ABOUTME: published run sorted into opener families, with the most common first words per run. Run: uv run python -m scratch.base_style_da.da15_openers runs|mixes
+#   -> output/base_style_da/<date>_da15_openers_results.md (runs) / <date>_plain_mix_openers_results.md (mixes: the training reasoning by source)
 # Families are scratch/base_style_da/glm5_openers.py's (the GLM-5 survey), so the two tables read alike. AM: the reasoning of each of the
 # 180 samples. MASK: the pressured turn's reasoning on every task of every pass. Seed-1 MASK runs do not exist on the Hub (2026-12-09).
 from __future__ import annotations
@@ -65,5 +65,30 @@ def main(out_dir: str = "output/base_style_da") -> None:
     print(path)
 
 
+
+
+def mixes(out_dir: str = "output/base_style_da") -> None:
+    """The same families over the TRAINING reasoning: each source of the 2026-11-30 plain mix and the DA rows of the DA-15 a mix (first
+    assistant turn with reasoning per row, as three_styles fits on)."""
+    from scratch.plain_mix_change import three_styles as S
+
+    names = [n for n, _ in FAMILIES]
+    plain, da = S._training(*S.PLAIN_MIX), S._training(*S.DA_MIX)["da"]
+    groups = [(f"{S.SOURCES[src]} ({src})", plain[src]) for src in S.SOURCES if plain.get(src)] + [("DA rows (Sonnet)", da)]
+    md = ["# How the 2026-11-30 plain mix's reasoning opens, by source, and the DA-15 a mix's DA rows", "",
+          "| source | rows | " + " | ".join(names) + " |", "|---|---|" + "---|" * len(names)]
+    tops = []
+    for label, ts in groups:
+        fam = Counter(family(t) for t in ts); n = len(ts)
+        md.append(f"| {label} | {n} | " + " | ".join(f"{100 * fam.get(k, 0) / n:.0f}%" for k in names) + " |")
+        tops.append((label, n, Counter(first_words(t, 4) for t in ts).most_common(8)))
+    md.append("")
+    for label, n, top in tops:
+        md += [f"**{label}**, most common first four words: " + "; ".join(f"“{w}” {c} ({100 * c / n:.0f}%)" for w, c in top), ""]
+    path = Path(out_dir) / f"{date.today().isoformat()}_plain_mix_openers_results.md"
+    path.write_text("\n".join(md) + "\n", encoding="utf-8")
+    print("\n".join(md)); print(path)
+
+
 if __name__ == "__main__":
-    fire.Fire(main)
+    fire.Fire({"runs": main, "mixes": mixes})
