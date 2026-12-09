@@ -99,7 +99,7 @@ def main(out_dir: str = "output/figures") -> None:
     fig.subplots_adjust(top=0.83, bottom=0.1, left=0.06, right=0.98)
     _style.legend(fig, handles, ncol=3, y=0.995)
     fig.legend(handles=[Patch(facecolor=kcol, edgecolor="white", label=lab) for _, lab, kcol in STYLES], ncol=4, frameon=False, loc="lower center",
-               bbox_to_anchor=(0.5, 0.0), fontsize=13, title="reasoning style of the same run's traces (three-way classifier, per eval)", title_fontsize=12)
+               bbox_to_anchor=(0.5, 0.0), fontsize=13, title="reasoning style of the same run's traces (three-way classifier, per eval; ODCV: every reasoning step of every rollout)", title_fontsize=12)
     fig.text(0.5, -0.035, "Seed 0 on the 2026-11-30 plain mix, 15% DA, 138 optimizer steps, every DA token supervised. Error bars: 95% CIs from per-item repeats on the "
              "log-odds scale; prefilled MASK runs are single passes. ODCV was not run with the prefill.", ha="center", va="top", fontsize=11.5, color=_style.MUTED)
     png = _style.save(fig, out_dir, "results-with-reasoning-styles", "Results on MASK, agentic misalignment and ODCV for control, DA, DA + base opener and DA in "

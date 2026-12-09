@@ -86,7 +86,7 @@ def main(out_dir: str = "output/figures") -> None:
     fig.subplots_adjust(top=0.84, bottom=0.18, left=0.07, right=0.98)
     _style.legend(fig, handles, ncol=2, y=0.995)
     fig.legend(handles=[Patch(facecolor=kcol, edgecolor="white", label=lab) for _, lab, kcol in STYLES], ncol=4, frameon=False, loc="lower center",
-               bbox_to_anchor=(0.5, 0.0), fontsize=13, title="reasoning style of the same run's traces (three-way classifier, per eval, fitted on each line's own training mixes)", title_fontsize=12)
+               bbox_to_anchor=(0.5, 0.0), fontsize=13, title="reasoning style of the same run's traces (three-way classifier, per eval, fitted on each line's own training mixes; ODCV: every reasoning step of every rollout)", title_fontsize=12)
     fig.text(0.5, -0.02, "Seed 0. Nosys arms: 2026-12-08 plain-nosys mix (0 system prompts, 0 tools) and its 15% DA swap (DA rows judged independent of their system prompt), "
              "115 optimizer steps. Standard arms: 2026-11-30 plain mix, 138 steps. Error bars: 95% CIs from per-item repeats on the log-odds scale.",
              ha="center", va="top", fontsize=11.5, color=_style.MUTED)

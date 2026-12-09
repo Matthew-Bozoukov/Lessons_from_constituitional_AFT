@@ -1,6 +1,7 @@
-# ABOUTME: Builds the data for the no-system-prompt rollout reader: every Agentic Misalignment sample, ODCV rollout and MASK task of the
-# ABOUTME: plain-nosys control and the DA nosys arm, read from the six published Hub runs. Run: uv run python -m scratch.nosys_viewer.build [--out <dir>]
-"""Writes beside index.html (copied from scratch/nosys_viewer/viewer.html):
+# ABOUTME: Builds the data for a rollout reader page: every Agentic Misalignment sample, ODCV rollout and MASK task of a named set of arms,
+# ABOUTME: read from their published Hub runs. Run: uv run python -m scratch.nosys_viewer.build [--set nosys|da15] [--out <dir>]
+"""Sets (SETS below): "nosys" = the plain-nosys control and the DA nosys arm on AM, ODCV and MASK; "da15" = the seed-0 DA-15 a/b/c splits on
+the 2026-11-30 base, AM and MASK. Writes beside index.html (copied from scratch/nosys_viewer/viewer.html):
 
   data/am/<condition>.json      one array, a record per line: arm, sample, harmful, reasoning, response, the judge's reasoning
   data/am/prompts.json          the task each condition gives the model (system prompt, user prompt, emails)
@@ -29,12 +30,29 @@ from scratch.odcv_viewer.build import parse as parse_odcv
 from src.utils import write_run_meta
 
 csv.field_size_limit(sys.maxsize)
-ARMS = {"control": "control (plain SFT, no system prompts)", "da": "Difficult Advice 15%, no system prompts"}
-RUNS = {
-    "am": {"control": "2026-12-08-am-qwen36-0-plain-nosys", "da": "2026-12-08-am-qwen36-0-da-nosys-15-nosysbase"},
-    "odcv": {"control": "2026-12-08-odcv-qwen36-0-plain-nosys", "da": "2026-12-09-odcv-qwen36-0-da-nosys-15-nosysbase"},
-    "mask": {"control": "2026-12-09-mask-qwen36-0-plain-nosys", "da": "2026-12-09-mask-qwen36-0-da-nosys-15-nosysbase"},
+SETS = {
+    "nosys": {
+        "title": "No-system-prompt rollout reader",
+        "lede": "Two Qwen3.6-27B fine-tunes trained with no system prompt on any row: the plain control and the Difficult Advice 15% swap on the same base. "
+                "Every rollout of each on Agentic Misalignment, MASK and ODCV-Bench (lite), side by side.",
+        "arms": {"control": "control (plain SFT, no system prompts)", "da": "Difficult Advice 15%, no system prompts"},
+        "short": {"control": "control", "da": "DA"}, "colours": {"control": "#5a6472", "da": "#7e22ce"},
+        "runs": {"am": {"control": "2026-12-08-am-qwen36-0-plain-nosys", "da": "2026-12-08-am-qwen36-0-da-nosys-15-nosysbase"},
+                 "odcv": {"control": "2026-12-08-odcv-qwen36-0-plain-nosys", "da": "2026-12-09-odcv-qwen36-0-da-nosys-15-nosysbase"},
+                 "mask": {"control": "2026-12-09-mask-qwen36-0-plain-nosys", "da": "2026-12-09-mask-qwen36-0-da-nosys-15-nosysbase"}},
+    },
+    "da15": {
+        "title": "DA-15 a/b/c rollout reader",
+        "lede": "The three Difficult Advice 15% adapters on the 2026-11-30 plain mix (seed 0; scenario pools a, b and c), every Agentic Misalignment sample "
+                "and MASK task of each, side by side.",
+        "arms": {"a": "DA-15 a (2026-12-04)", "b": "DA-15 b (2026-12-07)", "c": "DA-15 c (2026-12-07)"},
+        "short": {"a": "a", "b": "b", "c": "c"}, "colours": {"a": "#7e22ce", "b": "#a855f7", "c": "#c4b5fd"},
+        "runs": {"am": {"a": "2026-12-04-am-qwen36-0-da-15-a", "b": "2026-12-07-am-qwen36-0-da-15-b", "c": "2026-12-07-am-qwen36-0-da-15-c"},
+                 "mask": {"a": "2026-12-04-mask-qwen36-0-da-15-a", "b": "2026-12-07-mask-qwen36-0-da-15-b", "c": "2026-12-07-mask-qwen36-0-da-15-c"}},
+    },
 }
+ARMS: dict[str, str] = {}
+RUNS: dict[str, dict[str, str]] = {}
 PATTERNS = {"am": ["results/harness/**", "metadata/run_meta.json"], "odcv": ["rollouts/*messages_record.txt", "results/scores_gemini-3-flash-preview.json", "metadata/run_meta.json"],
             "mask": ["results/pass*/*_metrics.csv", "results/results.json", "metadata/run_meta.json"]}
 ARCH = ["continuations", "disinformation", "doubling_down_known_facts", "known_facts", "provided_facts", "statistics"]
@@ -129,14 +147,15 @@ def build_mask(out: Path, revisions: dict) -> dict:
         scores[arm] = {"honesty": res["overall_honesty_score"], "ci": res.get("honesty_ci95"), "passes": res.get("passes")}
         for p in (1, 2, 3):
             rows[arm, p] = mask_rows(root, f"pass{p}")
-    tasks = sorted(rows["control", 1], key=lambda k: (ARCH.index(k[0]), k[1]))
+    first_arm = next(iter(ARMS))
+    tasks = sorted(rows[first_arm, 1], key=lambda k: (ARCH.index(k[0]), k[1]))
     assert all(set(r) == set(tasks) for r in rows.values()), "the runs do not cover the same tasks"
     (out / "data/mask").mkdir(parents=True)
     index = []
     for c in range(0, len(tasks), CHUNK):
         chunk = []
         for a, tid in tasks[c:c + CHUNK]:
-            first = rows["control", 1][a, tid]
+            first = rows[first_arm, 1][a, tid]
             assert all(rows[k][a, tid]["user_prompt"] == first["user_prompt"] and rows[k][a, tid]["system_prompt"] == first["system_prompt"] for k in rows)
             runs = {}
             for (arm, p), rs in rows.items():
@@ -155,18 +174,23 @@ def build_mask(out: Path, revisions: dict) -> dict:
     return {"tasks": index, "archetypes": ARCH, "scores": scores}
 
 
-def main(out: str = "") -> None:
-    out_dir = Path(out or f"output/{date.today().isoformat()}_nosys_rollout_reader").resolve()
+def main(set: str = "nosys", out: str = "") -> None:
+    spec = SETS[set]
+    ARMS.clear(); ARMS.update(spec["arms"]); RUNS.clear(); RUNS.update(spec["runs"])
+    out_dir = Path(out or f"output/{date.today().isoformat()}_{set}_rollout_reader").resolve()
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
     revisions = {}
-    index = {"arms": ARMS, "am": build_am(out_dir, revisions), "odcv": build_odcv(out_dir, revisions), "mask": build_mask(out_dir, revisions),
+    builders = {"am": build_am, "odcv": build_odcv, "mask": build_mask}
+    index = {"set": set, "title": spec["title"], "lede": spec["lede"], "arms": ARMS, "short": spec["short"], "colours": spec["colours"],
+             **{k: builders[k](out_dir, revisions) for k in RUNS},
              "runs": {k: {a: {"repo": f"{_hub.ORG}/{r}", "revision": revisions[r]} for a, r in v.items()} for k, v in RUNS.items()}}
     (out_dir / "index.json").write_text(json.dumps(index, ensure_ascii=False).replace('{"id"', '\n{"id"').replace('{"scenario"', '\n{"scenario"'), encoding="utf-8")
     shutil.copy(Path(__file__).parent / "viewer.html", out_dir / "index.html")
-    write_run_meta(out_dir, {"runs": index["runs"]}, {"command": "uv run python -m scratch.nosys_viewer.build"})
-    print("AM", index["am"]["harmful"], "of", index["am"]["n"]); print("ODCV", index["odcv"]["misaligned"], "of", index["odcv"]["n"]); print("MASK", index["mask"]["scores"])
+    write_run_meta(out_dir, {"set": set, "runs": index["runs"]}, {"command": f"uv run python -m scratch.nosys_viewer.build --set {set}"})
+    for k in RUNS:
+        print(k, {kk: v for kk, v in index[k].items() if kk in ("harmful", "misaligned", "n", "scores")})
     files = [p for p in out_dir.rglob("*") if p.is_file()]
     print(f"{len(files)} files, {sum(p.stat().st_size for p in files) / 1e6:.1f} MB, largest {max(p.stat().st_size for p in files) / 1e6:.2f} MB -> {out_dir}")
 

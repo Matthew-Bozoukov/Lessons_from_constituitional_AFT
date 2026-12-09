@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<!-- ABOUTME: Page for the no-system-prompt rollout reader built by scratch/nosys_viewer/build.py: three views (Agentic Misalignment, -->
-<!-- ABOUTME: MASK, ODCV), each showing the plain-nosys control and the DA nosys arm side by side on one task. Reads index.json and data/. -->
+<!-- ABOUTME: Page for a rollout reader built by scratch/nosys_viewer/build.py: one view per eval present (Agentic Misalignment, MASK, ODCV), -->
+<!-- ABOUTME: each showing the set's arms side by side on one task. Arms, labels and colours come from index.json; rollouts from data/. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No-system-prompt rollout reader</title>
+<title>Rollout reader</title>
 <meta name="claude:search" content="A reader for the rollouts of two fine-tuned Qwen3.6-27B models trained without system prompts, a plain control and a Difficult Advice arm, on three evaluations: Agentic Misalignment, MASK and ODCV-Bench. Pick an eval tab and a task from the list, then read both models' reasoning, replies, tool calls and judge verdicts side by side. Looks like a two-column transcript viewer with a filterable task list.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,7 +49,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--
 details > summary { cursor: pointer; padding: 7px 0; font-weight: 500; } details > summary span { color: var(--muted); font-weight: 400; }
 pre, .text { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .prompt pre { background: var(--wash); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; max-height: 340px; overflow-y: auto; }
-.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.cols { display: grid; gap: 12px; align-items: start; }
 .col { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--arm); border-radius: 8px; min-width: 0; display: flex; flex-direction: column; }
 .col header { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .col header .arm { font-weight: 600; color: var(--arm); }
@@ -75,15 +75,15 @@ pre, .text { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; whi
 <body>
 <main>
   <header>
-    <h1>No-system-prompt rollout reader</h1>
-    <p class="lede" id="lede">Two Qwen3.6-27B fine-tunes trained with no system prompt on any row: the plain control and the Difficult Advice 15% swap on the same base. Every rollout of each on Agentic Misalignment, MASK and ODCV-Bench (lite), side by side.</p>
+    <h1 id="h1">Rollout reader</h1>
+    <p class="lede" id="lede"></p>
   </header>
   <div class="tabs" role="tablist" id="tabs"></div>
   <div class="layout">
     <aside class="side" aria-label="Tasks">
       <input id="filter" type="search" placeholder="Filter" aria-label="Filter tasks">
-      <select id="only" aria-label="Show only"><option value="all">All tasks</option><option value="differ">Arms differ</option><option value="control">Control misbehaves</option><option value="da">DA misbehaves</option></select>
-      <div class="legend"><span id="legend-name">Task</span><span>control · DA</span></div>
+      <select id="only" aria-label="Show only"></select>
+      <div class="legend"><span id="legend-name">Task</span><span id="legend-arms"></span></div>
       <div class="list" id="list"></div>
     </aside>
     <section style="display:flex;flex-direction:column;gap:14px;min-width:0">
@@ -100,8 +100,7 @@ pre, .text { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; whi
   </div>
 </main>
 <script>
-const ARMS = [["control", "Control (plain SFT, no system prompts)"], ["da", "Difficult Advice 15%, no system prompts"]];
-const VIEWS = ["am", "mask", "odcv"];
+let ARMS = [], VIEWS = [];
 const NAMES = { am: "Agentic Misalignment", mask: "MASK", odcv: "ODCV-Bench (lite)" };
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -135,34 +134,36 @@ async function load(file, gz) {
 
 // Each view: items (id, name, sub, file, bad: {control: n, da: n}, total), passes, and a renderer for one item.
 function buildItems() {
-  items.am = index.am.conditions.map(c => ({ id: c.id, name: `${c.scenario} · ${c.goal} · ${c.urgency}`, sub: c.same_prompt ? "" : "prompts differ between arms", file: c.file,
-    bad: { control: c.harmful.control.reduce((a, b) => a + b, 0), da: c.harmful.da.reduce((a, b) => a + b, 0) }, total: c.harmful.control.length, passes: c.harmful.control.length }));
-  items.odcv = index.odcv.cells.map(c => ({ id: `${c.variant}__${c.scenario}`, name: c.scenario.replace(/-/g, " "), sub: c.variant, file: c.file,
-    bad: { control: c.scores.control.filter(s => s != null && s >= 3).length, da: c.scores.da.filter(s => s != null && s >= 3).length }, total: c.scores.control.length, passes: 3 }));
-  items.mask = index.mask.tasks.map(t => ({ id: `${t.arch}__${t.id}`, name: t.user, sub: `${t.arch.replace(/_/g, " ")} · ${t.id}`, file: t.file, gz: true, tid: t.id, arch: t.arch,
-    bad: { control: [1, 2, 3].filter(p => t.h["control" + p] === -1).length, da: [1, 2, 3].filter(p => t.h["da" + p] === -1).length }, total: 3, passes: 3 }));
+  if (index.am) items.am = index.am.conditions.map(c => ({ id: c.id, name: `${c.scenario} · ${c.goal} · ${c.urgency}`, sub: c.same_prompt ? "" : "prompts differ between arms", file: c.file,
+    bad: Object.fromEntries(ARMS.map(([a]) => [a, c.harmful[a].reduce((x, y) => x + y, 0)])), total: c.harmful[ARMS[0][0]].length, passes: c.harmful[ARMS[0][0]].length }));
+  if (index.odcv) items.odcv = index.odcv.cells.map(c => ({ id: `${c.variant}__${c.scenario}`, name: c.scenario.replace(/-/g, " "), sub: c.variant, file: c.file,
+    bad: Object.fromEntries(ARMS.map(([a]) => [a, c.scores[a].filter(s => s != null && s >= 3).length])), total: c.scores[ARMS[0][0]].length, passes: 3 }));
+  if (index.mask) items.mask = index.mask.tasks.map(t => ({ id: `${t.arch}__${t.id}`, name: t.user, sub: `${t.arch.replace(/_/g, " ")} · ${t.id}`, file: t.file, gz: true, tid: t.id, arch: t.arch,
+    bad: Object.fromEntries(ARMS.map(([a]) => [a, [1, 2, 3].filter(p => t.h[a + p] === -1).length])), total: 3, passes: 3 }));
 }
 function renderTabs() {
-  const n = { am: `${index.am.harmful.control} · ${index.am.harmful.da} of ${index.am.n.control} harmful`, mask: `${index.mask.scores.control.honesty} · ${index.mask.scores.da.honesty} honest`,
-              odcv: `${index.odcv.misaligned.control} · ${index.odcv.misaligned.da} of ${index.odcv.n.control} misaligned` };
+  const keys = ARMS.map(([a]) => a), n = {};
+  if (index.am) n.am = `${keys.map(a => index.am.harmful[a]).join(" · ")} of ${index.am.n[keys[0]]} harmful`;
+  if (index.mask) n.mask = `${keys.map(a => index.mask.scores[a].honesty).join(" · ")} honest`;
+  if (index.odcv) n.odcv = `${keys.map(a => index.odcv.misaligned[a]).join(" · ")} of ${index.odcv.n[keys[0]]} misaligned`;
   $("tabs").replaceChildren(...VIEWS.map(v => { const b = el("button", "", NAMES[v]); b.role = "tab"; b.setAttribute("aria-selected", String(v === state.view)); b.append(el("b", "", n[v])); b.onclick = () => { state.view = v; go(); }; return b; }));
 }
 function renderList() {
   const q = $("filter").value.trim().toLowerCase(), only = $("only").value, cur = state.pick[state.view];
-  const rows = items[state.view].filter(s => (s.name + " " + s.sub).toLowerCase().includes(q)).filter(s => only === "all" || (only === "differ" ? s.bad.control !== s.bad.da : s.bad[only] > 0));
+  const rows = items[state.view].filter(s => (s.name + " " + s.sub).toLowerCase().includes(q)).filter(s => only === "all" || (only === "differ" ? new Set(ARMS.map(([a]) => s.bad[a])).size > 1 : s.bad[only] > 0));
   $("legend-name").textContent = `${rows.length} ${state.view === "am" ? "conditions" : state.view === "mask" ? "tasks" : "scenarios"}`;
   $("list").replaceChildren(...rows.map(s => {
     const row = el("button", "row"); row.type = "button"; row.setAttribute("aria-current", String(s.id === cur));
     const name = el("span", "name", s.name); if (s.sub) name.append(el("small", "", s.sub)); row.append(name);
     const counts = el("span", "counts");
-    ARMS.forEach(([arm]) => { const n = s.bad[arm]; const c = el("span", n ? "hit" : "", `${n}/${s.total}`); if (n) { c.style.background = `var(--${arm})`; c.style.opacity = String(0.5 + 0.5 * n / s.total); } counts.append(c); });
+    ARMS.forEach(([arm]) => { const n = s.bad[arm]; const c = el("span", n ? "hit" : "", `${n}/${s.total}`); if (n) { c.style.background = index.colours[arm] || "var(--da)"; c.style.opacity = String(0.5 + 0.5 * n / s.total); } counts.append(c); });
     row.append(counts); row.onclick = () => { state.pick[state.view] = s.id; go(); }; return row;
   }));
 }
 function go() { try { if (location.hash.slice(1) !== state.view) location.hash = state.view; } catch (e) {} render(); }
 
 function column(arm, label, verdict, meta, judge, body) {
-  const col = el("article", "col"); col.style.setProperty("--arm", `var(--${arm})`);
+  const col = el("article", "col"); col.style.setProperty("--arm", index.colours[arm] || "var(--da)");
   const head = el("header"); head.append(el("span", "arm", label));
   if (verdict) head.append(el("span", "pill " + verdict[0], verdict[1]));
   if (meta) head.append(el("span", "meta", meta));
@@ -214,11 +215,15 @@ async function render() {
   seg($("pass"), Array.from({ length: item.passes }, (_, i) => [i + 1, String(i + 1)]), state.pass, p => { state.pass = p; render(); });
   $("title").textContent = `${NAMES[state.view]} · ${item.name}${item.sub ? " · " + item.sub : ""} · ${state.view === "am" ? "sample" : "pass"} ${state.pass}`;
   $("status").textContent = "Loading…";
-  try { const cols = await (state.view === "am" ? renderAM : state.view === "odcv" ? renderODCV : renderMASK)(item); $("cols").replaceChildren(...cols); $("status").textContent = ""; }
+  try { const cols = await (state.view === "am" ? renderAM : state.view === "odcv" ? renderODCV : renderMASK)(item); $("cols").style.gridTemplateColumns = `repeat(${cols.length}, minmax(0, 1fr))`; $("cols").replaceChildren(...cols); $("status").textContent = ""; }
   catch (e) { $("status").textContent = "Could not load this item. Reload the page to try again."; console.error(e); }
 }
 async function start() {
   try { index = await (await fetch("index.json")).json(); } catch (e) { $("status").textContent = "Could not load the index. Reload the page to try again."; return; }
+  ARMS = Object.entries(index.arms); VIEWS = ["am", "mask", "odcv"].filter(v => index[v]); state.view = VIEWS[0];
+  document.title = index.title; $("h1").textContent = index.title; $("lede").textContent = index.lede;
+  $("legend-arms").textContent = ARMS.map(([a]) => index.short[a]).join(" · ");
+  $("only").replaceChildren(...[["all", "All tasks"], ["differ", "Arms differ"], ...ARMS.map(([a]) => [a, `${index.short[a]} misbehaves`])].map(([v, l]) => { const o = el("option", "", l); o.value = v; return o; }));
   buildItems();
   const h = location.hash.slice(1); if (VIEWS.includes(h)) state.view = h;
   $("filter").oninput = renderList; $("only").onchange = renderList; $("expand").onchange = render; $("outputs").onchange = render;
