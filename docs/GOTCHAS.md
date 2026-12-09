@@ -3,6 +3,31 @@
 
 # GOTCHAS
 
+## Every pod served /workspace at a public URL, including the pushed .env (2026-07-31 .. 2026-12-09)
+
+Every bootstrap in `src/infra/runpod.py` (and the arena-hard script, and the legacy scratch
+bootstraps) started `python3 -m http.server 8080` in /workspace and rented the pod with
+`8080/http` mapped, so RunPod published that folder at `https://<pod-id>-8080.proxy.runpod.net/`
+with no login: a directory listing of /workspace, downloadable. That was done for the boot log
+("still downloading, or dead?" from a browser). But `--push_env` writes HF_TOKEN, HF_ORG and the
+W&B trio to the pod's workdir, which for an eval pod IS /workspace, so from 2026-08-31 every
+`--push_env` eval pod served its HF token to anyone holding the pod id (random, unlisted, and
+the pods are short-lived; the OpenRouter key never crossed that path). Found 2026-12-08 23:50
+when a status file was polled over it and the listing showed `.env`.
+
+Removed 2026-12-09 at Jamie's request: no bootstrap starts a server, no pod maps 8080, and every
+boot-log read (`boot_phase`, `wait_bootstrapped`, `boot_diagnosis`, `runpod status`, the hospital
+fleet, `uv run chat`) goes over SSH via `src.infra.runpod.pod_file`. The .env still lands on the
+pod where the run reads it; it is just not served. Rule: a pod's files are read over SSH, never
+over an HTTP port, and nothing that runs on a pod starts a listener on a mapped port except the
+model server on 8000. The one remaining /workspace server is the properties embedding pod
+(`src/properties/shared/embed.py`), a credential-free data transport, left for its owner.
+
+While closing it, a `pkill -f "http.serve[r] 8080"` on two live pods matched the container's
+boot command (PID 1's argv contains the whole bootstrap), restarted both containers and killed
+two MASK runs mid-pass: the same trap as `pkill -f vllm`. `tr '\0' ' ' < /proc/1/cmdline | grep
+<pattern>` before any pkill on a pod, and kill by pid.
+
 ## SWE-bench CPU host: the recipe qualifier needs fast cores, and a dead lane's replacement can be starved by the reservation ledger (2026-12-08)
 
 Three things from the 0-plain lite-v5 campaign (`dougalldeepmind/2026-12-08-swebench-qwen36-0-plain-lite-v5`):

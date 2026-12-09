@@ -1,3 +1,34 @@
+## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
+
+Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
+showed a directory listing of /workspace with `.env` in it (HF_TOKEN, HF_ORG, the W&B trio; curl
+returned it, 200). The bootstraps in `src/infra/runpod.py` started `python3 -m http.server 8080` in
+/workspace and mapped `8080/http` so the boot log could be read from a browser (serving-pod line
+08dd08f5 2026-08-27; eval/train-pod line c6f54589 2026-08-31; the pattern since 1e977e88 2026-07-31),
+and `--push_env` (afe2ecf6, 2026-08-31) writes the token to the eval pod's workdir, which is that
+folder. Jamie: never use a pod web server again, read pods over SSH, and remove the orchestration
+scripts written on 2026-12-08.
+
+Method: no bootstrap starts a server and no pod maps 8080 (`src/infra/runpod.py`,
+`scripts/infra/runpod_arena_hard.py`, the legacy scratch bootstraps). Every boot-log read goes over
+SSH through the new `src.infra.runpod.pod_file` / `boot_log` / `run_log` (`boot_phase`,
+`wait_bootstrapped`, `boot_diagnosis`, `wait_serving`, `runpod status`, the hospital fleet,
+`uv run chat`); `up` prints an `ssh ... tail -f /workspace/boot.log` hint in place of the URL. The
+pushed .env still lands where the run reads it. Tests: the proxy mocks became `boot_log` mocks, plus
+a test that neither bootstrap contains a server and that `pod_file` is empty until SSH answers;
+RunPod, naming, chat and fleet suites pass (408). `scratch/base_style_da/overnight/*.sh` (seven
+chain/launcher scripts from 2026-12-08) deleted; `scratch/eqstep/pod_evals.sh` reverted to its
+2026-12-03 state. Left: the properties embedding pod (`src/properties/shared/embed.py`) still
+serves /workspace as its credential-free vector transport — flagged, not changed.
+
+Cost of the clean-up: killing the status server on the two live MASK pods with `pkill -f` matched
+PID 1's bootstrap argv and restarted both containers (docs/GOTCHAS.md 2026-12-09), losing the
+control's pass 3 and the DA arm's pass 2 in progress; both resumed with `resume_from=` (passes
+adopted whole, 0.2-0.3% generation errors, under the cap) via plain `uv run evals` on the box.
+
+Next: review the `src/infra/runpod.py` diff (SSH-only boot log reads) before it reaches main; decide
+whether the embedding pod's transport moves to scp.
+
 ## 2026-12-08: SWE-bench Lite v5 on the 2026-12-04 control (`0-plain`): 178/300 (59.3%), exactly the October control's 178, 20/20 discordant
 
 Hypothesis: the 2026-12-04 re-training of the no-synth control (`2026-12-04-qwen36-0-plain` @ 7f895fa5, the nosynth mixture on the 2026-11-30 base, thinking) keeps the general agentic coding ability of the October control (`2026-10-07-swebench-qwen36-0-plain-lite-v5`, 178/300), so the da-15-a (175) and da-tools-15-a (180) numbers of the two previous evenings have a same-base control to be read against.

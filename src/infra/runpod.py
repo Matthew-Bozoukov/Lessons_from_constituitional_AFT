@@ -14,8 +14,11 @@ The `serve_vllm` pod boots credential-light (an HF token only when one is given,
 RunPod key), installs vLLM into a Python 3.12 venv, pulls the base model and every adapter,
 pins the thinking mode into the chat template exactly as src/infra/endpoints/vllm.pin_template
 does, and serves `base` + one LoRA module per adapter on :8000, published through the
-proxy at https://<pod>-8000.proxy.runpod.net/v1. :8080 serves the boot log so "still
-downloading" can be told from "dead" from a browser. That shape is `uv run chat`'s: a
+proxy at https://<pod>-8000.proxy.runpod.net/v1. Its boot log is /workspace/boot.log on the
+pod, read over SSH (`boot_log`), so "still downloading" can be told from "dead". No pod
+serves its files over HTTP: the file server the bootstraps started on port 8080 from
+2026-07-31 to 2026-12-09 published /workspace, where `--push_env` lands the HF token, at a
+world-readable URL (`docs/GOTCHAS.md` 2026-12-09). That shape is `uv run chat`'s: a
 long-lived box several conversations point at. EVALS do not use it — an eval pod holds
 vLLM and the weights, and `run_eval` starts, pins, swaps and stops the server over SSH,
 so there is exactly one place that decides how a model under measurement is served.
@@ -209,13 +212,48 @@ def endpoint_url(pod_id: str) -> str:
     return f"https://{pod_id}-8000.proxy.runpod.net/v1"
 
 
-def boot_log_url(pod_id: str) -> str:
-    return f"https://{pod_id}-8080.proxy.runpod.net/boot.log"
+def pod_file(pod_id: str, path: str, timeout_s: int = 30) -> str:
+    """A file on the pod, read over SSH; "" until the pod has an SSH endpoint and answers.
+
+    SSH is the only way this repo reads a pod's files. Until 2026-12-09 every bootstrap
+    also started `python3 -m http.server` in /workspace on port 8080, which RunPod published
+    at a public proxy URL: the boot log was browsable, and so was the `.env` that
+    `--push_env` writes to /workspace on an eval pod (HF_TOKEN + the W&B trio). The .env
+    still lands there, since the pod reads its credentials from it; it is simply no longer
+    served. A boot that has not answered SSH yet reads as an empty log, exactly as the
+    unreachable proxy used to.
+    """
+    try:
+        endpoint = ssh_endpoint(call("GET", f"/pods/{pod_id}"))
+    except RuntimeError:
+        return ""
+    if endpoint is None:
+        return ""
+    host, port = endpoint
+    argv, target = ssh_argv(f"root@{host}:{port}")
+    try:
+        result = subprocess.run(
+            [*argv, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR",
+             target, f"cat {shlex.quote(path)}"],
+            capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout_s, text=True)
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    return result.stdout if result.returncode == 0 else ""
 
 
-def run_log_url(pod_id: str) -> str:
+def boot_log(pod_id: str) -> str:
+    """The pod's /workspace/boot.log, "" until SSH answers."""
+    return pod_file(pod_id, "/workspace/boot.log")
+
+
+def run_log(pod_id: str) -> str:
     """The log of the command a `up --run` pod runs itself (`_bootstrap` `then`)."""
-    return f"https://{pod_id}-8080.proxy.runpod.net/train.log"
+    return pod_file(pod_id, "/workspace/train.log")
+
+
+def log_hint(host: str, port: int, path: str = "/workspace/boot.log") -> str:
+    """The command a reader types to follow a pod's log: SSH, the only door."""
+    return f"ssh -p {port} root@{host} 'tail -n 30 -f {path}'"
 
 
 def headless_env() -> dict[str, str]:
@@ -290,7 +328,7 @@ def provision_runpod(
     name: str,
     start_script: str,
     env: dict[str, str] | None = None,
-    ports: tuple[str, ...] = ("8000/http", "8080/http", "22/tcp"),
+    ports: tuple[str, ...] = ("8000/http", "22/tcp"),
 ) -> str:
     """Rent a pod and return its id. BILLS FROM THIS MOMENT until `terminate`.
 
@@ -406,8 +444,8 @@ def bootstrap_script(
     """Pod startup script: install vLLM, pull base + each adapter, pin the mode, serve.
 
     Two rules this script encodes, both learned the hard way (scratch/serve_adapter_runpod.py,
-    2026-08-16..19): credentials never pass through `set -x` (/workspace is served over a
-    PUBLIC proxy on :8080, so anything xtrace echoes into boot.log is world-readable), and
+    2026-08-16..19): credentials never pass through `set -x` (boot.log is a file every
+    reader of the pod sees, and until 2026-12-09 it was served at a public URL), and
     every command is one line — a backslash continuation inside a Python f-string is eaten
     by Python, not passed to bash, which once truncated the serve command into a foreground
     hang that billed for hours. `validate_bootstrap` checks the result before a pod exists.
@@ -473,12 +511,10 @@ set -euxo pipefail
 # (docs/LOG.md 2026-08-09: the proxy times out on ODCV's long non-streaming rollouts).
 # Overriding the container command (`cmd`) REPLACES the image start script that normally
 # installs PUBLIC_KEY and starts sshd, so it has to be redone here or the pod has no SSH at all.
-# PUBLIC_KEY is public by definition -- nothing secret is echoed into the world-readable
-# :8080 boot log by these lines.
+# PUBLIC_KEY is public by definition -- nothing secret is echoed into boot.log by these lines.
 (mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys) || true
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
 (apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null 2>&1;  mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
-(cd /workspace && nohup python3 -m http.server 8080 </dev/null >/dev/null 2>&1 &) || true
 export HF_HOME=/workspace/hf
 {token_block}
 export HF_HUB_ENABLE_HF_TRANSFER=1
@@ -630,10 +666,7 @@ def gpu_price(gpu: str = GPU, cloud: str = "SECURE") -> float | None:
 
 def boot_phase(pod_id: str) -> str:
     """The furthest marker the boot log has reached: booting → SERVE_STARTING → VLLM_HEALTHY → SERVE_READY."""
-    try:
-        boot = requests.get(boot_log_url(pod_id), timeout=30).text
-    except requests.RequestException:
-        return "booting"
+    boot = boot_log(pod_id)
     phase = "booting"
     for marker in ("SERVE_STARTING", "VLLM_HEALTHY", "SERVE_READY", "VLLM EXITED"):
         if marker in boot:
@@ -658,15 +691,11 @@ def wait_bootstrapped(pod_id: str, timeout_s: int = 3600, poll_s: int = 20,
     deadline = time.time() + timeout_s
     seen = ""
     while time.time() < deadline:
-        try:
-            seen = requests.get(boot_log_url(pod_id), timeout=30).text
-        except requests.RequestException:
-            seen = ""                      # proxy not up yet; keep waiting
+        seen = boot_log(pod_id)            # "" until the pod answers SSH; keep waiting
         if marker in seen:
             return True
         remaining = int(deadline - time.time())
-        print(f"    ... still bootstrapping ({remaining}s left) — {boot_log_url(pod_id)}",
-              flush=True)
+        print(f"    ... still bootstrapping ({remaining}s left)", flush=True)
         time.sleep(poll_s)
     return False
 
@@ -683,17 +712,16 @@ def boot_diagnosis(pod_id: str, tail: int = 20) -> str:
     """What a pod's boot log says about why it has not reached READY: the last step it got
     to, every line that looks like an error, and the log's tail. Read-only: it never touches
     the pod, so a slow boot can be diagnosed without losing it."""
-    try:
-        log = requests.get(boot_log_url(pod_id), timeout=30).text
-    except requests.RequestException as e:
-        return f"boot log unreachable ({type(e).__name__}): {boot_log_url(pod_id)} -- is the pod running?"
+    log = boot_log(pod_id)
+    if not log:
+        return f"boot log unreachable over SSH (pod {pod_id}) -- is the pod running, has it an IP?"
     lines = [l for l in log.splitlines() if l.strip()]
     reached = [desc for mark, desc in TRAIN_BOOT_STEPS if any(mark in l for l in lines)]
     errors = [l for l in lines if _BOOT_ERROR.search(l)][-10:]
     return "\n".join([
         f"last boot step reached: {reached[-1] if reached else 'none (still installing uv / git)'}",
         f"error-looking lines ({len(errors)}):", *[f"  {l[:200]}" for l in errors],
-        f"last {tail} lines of {boot_log_url(pod_id)}:", *[f"  {l[:200]}" for l in lines[-tail:]],
+        f"last {tail} lines of /workspace/boot.log:", *[f"  {l[:200]}" for l in lines[-tail:]],
     ])
 
 
@@ -731,7 +759,7 @@ def wait_serving(
             last_phase = phase
         if phase == "VLLM EXITED":
             raise RuntimeError(
-                f"vLLM exited on pod {pod_id}; read {boot_log_url(pod_id)}"
+                f"vLLM exited on pod {pod_id}; read /workspace/boot.log there over SSH"
             )
         models = served_models(endpoint_url(pod_id), timeout=15)
         if models:
@@ -739,7 +767,7 @@ def wait_serving(
         time.sleep(interval_s)
     raise TimeoutError(
         f"pod {pod_id} served nothing within {timeout_s // 60} min; "
-        f"boot log: {boot_log_url(pod_id)}"
+        "boot log: /workspace/boot.log on the pod, over SSH"
     )
 
 
@@ -1081,9 +1109,8 @@ def _bootstrap(clone: tuple[str, str, str] | None,
     """Pod startup script: sshd and a log server first, then uv, then the slow halves.
 
     Order is the lesson from every other bootstrap in this repo (see
-    `src.infra.runpod.bootstrap_script`): SSH and the :8080 log server come up BEFORE
-    anything slow, so a stall is diagnosable from a browser instead of being a pod that
-    bills in silence. `sleep infinity` at the end keeps the container alive for the work
+    `src.infra.runpod.bootstrap_script`): SSH comes up BEFORE anything slow, so a stall is
+    diagnosable (`boot_log`, over SSH) instead of being a pod that bills in silence. `sleep infinity` at the end keeps the container alive for the work
     you will drive over SSH.
 
     Two slow halves, at least one of them, and which ones ran IS the pod's shape:
@@ -1106,8 +1133,8 @@ def _bootstrap(clone: tuple[str, str, str] | None,
     the box itself — and it pays for both stacks to have the choice.
 
     `then` is a command the pod runs ITSELF once READY, in the clone (`up --run`), for a
-    driver that cannot reach it over SSH: its output goes to /workspace/train.log (served
-    on :8080 like the boot log), its exit code is echoed as `RUN_EXIT <code>`, and on 0 the
+    driver that cannot reach it over SSH: its output goes to /workspace/train.log (read
+    over SSH like the boot log, `run_log`), its exit code is echoed as `RUN_EXIT <code>`, and on 0 the
     pod deletes itself (`_DELETE_SELF`) after a grace minute for the driver to read the log.
     A failure leaves it up for diagnosis, under the same deadline as every pod.
     """
@@ -1132,8 +1159,8 @@ git checkout -q --detach {sha}
     if weights:
         repos, hf_token = weights
         assert repos, "an eval pod with no weights to pull has nothing to serve"
-        # Credentials never pass through `set -x`: /workspace is served over a PUBLIC
-        # proxy on :8080, so anything xtrace echoes lands in a world-readable boot log.
+        # Credentials never pass through `set -x`: anything xtrace echoes lands in boot.log,
+        # which every reader of the pod sees (and which was served publicly until 2026-12-09).
         token_block = (f"set +x\nexport HF_TOKEN={hf_token}\nset -x" if hf_token
                        else "echo 'no HF token: public repos only'")
         downloads = "\n".join(
@@ -1169,7 +1196,6 @@ mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/au
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
 (apt-get update -qq && apt-get install -y -qq openssh-server git >/dev/null 2>&1; \
  mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
-(cd /workspace && nohup python3 -m http.server 8080 </dev/null >/dev/null 2>&1 &) || true
 # The HF cache belongs on the container disk, not the (unmounted) volume: a 55GB base
 # model into / fills the root filesystem and the run dies somewhere unrelated. Also
 # written to the shell profile: this script's exports die with this script, and a boot
@@ -1398,7 +1424,7 @@ def provision_eval_pod(targets: str | Sequence[str], *, name: str, gpu: str | No
         name=name,
         start_script=script,
         env=env,
-        ports=("8080/http", "22/tcp"),
+        ports=("22/tcp",),
     )
     print(f">>> pod {pod_id} — BILLING NOW")
     if on_provisioned is not None:
@@ -1504,8 +1530,8 @@ def up(name: str, train: str | None = None, eval: str | None = None,
             .env with), where the RunPod account can read them.
         run: A command the TRAIN pod runs itself once its boot is READY (`uv run train
             --config ... seed=0`), for a driver with no SSH to the pod (a cloud session
-            whose network carries HTTPS only). Its log is
-            `https://<pod>-8080.proxy.runpod.net/train.log`, it ends with `RUN_EXIT <code>`,
+            whose network carries HTTPS only). Its log is /workspace/train.log on the pod
+            (`run_log`, over SSH), it ends with `RUN_EXIT <code>`,
             and on 0 the pod deletes itself ten minutes later; `runpod down` is still the
             teardown of record.
 
@@ -1583,7 +1609,7 @@ def up(name: str, train: str | None = None, eval: str | None = None,
         name=name,
         start_script=script,
         env=pod_env,
-        ports=("8080/http", "22/tcp"),
+        ports=("22/tcp",),
     )
     print(f">>> pod {pod_id} — BILLING NOW")
     log = Path("output/runpod") / f"{pod_id}-deadline-watchdog.log"
@@ -1625,7 +1651,7 @@ def up(name: str, train: str | None = None, eval: str | None = None,
     # missing nvcc (2026-09-28: two of three da arms lost ~20 min of H200 this way). The
     # boot echoes `READY <sha>` only after the clone, sync and build.
     if train:
-        print(f">>> waiting for the boot to finish (READY {sha[:8]}) — {boot_log_url(pod_id)}",
+        print(f">>> waiting for the boot to finish (READY {sha[:8]}) — {log_hint(ip, port)}",
               flush=True)
         if not wait_bootstrapped(pod_id, timeout_s=boot_timeout_s, marker=f"READY {sha}"):
             # Diagnose, never tear down: a slow boot is information (a stuck build, a full
@@ -1642,8 +1668,8 @@ def up(name: str, train: str | None = None, eval: str | None = None,
     if run:
         return "\n".join([
             f"pod:       {pod_id}",
-            f"boot log:  {boot_log_url(pod_id)}",
-            f"run log:   {run_log_url(pod_id)}",
+            f"boot log:  {log_hint(ip, port)}",
+            f"run log:   {log_hint(ip, port, '/workspace/train.log')}",
             f"running:   {run}",
             "",
             "The pod runs that itself; it ends `RUN_EXIT <code>` in the boot log and deletes",
@@ -1676,8 +1702,8 @@ def up(name: str, train: str | None = None, eval: str | None = None,
     return "\n".join([
         f"pod:       {pod_id}",
         f"host:      {host}",
-        f"boot log:  {boot_log_url(pod_id)}",
-        "ssh:       " + ("ready" if reachable else "not answering yet — watch the boot log"),
+        f"boot log:  {log_hint(ip, port)}",
+        "ssh:       " + ("ready" if reachable else "not answering yet — retry the boot log command"),
         "",
         *next_step,
         "",
@@ -1692,21 +1718,17 @@ def up(name: str, train: str | None = None, eval: str | None = None,
 
 
 def status(pod: str) -> str:
-    """Report the pod's state and the tail of its boot log."""
-    import requests
-
+    """Report the pod's state and the tail of its boot log (over SSH)."""
     info = call("GET", f"/pods/{pod}")
     gpu = info.get("gpu") or {}
     lines = [f"status:  {info.get('status')}  ({info.get('name')})",
              f"gpu:     {gpu.get('count')}x {gpu.get('id')}  ${info.get('cost')}/hr",
              f"created: {info.get('createdAt')}"]
-    try:
-        r = requests.get(f"https://{pod}-8080.proxy.runpod.net/boot.log", timeout=15)
-        if r.ok:
-            tail = "\n".join(r.text.strip().splitlines()[-5:])
-            lines += ["--- boot.log tail ---", tail]
-    except requests.RequestException:
-        lines.append("boot log not reachable yet")
+    log = boot_log(pod)
+    if log:
+        lines += ["--- boot.log tail ---", "\n".join(log.strip().splitlines()[-5:])]
+    else:
+        lines.append("boot log not reachable over SSH yet")
     return "\n".join(lines)
 
 

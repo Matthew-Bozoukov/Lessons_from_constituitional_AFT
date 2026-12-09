@@ -928,7 +928,7 @@ def pick_and_serve(
         )
         url = runpod.endpoint_url(pod_id)
         print(
-            f">>> pod {pod_id} launched — boot log {runpod.boot_log_url(pod_id)}\n"
+            f">>> pod {pod_id} launched — boot log: uv run runpod status --pod {pod_id} (over SSH)\n"
             "    Ctrl-C while waiting destroys it."
         )
     lease = PodLease(pod_id, out_dir, int(args.max_hours * 3600), reused=bool(reuse))

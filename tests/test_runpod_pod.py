@@ -84,7 +84,8 @@ def test_bootstrap_checks_out_the_exact_sha_and_is_valid_bash():
     assert "uv sync" in script
     # sshd and the log server come up BEFORE the slow work, or a stall is undiagnosable.
     assert script.index("sshd") < script.index("git fetch")
-    assert script.index("http.server 8080") < script.index("curl -LsSf https://astral.sh/uv")
+    assert "http.server" not in script    # no file server: /workspace is never served (2026-12-09)
+    assert script.index("/usr/sbin/sshd") < script.index("curl -LsSf https://astral.sh/uv")
 
 
 def test_the_clone_survives_a_dir_that_already_exists():
@@ -497,7 +498,7 @@ def test_a_train_pod_whose_boot_never_finishes_is_diagnosed_and_left_up(monkeypa
     # and its error lines, and the pod survives for someone to read it.
     cfg, _ = _train_pod_stubs(monkeypatch, tmp_path, ready=False)
     log = "+ echo CLONING\nCLONING\n+ uv sync\nBUILDING_CAUSAL_CONV1D\nFileNotFoundError: /usr/local/cuda/bin/nvcc\n"
-    monkeypatch.setattr(pod.requests, "get", lambda *a, **kw: SimpleNamespace(text=log))
+    monkeypatch.setattr(pod, "boot_log", lambda pod_id: log)
     torn = []
     monkeypatch.setattr(pod, "teardown", lambda p: torn.append(p))
     with pytest.raises(RuntimeError) as err:
@@ -507,10 +508,24 @@ def test_a_train_pod_whose_boot_never_finishes_is_diagnosed_and_left_up(monkeypa
     assert torn == []
 
 
+def test_no_bootstrap_starts_a_file_server():
+    """No pod serves its files over HTTP: the :8080 server published /workspace, where
+    --push_env lands the HF token, at a world-readable URL (removed 2026-12-09)."""
+    for script in (pod._bootstrap(("https://github.com/o/r.git", "main", "abc1234"), build_kernels=True),
+                   pod._bootstrap(None, weights=(["org/base"], "hf_x"))):
+        assert "http.server" not in script and "8080" not in script
+    assert "8080/http" not in str(pod.ProvisionSpec.__init__.__defaults__ or "")
+
+
+def test_pod_file_is_empty_until_the_pod_answers_ssh(monkeypatch):
+    monkeypatch.setattr(pod, "call", lambda *a, **kw: {"ssh": {"direct": None}, "runtime": {"ports": []}})
+    assert pod.pod_file("p", "/workspace/boot.log") == ""
+
+
 def test_wait_bootstrapped_matches_the_given_marker_not_any_ready(monkeypatch):
     # SERVE_READY or an older commit's READY line must not satisfy a wait for READY <sha>.
     logs = iter(["+ echo SERVE_READY\nREADY 0ld5ha", "READY abc1234def\n"])
-    monkeypatch.setattr(pod.requests, "get", lambda *a, **kw: SimpleNamespace(text=next(logs)))
+    monkeypatch.setattr(pod, "boot_log", lambda pod_id: next(logs))
     monkeypatch.setattr(pod.time, "sleep", lambda s: None)
     assert pod.wait_bootstrapped("p", timeout_s=60, poll_s=0, marker="READY abc1234def")
 
@@ -554,6 +569,7 @@ def test_up_run_needs_no_ssh_and_hands_the_pod_its_hf_env(tmp_path, monkeypatch)
     assert cmd in seen["script"] and "RUN_EXIT" in seen["script"]
     assert seen["env"]["HF_TOKEN"] == "hf_test_value" and seen["env"]["HF_ORG"] == "org"
     assert "hf_test_value" not in seen["script"], "the token never enters the logged script"
-    assert "podid-8080.proxy.runpod.net/train.log" in out and "runpod down --pod podid" in out
+    assert "/workspace/train.log" in out and "runpod down --pod podid" in out
+    assert "8080" not in out
     with pytest.raises(AssertionError, match="TRAIN pod"):
         pod.up(name="nika-t", eval="mask", target="org/2026-08-31-x", run=cmd)

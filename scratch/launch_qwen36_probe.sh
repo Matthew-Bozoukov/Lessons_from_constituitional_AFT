@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 set -a; source .env; set +a
 
 B64=$(base64 < scratch/qwen3_empty_think_tokens.py)
-ARGS="bash -c 'mkdir -p /workspace; exec >> /workspace/boot.log 2>&1; set -x; (cd /workspace && nohup python3 -m http.server 8080 >/dev/null 2>&1 &); export HF_HOME=/workspace/hf HF_HUB_ENABLE_HF_TRANSFER=1; python3 -m pip install --no-cache-dir -q transformers==5.14.1 accelerate fire hf_transfer || true; echo $B64 | base64 -d > /workspace/probe.py; (python3 /workspace/probe.py --model Qwen/Qwen3.6-27B > /workspace/probe_out.txt 2>&1; echo PROBE_DONE >> /workspace/probe_out.txt) || true; sleep infinity'"
+ARGS="bash -c 'mkdir -p /workspace; exec >> /workspace/boot.log 2>&1; set -x; export HF_HOME=/workspace/hf HF_HUB_ENABLE_HF_TRANSFER=1; python3 -m pip install --no-cache-dir -q transformers==5.14.1 accelerate fire hf_transfer || true; echo $B64 | base64 -d > /workspace/probe.py; (python3 /workspace/probe.py --model Qwen/Qwen3.6-27B > /workspace/probe_out.txt 2>&1; echo PROBE_DONE >> /workspace/probe_out.txt) || true; sleep infinity'"
 
 runpodctl create pod --name qwen36-think-probe \
   --gpuType "NVIDIA A100 80GB PCIe" \
