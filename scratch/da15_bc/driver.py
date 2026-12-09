@@ -473,8 +473,8 @@ def watch(poll_s: int = 300) -> None:
             if pool in done:
                 continue
             try:
-                boot = requests.get(runpod.boot_log_url(pod_id), timeout=30).text
-                log = requests.get(runpod.run_log_url(pod_id), timeout=30).text
+                boot = runpod.boot_log(pod_id)
+                log = runpod.run_log(pod_id)
             except requests.RequestException as e:
                 boot, log = "", f"(unreachable: {type(e).__name__})"
             m = re.search(r"RUN_EXIT (\d+)", boot)

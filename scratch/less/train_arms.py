@@ -124,7 +124,6 @@ def _bootstrap(gpus: int) -> str:
     return f"""mkdir -p /workspace
 exec > >(tee -a /workspace/boot.log) 2>&1
 set -euxo pipefail
-(cd /workspace && nohup python3 -m http.server 8080 </dev/null >/dev/null 2>&1 &) || true
 export HF_HOME=/workspace/hf
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 # wandb is installed but muted: the configs declare report_to: [wandb] as part of the

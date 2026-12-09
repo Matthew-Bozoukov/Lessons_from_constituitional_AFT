@@ -36,7 +36,7 @@ import requests
 from dotenv import load_dotenv
 from omegaconf import OmegaConf
 
-from src.infra.runpod import active_pods, terminate, up
+from src.infra.runpod import active_pods, boot_log, terminate, up
 
 HERE = Path(__file__).resolve().parent
 # The pod-side shell scripts this fleet runs (scripts/ mirrors this package).
@@ -318,17 +318,16 @@ class Fleet:
         t0, shown = time.time(), ""
         while time.time() - t0 < timeout_s:
             try:
-                r = requests.get(
-                    f"https://{s['id']}-8080.proxy.runpod.net/boot.log", timeout=20
-                )
-                if r.ok:
-                    if "READY" in r.text:
+                # Over SSH: no pod serves its files any more (src.infra.runpod.pod_file, 2026-12-09).
+                text = boot_log(s["id"])
+                if text:
+                    if "READY" in text:
                         self.set(name, ready_at=time.time())
                         log(
                             f"{name}: READY after {(time.time() - s['rented_at']) / 60:.0f} min"
                         )
                         return True
-                    tail = (r.text.strip().splitlines() or [""])[-1][:160]
+                    tail = (text.strip().splitlines() or [""])[-1][:160]
                     if tail != shown and re.search(r"FAIL|Error|error:", tail):
                         log(f"{name}: boot log: {tail}")
                     shown = tail

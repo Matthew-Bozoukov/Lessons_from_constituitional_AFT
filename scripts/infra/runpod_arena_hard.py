@@ -58,7 +58,7 @@ def _bootstrap(base: str, modules: dict[str, str], max_rank: int) -> str:
     # redirecting into it first makes `tee` fail on line 2 and `set -e` kills the whole
     # bootstrap before anything starts — the container then sits there billing at H100
     # rates with no server, no log, and no SSH. That failure cost ~57 minutes across two
-    # pods before the empty directory listing on 8080 gave it away.
+    # pods before the boot log gave it away.
     return f"""mkdir -p /workspace
 exec > >(tee -a /workspace/boot.log) 2>&1
 set -euxo pipefail
@@ -66,12 +66,8 @@ mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/au
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
 (apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null 2>&1; \
  mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
-# Serve boot.log on 8080 IMMEDIATELY, before anything slow starts. Without this a boot
-# that stalls is undiagnosable: RunPod's REST API has no logs endpoint (400), and an
-# http-only port mapping gives no SSH to fall back on. The first run of this script cost
-# 40 minutes of H100 time establishing exactly that. Costs nothing and answers
-# "downloading or dead?" from a browser.
-(cd /workspace && nohup python3 -m http.server 8080 </dev/null >/dev/null 2>&1 &) || true
+# boot.log is read over SSH (22/tcp below). The :8080 file server that used to serve it
+# published /workspace at a world-readable URL and was removed on 2026-12-09 (docs/GOTCHAS.md).
 export HF_HOME=/workspace/hf
 export VLLM_ALLOW_RUNTIME_LORA_UPDATING=True
 # Use the native sampler rather than FlashInfer's JIT-compiled one: one less thing to
@@ -152,14 +148,14 @@ def up(
     if not modules:
         raise SystemExit(f"No arms in {config} have an adapter set.")
 
-    # 8080 carries boot.log (see _bootstrap); 22/tcp is the SSH fallback. Both are cheap
-    # insurance against a silent boot failure billing at H100 rates.
+    # 22/tcp is how boot.log is read (see _bootstrap): cheap insurance against a silent
+    # boot failure billing at H100 rates.
     pod_id = provision_runpod(
         ProvisionSpec(gpu=gpu, disk_gb=disk_gb, cloud=cloud, image=image, cuda="",
                       data_centers=data_centers),
         name=name,
         start_script=_bootstrap(str(cfg.base_model), modules, 32),
-        ports=("8000/http", "8080/http", "22/tcp"),
+        ports=("8000/http", "22/tcp"),
     )
     ids = [c.strip().upper() for c in data_centers.split(",") if c.strip()]
     url = f"https://{pod_id}-8000.proxy.runpod.net/v1"
@@ -169,7 +165,7 @@ def up(
         f"pod:      {pod_id}\n"
         f"region:   {region}\n"
         f"base_url: {url}\n"
-        f"boot log: https://{pod_id}-8080.proxy.runpod.net/boot.log\n"
+        f"boot log: /workspace/boot.log on the pod, over SSH (uv run runpod pods for the address)\n"
         f"arms served as LoRA modules:\n{served}\n\n"
         f"Boot takes ~20-30 min (base download ~55GB, adapters, vLLM load). Poll:\n"
         f"  uv run python scripts/infra/runpod_arena_hard.py status --pod {pod_id}\n\n"

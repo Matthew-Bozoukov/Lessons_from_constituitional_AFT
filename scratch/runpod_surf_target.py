@@ -104,7 +104,6 @@ mkdir -p ~/.ssh && [ -n "${{PUBLIC_KEY:-}}" ] && echo "$PUBLIC_KEY" >> ~/.ssh/au
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys 2>/dev/null || true
 (apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null 2>&1; \
  mkdir -p /run/sshd && /usr/sbin/sshd -D &) || echo "sshd unavailable"
-(cd /workspace && nohup python3 -m http.server 8080 </dev/null >/dev/null 2>&1 &) || true
 export HF_HOME=/workspace/hf
 export VLLM_ALLOW_RUNTIME_LORA_UPDATING=True
 export VLLM_USE_FLASHINFER_SAMPLER=0

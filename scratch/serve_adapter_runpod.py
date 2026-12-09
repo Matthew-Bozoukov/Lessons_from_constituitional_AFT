@@ -105,7 +105,7 @@ def up(
     )
     print(f">>> pod {pid}  serving {adapters} as {names}")
     print(f"    endpoint: {runpod.endpoint_url(pid)}")
-    print(f"    boot log: {runpod.boot_log_url(pid)}")
+    print(f"    boot log: uv run runpod status --pod {pid}  (over SSH)")
     print(
         f"    DOWN    : uv run python scratch/serve_adapter_runpod.py down --pod {pid}"
     )

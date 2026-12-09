@@ -1145,8 +1145,9 @@ class SshExec:
                 "  Rent a host that serves this target with:\n"
                 "    uv run runpod up --name <name> --eval <eval> --target <hf_path>\n"
                 "  (installs vLLM and pre-pulls the weights; it starts no server —\n"
-                "  run_eval does that). If the pod is still booting, its :8080 boot log\n"
-                "  says READY when the venv is in.")
+                "  run_eval does that). If the pod is still booting, its boot log\n"
+                "  (/workspace/boot.log over SSH; `uv run runpod status --pod <id>`) says READY\n"
+                "  when the venv is in.")
 
     def write_file(self, name: str, text: str) -> str:
         """Write a file on the remote host, streaming the payload through STDIN.

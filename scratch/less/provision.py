@@ -44,7 +44,7 @@ START = (
     "mkdir -p /workspace ~/.ssh && printf '%s\\n' \"$PUBLIC_KEY\" >> ~/.ssh/authorized_keys "
     "&& chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys && "
     "(service ssh start || (apt-get update -qq && apt-get install -y -qq openssh-server "
-    "&& service ssh start)) && (cd /workspace && nohup python3 -m http.server 8080 "
+    "&& service ssh start)) "
     ">/dev/null 2>&1 &) ; sleep infinity"
 )
 
