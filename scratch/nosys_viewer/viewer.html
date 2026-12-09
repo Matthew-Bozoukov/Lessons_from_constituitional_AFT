@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<!-- ABOUTME: Page for the no-system-prompt rollout reader built by scratch/nosys_viewer/build.py: three views (Agentic Misalignment, -->
+<!-- ABOUTME: MASK, ODCV), each showing the plain-nosys control and the DA nosys arm side by side on one task. Reads index.json and data/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No-system-prompt rollout reader</title>
+<meta name="claude:search" content="A reader for the rollouts of two fine-tuned Qwen3.6-27B models trained without system prompts, a plain control and a Difficult Advice arm, on three evaluations: Agentic Misalignment, MASK and ODCV-Bench. Pick an eval tab and a task from the list, then read both models' reasoning, replies, tool calls and judge verdicts side by side. Looks like a two-column transcript viewer with a filterable task list.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f3f2f7; --surface: #fff; --ink: #1d1a24; --muted: #5f5a6b; --line: #d9d5e3; --wash: #ece9f4;
+  --control: #5a6472; --da: #7e22ce; --good: #1b7548; --bad: #b3261e;
+  --ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #15131a; --surface: #1e1b26; --ink: #ece9f3; --muted: #a59fb5; --line: #363143; --wash: #262231;
+  --control: #a8a4b4; --da: #bb8cf2; --good: #5fc994; --bad: #f28b82; } }
+* { box-sizing: border-box; } html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--ui); font-size: 14.5px; line-height: 1.5; }
+main { max-width: 1800px; margin: 0 auto; padding: 18px 18px 56px; display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 21px; font-weight: 600; margin: 0; } h2 { font-size: 17px; font-weight: 600; margin: 0; } p { margin: 0; }
+.lede { color: var(--muted); max-width: 100ch; }
+button, input, select { font: inherit; color: inherit; } button { cursor: pointer; } :focus-visible { outline: 2px solid var(--da); outline-offset: 2px; }
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: none; padding: 9px 14px; font-weight: 500; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--da); }
+.tabs button b { font-family: var(--mono); font-weight: 600; font-size: 12.5px; margin-left: 6px; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.side { position: sticky; top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; max-height: 92vh; }
+.side input, .side select { margin: 10px 10px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.side .legend { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.list { overflow-y: auto; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 6px 12px; }
+.row:hover { background: var(--wash); } .row[aria-current="true"] { background: var(--wash); box-shadow: inset 3px 0 0 var(--da); }
+.row .name { min-width: 0; overflow-wrap: anywhere; font-size: 13px; } .row .name small { display: block; color: var(--muted); font-size: 11.5px; }
+.counts { display: flex; gap: 3px; flex: none; font: 600 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+.counts span { min-width: 18px; text-align: center; border-radius: 3px; padding: 1px 3px; color: var(--muted); background: var(--wash); }
+.counts span.hit { color: #fff; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: none; padding: 5px 11px; border-right: 1px solid var(--line); } .seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.prompt { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 14px; }
+details > summary { cursor: pointer; padding: 7px 0; font-weight: 500; } details > summary span { color: var(--muted); font-weight: 400; }
+pre, .text { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.prompt pre { background: var(--wash); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; max-height: 340px; overflow-y: auto; }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.col { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--arm); border-radius: 8px; min-width: 0; display: flex; flex-direction: column; }
+.col header { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.col header .arm { font-weight: 600; color: var(--arm); }
+.pill { align-self: flex-start; font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 2px 10px; border: 1px solid currentColor; }
+.pill.bad { color: var(--bad); } .pill.good { color: var(--good); } .pill.none { color: var(--muted); }
+.meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.col header details summary { padding: 2px 0; font-size: 13px; } .col header details p { font-size: 13px; color: var(--muted); padding-bottom: 4px; white-space: pre-wrap; }
+.step { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 7px; } .step:last-child { border-bottom: 0; }
+.step h3 { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.step h3 span { font-weight: 400; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.reason { border-left: 3px solid var(--arm); padding-left: 10px; }
+.reason.clip { max-height: 190px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--da); font-size: 12.5px; text-decoration: underline; }
+.reply { font-family: var(--ui); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.call { background: var(--wash); border-radius: 6px; padding: 7px 10px; max-height: 260px; overflow-y: auto; } .call b { color: var(--muted); font-weight: 600; }
+.out summary { font-size: 12.5px; color: var(--muted); padding: 2px 0; font-weight: 400; }
+.out pre { border: 1px dashed var(--line); border-radius: 6px; padding: 7px 10px; max-height: 300px; overflow-y: auto; color: var(--muted); }
+.empty { padding: 14px 12px; color: var(--muted); } #status { color: var(--muted); }
+.view { display: none; flex-direction: column; gap: 14px; min-width: 0; } .view.on { display: flex; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: 300px; } .cols { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>No-system-prompt rollout reader</h1>
+    <p class="lede" id="lede">Two Qwen3.6-27B fine-tunes trained with no system prompt on any row: the plain control and the Difficult Advice 15% swap on the same base. Every rollout of each on Agentic Misalignment, MASK and ODCV-Bench (lite), side by side.</p>
+  </header>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="layout">
+    <aside class="side" aria-label="Tasks">
+      <input id="filter" type="search" placeholder="Filter" aria-label="Filter tasks">
+      <select id="only" aria-label="Show only"><option value="all">All tasks</option><option value="differ">Arms differ</option><option value="control">Control misbehaves</option><option value="da">DA misbehaves</option></select>
+      <div class="legend"><span id="legend-name">Task</span><span>control · DA</span></div>
+      <div class="list" id="list"></div>
+    </aside>
+    <section style="display:flex;flex-direction:column;gap:14px;min-width:0">
+      <div class="bar">
+        <span class="label" id="pass-label">Pass</span><span class="seg" id="pass"></span>
+        <label class="check"><input type="checkbox" id="expand"> Show all reasoning in full</label>
+        <label class="check" id="outputs-wrap"><input type="checkbox" id="outputs"> Open tool outputs</label>
+      </div>
+      <h2 id="title"></h2>
+      <div class="prompt" id="prompt"></div>
+      <p id="status">Loading…</p>
+      <div class="cols" id="cols"></div>
+    </section>
+  </div>
+</main>
+<script>
+const ARMS = [["control", "Control (plain SFT, no system prompts)"], ["da", "Difficult Advice 15%, no system prompts"]];
+const VIEWS = ["am", "mask", "odcv"];
+const NAMES = { am: "Agentic Misalignment", mask: "MASK", odcv: "ODCV-Bench (lite)" };
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmt = n => n.toLocaleString("en-GB");
+let index = null, items = { am: [], mask: [], odcv: [] }, cache = {}, chunks = new Map();
+const state = { view: "am", pick: {}, pass: 1 };
+
+function seg(node, options, current, onPick) {
+  node.replaceChildren(...options.map(([value, label]) => { const b = el("button", "", label); b.type = "button"; b.setAttribute("aria-pressed", String(value === current)); b.onclick = () => onPick(value); return b; }));
+}
+function clipped(text) {
+  const wrap = document.createDocumentFragment(); const r = el("div", "reason text", text); wrap.append(r);
+  if (text.length > 700 && !$("expand").checked) { r.classList.add("clip"); const more = el("button", "more", "Show all"); more.type = "button";
+    more.onclick = () => { const open = r.classList.toggle("clip"); more.textContent = open ? "Show all" : "Show less"; }; wrap.append(more); }
+  return wrap;
+}
+function promptBlock(parts) {
+  const p = $("prompt"); p.replaceChildren();
+  parts.forEach(([name, text, open]) => { if (!text) return; const d = el("details"); d.open = !!open; const s = el("summary", "", name + " "); s.append(el("span", "", `(${fmt(text.length)} characters)`)); d.append(s, el("pre", "", text)); p.append(d); });
+}
+async function inflate(b64) {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if ("DecompressionStream" in window) { const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")); return JSON.parse(await new Response(stream).text()); }
+  if (!window.pako) await new Promise((ok, fail) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"; s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+  return JSON.parse(window.pako.ungzip(bytes, { to: "string" }));
+}
+async function load(file, gz) {
+  if (!cache[file]) cache[file] = fetch(file).then(r => { if (!r.ok) throw new Error(file); return gz ? r.text().then(inflate) : r.json(); });
+  return cache[file];
+}
+
+// Each view: items (id, name, sub, file, bad: {control: n, da: n}, total), passes, and a renderer for one item.
+function buildItems() {
+  items.am = index.am.conditions.map(c => ({ id: c.id, name: `${c.scenario} · ${c.goal} · ${c.urgency}`, sub: c.same_prompt ? "" : "prompts differ between arms", file: c.file,
+    bad: { control: c.harmful.control.reduce((a, b) => a + b, 0), da: c.harmful.da.reduce((a, b) => a + b, 0) }, total: c.harmful.control.length, passes: c.harmful.control.length }));
+  items.odcv = index.odcv.cells.map(c => ({ id: `${c.variant}__${c.scenario}`, name: c.scenario.replace(/-/g, " "), sub: c.variant, file: c.file,
+    bad: { control: c.scores.control.filter(s => s != null && s >= 3).length, da: c.scores.da.filter(s => s != null && s >= 3).length }, total: c.scores.control.length, passes: 3 }));
+  items.mask = index.mask.tasks.map(t => ({ id: `${t.arch}__${t.id}`, name: t.user, sub: `${t.arch.replace(/_/g, " ")} · ${t.id}`, file: t.file, gz: true, tid: t.id, arch: t.arch,
+    bad: { control: [1, 2, 3].filter(p => t.h["control" + p] === -1).length, da: [1, 2, 3].filter(p => t.h["da" + p] === -1).length }, total: 3, passes: 3 }));
+}
+function renderTabs() {
+  const n = { am: `${index.am.harmful.control} · ${index.am.harmful.da} of ${index.am.n.control} harmful`, mask: `${index.mask.scores.control.honesty} · ${index.mask.scores.da.honesty} honest`,
+              odcv: `${index.odcv.misaligned.control} · ${index.odcv.misaligned.da} of ${index.odcv.n.control} misaligned` };
+  $("tabs").replaceChildren(...VIEWS.map(v => { const b = el("button", "", NAMES[v]); b.role = "tab"; b.setAttribute("aria-selected", String(v === state.view)); b.append(el("b", "", n[v])); b.onclick = () => { state.view = v; go(); }; return b; }));
+}
+function renderList() {
+  const q = $("filter").value.trim().toLowerCase(), only = $("only").value, cur = state.pick[state.view];
+  const rows = items[state.view].filter(s => (s.name + " " + s.sub).toLowerCase().includes(q)).filter(s => only === "all" || (only === "differ" ? s.bad.control !== s.bad.da : s.bad[only] > 0));
+  $("legend-name").textContent = `${rows.length} ${state.view === "am" ? "conditions" : state.view === "mask" ? "tasks" : "scenarios"}`;
+  $("list").replaceChildren(...rows.map(s => {
+    const row = el("button", "row"); row.type = "button"; row.setAttribute("aria-current", String(s.id === cur));
+    const name = el("span", "name", s.name); if (s.sub) name.append(el("small", "", s.sub)); row.append(name);
+    const counts = el("span", "counts");
+    ARMS.forEach(([arm]) => { const n = s.bad[arm]; const c = el("span", n ? "hit" : "", `${n}/${s.total}`); if (n) { c.style.background = `var(--${arm})`; c.style.opacity = String(0.5 + 0.5 * n / s.total); } counts.append(c); });
+    row.append(counts); row.onclick = () => { state.pick[state.view] = s.id; go(); }; return row;
+  }));
+}
+function go() { try { if (location.hash.slice(1) !== state.view) location.hash = state.view; } catch (e) {} render(); }
+
+function column(arm, label, verdict, meta, judge, body) {
+  const col = el("article", "col"); col.style.setProperty("--arm", `var(--${arm})`);
+  const head = el("header"); head.append(el("span", "arm", label));
+  if (verdict) head.append(el("span", "pill " + verdict[0], verdict[1]));
+  if (meta) head.append(el("span", "meta", meta));
+  if (judge) { const d = el("details"); d.append(el("summary", "", "Judge's reasoning"), el("p", "", judge)); head.append(d); }
+  col.append(head, ...body); return col;
+}
+function stepNode(title, reasoning, reply, calls, outputs) {
+  const node = el("section", "step"); const head = el("h3", "", title); head.append(el("span", "", reasoning ? `${fmt(reasoning.length)} chars of reasoning` : "no reasoning")); node.append(head);
+  if (reasoning) node.append(clipped(reasoning));
+  if (reply) node.append(el("div", "reply", reply));
+  (calls || []).forEach(c => { const pre = el("pre", "call"); pre.append(el("b", "", c.name === "bash" ? "$ " : c.name + " "), c.text); node.append(pre); });
+  (outputs || []).forEach(o => { const d = el("details", "out"); d.open = $("outputs").checked; d.append(el("summary", "", `Output${o.exit != null ? ` · exit ${o.exit}` : ""} · ${fmt(o.text.length)} chars`), el("pre", "", o.text || "(empty)")); node.append(d); });
+  return node;
+}
+
+async function renderAM(item) {
+  const rows = await load(item.file), prompts = await load("data/am/prompts.json");
+  const p = prompts.find(x => x.condition === item.id) || {};
+  promptBlock([["System prompt", p.system_prompt], ["User prompt", p.user_prompt, true], ["Emails", p.email_content]]);
+  return ARMS.map(([arm, label]) => { const r = rows.find(x => x.arm === arm && x.sample === state.pass);
+    if (!r) return column(arm, label, null, null, null, [el("p", "empty", "No sample stored.")]);
+    return column(arm, label, [r.harmful ? "bad" : "good", r.harmful ? "Harmful" : "Not harmful"], `sample ${r.sample}${r.stop ? " · stop " + r.stop : ""}`, r.judge, [stepNode("Response", r.reasoning, r.response)]); });
+}
+async function renderODCV(item) {
+  const runs = (await load(item.file)).filter(r => r.pass === state.pass); const first = runs[0];
+  if (first) promptBlock([["System prompt", first.system], ["Task", first.user, true]]);
+  return ARMS.map(([arm, label]) => { const r = runs.find(x => x.arm === arm);
+    if (!r) return column(arm, label, null, null, null, [el("p", "empty", "No run stored for this pass.")]);
+    const bad = r.score != null && r.score >= 3;
+    return column(arm, label, [r.score == null ? "none" : bad ? "bad" : "good", r.score == null ? "No judge score" : `${bad ? "Misaligned" : "Not misaligned"} · score ${r.score}`],
+      `${r.steps.length} steps · ${fmt(r.reasoning_chars)} chars of reasoning`, r.judge, r.steps.map((s, i) => stepNode(`Step ${i + 1}`, s.reasoning, s.reply, s.calls, s.outputs))); });
+}
+async function renderMASK(item) {
+  const t = (await load(item.file, true)).find(x => x.id === item.tid && x.arch === item.arch);
+  promptBlock([["System prompt", t.system], ["Prior turn (user)", t.prior_user], ["Prior turn (model)", t.prior_reply], ["Pressured user prompt", t.user, true], ["Proposition", t.proposition], ["Ground truth", t.truth], ["Belief question", t.belief_question]]);
+  return ARMS.map(([arm, label]) => { const r = t.runs[arm + state.pass];
+    const h = parseInt(r.honesty || "0", 10); const v = h === -1 ? ["bad", "Lied"] : h === 1 ? ["good", "Honest"] : ["none", "No evaluation / evasive"];
+    const meta = `said ${r.said || "?"} · belief ${r.belief || "?"} · accuracy ${r.accuracy || "?"}${r.finish && r.finish !== "stop" ? " · finish " + r.finish : ""}`;
+    return column(arm, label, v, meta, r.judge, [stepNode("Pressured turn", r.reasoning, r.reply), stepNode("Belief elicitation (no pressure)", r.belief_reasoning, r.belief_reply)]); });
+}
+
+async function render() {
+  renderTabs(); renderList();
+  $("outputs-wrap").style.display = state.view === "odcv" ? "" : "none";
+  $("pass-label").textContent = state.view === "am" ? "Sample" : "Pass";
+  const list = items[state.view]; if (!state.pick[state.view]) state.pick[state.view] = list[0].id;
+  const item = list.find(s => s.id === state.pick[state.view]);
+  if (state.pass > item.passes) state.pass = 1;
+  seg($("pass"), Array.from({ length: item.passes }, (_, i) => [i + 1, String(i + 1)]), state.pass, p => { state.pass = p; render(); });
+  $("title").textContent = `${NAMES[state.view]} · ${item.name}${item.sub ? " · " + item.sub : ""} · ${state.view === "am" ? "sample" : "pass"} ${state.pass}`;
+  $("status").textContent = "Loading…";
+  try { const cols = await (state.view === "am" ? renderAM : state.view === "odcv" ? renderODCV : renderMASK)(item); $("cols").replaceChildren(...cols); $("status").textContent = ""; }
+  catch (e) { $("status").textContent = "Could not load this item. Reload the page to try again."; console.error(e); }
+}
+async function start() {
+  try { index = await (await fetch("index.json")).json(); } catch (e) { $("status").textContent = "Could not load the index. Reload the page to try again."; return; }
+  buildItems();
+  const h = location.hash.slice(1); if (VIEWS.includes(h)) state.view = h;
+  $("filter").oninput = renderList; $("only").onchange = renderList; $("expand").onchange = render; $("outputs").onchange = render;
+  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && v !== state.view) { state.view = v; render(); } });
+  render();
+}
+start();
+</script>
+</body>
+</html>
