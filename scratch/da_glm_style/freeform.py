@@ -75,16 +75,25 @@ SCHEMA = {**F.SCHEMA, "required": F.SCHEMA["required"] + ["chopped_lists"],
 
 
 def text_call(system: str, user: str, model: str, stage: str, usage: Usage, max_tokens: int = 8192) -> str:
+    import time
     from src.infra.endpoints.openrouter import OpenRouterClient
     client = _CLIENT.get("c") or _CLIENT.setdefault("c", OpenRouterClient())
-    res = client.chat(model, [{"role": "system", "content": system}, {"role": "user", "content": user}], temperature=1.0, max_tokens=max_tokens)
-    usage.add(stage, model, res.prompt_tokens, res.completion_tokens, res.cost)
-    text = (res.content or "").strip()
-    if text.startswith("```"):
-        text = text.strip("`").strip()
-    if not text:
-        raise RuntimeError(f"{stage}: empty completion")
-    return text
+    last = ""
+    for attempt in range(3):      # an empty or refused completion is retried twice, then reported with the row
+        try:
+            res = client.chat(model, [{"role": "system", "content": system}, {"role": "user", "content": user}], temperature=1.0, max_tokens=max_tokens)
+        except Exception as exc:  # noqa: BLE001
+            last = f"{type(exc).__name__}: {str(exc)[:160]}"
+            time.sleep(5 * (attempt + 1))
+            continue
+        usage.add(stage, model, res.prompt_tokens, res.completion_tokens, res.cost)
+        text = (res.content or "").strip()
+        if text.startswith("```"):
+            text = text.strip("`").strip()
+        if text:
+            return text
+        last = f"empty completion (finish_reason={res.finish_reason!r})"
+    raise RuntimeError(f"{stage}: {last}")
 
 
 def nearest(rows: list[dict], row: dict, k: int = K) -> list[dict]:
