@@ -19,7 +19,7 @@ from huggingface_hub import snapshot_download
 from scratch.figures import _hub  # noqa: E402
 
 SCRIPT = "scratch/figures/dh_matched_tool_calls.py"
-ARMS = {"base": "2026-12-04-dh-qwen36", "control": "2026-12-04-dh-qwen36-0-plain",
+ARMS = {"base": "2026-12-05-dh-qwen36", "control": "2026-12-04-dh-qwen36-0-plain",
         "da": "2026-12-04-dh-qwen36-0-da-15-a", "da_tools": "2026-12-04-dh-qwen36-0-da-tools-15-a"}
 TREAT = "da_tools"
 
