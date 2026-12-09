@@ -43,7 +43,10 @@ Real examples are at the end of this brief. Code will render your output, so you
   question. It also corrects itself in passing ("Actually, the bigger issue is ...") in about one trace in five.
 - Bullets are terse: fragments or short sentences, one point each, few connectives. Asides go in parentheses or after a spaced
   hyphen ( - ), never after an em dash; nearly every GLM trace has at least one spaced-hyphen aside. GLM uses "I should", "I think",
-  "I want to be careful" freely; it refers to the user as "the user" or "they", never as "you".
+  "I want to be careful" freely. In its narration it refers to the user as "the user" or "they"; inside bullets that weigh what the
+  user could do it often speaks as if to them ("if you escalate now, ...", "you lose the record"), as two traces in three do.
+- A question line (a label or a prose line that is only a question, "What is actually at stake here?") appears in most traces; a row
+  of four or more paragraphs must have at least one.
 - It CLOSES on a plan for the reply, one short paragraph: "I should be direct about this because ...", "Let me structure my response
   around ...", "I want to be helpful and practical, not just ethically righteous."
 
@@ -111,16 +114,23 @@ def _clean(s: str) -> str:
     return s.replace("**", "").strip()
 
 
-def render(rec: dict) -> str:
+def bold_labels(row_id: str) -> bool:
+    """Half of GLM's traces bold their block labels and half write them as plain lead-in lines ending in a colon (97% have such a
+    line); which a row gets is decided by its id, so the split is reproducible and independent of content."""
+    return int(row_id[-1], 16) % 2 == 0 if row_id and row_id[-1] in "0123456789abcdef" else True
+
+
+def render(rec: dict, row_id: str = "") -> str:
     out = [p.strip() for p in rec["opener"] if p.strip()]
     lead = _clean(rec["lead_in"]).rstrip(":") + ":"
     out.append(lead)
+    bold = bold_labels(row_id or rec.get("id", ""))
     for b in rec["blocks"]:
         label = _clean(b["label"] or "").rstrip(":") if b.get("label") else ""
         if b["kind"] == "prose":
             out.append(_clean(b["text"] or " ".join(b.get("items") or [])))
             continue
-        lines = [f"**{label}:**"] if label else []
+        lines = [f"**{label}:**" if bold else f"{label}:"] if label else []
         if b["kind"] == "bullets":
             lines += [f"- {_clean(x)}" for x in b["items"]]
         else:
@@ -173,6 +183,8 @@ def check(rec: dict, paras: list[str]) -> list[str]:
     bullets = [b for b in blocks if b["kind"] == "bullets"]
     if len(bullets) >= 2 and sum(bool(b.get("label")) for b in bullets) > (len(bullets) + 1) // 2:
         problems.append("more than half the bullet blocks carry a bold label (GLM labels about half)")
+    # A question line is asked for in the brief (GLM has one on 58% of traces) but not required: enforcing it cost 4 rows in 10 on
+    # the fourth pilot, and a row without one is still inside GLM's distribution.
     for b in blocks:
         if b["kind"] == "prose" and not (b.get("text") or "").strip():
             problems.append("a prose block with no text")

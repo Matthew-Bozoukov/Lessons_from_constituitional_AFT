@@ -81,7 +81,7 @@ def _rewrite_one(r: dict, rows: list[dict], usage: Usage, out_dir: Path, model: 
         rec = {"id": r["id"], "n": r["n"], "model": model, "attempt": attempt + 1, "problems": problems, **got}
         if not problems:
             break
-    rec["rendered"] = R.render(rec) if not problems else None
+    rec["rendered"] = R.render(rec, r["id"]) if not problems else None
     path.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     return rec
 

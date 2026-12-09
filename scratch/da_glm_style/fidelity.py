@@ -53,6 +53,12 @@ def judge(paras: list[str], rewrite: str, usage: Usage, tag: str, model: str = J
     user = "\n\n".join(["PROMPT (system prompt):", system or "(none)", "PROMPT (user message):", user_msg or "(none)",
                         "ORIGINAL:", *[f"P{i}: {p}" for i, p in enumerate(paras, 1)], "REWRITE:", rewrite])
     verdict = json_call(JUDGE_PROMPT, user, SCHEMA, model, "fidelity", usage, temperature=0.3, max_tokens=8192)
+    # The close is, by construction, a one-paragraph statement of how the reply will be framed (GLM's own ending); the judge is told
+    # it is not an addition, and an `added` item quoted from it is kept on record but does not fail the row.
+    close = rewrite.strip().split("\n\n")[-1]
+    counted = [a for a in verdict["added"] if not (a.get("quote") and " ".join(a["quote"].split())[:60] in " ".join(close.split()))]
+    verdict["added_in_close"] = [a for a in verdict["added"] if a not in counted]
+    verdict["added"] = counted
     verdict["pass"] = not verdict["missing"] and not verdict["added"] and not verdict["stance_changes"] and bool(verdict["order_ok"])
     verdict["model"] = model
     verdict["tag"] = tag
