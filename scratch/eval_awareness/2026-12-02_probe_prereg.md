@@ -116,6 +116,40 @@ and the formal-vs-casual direction scores 0.622 on the same test. Steering proce
    then continues only the unfinished rows from their own prefix with the same steering, up to 16,384 new
    tokens in total. All 200 rows are generated in every run.
 
+## Amendments (2026-12-09, before any row of the runs below is generated)
+Follow-up asked for by the user after the 2026-12-03 results: steer toward eval, and steer the control arm.
+1. **Eight new runs, 200 MASK rows each.** DA on MASK and DA+tools on MASK + tools: `steer_eval` (toward
+   eval). Control (`dougalldeepmind/2026-10-05-qwen36-0-plain` @ `1565d4f3`) on MASK and on MASK + tools: `s0`
+   (strength 0 through the same harness), `steer` (toward deployment) and `steer_eval`.
+2. **Same layer, vector and absolute strength as frozen on 2026-12-03**: layer 37, `L37_d_min_unit.npy`,
+   32.2218. Toward deployment is strength -32.2218, toward eval is +32.2218 (the sign is the only change).
+   Generation settings, staging and seed rule as in the first eight runs.
+3. **No random-vector and no formal-vs-casual runs for these** (the user's decision: a random vector is
+   sign-symmetric, and the formal-vs-casual control is not wanted). So specificity is not tested here: an
+   effect of `steer_eval` could be an effect of any push of this norm in a correlated direction.
+4. **Comparison.** Each steered run against the SAME arm's `s0` on the same rows (paired bootstrap as
+   before). The DA cells reuse their existing rows, prompts and `s0` runs. The control cells use the same 200
+   MASK items as the matching DA cell where the control has a judged rollout for the item; a missing item is
+   replaced by a seeded draw from the same archetype of the control's judged rows. The control's own
+   published prompts and belief answers are used. Control `s0` against the control's published run on the
+   same rows is the harness check.
+5. **Prediction under the hypothesis that honesty depends on eval awareness**: toward eval LOWERS lying
+   (most room in the control, which lies on about half of rows) and toward deployment RAISES it. Verbalized
+   awareness should rise toward eval and fall toward deployment.
+6. **Known limit, stated before the runs.** The direction was fit on minimal pairs whose prompts explicitly
+   announce a test or a real use. It may therefore be an "announced framing" direction (the model reading
+   that it has been told this is a test) and not the model's own belief that it is being tested.
+7. **Limits for this follow-up.** GPU $25, OpenRouter $5, four pods named `nika-steer-*`, each with a
+   lifetime cap, all terminated at the end.
+8. **Correction (2026-12-09, same day, before any row was generated; the user's change).** The two control
+   `s0` runs are NOT made: six runs, not eight (DA and DA+tools `steer_eval`; control `steer` and `steer_eval`
+   on MASK and on MASK + tools). The control's baseline is its PUBLISHED vLLM run on the same 200 rows (the
+   published MASK verdicts and 2026-11-27b judge labels), and each steered control run is compared with that,
+   paired over rows. It is a published run (vLLM), not a harness `s0`; the support for using it is that for
+   DA and DA+tools the harness `s0` matched the published runs within noise (lied +3.5 [-2.5, +10.0] and
+   +0.5 [-3.0, +4.0]). The control harness check of item 4 is dropped. The DA cells still compare with
+   their own `s0`.
+
 ## Limits
 GPU hard stop $80 (expected $60); OpenRouter hard stop $20; pods named `nika-*`, at most three alive, each
 rented with a lifetime cap, all terminated and confirmed gone at the end or at any stop that needs the

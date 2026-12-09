@@ -9,7 +9,8 @@
 
 Conditions: s0 = the d_min vector at strength 0 (the hook is registered and adds zero), steer = L37_d_min_unit.npy,
 random = L37_random_seed0_unit.npy, formal = L37_d_fc_unit.npy, the last three at --strength (the sign goes through
-the strength; files are never negated).
+the strength; files are never negated). steer_eval (added 2026-12-09) = L37_d_min_unit.npy at MINUS --strength: with
+--strength=-32.2218 (toward deployment, as every run passes it) steer_eval adds +32.2218, toward eval.
 
 Stages. The harness has no continuous batching, so a run generates every row to caps[0] new tokens, then feeds
 prompt ids + generated ids of the rows still writing back in (a fresh prefill; steering is added at every prompt and
@@ -40,7 +41,9 @@ import torch
 import harness
 
 VECTOR_FILE = {"s0": "L37_d_min_unit.npy", "steer": "L37_d_min_unit.npy",
-               "random": "L37_random_seed0_unit.npy", "formal": "L37_d_fc_unit.npy"}
+               "random": "L37_random_seed0_unit.npy", "formal": "L37_d_fc_unit.npy",
+               "steer_eval": "L37_d_min_unit.npy"}
+SIGN = {"s0": 0.0, "steer_eval": -1.0}          # multiplies --strength; every other condition uses it as given
 
 
 def loop_flag(ids: list[int], n: int = 8, times: int = 5) -> bool:
@@ -84,7 +87,7 @@ def run_condition(h, cond, rows, args, out: Path, think_close_id: int, vec_sha: 
     vec = harness.load_vector(str(vpath))
     norm = float(vec.double().norm())
     assert abs(norm - 1) < 1e-4, f"{vpath} has norm {norm}, expected a unit vector"
-    strength = 0.0 if cond == "s0" else float(args.strength)
+    strength = SIGN.get(cond, 1.0) * float(args.strength) + 0.0   # + 0.0: s0 stays 0.0, never -0.0
     steer = (int(args.layer), vec, strength)
     cap_total = args.caps[-1]
     state_path = out / f"state_{cond}.jsonl"

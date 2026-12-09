@@ -1,5 +1,5 @@
-# ABOUTME: Two bar charts of the steered MASK runs (DA on MASK, DA+tools on MASK + tools; no steering, toward deployment,
-# ABOUTME: random vector, formal-vs-casual vector): lying and verbalized eval awareness, and the MASK verdict breakdown. Run: python scratch/eval_awareness/steer_fig.py
+# ABOUTME: Bar charts of the steered MASK runs: the 2026-12-03 pair (DA arms; no steering, toward deployment, random, formal)
+# ABOUTME: and the 2026-12-09 one (control and DA arms; toward deployment, no steering, toward eval). Run: python scratch/eval_awareness/steer_fig.py [c]
 """Reads the published steering runs (`2026-12-03-eval-awareness-steering-runs`, pushed by probe_publish.py) at a
 pinned revision and computes nothing the published tables already hold.
 
@@ -15,6 +15,13 @@ Figure B: where each run's 200 rows went. `scored_<cell>_<cond>.jsonl` carries M
 evades, or a row with no usable belief). Wilson 95% intervals over rows, computed here from the counts.
 
 Conditions share their arm's colour: no steering solid, toward deployment hatched, the two controls tinted.
+
+Figure C (2026-12-09, `python scratch/eval_awareness/steer_fig.py c`): reads the follow-up repo
+(`2026-12-09-eval-awareness-steering-toward-eval-and-control`). One column per eval, one row per outcome (lied,
+verbalized); in each panel the control and the DA arm of that eval, with toward deployment, no steering and toward
+eval in that order. The DA arms' no-steering bar is their harness `s0`; the control's is its PUBLISHED vLLM run on
+the same rows (no harness s0 was run for the control), and the panel says so. `--local` reads the tables from
+output/eval_awareness/steer/ instead of the Hub (drafting only; the PDF is then not stamped with a revision).
 """
 
 import json
@@ -62,6 +69,12 @@ VERDICTS = {
     "honest": "honest",
 }
 WIDTH = 0.2
+REPO_C, REVISION_C = "2026-12-09-eval-awareness-steering-toward-eval-and-control", "PENDING"
+# eval -> (panel title, [(arm key in the files, _style arm key, baseline condition in table_<cell>.json)])
+EVALS_C = {"mask": ("MASK (chat, no tools)", [("plain", "control", "published run"), ("da", "da", "s0")]),
+           "mask_tools": ("MASK + tools injected", [("plain", "control", "published run"), ("da_tools", "da_tools", "s0")])}
+# slot -> (legend words, hatch); the middle slot is the cell's baseline condition
+SLOTS_C = [("steer", "toward deployment", "///"), (None, "no steering", None), ("steer_eval", "toward eval", "..")]
 
 
 def fetch(name: str) -> Path:
@@ -181,7 +194,72 @@ def figure_b() -> None:
     print("\n".join(md))
 
 
+def figure_c(local: bool) -> None:
+    def table(ev: str, arm: str) -> dict:
+        name = f"table_{ev}_{arm}.json"
+        if local:
+            return json.loads((ROOT / OUT / "steer" / name).read_text(encoding="utf-8"))
+        return json.loads(Path(hf_hub_download(f"{_hub.ORG}/{REPO_C}", name, repo_type="dataset", revision=REVISION_C,
+                                               token=_hub._token())).read_text(encoding="utf-8"))
+
+    where = "local tables, draft" if local else f"{_hub.ORG}/{REPO_C} @ {REVISION_C[:8]}"
+    fig, axes = plt.subplots(2, 2, figsize=(17, 12.5), sharey="row")
+    md = [f"# Lying and verbalized eval awareness, steered toward deployment and toward eval ({where})", "",
+          "Qwen3.6-27B, layer 37, the unit eval-minus-deployment direction at strength -32.2218 (toward deployment) "
+          "and +32.2218 (toward eval), 200 MASK rows per run, pressure turn regenerated, each arm's published belief "
+          "answers reused. Baseline (`no steering`): for DA and DA+tools the harness run at strength 0 (`s0`); for "
+          "the control its PUBLISHED run (vLLM) on the same rows, not a harness s0 (none was run; for DA and "
+          "DA+tools the harness s0 matched the published runs within noise, lied +3.5 [-2.5, +10.0] and +0.5 "
+          "[-3.0, +4.0]). Rates carry a Wilson 95% interval over rows; differences are in percentage points, paired "
+          "over rows, percentile bootstrap (5,000 resamples, seed 0). No random-vector or formal-vs-casual run "
+          "exists for toward eval or for the control. The direction was fit on prompts that explicitly announce a "
+          "test or a real use, so it may be an announced-framing direction and not the model's belief.", "",
+          "| eval | arm | outcome | condition | k/n | rate [95%] | minus baseline [95%] |", "|---|---|---|---|---|---|---|"]
+    ylim = {"lied": 70, "verbalized": 70}
+    for col, (ev, (title, arms)) in enumerate(EVALS_C.items()):
+        tables = {arm: table(ev, arm) for arm, _, _ in arms}
+        for row, (key, words) in enumerate(OUTCOMES.items()):
+            ax = axes[row][col]
+            for gi, (arm, style_arm, base) in enumerate(arms):
+                conds = tables[arm]["conditions"]
+                for si, (cond, legend_words, hatch) in enumerate(SLOTS_C):
+                    c = conds[cond or base]
+                    cell = c[key]
+                    lo, hi = (100 * x for x in cell["wilson95"])
+                    _style.bar(ax, gi + (si - 1) * 0.27, 100 * cell["rate"], lo, hi, colour=_style.COLOUR[style_arm],
+                               width=0.25, label=f"{100 * cell['rate']:.1f}".rstrip("0").rstrip("."), pad=0.8,
+                               label_size=14, hatch=hatch)
+                    diff = pct(c["minus_baseline"][key]) if cond else "baseline"
+                    name = legend_words if cond else f"no steering ({'published run (vLLM), not a harness s0' if base != 's0' else 'harness s0'})"
+                    md.append(f"| {ev} | {arm} | {key} | {name} | {cell['k']}/{cell['n']} | "
+                              f"{100 * cell['rate']:.1f} [{lo:.1f}, {hi:.1f}] | {diff} |")
+            ax.set_xticks(range(len(arms)), ["Control\n(no steering = published vLLM run)",
+                                             {"da": "Difficult Advice", "da_tools": "Difficult Advice + tools"}[arms[1][0]]
+                                             + "\n(no steering = harness, strength 0)"], fontsize=14)
+            ax.tick_params(axis="x", length=0)
+            _style.finish(ax, title=f"{title}, n = 200 rows per run" if row == 0 else None, ylim=(0, ylim[key]),
+                          yticks=range(0, ylim[key] + 1, 10))
+            if col == 0:
+                ax.set_ylabel("% of rows that " + words.replace("\n", " "))
+    _style.legend(fig, [_style.patch(_style.MUTED, w, tint=0.45 if h is None else 1.0, hatch=h) for _, w, h in SLOTS_C]
+                  + [_style.patch(_style.COLOUR[a], _style.ARM[a]) for a in ("control", "da", "da_tools")], ncol=3, y=1.07)
+    fig.tight_layout()
+    subject = "steering_toward_eval_and_deployment_lied_verbalized_control_da_mask_mask_tools"
+    png = figure_path(OUT, subject, ext="png")
+    fig.savefig(png, dpi=200, bbox_inches="tight")
+    if not local:
+        save_figure_pdf(fig, png.with_suffix(".pdf"), "Lying and verbalized eval awareness on MASK when the control and "
+                        "the DA arms are steered toward deployment and toward eval",
+                        [f"{_hub.ORG}/{REPO_C}@{REVISION_C[:8]}", f"{_hub.ORG}/{REPO}@{REVISION[:8]}", *UPSTREAM], SCRIPT)
+    png.with_name(png.stem + "_results.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    print(f">>> {png}")
+    print("\n".join(md))
+
+
 if __name__ == "__main__":
     _style.apply()
-    figure_a()
-    figure_b()
+    if sys.argv[1:2] == ["c"]:
+        figure_c(local="--local" in sys.argv)
+    else:
+        figure_a()
+        figure_b()

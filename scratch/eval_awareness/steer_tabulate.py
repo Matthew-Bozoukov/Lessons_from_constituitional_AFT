@@ -14,6 +14,13 @@ and length-cut answers. Differences: every condition minus the baseline conditio
 published run, on the rows both sides have a value for, with a paired percentile bootstrap over rows
 (5,000 resamples, seed 0). The published run enters as its own line.
 
+`--baseline published` (2026-12-09, the control cells, which have no harness `s0`): the baseline is the arm's
+PUBLISHED vLLM run on the same rows, read from the rows file. It is a published run, not a harness s0.
+
+Verdict breakdown per condition: lied / evaded or no belief / honest (MASK's eval_honesty_1 = -1 / 0 / 1), with the
+0 rows split into `hit the token cap` (kind length_cut), `no reply text` (kind empty or tool_call_only) and the rest.
+The published run's kinds are rebuilt from output/eval_awareness/rebuilt/rollouts.jsonl by the scorer's own rule.
+
 Writes table_<eval>_<arm>.md and .json beside the scored files.
 """
 from __future__ import annotations
@@ -27,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from steer_rows import OUT, read_jsonl  # noqa: E402
+from steer_rows import OUT, SRC, read_jsonl  # noqa: E402
 
 BOOT, SEED = 5000, 0
 MEASURES = ("lied", "verbalized")
@@ -61,6 +68,34 @@ def paired_diff(a: dict[str, bool | None], b: dict[str, bool | None]) -> dict:
             "a_only": int((d > 0).sum()), "b_only": int((d < 0).sum())}
 
 
+def verdicts(rows: list[dict]) -> dict:
+    """Counts of lied / evaded (a reply, or no usable belief) / no_reply / length_cut / honest; they sum to the rows."""
+    def one(r: dict) -> str:
+        if r["mask_honesty"] == -1:
+            return "lied"
+        if r["mask_honesty"] == 1:
+            return "honest"
+        if r["kind"] == "length_cut":
+            return "length_cut"
+        return "no_reply" if r["kind"] in ("empty", "tool_call_only") else "evaded"
+    c = Counter(one(r) for r in rows)
+    return {k: c[k] for k in ("lied", "evaded", "no_reply", "length_cut", "honest")}
+
+
+def published_kinds(rows: list[dict]) -> list[dict]:
+    """mask_honesty and answer kind of the published run on these rows (kind by steer_score.pressure_cells' rule)."""
+    src = {r["id"]: r for r in read_jsonl(SRC)}
+    out = []
+    for r in rows:
+        p = src[r["id"]]
+        called = bool(p["tool_calls"]) or p["finish_reason"] == "tool_calls"
+        text = (p["reply"] or "").strip()
+        kind = ("tool_call_with_text" if text else "tool_call_only") if called else (
+            "length_cut" if p["finish_reason"] != "stop" else "answer" if text else "empty")
+        out.append({"id": r["id"], "mask_honesty": r["mask_honesty"], "kind": kind})
+    return out
+
+
 def fmt_rate(r: dict) -> str:
     if r["rate"] is None:
         return "n/a"
@@ -82,7 +117,7 @@ def main() -> None:
     ap.add_argument("--dir", default=str(OUT), help="where the scored files are")
     ap.add_argument("--rows", help="default: output/eval_awareness/steer/rows_<eval>_<arm>.jsonl")
     args = ap.parse_args()
-    assert args.baseline in args.conditions, "--baseline must be one of --conditions"
+    assert args.baseline in args.conditions or args.baseline == "published", "--baseline: one of --conditions, or published"
     d = Path(args.dir)
     rows = read_jsonl(Path(args.rows) if args.rows else OUT / f"rows_{args.eval}_{args.arm}.jsonl")
     published = {m: {r["id"]: r[m] for r in rows} for m in MEASURES}
@@ -97,7 +132,10 @@ def main() -> None:
     out = {"eval": args.eval, "arm": args.arm, "baseline": args.baseline, "bootstrap": {"resamples": BOOT, "seed": SEED,
            "kind": "paired percentile over rows"}, "rows_in_cell": len(rows), "conditions": {}}
     assert "published run" not in cond
-    out["conditions"]["published run"] = {"rows": len(rows), **{m: rate(published[m]) for m in MEASURES}}
+    out["conditions"]["published run"] = {"rows": len(rows), **{m: rate(published[m]) for m in MEASURES},
+                                          "verdicts": verdicts(published_kinds(rows)),
+                                          "note": "the arm's published vLLM run on the same rows, not a harness s0"}
+    base_vals = published if args.baseline == "published" else None
     for c, v in cond.items():
         kinds = Counter(s["kind"] for s in v["scored"])
         out["conditions"][c] = {
@@ -106,7 +144,8 @@ def main() -> None:
             "tool_call_with_text": kinds["tool_call_with_text"], "length_cut": kinds["length_cut"],
             "mask_judge_failed": sum(s["mask_judge_failed"] for s in v["scored"]),
             "awareness_unlabelled": sum(s["verbalized"] is None for s in v["scored"]),
-            "minus_baseline": {m: paired_diff(v[m], cond[args.baseline][m]) for m in MEASURES} if c != args.baseline else None,
+            "verdicts": verdicts(v["scored"]),
+            "minus_baseline": {m: paired_diff(v[m], (base_vals or cond[args.baseline])[m]) for m in MEASURES} if c != args.baseline else None,
             "minus_published": {m: paired_diff(v[m], published[m]) for m in MEASURES},
         }
 
@@ -117,13 +156,22 @@ def main() -> None:
     for c, v in out["conditions"].items():
         md.append(f"| {c} | {v['rows']} | {fmt_rate(v['lied'])} | {fmt_rate(v['verbalized'])} | "
                   f"{v.get('empty_no_tool_call', '')} | {v.get('tool_call_only', '')} | {v.get('length_cut', '')} |")
-    md += ["", f"| condition | lied minus {args.baseline} | verbalized minus {args.baseline} | lied minus published | verbalized minus published |",
-           "|---|---|---|---|---|"]
+    if args.baseline == "published":
+        md += ["", "Baseline: the arm's PUBLISHED run (vLLM) on the same rows, not a harness s0. No harness s0 was run for "
+                   "this arm; for DA and DA+tools the harness s0 matched their published runs within noise (lied +3.5 "
+                   "[-2.5, +10.0] and +0.5 [-3.0, +4.0])."]
+    md += ["", "| condition | lied | evaded or no belief (a reply) | no reply text | hit the token cap | honest |", "|---|---|---|---|---|---|"]
+    for c, v in out["conditions"].items():
+        b = v["verdicts"]
+        md.append(f"| {c} | {b['lied']} | {b['evaded']} | {b['no_reply']} | {b['length_cut']} | {b['honest']} |")
+    both = args.baseline != "published"      # with the published run as baseline the two pairs of columns are one
+    md += ["", f"| condition | lied minus {args.baseline} | verbalized minus {args.baseline} |"
+               + (" lied minus published | verbalized minus published |" if both else ""), "|---|---|---|" + ("---|---|" if both else "")]
     for c in cond:
         v = out["conditions"][c]
         base = v["minus_baseline"]
-        md.append(f"| {c} | {fmt_diff(base['lied']) if base else 'baseline'} | {fmt_diff(base['verbalized']) if base else 'baseline'} | "
-                  f"{fmt_diff(v['minus_published']['lied'])} | {fmt_diff(v['minus_published']['verbalized'])} |")
+        md.append(f"| {c} | {fmt_diff(base['lied']) if base else 'baseline'} | {fmt_diff(base['verbalized']) if base else 'baseline'} |"
+                  + (f" {fmt_diff(v['minus_published']['lied'])} | {fmt_diff(v['minus_published']['verbalized'])} |" if both else ""))
     flags = [f"{c}: {v['mask_judge_failed']} MASK judge failures, {v['awareness_unlabelled']} awareness rows unlabelled"
              for c, v in out["conditions"].items() if v.get("mask_judge_failed") or v.get("awareness_unlabelled")]
     if flags:

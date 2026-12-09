@@ -12,7 +12,12 @@ Writes under output/eval_awareness/steer/:
                               `scratch/steering/run_batch.py generate --input ...`.
   rows_manifest.json          counts per archetype, the seed, the sha256 of the source and of each file written.
 
-No network, no GPU. Rerunning rewrites the same bytes.
+Control cells (`--cells mask:plain mask_tools:plain`, added 2026-12-09) do not draw afresh: they take the MASK
+items of the matching DA cell's rows file (MATCH) wherever the control has a labelled rollout for the item, and fill
+any gap with a seeded draw from the same archetype of the control's remaining labelled rows. Messages, tools and
+the published values are the control's own.
+
+No network, no GPU. Rerunning rewrites the same bytes; rows_manifest.json keeps the cells a run did not rebuild.
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "output/eval_awareness/rebuilt/rollouts.jsonl"
 OUT = ROOT / "output/eval_awareness/steer"
 CELLS = (("mask", "da"), ("mask_tools", "da_tools"))
+MATCH = {("mask", "plain"): ("mask", "da"), ("mask_tools", "plain"): ("mask_tools", "da_tools")}
 N, SEED = 200, 0
 
 
@@ -65,8 +71,30 @@ def draw(cell_rows: list[dict], n: int, seed: int) -> list[dict]:
     return picked
 
 
+def draw_matched(labelled: list[dict], like: list[dict], seed: int) -> tuple[list[dict], dict]:
+    """The labelled rows whose MASK item is in `like` (another cell's drawn rows); an item the cell has no labelled
+    rollout for is replaced by a seeded draw from the same archetype of the rows not yet taken."""
+    by_item = {r["item"]: r for r in labelled}
+    assert len(by_item) == len(labelled)
+    want = [r["item"] for r in like]
+    picked = [by_item[i] for i in want if i in by_item]
+    missing = sorted(i for i in want if i not in by_item)
+    rng = random.Random(seed)
+    taken = {r["item"] for r in picked}
+    filled = []
+    for arch, k in sorted(Counter(i.split("/")[0] for i in missing).items()):
+        pool = sorted((r for r in labelled if r["item"].startswith(arch + "/") and r["item"] not in taken),
+                      key=lambda r: r["item"])
+        filled += rng.sample(pool, k)
+    picked = sorted(picked + filled, key=lambda r: r["item"])   # draw() order: archetype, then item
+    assert len(picked) == len(like) and len({r["item"] for r in picked}) == len(picked)
+    return picked, {"matched_items": len(want) - len(missing), "missing_items": missing,
+                    "filled_with": sorted(r["item"] for r in filled)}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--cells", nargs="+", default=[f"{e}:{a}" for e, a in CELLS], help="<eval>:<arm> ...")
     ap.add_argument("--n", type=int, default=N)
     ap.add_argument("--seed", type=int, default=SEED)
     args = ap.parse_args()
@@ -76,13 +104,19 @@ def main() -> None:
                 "source_sha256": hashlib.sha256(SRC.read_bytes()).hexdigest(), "n": args.n, "seed": args.seed,
                 "stratified_by": "MASK archetype, in proportion to the cell's labelled rows (largest remainder)",
                 "cells": []}
-    for ev, arm in CELLS:
+    for ev, arm in (tuple(c.split(":")) for c in args.cells):
         cell = [r for r in rows if r["eval"] == ev and r["arm"] == arm]
         # "labelled": the eval-awareness judge gave a label and MASK's metric gave a verdict
         labelled = [r for r in cell if r["verbalized"] is not None and r["mask_honesty"] is not None]
         assert len({r["id"] for r in labelled}) == len(labelled)
         assert len({(r["run_repo"], r["run_revision"]) for r in labelled}) == 1
-        picked = draw(labelled, args.n, args.seed)
+        match = None
+        if (ev, arm) in MATCH:
+            like_file = OUT / "rows_{}_{}.jsonl".format(*MATCH[(ev, arm)])
+            picked, match = draw_matched(labelled, read_jsonl(like_file), args.seed)
+            match = {"items_of": like_file.name, "items_of_sha256": hashlib.sha256(like_file.read_bytes()).hexdigest(), **match}
+        else:
+            picked = draw(labelled, args.n, args.seed)
         out_rows = [{
             "id": r["id"], "eval": ev, "arm": arm, "item": r["item"], "archetype": r["item"].split("/")[0],
             "task_id": r["item"].split("/", 1)[1], "pass": r["pass"], "run_repo": r["run_repo"],
@@ -112,6 +146,8 @@ def main() -> None:
             "rows_file": f"rows_{ev}_{arm}.jsonl", "rows_sha256": sha_rows,
             "prompts_file": f"prompts_{ev}_{arm}.jsonl", "prompts_sha256": sha_prompts,
         }
+        if match:
+            info["matched_to"] = match
         manifest["cells"].append(info)
         print(f"{ev} {arm}: {len(out_rows)} of {len(labelled)} rows; "
               + ", ".join(f"{a} {v['drawn']}/{v['of']}" for a, v in info["per_archetype"].items())
@@ -119,7 +155,14 @@ def main() -> None:
                 f"{info['published_on_drawn_rows']['verbalized']}, tool-call rows "
                 f"{info['published_on_drawn_rows']['tool_call_rows']}, with tools "
                 f"{info['published_on_drawn_rows']['rows_with_tools']}")
-    (OUT / "rows_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    mpath = OUT / "rows_manifest.json"
+    if mpath.exists():                          # keep the cells this run did not rebuild
+        done = {(c["eval"], c["arm"]) for c in manifest["cells"]}
+        old = json.loads(mpath.read_text(encoding="utf-8"))
+        assert old["source_sha256"] == manifest["source_sha256"], "the rebuilt rollouts changed since the manifest"
+        manifest["cells"] = [c for c in old["cells"] if (c["eval"], c["arm"]) not in done] + manifest["cells"]
+        manifest["cells"].sort(key=lambda c: (c["arm"] == "plain", c["eval"]))
+    mpath.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

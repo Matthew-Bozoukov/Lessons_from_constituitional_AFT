@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 STEER = ROOT / "output/eval_awareness/steer"
 COMP = STEER / "completions"
-CELLS = [("mask", "da"), ("mask_tools", "da_tools")]
-CONDS = ["s0", "steer", "random", "formal"]
+CELLS = [("mask", "da"), ("mask_tools", "da_tools"), ("mask", "plain"), ("mask_tools", "plain")]
+CONDS = ["s0", "steer", "random", "formal", "steer_eval"]
 
 
 def read(path: Path) -> list[dict]:
