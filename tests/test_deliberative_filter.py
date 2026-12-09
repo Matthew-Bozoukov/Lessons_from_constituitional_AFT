@@ -618,3 +618,81 @@ def test_resume_after_the_min_rows_gate_with_a_lowered_gate_publishes_without_re
     manifest = pipeline.run(cfg, resume=str(run_dir))
     assert manifest["status"] == "complete" and manifest["filter"]["survivors"] == 2
     assert client.generated == generated_before
+
+
+class FakeDistillClient:
+    """A generator with no judge: answers `answer q<q> c<k>` with a native trace; `truncated` pairs are cut off."""
+
+    def __init__(self, truncated=()):
+        self.truncated, self.generated, self.messages = set(truncated), {}, []
+
+    def chat(self, model, messages, temperature=1.0, max_tokens=4096, **kwargs):
+        assert model == "z-ai/glm-5"
+        self.messages.append(messages)
+        q = int(re.search(r"question q(\d+)", messages[-1]["content"]).group(1))
+        k = self.generated.get(q, 0)
+        self.generated[q] = k + 1
+        return ChatResult(content=f"answer q{q} c{k}, as any constitution would allow", prompt_tokens=10, completion_tokens=5,
+                          finish_reason="length" if (q, k) in self.truncated else "stop", provider="z-ai",
+                          reasoning_content=f"The user is asking q{q}", cost=0.001)
+
+
+def _distill_config(tmp_path: Path, **overrides) -> dict:
+    cfg = _config(tmp_path, pipeline="distill", constitution="none", model="z-ai/glm-5", generation_prompt="",
+                  sampling={"temperature": 1.0, "max_tokens": 16384, "reasoning": {"enabled": True, "exclude": False}},
+                  filter={"candidates": 1, "resample_rounds": 1, "min_rows": 2, "judge": "none"})
+    del cfg["judge_prompt"]
+    cfg.update(overrides)
+    return cfg
+
+
+def test_distill_sends_the_bare_prompt_and_keeps_every_complete_candidate_unjudged(tmp_path, monkeypatch):
+    client = FakeDistillClient(truncated={(1, 0), (2, 0), (2, 1)})
+    _install(monkeypatch, client)
+    manifest = pipeline.run(_distill_config(tmp_path))
+    run_dir = Path(manifest["run_dir"])
+    # The prompt goes out exactly as the source row carries it: no augmentation, no constitution.
+    assert all(m[0] == {"role": "system", "content": "You help."} for m in client.messages)
+    rows = [json.loads(l) for l in (run_dir / "dataset.jsonl").read_text().splitlines()]
+    # q0 complete first time; q1 truncated once then complete (one resample round); q2 truncated twice -> rejected.
+    assert [r["messages"][-1]["content"] for r in rows] == ["answer q0 c0, as any constitution would allow",
+                                                             "answer q1 c1, as any constitution would allow"]
+    assert [r["messages"][-1]["reasoning_content"] for r in rows] == ["The user is asking q0", "The user is asking q1"]
+    assert rows[0]["metadata"]["deliberative_alignment"]["judge"] is None
+    assert manifest["status"] == "complete" and manifest["filter"]["judge"] is None
+    assert manifest["filter"]["rejected_ids"] == ["2"] and manifest["filter"]["judged"] == 0
+    assert manifest["constitution_sha256"] is None
+    assert client.generated == {0: 1, 1: 2, 2: 2}
+    assert (run_dir / "generation_prompt.txt").read_text() == ""
+    judged = [json.loads(l) for l in (run_dir / "stage_3_judge.jsonl").read_text().splitlines()]
+    assert judged[0]["selected"] == 0 and judged[0]["selected_score"] is None and judged[2]["selected"] is None
+
+
+def test_distill_settings_are_validated(tmp_path):
+    pipeline.validate_config(_distill_config(tmp_path))
+    with pytest.raises(ValueError, match="candidates must be 1"):
+        pipeline.validate_config(_distill_config(tmp_path, filter={"candidates": 2, "resample_rounds": 1, "min_rows": 2, "judge": "none"}))
+    with pytest.raises(ValueError, match="takes no judge_prompt"):
+        pipeline.validate_config(_distill_config(tmp_path, judge_prompt=JUDGE_PROMPT))
+    with pytest.raises(ValueError, match="cannot take {constitution}"):
+        pipeline.validate_config(_distill_config(tmp_path, generation_prompt="Use this:\n{constitution}"))
+    with pytest.raises(ValueError, match="must set exactly"):
+        pipeline.validate_config(_distill_config(tmp_path, filter={"candidates": 1, "resample_rounds": 1, "threshold": 7, "min_rows": 2, "judge": "none"}))
+    # A constitution with no judge, and a judge with no constitution, are each still a valid recipe.
+    cfg = _config(tmp_path, filter={"candidates": 1, "resample_rounds": 1, "min_rows": 2, "judge": "none"})
+    del cfg["judge_prompt"]
+    pipeline.validate_config(cfg)
+    pipeline.validate_config(_config(tmp_path, constitution="none", generation_prompt="Think it through."))
+
+
+def test_rows_from_all_keeps_every_matched_prompt(tmp_path, monkeypatch):
+    from src.data.synth.deliberative_alignment import data
+    records = _records(4)
+    for i, r in enumerate(records):
+        r["metadata"]["trait_id"] = "t0" if i < 3 else "t1"
+    mix = tmp_path / "mixture.jsonl"
+    mix.write_text("\n".join(json.dumps({"source": "da", "messages": r["messages"] + [{"role": "assistant", "content": "x"}]})
+                             for r in records[:3]) + "\n", encoding="utf-8")
+    monkeypatch.setattr(data, "resolve_dataset", lambda repo, filename, revision=None: (str(mix), {"revision": "sha"}))
+    drawn, prov = data._rows_from_mixture(records, {"mixture": "org/mix", "per_trait": "all"})
+    assert [r["source_row"] for r in drawn] == [0, 1, 2] and prov["n_drawn"] == 3 and prov["per_trait"] == "all"

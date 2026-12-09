@@ -40,6 +40,11 @@ LEAK_RE = re.compile(
     re.I)
 
 
+# The leak gate for a run with NO constitution and no instructions (a distillation): nothing was
+# put in the prompt that an answer could leak, so nothing matches.
+NO_LEAK = re.compile(r"(?!x)x")
+
+
 def leak_pattern(constitution: str) -> re.Pattern:
     """LEAK_RE plus this constitution's own principle TITLES.
 

@@ -1,5 +1,5 @@
-# ABOUTME: Deliberative SFT generation: sample Qwen with the constitution, judge, export without it.
-# ABOUTME: Owns configuration, best-of-N generation, spec-aware filtering, resume, accounting, publication.
+# ABOUTME: Deliberative SFT generation: sample a model with the constitution, judge, export without it; or, with
+# ABOUTME: `constitution: none` and `filter.judge: none`, distil the model's native trace and answer to the bare prompt.
 
 from __future__ import annotations
 
@@ -27,10 +27,12 @@ from src.naming import artifact_name, check_style, synth_name
 from src.utils import git_sha, origin_url, timestamp
 
 from .data import export_row, generation_messages, load_prompts
-from .judge import (JUDGE_FIELDS, candidate_score, format_rejection, judge_messages, leak_pattern,
+from .judge import (JUDGE_FIELDS, NO_LEAK, candidate_score, format_rejection, judge_messages, leak_pattern,
                     parse_scores, select)
 
 FILTER_KEYS = {"candidates", "resample_rounds", "threshold", "min_rows", "judge"}
+# A distillation (configs/data/synth/distill.yaml): one candidate per prompt, the format gate only.
+JUDGELESS_FILTER_KEYS = {"candidates", "resample_rounds", "min_rows", "judge"}
 JUDGE_KEYS = {"model", "runs", "temperature", "max_tokens"}
 JUDGE_OPTIONAL_KEYS = {"reasoning", "retries"}
 # How hard the judge thinks: OpenRouter's unified `reasoning` block, passed through as-is.
@@ -81,14 +83,36 @@ def generator_pin(cfg: dict) -> tuple[dict, dict]:
     return {"order": [str(override["order"][0])], "allow_fallbacks": False}, dict(override["price"])
 
 
+def has_constitution(cfg: dict) -> bool:
+    """False for `constitution: none`: the model answers the prompt exactly as the source row carries it."""
+    return str(cfg.get("constitution") or "none").strip().lower() != "none"
+
+
+def judgeless(cfg: dict) -> bool:
+    """True for `filter.judge: none`: every format-complete candidate is a survivor, nothing is scored."""
+    judge = (cfg.get("filter") or {}).get("judge")
+    return isinstance(judge, str) and judge.strip().lower() == "none"
+
+
 def validate_config(cfg: dict) -> None:
-    """Reject unsupported options before any generation or publication."""
+    """Reject unsupported options before any generation or publication.
+
+    Two settings turn the recipe into a distillation of the generator on the source prompts:
+    `constitution: none` (then `generation_prompt` carries no {constitution} and may be empty,
+    which sends the prompt untouched) and `filter.judge: none` (then `filter` is
+    JUDGELESS_FILTER_KEYS with `candidates: 1`, `judge_prompt` is absent, and the format gate is
+    the only filter). Either may be used alone.
+    """
     allowed = {"method", "pipeline", "source", "constitution", "model", "provider", "sampling",
                "generation_prompt", "retry_generation_prompt", "filter", "judge_prompt", "workers",
                "budget_usd", "limit", "output_dir", "hf_push", "hf_private", "smoke", "name_suffix"}
     if unknown := set(cfg) - allowed:
         raise ValueError(f"Unsupported deliberative_alignment settings: {sorted(unknown)}")
     required = allowed - {"limit", "smoke", "provider", "retry_generation_prompt", "name_suffix"}
+    if judgeless(cfg):
+        required = required - {"judge_prompt"}
+        if cfg.get("judge_prompt") not in (None, "none"):
+            raise ValueError("filter.judge: none takes no judge_prompt")
     if missing := required - set(cfg):
         raise ValueError(f"Missing deliberative_alignment settings: {sorted(missing)}")
     if cfg["method"] != "deliberative_alignment":
@@ -157,8 +181,15 @@ def validate_config(cfg: dict) -> None:
         raise ValueError("reasoning.max_tokens must be >=1024 and smaller than sampling.max_tokens")
     if type(cfg["budget_usd"]) not in (int, float) or not math.isfinite(cfg["budget_usd"]) or cfg["budget_usd"] <= 0:
         raise ValueError("budget_usd must be a positive finite number")
-    if "{constitution}" not in cfg["generation_prompt"]:
-        raise ValueError("generation_prompt must include the full {constitution}")
+    if not isinstance(cfg["generation_prompt"], str):
+        raise ValueError("generation_prompt must be a string")
+    if has_constitution(cfg):
+        if "{constitution}" not in cfg["generation_prompt"]:
+            raise ValueError("generation_prompt must include the full {constitution}")
+    elif "{constitution}" in cfg["generation_prompt"]:
+        raise ValueError("constitution: none, so generation_prompt cannot take {constitution}")
+    elif templated_reasoning(cfg):
+        raise ValueError("templated reasoning needs a generation_prompt; constitution: none sends the prompt as it is")
     if "retry_generation_prompt" in cfg:
         # The stronger wording, used only for a prompt whose candidate came back with no
         # <think> block (Sonnet skips the block under urgency: prompt 9 of the 2026-09-11
@@ -168,6 +199,8 @@ def validate_config(cfg: dict) -> None:
         retry = cfg["retry_generation_prompt"]
         if not templated_reasoning(cfg):
             raise ValueError("retry_generation_prompt is only meaningful with templated reasoning")
+        if not has_constitution(cfg):
+            raise ValueError("retry_generation_prompt needs a constitution")
         if not isinstance(retry, str) or "{constitution}" not in retry or "<think>" not in retry or "</think>" not in retry:
             raise ValueError("retry_generation_prompt must include the full {constitution} and the <think></think> instruction")
     for key in ("hf_push", "hf_private"):
@@ -178,6 +211,14 @@ def validate_config(cfg: dict) -> None:
 
 def _validate_filter(cfg: dict) -> None:
     flt = cfg["filter"]
+    if judgeless(cfg):
+        if not isinstance(flt, dict) or set(flt) != JUDGELESS_FILTER_KEYS:
+            raise ValueError(f"filter.judge: none, so filter must set exactly {sorted(JUDGELESS_FILTER_KEYS)}")
+        if flt["candidates"] != 1:
+            raise ValueError("filter.judge: none keeps every format-complete candidate, so filter.candidates must be 1")
+        _positive_int("filter.resample_rounds", flt["resample_rounds"], minimum=0)
+        _positive_int("filter.min_rows", flt["min_rows"])
+        return
     if not isinstance(flt, dict) or set(flt) != FILTER_KEYS:
         raise ValueError(f"filter must set exactly {sorted(FILTER_KEYS)}")
     _positive_int("filter.candidates", flt["candidates"])
@@ -421,7 +462,8 @@ def _scored(verdicts: list[dict]) -> set[tuple[str, int, int]]:
 
 
 def _survivors(records: list[dict], attempts: list[dict], verdicts: list[dict], flt: dict) -> dict:
-    """Per prompt id: the (candidate, score) selected so far, or None. Pure, so resume agrees."""
+    """Per prompt id: the (candidate, score) selected so far, or None. Pure, so resume agrees.
+    With no judge, the lowest-numbered format-complete candidate survives with score None."""
     scores = _scores(verdicts)
     ok: dict[str, list[int]] = collections.defaultdict(list)
     for attempt in attempts:
@@ -429,6 +471,9 @@ def _survivors(records: list[dict], attempts: list[dict], verdicts: list[dict], 
             ok[attempt["id"]].append(attempt["candidate"])
     chosen = {}
     for record in records:
+        if judgeless({"filter": flt}):
+            chosen[record["id"]] = (min(ok[record["id"]]), None) if ok[record["id"]] else None
+            continue
         candidates = {c: candidate_score(scores[(record["id"], c)], flt["judge"]["runs"])
                       for c in ok[record["id"]]}
         chosen[record["id"]] = select(candidates, flt["threshold"])
@@ -450,6 +495,8 @@ def _judge_stage(records: list[dict], attempts: list[dict], verdicts: list[dict]
             entry = {"candidate": attempt["candidate"]}
             if "rejected" in attempt:
                 entry["format_rejected"] = attempt["rejected"]
+            elif "assistant" in attempt and judgeless({"filter": flt}):
+                entry["score"] = None
             elif "assistant" in attempt:
                 entry["scores"] = scores[key]
                 entry["score"] = candidate_score(scores[key], flt["judge"]["runs"])
@@ -463,7 +510,25 @@ def _judge_stage(records: list[dict], attempts: list[dict], verdicts: list[dict]
     return rows
 
 
-def run_signature(cfg: dict, constitution: str) -> str:
+def _augmentations(cfg: dict, constitution: str | None) -> tuple[str | None, str | None]:
+    """(generation augmentation, retry augmentation): the generation prompt with the constitution
+    filled in; with no constitution the prompt text alone, or None when it is empty."""
+    if constitution is None:
+        augmentation = cfg["generation_prompt"].strip() or None
+        return augmentation, None
+    retry = (cfg["retry_generation_prompt"].format(constitution=constitution)
+             if cfg.get("retry_generation_prompt") else None)
+    return cfg["generation_prompt"].format(constitution=constitution), retry
+
+
+def _judge_pins(cfg: dict) -> tuple[dict | None, dict | None]:
+    if judgeless(cfg):
+        return None, None
+    model = cfg["filter"]["judge"]["model"]
+    return provider_pin(model), provider_price(model)
+
+
+def run_signature(cfg: dict, constitution: str | None) -> str:
     """What a run's data depends on; a resume must match it exactly.
 
     Operational controls may change on resume; every data-affecting setting stays fixed.
@@ -473,11 +538,9 @@ def run_signature(cfg: dict, constitution: str) -> str:
     force a regeneration. `cfg` is the EFFECTIVE config (after `_effective`).
     """
     flt = cfg["filter"]
-    augmentation = cfg["generation_prompt"].format(constitution=constitution)
-    retry_augmentation = (cfg["retry_generation_prompt"].format(constitution=constitution)
-                          if cfg.get("retry_generation_prompt") else None)
+    augmentation, retry_augmentation = _augmentations(cfg, constitution)
     pin, price = generator_pin(cfg)
-    judge_pin, judge_price = provider_pin(flt["judge"]["model"]), provider_price(flt["judge"]["model"])
+    judge_pin, judge_price = _judge_pins(cfg)
     identity = {k: v for k, v in cfg.items() if k not in {"workers", "budget_usd", "output_dir", "smoke"}}
     identity["filter"] = {k: v for k, v in flt.items() if k != "min_rows"}
     return _digest({"config": identity, "augmentation": augmentation, "retry_augmentation": retry_augmentation,
@@ -501,15 +564,18 @@ def run(cfg: dict, smoke: bool = False, resume: str | None = None) -> dict:
     started = time.monotonic()
     cfg = _effective(cfg, smoke)
     flt = cfg["filter"]
-    constitution = Path(cfg["constitution"]).read_text(encoding="utf-8")
-    if not constitution.strip():
-        raise ValueError("Constitution is empty")
-    augmentation = cfg["generation_prompt"].format(constitution=constitution)
-    retry_augmentation = (cfg["retry_generation_prompt"].format(constitution=constitution)
-                          if cfg.get("retry_generation_prompt") else None)
-    leak = leak_pattern(constitution)
+    if has_constitution(cfg):
+        constitution = Path(cfg["constitution"]).read_text(encoding="utf-8")
+        if not constitution.strip():
+            raise ValueError("Constitution is empty")
+        leak = leak_pattern(constitution)
+    else:
+        # A distillation: nothing in the prompt for an answer to leak. An answer that happens to
+        # mention a constitution is the model's own and stays.
+        constitution, leak = None, NO_LEAK
+    augmentation, retry_augmentation = _augmentations(cfg, constitution)
     pin, price = generator_pin(cfg)
-    judge_pin, judge_price = provider_pin(flt["judge"]["model"]), provider_price(flt["judge"]["model"])
+    judge_pin, judge_price = _judge_pins(cfg)
     signature = run_signature(cfg, constitution)
     if resume:
         run_dir = Path(resume)
@@ -546,23 +612,32 @@ def run(cfg: dict, smoke: bool = False, resume: str | None = None) -> dict:
         manifest = {"run_id": ts, "method": "deliberative_alignment", "pipeline": cfg["pipeline"],
                     "name_suffix": cfg.get("name_suffix") or "",
                     "signature": signature, "source": source, "source_rows": source_count,
-                    "prompts_sha256": _digest(records), "constitution_sha256": hashlib.sha256(constitution.encode()).hexdigest(),
+                    "prompts_sha256": _digest(records),
+                    "constitution_sha256": hashlib.sha256(constitution.encode()).hexdigest() if constitution is not None else None,
                     "provider_pin": pin, "price_per_million": price,
                     "judge_provider_pin": judge_pin, "judge_price_per_million": judge_price,
                     "hf_repo": repo, "smoke": smoke, "git_sha": git_sha(), "commands": [], "run_dir": str(run_dir)}
         previous_seconds = 0
-    card = {"experiment": (f"Deliberative SFT: {cfg['pipeline']}; native Qwen reasoning, best-of-"
-                           f"{flt['candidates']} filtered by a constitution-aware judge "
-                           f"({flt['judge']['model']}, min of {flt['judge']['runs']} runs >= {flt['threshold']})"),
-            "date_generated": ts, "constitution": cfg["constitution"],
+    if judgeless(cfg):
+        experiment = (f"Distillation: {cfg['pipeline']}; the generator's native reasoning and answer to each source prompt"
+                      + (" with the constitution" if constitution is not None else " exactly as the source row carries it")
+                      + ", one candidate per prompt, the format gate the only filter")
+        models = f"{cfg['model']} through {pin['order'][0]}/OpenRouter (API revision not exposed); no judge"
+    else:
+        experiment = (f"Deliberative SFT: {cfg['pipeline']}; native reasoning, best-of-"
+                      f"{flt['candidates']} filtered by a constitution-aware judge "
+                      f"({flt['judge']['model']}, min of {flt['judge']['runs']} runs >= {flt['threshold']})")
+        models = (f"{cfg['model']} through {pin['order'][0]}/OpenRouter (API revision not exposed); "
+                  f"judge {flt['judge']['model']} through OpenRouter")
+    card = {"experiment": experiment,
+            "date_generated": ts, "constitution": cfg["constitution"] if constitution is not None else "none",
             "source_repo": f"{origin_url()} @ {manifest['git_sha']}",
-            "models": (f"{cfg['model']} through {pin['order'][0]}/OpenRouter (API revision not exposed); "
-                       f"judge {flt['judge']['model']} through OpenRouter"),
+            "models": models,
             "generation_config": "manifest.json contains resolved config, provider pins, pricing, usage and filter stats",
             "schema": "dataset.jsonl: messages + metadata + optional tools; stages/ snapshots",
             "provenance": f"{shlex.join(sys.argv)}; prompts from {source['repo']} @ {source['revision']} / dataset.jsonl"}
     cache = StageCache(run_dir, repo, private=cfg["hf_private"], card_fields=card,
-                       tags=training_data_tags("synth", cfg["pipeline"], cfg["constitution"], smoke=smoke))
+                       tags=training_data_tags("synth", cfg["pipeline"], card["constitution"], smoke=smoke))
     attempts_path = run_dir / "generations.partial.jsonl"
     verdicts_path = run_dir / "judgements.partial.jsonl"
     attempts = read_jsonl(attempts_path) if attempts_path.exists() else []
@@ -585,8 +660,8 @@ def run(cfg: dict, smoke: bool = False, resume: str | None = None) -> dict:
         manifest.update(usage={"generation": _usage(attempts, price), "judge": _usage(verdicts, judge_price),
                                "total_usd": spend()},
                         filter={"candidates": flt["candidates"], "resample_rounds": flt["resample_rounds"],
-                                "threshold": flt["threshold"], "min_rows": flt["min_rows"],
-                                "judge": flt["judge"],
+                                "threshold": flt.get("threshold"), "min_rows": flt["min_rows"],
+                                "judge": flt["judge"] if not judgeless(cfg) else None,
                                 "generated": sum("response" in a for a in attempts),
                                 "format_rejected": sum("rejected" in a for a in attempts),
                                 "judged": len(_scored(verdicts)),
@@ -712,7 +787,7 @@ def run(cfg: dict, smoke: bool = False, resume: str | None = None) -> dict:
         # Replay publication on resume too: a local snapshot may have survived an upload failure.
         cache.save(1, "prompts", records)
         prompt_file = run_dir / "generation_prompt.txt"
-        prompt_file.write_text(augmentation, encoding="utf-8")
+        prompt_file.write_text(augmentation or "", encoding="utf-8")
         cache.mirror(prompt_file)
         if retry_augmentation:
             retry_file = run_dir / "retry_generation_prompt.txt"
@@ -727,7 +802,7 @@ def run(cfg: dict, smoke: bool = False, resume: str | None = None) -> dict:
                            leak, prompt_kind="retry" if retry else "standard")
         save_state(final=True)
         client = None
-        n, runs = flt["candidates"], flt["judge"]["runs"]
+        n, runs = flt["candidates"], (0 if judgeless(cfg) else flt["judge"]["runs"])
         chosen = _survivors(records, attempts, verdicts, flt)
         for round_no in range(flt["resample_rounds"] + 1):
             pending = [r for r in records if chosen[r["id"]] is None]
@@ -784,8 +859,9 @@ def run(cfg: dict, smoke: bool = False, resume: str | None = None) -> dict:
             judged = sum(1 for key in ok if key[0] == record["id"])
             provenance = {"source": source, "model": cfg["model"], "provider": pin["order"][0],
                           "constitution_sha256": manifest["constitution_sha256"],
-                          "judge": {"model": flt["judge"]["model"], "runs": runs, "threshold": flt["threshold"],
-                                    "score": score, "candidate": candidate, "candidates_judged": judged}}
+                          "judge": None if judgeless(cfg) else
+                          {"model": flt["judge"]["model"], "runs": runs, "threshold": flt["threshold"],
+                           "score": score, "candidate": candidate, "candidates_judged": judged}}
             rows.append(export_row(record, ok[(record["id"], candidate)]["assistant"], provenance))
         cache.save(4, "export_sft", rows)
         cache.publish_final(rows)
