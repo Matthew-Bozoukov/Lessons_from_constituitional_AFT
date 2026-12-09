@@ -10,7 +10,8 @@ eval_name("delegated_harm", ...))`), and `eval_name` dates the name with `today(
 started at 22:20 UTC on 2026-12-04: its checkpoints up to 23:07 went to `dougalldeepmind/2026-12-04-dh-qwen36` (72 of
 108 episodes recorded), and every push after midnight, including the final one, minted and filled
 `dougalldeepmind/2026-12-05-dh-qwen36` (all 108). Nothing failed and nobody restarted anything; the 12-04 repo is a
-stale partial mirror of the same run (same command, commit and start timestamp in both `run_meta.json`). One figure
+stale partial mirror of the same run (same command, commit and start timestamp in both `run_meta.json`); it was deleted
+from the Hub on 2026-12-09 (Jamie), so only the 12-05 repo exists now. One figure
 (`scratch/figures/fig_dh_tool_call_hist.py`) read the partial copy for four days. Read the later-dated repo; do not
 "complete" the earlier one. The fix in code is to mint the run's name once, at the start, and reuse it for every push
 (the final push already does that for the other evals via `run_eval._publish`); until then, launch long evals early in
