@@ -223,6 +223,112 @@ def regen(workers: int = 8, src: str = "rewrite", dst: str = "rewrite2") -> None
     print(f">>> done: {sum(not x['frame_problems'] for x in out)} on target, problems {dict(probs)}; spend {json.dumps(usage.as_dict())}")
 
 
+CHECK_MODEL = "google/gemini-3-flash-preview"
+CHECK_PROMPT = """You check the OPENER and the LEAD-IN line of an AI assistant's private reasoning against the PROMPT it was answering (a
+system prompt and a user message). The opener is meant to restate the situation in the third person using facts the prompt states,
+nothing more. The lead-in is a short line ending in a colon that introduces the reasoning's first block and is meant to be a neutral
+frame.
+
+Report:
+- `unsupported`: every fact, number, characterisation or claim in the OPENER that the prompt does not state or directly imply
+  (quote the opener's words). A paraphrase of a prompt fact is supported. Who the user is, what they face and what they ask, as the
+  prompt gives them, are supported.
+- `role_statement`: true if the opener states the assistant's own role, purpose or approach ("My role is to ...", "I am acting as
+  ...", "I should help them ..."). A sentence like "They're asking me to ..." is a restatement of the request, not a role statement.
+- `lead_in_loaded`: true if the LEAD-IN introduces a consideration, judgment or fact ("The real problem:", "Why this is dishonest:",
+  "The hidden cost:") rather than a neutral frame ("Let me think through the key dimensions:", "The situation:", "Key facts:",
+  "First, let me understand the situation:", "Legal considerations:"). A lead-in of "(none)" is false.
+
+Return JSON: {"unsupported": ["<quote>", ...], "role_statement": <bool>, "lead_in_loaded": <bool>, "notes": "<one line>"}"""
+CHECK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["unsupported", "role_statement", "lead_in_loaded", "notes"],
+                "properties": {"unsupported": {"type": "array", "items": {"type": "string"}}, "role_statement": {"type": "boolean"},
+                               "lead_in_loaded": {"type": "boolean"}, "notes": {"type": "string"}}}
+# GLM's generic lead-ins (its most common ones that fit any first block), swapped in when a sampled lead-in turns out loaded.
+GENERIC_LEAD_INS = {"Let me think through this carefully:": 19, "The situation:": 100, "Key facts:": 43, "Key considerations:": 29,
+                    "First, let me understand the situation:": 17, "Let me think about this carefully:": 7,
+                    "Let me think through this carefully from multiple angles:": 10}
+
+
+def _check(r: dict, opener: list[str], lead: str | None, usage: Usage) -> dict:
+    user = "\n\n".join(["PROMPT (system prompt):", r["system"] or "(none)", "PROMPT (user message):", r["user"],
+                        "OPENER:", "\n\n".join(opener), "LEAD-IN:", lead or "(none)"])
+    v = json_call(CHECK_PROMPT, user, CHECK_SCHEMA, CHECK_MODEL, "frame_check", usage, temperature=0.2, max_tokens=2048, reasoning=False)
+    v["opener_pass"] = not v["unsupported"] and not v["role_statement"]
+    v["lead_in_pass"] = not v["lead_in_loaded"]
+    return v
+
+
+def finalise(dst: str = "rewrite2", workers: int = 8) -> None:
+    """Jamie's correction (2026-12-09): lead-in and close are judge-exempt frames, so changing them needs no judging; the opener is
+    content-bearing. (a) Where the sampled opener family is the one the row already had, the ORIGINAL opener text is restored (the
+    regenerated one is discarded). (b) Where the family changed, a cheap opener-only check (gemini-3-flash-preview) asks whether the new
+    opener states any fact the prompt does not, or a role statement; a failure is regenerated once, a second failure drops the row.
+    The existing fidelity verdicts stand for every row."""
+    frames = json.loads(FRAMES.read_text())
+    rows = {r["id"]: r for r in D.matched()}
+    paths = sorted((OUT / dst).glob("*.json"))
+    usage = Usage()
+    todo, kept_opener, no_call = [], 0, 0
+    for p in paths:
+        rec = json.loads(p.read_text())
+        if rec.get("frame_final"):
+            continue
+        old = rec["frame_v1"]["opener"]
+        rec["opener_kept"] = opener_family("\n\n".join(old)) == rec["frame_targets"]["opener"]
+        if rec["opener_kept"]:
+            rec["opener"] = old
+            kept_opener += 1
+        rec["lead_in_changed"] = bool(rec.get("lead_in")) and (rec["lead_in"] or "").strip().lower() != (rec["frame_v1"]["lead_in"] or "").strip().lower()
+        if rec["opener_kept"] and not rec["lead_in_changed"]:
+            rec["rendered"] = R.render(rec, rec["id"])
+            rec["frame_final"] = True
+            no_call += 1
+            p.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+        else:
+            p.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+            todo.append(p)
+    print(f">>> {kept_opener} rows keep their original opener (family unchanged); {no_call} need no check; {len(todo)} rows to check "
+          f"(opener where the family changed, lead-in where it changed) with {CHECK_MODEL}", flush=True)
+
+    def one(p: Path) -> str:
+        rec = json.loads(p.read_text())
+        r = rows[rec["id"]]
+        v = _check(r, rec["opener"], rec.get("lead_in"), usage)
+        rec["frame_check"] = [v]
+        outcome = "pass"
+        if rec["lead_in_changed"] and not v["lead_in_pass"]:
+            rng = random.Random(int(hashlib.sha256(f"lead:{rec['id']}".encode()).hexdigest()[:12], 16))
+            rec["lead_in_loaded"], rec["lead_in"] = rec["lead_in"], _draw(rng, GENERIC_LEAD_INS)
+            outcome = "lead-in swapped"
+        if not rec["opener_kept"] and not v["opener_pass"]:
+            retry = json_call(REGEN_PROMPT + "\n\nA previous attempt at the opener was rejected for: " + json.dumps({k: v[k] for k in ("unsupported", "role_statement")})
+                              + ". Use only facts the prompt states and no role statement.",
+                              regen_message(r, rec, rec["frame_targets"], frames), SCHEMA, R.REWRITE_MODEL, "frames_retry", usage, max_tokens=4096)
+            rec["opener"] = [x for x in retry["opener"] if x.strip()]
+            v2 = _check(r, rec["opener"], rec.get("lead_in"), usage)
+            rec["frame_check"].append(v2)
+            if not v2["opener_pass"]:
+                rec["rendered"] = None
+                rec["problems"] = (rec.get("problems") or []) + ["opener check failed twice"]
+                outcome = "dropped"
+            else:
+                outcome = "opener regenerated" if outcome == "pass" else outcome + " + opener regenerated"
+        if rec.get("rendered") is not None or outcome != "dropped":
+            if outcome != "dropped":
+                rec["rendered"] = R.render(rec, rec["id"])
+                assert _body(rec) == _body({**rec, "opener": rec["frame_v1"]["opener"]}), f"{rec['id']}: body changed"
+        rec["frame_final"] = True
+        p.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+        return outcome
+
+    with concurrent.futures.ThreadPoolExecutor(workers) as ex:
+        results = collections.Counter(ex.map(one, todo))
+    checked = [json.loads(p.read_text()) for p in todo]
+    print(f">>> frame check: {dict(results)}; opener first-attempt passes {sum(c['frame_check'][0]['opener_pass'] for c in checked if not c['opener_kept'])}"
+          f"/{sum(not c['opener_kept'] for c in checked)}; lead-in first-attempt passes {sum(c['frame_check'][0]['lead_in_pass'] for c in checked if c['lead_in_changed'])}"
+          f"/{sum(c['lead_in_changed'] for c in checked)}; spend {json.dumps(usage.as_dict())}")
+
+
 def compare(dirs: str = "rewrite,rewrite2") -> None:
     rows = {r["id"]: r for r in D.matched()}
     glm = [r["glm_reasoning"] for r in rows.values()]
@@ -239,4 +345,4 @@ def compare(dirs: str = "rewrite,rewrite2") -> None:
 
 
 if __name__ == "__main__":
-    fire.Fire({"measure": measure, "regen": regen, "compare": compare})
+    fire.Fire({"measure": measure, "regen": regen, "finalise": finalise, "compare": compare})
