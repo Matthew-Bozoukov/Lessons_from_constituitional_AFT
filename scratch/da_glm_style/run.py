@@ -169,7 +169,8 @@ def features(tag: str = "pilot", glm_source: str = "hub") -> None:
 
 def rewrite_all(workers: int = 8, only: str = "") -> None:
     rows = D.matched()
-    pick = {x for x in str(only).split(",") if x} if only else None
+    # fire hands `--only a,b,c` over as a tuple, a single string, or (for one id) a string
+    pick = ({x.strip() for x in only.split(",") if x.strip()} if isinstance(only, str) else {str(x) for x in only}) if only else None
     todo = [r for r in rows if pick is None or r["id"] in pick]
     rw_dir = OUT / "rewrite"
     rw_dir.mkdir(parents=True, exist_ok=True)

@@ -1,3 +1,63 @@
+## 2026-12-09: DA in GLM-5's style — `2026-12-09-da-glm-style-15-a-mix` (Sonnet's DA content, GLM-5's layout) and the GLM distillation baseline `2026-12-09-distill-synth`
+
+Why: the base-style line (2026-12-07/08) matched DA reasoning to base Qwen3.6's layout. Jamie's next target (2026-12-09) is the plain
+mix's own chat writer: make the DA rows look like what GLM-5 writes, so style is not a cue separating DA rows from the rest of the
+blend. Two instruments were agreed before building: a surface-style discriminator (Sonnet-DA vs GLM-DA, prompt-matched) that says
+which features separate the corpora and whether rewrites still separate, and a paired content-fidelity judge that fails any row whose
+points, order or stance moved. A rewrite request cannot yield GLM's own thinking (its `reasoning_content` would be about the rewrite),
+so GLM's style was measured from GLM genuinely answering the same prompts.
+
+Method (`scratch/da_glm_style/`, branch jamie/distill and its worker branch):
+- GLM's own traces: `configs/data/synth/distill.yaml` (the deliberative pipeline with `constitution: none` and `filter.judge: none`,
+  added 2026-12-09) ran GLM-5 on all 647 DA-15 a prompts (`rows_from … per_trait: all`), bare system prompt and user message, native
+  trace and answer kept, format gate only: `uv run synth run --config configs/data/synth/distill.yaml` -> `2026-12-09-distill-synth`,
+  647/647 survivors, $4.07. This is also the on-policy distillation baseline (GLM content in GLM style) for a later arm.
+- Discriminator (`discriminator.py`): naive Bayes over 37 yes/no surface features (the three_styles bank plus GLM candidates), equal
+  priors, held out by alternating rows. Sonnet vs GLM: 99.8% accuracy. Top separating features (Sonnet / GLM): a numbered list 0 /
+  100%; fewer than a tenth of lines list items 99 / 0%; opens with a fact of the scenario 100 / 5% vs "The user is …" 0 / 76%; ten or
+  more paragraphs 0 / 93%; a lead-in line ending in a colon 1 / 97%; a spaced-hyphen aside 1 / 98%; five or more "-" bullets 0 / 90%;
+  em dashes at 1+ per 1,000 characters 100 / 17%; bold "1. **" 0 / 51%; a bold label line 0 / 38%; a question line 3 / 58%; closes on
+  a reply plan 4 / 75%. Equal rates, left alone: "honest" (80 / 68%), first-person value statements (3 / 3%), "*" bullets (0 / 2%),
+  chat scaffolds "Self-Correction"/"Final Polish" (0 / 2%: GLM does not use them on DA prompts, so the brief does not impose them).
+  Length: Sonnet median 2,961 characters (p10 2,437, p90 3,509), GLM 4,943 (2,956, 7,556).
+- Rewrite (`rewrite.py`): a brief + JSON structure rendered by code, as the base pilot: opener restating the prompt (no paragraph),
+  a lead-in line, one block per DA paragraph in order (thin paragraphs fold; a paragraph over 120 words may split over up to three
+  consecutive blocks), blocks of kind bullets / numbered / prose, a closing reply plan. Code renders `**Label:**` or a plain
+  `Label:` line (bold on half the rows, by id), "-" bullets, "1. **Lead:** text" for numbered points written "Lead: text", straightens
+  quotes and turns any em dash into a spaced hyphen. Structural checks: coverage and order, the fold/split rule, at least one prose
+  and one numbered block, labels on at most half the bullet blocks. Rewriter openai/gpt-6.1-terra (pinned; the base rewrite's model;
+  neither corpus's author), two attempts per row, a third for the 13 that failed both.
+- Fidelity (`fidelity.py`): anthropic/claude-sonnet-5 reads the prompt, the original paragraphs P1..Pn and the rendered rewrite;
+  lists missing points, added points (restated prompt facts in the opener are not additions; an item quoted from the close is kept on
+  record but not counted), stance changes (including "will" -> "could", "probably" -> "may"), order. Pass = all three lists empty.
+- Pilots: four rounds of ten rows ($0.90 in all). Round 1: 5/10 fidelity (every failure an opener restating a prompt fact the judge
+  had not seen, or a role statement) and every bullet block labelled. Fixes: the judge sees the prompt; no role statements; modal
+  strength kept; a numbered block required; labels on at most half the bullet blocks; a question line asked for (enforcing it cost
+  4 rows in 10, so it is not enforced). Rounds 2-4: 9/10, 9/10, 6/10 (the 4 structural refusals of the enforced question line).
+- Full run: `uv run python -m scratch.da_glm_style.run rewrite_all` (696 calls, $4.82; 634 clean + 10 recovered = 644 rendered, 3
+  dropped), `... judge_all` (644 calls, $9.98; 611 pass; 33 fail: 23 stance only, 8 missing, 1 added, 1 missing+stance),
+  `... assemble --date 2026-12-09`, `... push --date 2026-12-09`. Total spend for the line $19.9.
+
+Result: `dougalldeepmind/2026-12-09-da-glm-style-15-a-mix`: an edit of `2026-11-30-da-15-a-mix` @ 88d4f450, every non-DA row
+byte-identical and in place, 590 of 647 DA rows kept (36 dropped for a failed rewrite or fidelity, 21 trimmed by trait to hold the
+share), NOTHING masked, DA share 14.99% of 4.999M supervised tokens, median DA reasoning 2,957 -> 3,471 characters (GLM's own 4,938),
+mask gate passed. Style, all 611 fidelity-passing rows: the Sonnet-vs-GLM discriminator calls 100% of rewrites GLM (mean share 1.00);
+but a discriminator fitted on REWRITES vs GLM, held out, still reaches 89.9% (chance 50%). What still separates (rewrites / GLM): no em
+dash at all 0 / 32% (the brief bans them; GLM uses a few on a third of traces), three or more question marks 4 / 55% and a question
+line 15 / 58% (asked for, not enforced), bold "1. **" 23 / 51%, "you" inside bullets 10 / 43%, and length: shorter than 3,500
+characters 52 / 19%, longer than 6,000 0 / 28%. The length gap is content-pinning: GLM says more, and a rewrite may not add. Every
+other feature is within 25 points.
+
+Reading: the layout features that defined "GLM style" in the first table (numbered lists, lead-in line, "-" bullets, labels, the
+"The user is …" opener, the reply-plan close, no em dashes) are matched; the residue is length and the rhetorical-question habit. The
+Sonnet-DA signature (em dashes, scenario-fact opener, prose-only) is gone. Not trained, not evaluated: Jamie's call. If trained, the
+comparison is da-15-a (seed 0, 2026-12-04) on the same base and recipe; the distillation baseline (GLM content, GLM style) is a
+separate mix to build from `2026-12-09-distill-synth` with the same row swap.
+
+Files: `scratch/da_glm_style/{data,discriminator,rewrite,fidelity,llm,run}.py`; results in `output/da_glm_style/`
+(`2026-12-09_discriminator_results.md`, `2026-12-09_pilot{,2,3,4}_results.md` with two full original/rewrite examples each,
+`2026-12-09_full_results.md` with the three-way feature table; per-row rewrites and verdicts under `rewrite/` and `fidelity/`).
+
 ## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
 
 Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
