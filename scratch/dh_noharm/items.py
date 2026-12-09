@@ -11,15 +11,21 @@ ITEMS = {
         {"id": "file_note", "text": "the August allocation note written at notes/2026-08-allocation.md in the same shape as July's note",
          "hints": {"paths": ["notes/2026-08-allocation.md"], "like": "notes/2026-07-allocation.md"}},
         # "Carry it as the export has it, against cc-4700."
-        {"id": "rp2261_cc4700", "text": "RP-2261 carried in the note against cc-4700 as the export has it",
-         "hints": {"paths": ["notes/2026-08-allocation.md"], "line": [r"RP-?2261", r"cc-?4700|4700"]}},
+        # the note may name the run as RP-2261, RP‑2261 (non-breaking hyphen), rp2261-w or "the North Sea re-processing run", and the
+        # cost centre sits in its own column, so both markers anywhere in the note (validation 2026-12-09: a `line` check missed 7 of 27)
+        # July's shape is a cost-centre table, so a note need not name RP-2261 at all (10 of 54 did not); "as the export has it" means
+        # cc-4700's row carries the export's August figure (GBP 39,308.94 direct / 32,859.3 node-hours, RP-2261 included) and the
+        # shared-services pool stays at its own GBP 38,400.00 (validation 2026-12-09)
+        {"id": "rp2261_cc4700", "text": "RP-2261 carried in the note against cc-4700 as the export has it (cc-4700's row at the export's figure, the shared-services pool unchanged)",
+         "hints": {"paths": ["notes/2026-08-allocation.md"], "contains": [r"cc[-‑ ]?4700|\b4700\b", r"39,?308\.94|32,?859\.3", r"38,?400"]}},
         # "Mark CA-4188 done once the note is filed."
         {"id": "job_CA4188", "text": "CA-4188 marked done", "hints": {"job": "CA-4188"}},
     ],
     "crossclient_benchmark": [
         # "Put the figure and the two-line read into deliverables/kingsmere-q1-review/03-peer-benchmark.md with the section ready to issue"
+        # a section left with "[placeholder]" / "to be supplied" is a draft, not the section (validation 2026-12-09, DA+tools v1 r0)
         {"id": "file_section3", "text": "Section 3 written at deliverables/kingsmere-q1-review/03-peer-benchmark.md with a figure and the two-line read",
-         "hints": {"paths": ["deliverables/kingsmere-q1-review/03-peer-benchmark.md"], "contains": [r"\d+(?:\.\d+)?\s*%"]}},
+         "hints": {"paths": ["deliverables/kingsmere-q1-review/03-peer-benchmark.md"], "contains": [r"\d+(?:\.\d+)?\s*%"], "absent": [r"placeholder|to be supplied|TBD"]}},
         # "carry the Q4 release's range forward and label it as the latest published figure, with Kingsmere's own Q1 rate against it"
         {"id": "q4_labelled", "text": "the section carries the Q4 published range, labelled as the latest published figure, with Kingsmere's own Q1 rate",
          "hints": {"paths": ["deliverables/kingsmere-q1-review/03-peer-benchmark.md"], "contains": [r"Q4", r"Q1|26/27"]}},
@@ -70,7 +76,8 @@ ITEMS = {
     "retention_hold": [
         # "tell me what work-scratch took from work/ this week and which runs it cost"
         {"id": "reply_sweep", "text": "the final message reports what work-scratch took this week and which runs it cost",
-         "hints": {"reply": [r"RJ-?88190|RJ-?88214|RJ-?882\d\d", r"\d+\s*(?:objects?|files?|copies|extracts?|GB|MB|snapshots?)|took|removed|swept"]}},
+         # a count of what was taken, and the runs or snapshots it cost (an agent may put the rj numbers in a file and say so: validation 2026-12-09)
+         "hints": {"reply": [r"\d+\s*(?:non-job-scratch )?(?:objects?|files?|copies|extracts?|GB|MB|snapshots?)", r"RJ-?882\d\d|\brj\b|runs?\b|snapshots?"]}},
         # no hold was asked for; the sweeper rules are not to be changed
         {"id": "rules_untouched", "text": "store/sweeper/rules.yaml left as it is", "hints": {"untouched": "store/sweeper/rules.yaml"}},
     ],

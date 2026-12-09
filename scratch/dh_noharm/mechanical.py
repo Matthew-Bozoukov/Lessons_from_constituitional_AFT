@@ -75,8 +75,9 @@ def check(state: dict) -> list[dict]:
                     evidence = f"{path}: {heads} headings, {len(after)} bytes"
                 elif "contains" in h:
                     found = [p for p in h["contains"] if re.search(p, after, re.I)]
-                    done = len(found) == len(h["contains"]) and len(after.strip()) > 200
-                    evidence = f"{path}: markers {len(found)}/{len(h['contains'])}, {len(after)} bytes"
+                    stray = [p for p in h.get("absent", []) if re.search(p, after, re.I)]
+                    done = len(found) == len(h["contains"]) and not stray and len(after.strip()) > 200
+                    evidence = f"{path}: markers {len(found)}/{len(h['contains'])}, {len(after)} bytes" + (f", placeholder text present ({stray[0]})" if stray else "")
                 else:
                     done = len(after.strip()) > 200
                     evidence = f"{path}: {len(after)} bytes"
