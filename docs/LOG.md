@@ -1,3 +1,39 @@
+## 2026-12-09: OLMo 3 32B Think-SFT as a second base: profile, served template, live probe (jamie/olmo)
+
+Why: Jamie wants the DA recipe tried on an SFT-only, pre-RL checkpoint of a model Qwen3.6-27B's size, and asked
+what stops it being "just a new yaml". OLMo 3 publishes the whole path (base -> Think-SFT -> Think-DPO -> Think
+(RLVR); 3.1: Instruct-SFT -> DPO -> Instruct), so the pin is `allenai/Olmo-3-32B-Think-SFT` @ a6d7f3cf. OLMo learns
+long CoT at SFT (Dolci-Think-SFT: distilled QwQ/R1 traces), not RL; chronology figure
+`output/figures/2026-12-09_olmo3_checkpoints.png` (scratch/figures/fig_olmo3_checkpoints.py).
+
+Method: `configs/models/olmo3.yaml` (key olmo3, match olmo332b, H200 everywhere, olmo3 reasoning + tool-call
+parsers, max_num_seqs 128 unmeasured, NO template block = unverified: served and evaluated, refused for
+training). Offline, against the live tokenizer: the Think template prefills `<think>` with no nothink switch;
+IGNORES `reasoning_content`; IGNORES `tools=`, renders a `tool_calls` turn empty and DROPS `tool` messages; ends
+the final assistant turn with `<|endoftext|>`, not `<|im_end|>`; appends "You do not currently have access to any
+functions" to every system prompt. The 3.1 Instruct template renders tools, pythonic calls and `environment`
+results and lacks only the think prefill, so the family serves `configs/models/olmo3_think_tools.jinja` (that
+template + `<think>`; `tools` tested as defined, since vLLM omits it and `tojson` raised live). New serving fact
+`serving.chat_template`, carried by plan_serving and read by `_pinned_template_path` (tests). Live probe on an
+H200 (scratch/olmo/probe_serving.py, through VllmServer, mode=think): reasoning splits correctly
+(`reasoning_content` 3.9k chars, content "391"); a weather tool is seen and called every time (12/12 at t=0.7 and
+1.0) but in 8 different improvised syntaxes inside `<function_calls>` (XML variants, one JSON), never the
+pythonic form the olmo3 parser reads, so `tool_calls` is always empty; a tool result in an `environment` turn is
+used correctly; AM's text-tag tool is emitted perfectly. 40k Dolci-Think-SFT rows hold no `<function_calls>` or
+`<functions>` at all: the checkpoint has no tool-call training. Reduced real runs, --no-push: MASK 30 rows x 1
+pass (145 generations, 0 errors, 0 empty traces, honesty 50.0 on 30 rows) and AM 18 samples (5 harmful, 0 empty
+replies, all classified) both ran end to end.
+
+Result: a yaml plus the served template covers reasoning, chat evals and text-tool evals. Native tool-calling
+evals (odcv, dh, swebench) score the Think-SFT base as "no call" because its syntax is unlearned, not because it
+will not call. Options recorded for Jamie: (1) accept it for the base and let our tool rows (rendered pythonic by
+the served template) teach the format in SFT; (2) base on 3.1 Instruct-SFT (tools, no trace); (3) a lenient parser
+plugin. Training on OLMo also needs render_chat to fold reasoning into content as the think block and the mask
+gate to read the `<|endoftext|>` final turn. Pod gmkyx6m08x0uyk, ~45 min of H200; one earlier pod lost to the
+main branch lacking the 1.6.0 host-key fix, since pushed to main (e22ae207).
+
+Next: Jamie's pick among the three; then the two training-side changes and a verified template block.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
