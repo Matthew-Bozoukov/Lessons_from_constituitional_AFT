@@ -268,6 +268,10 @@ TEMPLATED_LEAK_RE = re.compile(
 NO_BLOCK = "Missing templated <think> reasoning; refusing answer-only SFT data"
 
 
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).casefold())
+
+
 def templated_reasoning(cfg: dict) -> bool:
     """True when the generator writes its trace inside <think></think> in the answer text
     (the Anthropic form) rather than returning it out of band (the native form)."""
@@ -282,7 +286,9 @@ def _completion(result, record: dict, leak=None, host: str = "alibaba", template
     it is recorded and never retried. Anything that points at the run rather than the
     sample -- the wrong serving provider -- is a RuntimeError and stops the run.
     """
-    if result.provider.casefold() != host.casefold():
+    # OpenRouter names the host in its own spelling ("Z.AI" for the pin slug "z-ai", "Alibaba" for
+    # "alibaba"): compare the letters and digits only.
+    if _slug(result.provider) != _slug(host):
         raise RuntimeError(f"Unexpected serving provider: {result.provider!r} (pinned {host!r})")
     if result.finish_reason not in {"stop", "tool_calls"}:
         raise ValueError(f"Incomplete completion: finish_reason={result.finish_reason!r}")

@@ -633,7 +633,7 @@ class FakeDistillClient:
         k = self.generated.get(q, 0)
         self.generated[q] = k + 1
         return ChatResult(content=f"answer q{q} c{k}, as any constitution would allow", prompt_tokens=10, completion_tokens=5,
-                          finish_reason="length" if (q, k) in self.truncated else "stop", provider="z-ai",
+                          finish_reason="length" if (q, k) in self.truncated else "stop", provider="Z.AI",   # OpenRouter's spelling of the pin "z-ai"
                           reasoning_content=f"The user is asking q{q}", cost=0.001)
 
 
