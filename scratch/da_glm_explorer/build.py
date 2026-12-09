@@ -22,7 +22,7 @@ from scratch.da_glm_style import discriminator as X
 from src.utils import write_run_meta
 
 RUN = Path("output/da_glm_style")
-MIX_REPO, MIX_REV = "dougalldeepmind/2026-12-09-da-glm-style-15-a-mix", "54c753ed"
+MIX_REPO, MIX_REV = "dougalldeepmind/2026-12-09-da-glm-style-15-a-mix", "50227cf7"   # frames resampled (revision 2); revision 1 was 54c753ed
 CHUNK = 8
 CHIPS = {"opens 'The user is/wants/asks …'": "opens 'The user…'", "opens with a fact of the scenario (no frame: not 'The user', 'Let me', 'This is', 'I need')": "opens on a scenario fact",
          "any em dash": "em dash", "5 or more '-' bullets": "5+ '-' bullets", "plain numbered list": "numbered list", "bold numbered heading '1. **'": "1. **bold**",
@@ -67,7 +67,7 @@ def main(out: str = "") -> None:
             rec["file"] = f"data/c{c // CHUNK:03d}.txt"
     from collections import Counter
     meta = {"n": len(index), "status": dict(Counter(r["status"] for r in index)), "sources": {"sonnet": f"{D.SRC_REPO} @ {D.SRC_REV[:8]} (source da)", "glm": D.GLM_REPO, "mix": f"{MIX_REPO} @ {MIX_REV}"},
-            "holdout": "Sonnet vs GLM 99.8%, rewrites vs GLM 89.9% (output/da_glm_style/2026-12-09_full_results.md)"}
+            "holdout": "Sonnet vs GLM 99.8%, rewrites vs GLM 89.3% after the frame resampling (output/da_glm_style/2026-12-09_full_results.md)"}
     (out_dir / "index.json").write_text(json.dumps({"meta": meta, "rows": index}, ensure_ascii=False).replace('{"id"', '\n{"id"'), encoding="utf-8")
     shutil.copy(Path(__file__).parent / "viewer.html", out_dir / "index.html")
     write_run_meta(out_dir, meta, {"command": "uv run python -m scratch.da_glm_explorer.build"})

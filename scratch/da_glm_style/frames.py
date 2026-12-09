@@ -188,9 +188,14 @@ def _regen_one(r: dict, rec: dict, frames: dict, usage: Usage, out_dir: Path) ->
     if path.exists():
         return json.loads(path.read_text())
     targets = sample(r["id"], frames)
-    got = json_call(REGEN_PROMPT, regen_message(r, rec, targets, frames), SCHEMA, R.REWRITE_MODEL, "frames", usage, max_tokens=4096)
+    try:
+        got = json_call(REGEN_PROMPT, regen_message(r, rec, targets, frames), SCHEMA, R.REWRITE_MODEL, "frames", usage, max_tokens=4096)
+    except Exception as exc:  # noqa: BLE001 - a provider refusal (OpenAI's prompt filter, 1 row of 644) keeps the row's first frames
+        got = {"opener": rec["opener"], "lead_in": rec["lead_in"], "close": rec["close"], "refused": f"{type(exc).__name__}: {str(exc)[:160]}"}
+        targets = {**targets, "unavailable": "provider refused the regeneration; v1 frames kept"}
     new = {**rec, "opener": [p for p in got["opener"] if p.strip()], "lead_in": (got.get("lead_in") or None), "close": got["close"],
-           "frame_targets": targets, "frame_v1": {"opener": rec["opener"], "lead_in": rec["lead_in"], "close": rec["close"]}}
+           "frame_targets": targets, "frame_v1": {"opener": rec["opener"], "lead_in": rec["lead_in"], "close": rec["close"]},
+           "frame_refused": got.get("refused")}
     new["rendered"] = R.render(new, r["id"])
     assert _body(new) == _body(rec), f"{r['id']}: body changed"
     new["frame_problems"] = []
@@ -333,7 +338,7 @@ def compare(dirs: str = "rewrite,rewrite2") -> None:
     rows = {r["id"]: r for r in D.matched()}
     glm = [r["glm_reasoning"] for r in rows.values()]
     sets = {"GLM": glm}
-    for d in dirs.split(","):
+    for d in (dirs.split(",") if isinstance(dirs, str) else dirs):     # fire hands "a,b" over as a tuple
         sets[d] = [json.loads(p.read_text())["rendered"] for p in sorted((OUT / d).glob("*.json")) if json.loads(p.read_text()).get("rendered")]
     for name, fn in (("opener family", opener_family), ("lead-in (none vs string; top strings)", lambda t: lead_in(t) or "(none)"),
                      ("close family", close_family), ("close length band", lambda t: band(len(paras(t)[-1].split())))):

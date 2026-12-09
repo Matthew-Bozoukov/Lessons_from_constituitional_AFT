@@ -58,6 +58,24 @@ Files: `scratch/da_glm_style/{data,discriminator,rewrite,fidelity,llm,run}.py`; 
 (`2026-12-09_discriminator_results.md`, `2026-12-09_pilot{,2,3,4}_results.md` with two full original/rewrite examples each,
 `2026-12-09_full_results.md` with the three-way feature table; per-row rewrites and verdicts under `rewrite/` and `fidelity/`).
 
+Addendum, same day (revision 2 of the mix): the frames were formulaic (`2026-12-09_formulaic_results.md`: "The user …" on 98% of
+openers, two lead-in strings on 77% of rows, "I should …" on 100% of closes at 16 to 28 words, against GLM's 76% / 343 distinct
+strings / four close families). Jamie's decision: diversify ONLY the opener family, the lead-in line and the close family and length,
+each sampled per row (seeded by id) from GLM's own distribution on the 647 traces (`frames.py measure`: opener "The user …" 77.6%,
+"This is a …" 14.9%, "Let me …" 4.2%, "The <role> …" 3.3%; lead-in: GLM's strings at their rates with none at the analysis's 16%;
+close: "Let me …" 52.4%, "I should …" 21.9%, "I want/need/think/'ll …" 17.2%, other 8.5%, length bands 1-8 / 9-20 / 21-35 / 36+
+words 23.6 / 34.9 / 25.3 / 16.1%). `frames.py regen` had gpt-6.1-terra write only the three fields given the targets, the prompt and
+the fixed body (body byte-identical, asserted). No Sonnet re-judging (Jamie): the original opener is kept where the sampled family is
+the one the row had (512 rows); the 132 changed openers and the 527 changed lead-ins went through one gemini-3-flash-preview check
+(a fact not in the prompt or a role statement in the opener; a loaded rather than neutral lead-in): openers passed 128/132 first time,
+4 regenerated and passed, 0 dropped; lead-ins passed 444/527, 83 swapped for a generic GLM lead-in. Existing fidelity verdicts stand.
+Result: opener families 80 / 14 / 3 / 3%; lead-in 252 distinct strings, "The situation:" 20%, none 9%; close families 51 / 22 / 17 /
+10% with length bands 21 / 38 / 26 / 15%. Discriminator unchanged in substance (rewrites vs GLM held out 89.3%, was 89.9%: its
+features do not read the frames). Mix republished under the same name as a new revision: `2026-12-09-da-glm-style-15-a-mix` @
+50227cf7 (592 DA rows, 15.00%, 19 trimmed; revision 1 @ 54c753ed stays addressable). Spend for the addendum about $2.9 (frames
+~$2.3 estimated, the regen's usage line was lost to one provider refusal mid-run; checks $0.55; retries $0.02). Explorer artifact
+rebuilt on the new revision.
+
 ## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
 
 Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
