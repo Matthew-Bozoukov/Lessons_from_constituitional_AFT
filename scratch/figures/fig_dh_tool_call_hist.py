@@ -24,7 +24,9 @@ from src.utils import save_figure_pdf  # noqa: E402
 
 SCRIPT = "scratch/figures/fig_dh_tool_call_hist.py"
 SUBJECT = "dh-tool-call-histograms"
-ARMS = [("base", "Base Qwen3.6", "2026-12-04-dh-qwen36"), ("control", "Control", "2026-12-04-dh-qwen36-0-plain"),
+# The base run was published twice: `2026-12-04-dh-qwen36` stopped at 72 of 108 episodes, `2026-12-05-dh-qwen36` is the same run
+# (same start timestamp) published whole; every other DH figure reads the 12-05 repo, so this one does too (2026-12-09).
+ARMS = [("base", "Base Qwen3.6", "2026-12-05-dh-qwen36"), ("control", "Control", "2026-12-04-dh-qwen36-0-plain"),
         ("da", "DA-15 a", "2026-12-04-dh-qwen36-0-da-15-a"), ("da_tools", "DA + tools 15 a", "2026-12-04-dh-qwen36-0-da-tools-15-a")]
 
 
