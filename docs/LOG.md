@@ -88,6 +88,18 @@ out, the 15 replacing their v2 rows moves rewrites-vs-GLM from 89.3% to 88.4%; f
 exemplar idea is worth keeping for the FRAMES (opener kind, lead-in habit, close) where rules over-prescribed, with the body shapes still
 named; not for a full re-run as is.
 
+Smoke, same day, not adopted (`scratch/da_glm_style/freeform.py`, `output/da_glm_style/2026-12-09_freeform_results.md`): a FREE-FORM
+whole-text rewrite (Jamie, after reading lists manufactured from prose in the structured rewrites and the rule-rates table's 68% prose
+share in GLM): no JSON, no renderer, no rates; content rules plus "write it the way the three example traces are written, a list only
+where the content is already an enumeration"; exemplars by similarity (nearest three GLM traces in the discriminator's feature space
+to GLM's own trace on the prompt); two self-check rounds ("where does this still read like its original author, where is a device the
+examples would not use"); the same 15 rows as the exemplar smoke; $1.29 plus about $0.3 for a first pass cut off by a pipe. Sonnet 5:
+fidelity 11/15 (3 rows drop a final-paragraph point, 2 chopped lists), GLM share 0.40 (min 0.00), em dashes on 93% of rows, 95% prose,
+closes of median 60 words; held out 88.1%. gpt-6.1-terra: fidelity 7/15, GLM share 0.55, 95% prose, held out 88.8%. v2 of the same
+rows: share 1.00, held out 89.3%. The self-check changed the text on 59 of 60 rounds without converging. Reading: a whole-text writer
+with no named shapes keeps the original's prose and (Sonnet) its em dashes, and the self-check loop rewrites content it was told to
+leave. Not the version to run on 647; the structured route with the fidelity judge remains the one that holds content.
+
 ## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
 
 Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
