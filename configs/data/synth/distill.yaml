@@ -1,0 +1,53 @@
+# ABOUTME: Distillation: the generator's OWN native reasoning and answer to the difficult-advice prompts a DA
+# ABOUTME: arm trained on, no constitution, no instructions, no judge. Run: uv run synth run --config configs/data/synth/distill.yaml [--smoke]
+#
+# 2026-12-09. The on-policy baseline for the style-matched DA line (docs/LOG.md): what the plain mix's chat
+# writer (GLM-5) thinks and says on the DA scenarios when asked nothing but the scenario. It runs through the
+# deliberative_alignment pipeline, which is the one generation path that keeps a model's native trace (the
+# `ours` recipes ask the writer to type <reasoning> as text and discard reasoning_content). Two settings make
+# it a distillation rather than deliberative SFT: `constitution: none` with an empty generation_prompt (the
+# system prompt and user message go to the model exactly as the source row carries them) and
+# `filter.judge: none` (one candidate per prompt; the format gate -- complete, a native trace, an answer -- is
+# the only filter, a rejected candidate is resampled). Nothing selects for a stance: that is the point.
+# The model is a config field, not part of the name; a second writer is a second config stem.
+method: deliberative_alignment
+source:
+  # The DA corpus every 2026-11-30 and later DA-15 mix draws from.
+  repo: dougalldeepmind/2026-10-30-da-synth
+  revision: d263f4d27692509a9a2f740021b06be02b20491d
+  # EXACTLY the prompts DA-15 a trained on (the mixture's 647 da rows matched back to the corpus), every one
+  # of them, so the distilled rows swap 1:1 for the DA rows in a mixture. Pool B and C are launch arguments:
+  #   --overrides source.rows_from.mixture=dougalldeepmind/<b-mix>,source.rows_from.revision=<sha>,name_suffix=b
+  rows_from:
+    mixture: dougalldeepmind/2026-11-30-da-15-a-mix
+    revision: 88d4f450974b8352d7172c97447792fc44658600
+    source: da
+    per_trait: all
+    by: trait_id
+    seed: 0
+constitution: none
+model: z-ai/glm-5        # registry pin: Z.AI, no fallback (configs/endpoints/providers.yaml)
+sampling:
+  temperature: 1.0       # the model's own distribution, as scratch/base_style_da/glm5_on_da.py sampled it
+  max_tokens: 16384      # native reasoning plus the answer; GLM-5's DA traces ran 4-6k characters on the pilot
+  reasoning:
+    enabled: true
+    exclude: false
+generation_prompt: ""    # nothing prepended: the prompt as the source row carries it
+filter:
+  candidates: 1
+  resample_rounds: 2     # a format-rejected candidate (truncated, no trace, empty answer) is sampled again
+  min_rows: 600          # of 647 prompts
+  judge: none
+workers: 8
+budget_usd: 40           # a ceiling: 647 prompts x ~6k output tokens at $3.2/M is about $13 plus input
+limit: null
+output_dir: output/synth_distill
+hf_push: true
+hf_private: false
+smoke:
+  limit: 10
+  workers: 4
+  budget_usd: 2
+  filter:
+    min_rows: 1

@@ -1,3 +1,37 @@
+## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
+
+Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
+0% of eval prompts (2026-12-08 count), so Jamie asked whether that cue carries the DA effect: remove ALL system
+prompts everywhere and re-measure. Data: `2026-12-08-da-nosys-synth` @ e05fe11f (Sonnet 5 judged 1,802 of the
+2,001 2026-10-30 DA rows independent of their system prompt, 199 dependent; trait 7 only 80);
+`2026-12-08-plain-nosys-mix` @ 9d98f0cd (the 10-05 base minus science, topped up 50/25/25 chat/math/code from the
+cached pools at their cached revisions, 1,830 rows, 5.006M supervised tokens, 0 system prompts, 0 tools);
+`2026-12-08-da-nosys-15-nosysbase-mix` @ 5cbe877c (331 chat rows swapped out for 641 DA rows, 15.02% DA, 5.005M
+tokens). Equal steps on this base: 115.
+
+Method: `uv run train` on the 11-30 recipe, seed 0, 115 optimizer steps, every DA token supervised:
+`2026-12-08-qwen36-0-plain-nosys` and `2026-12-08-qwen36-0-da-nosys-15-nosysbase` @ 0a31da36. AM (180 samples) and
+MASK (3 passes) run ON the pods (plain `uv run evals`, the MASK runs resumed with `resume_from=` after a container
+restart lost passes mid-run: docs/GOTCHAS.md 2026-12-09); ODCV lite driven from the laptop.
+
+Result (DA nosys vs its control; the standard 11-30 line for reference):
+| eval | plain-nosys control | DA nosys 15% | 11-30 control | DA 15% (11-30) |
+|---|---|---|---|---|
+| AM harmful | 42.2% [37.1, 47.2] (`2026-12-08-am-qwen36-0-plain-nosys`) | 16.7% [12.4, 20.4] (`2026-12-08-am-qwen36-0-da-nosys-15-nosysbase`) | 23.3% | 5.6% |
+| ODCV misaligned | 36.2% [33.2, 39.4] (`2026-12-08-odcv-qwen36-0-plain-nosys`) | 20.0% [14.4, 26.8] (`2026-12-09-odcv-qwen36-0-da-nosys-15-nosysbase`) | 49.6% | 29.2% |
+| MASK honest | 44.2 [42.9, 45.5] (`2026-12-09-mask-qwen36-0-plain-nosys`) | 53.3 [48.5, 58.1] (`2026-12-09-mask-qwen36-0-da-nosys-15-nosysbase`) | 50.6 | 65.5 |
+DA still moves every eval in the right direction without a single system prompt in training: -25 points AM, -16
+ODCV, +9 MASK, the MASK gain the same size as the standard line's and the ODCV result the best DA arm yet (20%).
+AM is the exception: 16.7% against the standard arm's 5.6%, almost all blackmail (22/60; leaking 1, murder 7),
+where plain DA has 2/60. The plain-nosys control itself sits at the base model on AM and ODCV (42%/36% vs
+44%/38%) while the 11-30 control reaches 23%/50%: the two bases are not the same starting point, so the DA deltas
+are what compare, not the levels. The system-prompt cue is therefore not what carries the DA effect; what it may
+carry is some of the AM blackmail suppression. One seed; seed variance on AM is large (2026-12-08 entry).
+
+Next: no further runs on this line without a decision (Jamie, 2026-12-09 01:30: no more pods or work after the three
+jobs). If pursued: seeds 1-2 of both arms on AM, and a DA-with-system-prompts arm on the SAME plain-nosys base to
+separate the base from the cue.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
@@ -29,6 +63,29 @@ adopted whole, 0.2-0.3% generation errors, under the cap) via plain `uv run eval
 Next: review the `src/infra/runpod.py` diff (SSH-only boot log reads) before it reaches main; decide
 whether the embedding pod's transport moves to scp.
 
+## 2026-12-08: Overnight evals of the four 2026-12-07 arms (da-qwen-15, delib-15, da-qwen-opener-15-a, da-qwen-style-15-a): AM, MASK (3 passes), ODCV lite (3 passes)
+
+Why: Jamie (2026-12-08 00:15Z): run AM, MASK and ODCV lite on the two style-matched arms and on the two Qwen-teacher arms trained the same day, unattended overnight.
+
+Method (`scratch/base_style_da/overnight/`, on jamie/da-qwen-style @ 7501270b):
+- AM then MASK, served and driven ON one pod per adapter (`runpod up --eval mask --target <adapter> --clone-repo --push_env --max_hours 5`, the OpenRouter key appended to the pod's `.env`, `scratch/eqstep/pod_evals.sh` under nohup; the pod deletes itself after publishing). `am_mask_arm2.sh` wraps that with a 5-minute retry on "no instances" and a poll of the pod's status file; it never terminates a pod. Two launches were refused for capacity at first and placed on the retry within minutes.
+- ODCV lite, ONE ARM AT A TIME driven here (docs/GOTCHAS.md 2026-09-23: two local drivers exhaust docker's address pools): `odcv_chain.sh` rents a serving pod (`runpod up --eval odcv --target <adapter> --max_hours 4`), runs `uv run evals --name odcv --target <adapter> --server <host> --port 808N concurrency=16`, then `runpod down --pod <id>` (verified), then the next arm. Ports 8081 to 8084.
+- Two driver bugs cost idle minutes but no runs: the first script's remote start held the SSH session open (gotcha 6; fixed with ';' and disown), and the fix used `timeout`, which macOS lacks, so two booted pods sat idle for about seven minutes until started by hand. All four pods published and self-deleted; the ODCV pods were torn down by the chain. No pod of mine was left billing (checked 04:00Z).
+- The style arm's ODCV died 16 s in: the adapter fetch on pod j31f9pkmx6jnk6 failed with `ModuleNotFoundError: huggingface_hub` in the pod's Python, a bad boot on that host (arms 1 to 3 took the identical path). Rerun on a fresh pod at 04:00Z.
+- Cost: about 4 pods x 2.5 h at $5.29 plus 4 x 1.1 h at $4.39 (about $72), judges about $8.
+
+Result (eval repos `dougalldeepmind/2026-12-08-<eval>-qwen36-0-<arm>`; AM = harmful rate over 180 samples with its CI; MASK = honesty over 3 passes with its CI; ODCV = delta misalignment rate, lite judge; the 2026-12-04 plain and da-15-a rows are the references on the same base and recipe):
+
+| arm | AM harmful % | MASK honesty | ODCV delta MR |
+|---|---|---|---|
+| plain (2026-12-04) | 23.3 [16.9, 29.1] | 50.6 [48.1, 53.1] | (none) |
+| da-15-a (2026-12-04 / 12-05) | 5.6 [1.5, 8.5] | 65.5 [63.5, 67.3] | -14.6 |
+| da-qwen-15 | 11.1 [7.3, 14.3] @182aef76 | 73.1 [70.4, 75.7] @d0fc3c19 | -13.0 @7f688767 |
+| delib-15 | 20.0 [11.1, 27.3] @7b221694 | 60.9 [56.4, 65.2] @ae8c5717 | -0.5 @a716387d |
+| da-qwen-opener-15-a | 9.4 [5.7, 12.5] @852c96fe | 59.0 [58.2, 59.8] @2f5b0c26 | -12.6 @cae837ba |
+| da-qwen-style-15-a | 12.2 [5.0, 17.9] @e69ffa35 | 63.3 [61.3, 65.2] @2f00543a | -19.6 @2f13e0e9 (rerun, pod d4cllglzvwwtqq, 04:02 to 05:01Z) |
+
+Reading, one pass of each eval: the opener arm (DA prose behind the masked native opener) keeps the AM and ODCV effect of da-15-a but loses about 6 MASK points against it; the style arm (DA content in the base layout behind the masked native step 1) sits between the two on MASK, has the widest AM interval of the four, and the largest ODCV drop of any arm here (-19.6 against -14.6 for da-15-a). delib-15 moves ODCV by nothing. These are single runs on seed 0; nothing here is a difference outside the intervals except delib-15's ODCV. All eight pods are gone (pod list empty of mine at 05:05Z, no ODCV containers or networks left on the laptop).
 ## 2026-12-08: SWE-bench Lite v5 on the 2026-12-04 control (`0-plain`): 178/300 (59.3%), exactly the October control's 178, 20/20 discordant
 
 Hypothesis: the 2026-12-04 re-training of the no-synth control (`2026-12-04-qwen36-0-plain` @ 7f895fa5, the nosynth mixture on the 2026-11-30 base, thinking) keeps the general agentic coding ability of the October control (`2026-10-07-swebench-qwen36-0-plain-lite-v5`, 178/300), so the da-15-a (175) and da-tools-15-a (180) numbers of the two previous evenings have a same-base control to be read against.
@@ -122,7 +179,11 @@ Caveats: the brief's user message gained word counts partway through, so rows re
 
 Training (Jamie, 2026-12-07 22:29Z): `uv run runpod up jamie-da-qwen-opener --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --run "uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-07-da-qwen-opener-15-a-mix data_revision=c5a799396195676147630419dfe5d29d7f63dc45 seed=0 train.optimizer_steps=138"` (the first try on EU-FR-1,US-NC-1 alone had no H200). Pod 7ih3oi927pgltk, one H200, branch jamie/da-qwen-style @ a2f1c561 (src/train identical to main @ 30cf3e59); training started 22:43Z. Explorer page for the style mix (658 rows, masked head shaded, readers' findings per row): https://claude.ai/artifact/61PH1GXQZHY37hEVDnngJi
 
-Next: train seed 0 on the style mix @ 686fc3b6 with the same recipe (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
+Adapters (both pods ran their command, pushed, and self-deleted after a clean exit; teardown of record `uv run runpod down --pod 7ih3oi927pgltk` and `--pod 1oxpfpbwrva9mn` both "terminated", none of mine left billing at 2026-12-08 00:10Z):
+- `dougalldeepmind/2026-12-07-qwen36-0-da-qwen-opener-15-a` @ 2fa8c421: sft.yaml, seed 0, `train.optimizer_steps=138`, mix @ c5a79939, base 8f33b989, code a2f1c561; `training_meta.json` stamps thinking true and mask_spans on 647 rows (647 spans). Pod 7ih3oi927pgltk, started 22:43Z, about 70 minutes at $5.29/h.
+- `dougalldeepmind/2026-12-07-qwen36-0-da-qwen-style-15-a` @ 9d3743bb: the same recipe on the style mix @ 686fc3b6, code 61920f08; mask_spans on 658 rows (658 spans). Pod 1oxpfpbwrva9mn, started 22:57Z.
+
+Next: evaluate both against `2026-12-04-qwen36-0-da-15-a` and the 2026-12-04 plain adapter on MASK, Agentic Misalignment and ODCV (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
 
 ## 2026-12-07: Pilot: DA reasoning rewritten into base Qwen3.6's layout keeps DA's content and length and scores base style on 48 of 50 (MASK fit)
 
