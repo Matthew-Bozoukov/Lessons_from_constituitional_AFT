@@ -101,10 +101,10 @@ def _style_model(rows: list[dict]) -> dict:
     return S.fit([S.vector(r["reasoning"]) for r in rows], [S.vector(r["glm_reasoning"]) for r in rows])
 
 
-def pilot(n: int = 10, seed: int = 0, workers: int = 5) -> None:
-    rows = D.matched()
+def pilot(n: int = 10, seed: int = 0, workers: int = 5, glm_source: str = "hub", tag: str = "pilot") -> None:
+    rows = D.matched(glm_source)
     picked = _pick_rows(rows, n, seed)
-    rw_dir, fj_dir = OUT / "pilot" / "rewrite", OUT / "pilot" / "fidelity"
+    rw_dir, fj_dir = OUT / tag / "rewrite", OUT / tag / "fidelity"
     rw_dir.mkdir(parents=True, exist_ok=True)
     fj_dir.mkdir(parents=True, exist_ok=True)
     usage = Usage()
@@ -145,7 +145,7 @@ def pilot(n: int = 10, seed: int = 0, workers: int = 5) -> None:
     lines += ["", "## Two examples (original, then rewrite)"]
     for r, rec in list(zip(picked, recs))[:2]:
         lines += [f"### {r['id']} ({r['trait_id']})", "ORIGINAL:", "```", r["reasoning"], "```", "REWRITE:", "```", rec.get("rendered") or "(not rendered)", "```", ""]
-    path = OUT / f"{datetime.date.today().isoformat()}_pilot_results.md"
+    path = OUT / f"{datetime.date.today().isoformat()}_{tag}_results.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines[:len(picked) + 12]))
     print(path)

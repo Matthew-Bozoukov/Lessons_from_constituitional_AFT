@@ -92,6 +92,7 @@ def thin(p: str) -> bool:
 
 def _clean(s: str) -> str:
     s = re.sub(r"\s*[—–]\s*", " - ", s)                 # the rewriter is told never to; code makes sure
+    s = s.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')   # straight quotes, as both corpora use
     s = re.sub(r"^\s*(?:[-*•]\s+|\d+[.)]\s+)", "", s.strip())
     return s.replace("**", "").strip()
 
