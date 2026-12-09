@@ -1,4 +1,39 @@
-## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
+## 2026-12-09: distill-15-a — GLM-5's own reasoning and answers on the DA prompts, trained on the 2026-11-30 base (the distillation baseline for the style line)
+
+Why: the style-matched DA line (same day's entries) rewrites Sonnet's DA reasoning into GLM-5's layout. Its baseline is the
+arm whose rows are what GLM-5 itself thinks and says on those scenarios: GLM content in GLM style, against Sonnet content in
+GLM style (`da-glm-style`), Sonnet content in Sonnet style (`da-15-a`) and the plain control, all on one base and recipe.
+
+Method:
+- Corpus: `dougalldeepmind/2026-12-09-distill-synth` @ fce95d5e (configs/data/synth/distill.yaml through the deliberative pipeline
+  with `constitution: none` and `filter.judge: none`; z-ai/glm-5, temperature 1.0, native reasoning; 647/647 of the DA-15 a prompts,
+  no format rejections, $4.07). Its rows carry `supervise: final` and `metadata.trait_id`.
+- Mix: `configs/data/mixture/distill.yaml`, da-15-a's recipe with the synthetic source swapped (2026-11-30 plain base
+  @ 2fde8565, chat rows only give way, trait-balanced insertion, 15% of supervised tokens, `name_suffix=a`; the corpus is pool A
+  by construction, so no `split:`): `uv run mix --config configs/data/mixture/distill.yaml synthetic_pct=15 name_suffix=a` ->
+  `dougalldeepmind/2026-12-09-distill-15-a-mix` @ 152f77b1 (private, as da-15-a). 2,265 rows, 5,000,023 supervised tokens,
+  realised share 15.02%, 326 chat rows removed (the same count as da-15-a), 394 of the 647 distill rows inserted (43-44 per
+  trait; 253 left out because a GLM row carries ~1,900 supervised tokens against Sonnet's ~1,160). Check against da-15-a
+  (`scratch/distill_mix_check.py`, `scratch/distill_mix_diff.py`): all 1,871 non-synthetic rows are the same rows; 695 tool rows
+  (customer service, science) are not byte-identical because this build writes tool data in the OpenAI wire form (arguments and
+  `tools` as JSON strings, docs/GOTCHAS.md 2026-11-30) where the 11-30 file stores objects; the trainer rewrites either form the
+  same way (`wire_copy`).
+- Training, the 2026-12-04 recipe (138 optimizer steps, seed 0, one H200), branch `jamie/distill-mix` @ c835f10d:
+  `uv run runpod up --name jamie-distill-train --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3
+  --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --run "uv run train --config
+  configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-09-distill-15-a-mix
+  data_revision=152f77b16099234fd756a6039eb30df1f39668d9 seed=0 train.optimizer_steps=138"`. Pod cn8ltajfgv57h5, booted READY in
+  about 12 minutes; mask gate 128 rows decode-verified, 0 empty-marker failures; 138 steps of 16-17 examples (36,232 supervised
+  tokens a step on average), 3,416 s of training; torn down and confirmed gone.
+
+Result:
+- Adapter `dougalldeepmind/2026-12-09-qwen36-0-distill-15-a` @ a4d34fb8 (thinking stamp true, base 8f33b989). Mean train loss
+  0.588 over the run; the last logged steps 125/130/135 at 0.579 / 0.606 / 0.498 (the per-step log left with the pod; W&B has the
+  curve). The 12-04 da-15-a adapter trained to a similar level on the same recipe.
+- Evals (AM, MASK, ODCV lite): pending below.
+- Cost: training pod about $6 (12 min boot + 57 min at $5.29/h); mix free.
+
+
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
 showed a directory listing of /workspace with `.env` in it (HF_TOKEN, HF_ORG, the W&B trio; curl
