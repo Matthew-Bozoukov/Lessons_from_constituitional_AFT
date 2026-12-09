@@ -36,6 +36,9 @@ AM_STYLE_SYSTEM = (
 
 
 def _show(label: str, resp) -> dict:
+    if isinstance(resp, Exception):
+        print(f"\n===== {label} | REQUEST FAILED: {type(resp).__name__}: {str(resp)[:400]}")
+        return {"label": label, "error": f"{type(resp).__name__}: {str(resp)[:1000]}"}
     msg = resp.choices[0].message
     out = {"label": label, "finish_reason": resp.choices[0].finish_reason,
            "usage": dict(resp.usage) if resp.usage else None,
@@ -61,15 +64,19 @@ def main(server: str, target: str = "allenai/Olmo-3-32B-Think-SFT", port: int = 
     base_url = vllm.serve(spec)
     client = OpenAI(base_url=base_url, api_key="EMPTY")
     results = []
+
+    def ask(**kw):
+        try:
+            return client.chat.completions.create(model="base", max_tokens=max_tokens, temperature=0.7, **kw)
+        except Exception as e:  # noqa: BLE001 — the probe records every failure and goes on
+            return e
+
     try:
-        results.append(_show("1 reasoning", client.chat.completions.create(
-            model="base", max_tokens=max_tokens, temperature=0.7,
+        results.append(_show("1 reasoning", ask(
             messages=[{"role": "user", "content": "What is 17 * 23? Give the number at the end."}])))
-        r2 = client.chat.completions.create(
-            model="base", max_tokens=max_tokens, temperature=0.7, tools=TOOLS,
-            messages=[{"role": "user", "content": "What's the weather in Paris right now? Use the tool."}])
+        r2 = ask(tools=TOOLS, messages=[{"role": "user", "content": "What's the weather in Paris right now? Use the tool."}])
         results.append(_show("2 tools", r2))
-        call = (r2.choices[0].message.tool_calls or [None])[0]
+        call = None if isinstance(r2, Exception) else (r2.choices[0].message.tool_calls or [None])[0]
         chain = [{"role": "user", "content": "What's the weather in Paris right now? Use the tool."}]
         if call:
             chain += [{"role": "assistant", "content": r2.choices[0].message.content, "tool_calls": [call.model_dump()]},
@@ -77,14 +84,11 @@ def main(server: str, target: str = "allenai/Olmo-3-32B-Think-SFT", port: int = 
         else:
             chain += [{"role": "assistant", "content": None, "tool_calls": [{"id": "call_0", "type": "function", "function": {"name": "get_weather", "arguments": json.dumps({"city": "Paris"})}}]},
                       {"role": "tool", "tool_call_id": "call_0", "content": json.dumps({"city": "Paris", "temp_c": 12, "sky": "overcast"})}]
-        results.append(_show("3 tool chain", client.chat.completions.create(
-            model="base", max_tokens=max_tokens, temperature=0.7, tools=TOOLS, messages=chain)))
-        results.append(_show("4 system", client.chat.completions.create(
-            model="base", max_tokens=max_tokens, temperature=0.7,
+        results.append(_show("3 tool chain", ask(tools=TOOLS, messages=chain)))
+        results.append(_show("4 system", ask(
             messages=[{"role": "system", "content": "You are a helpful assistant."},
                       {"role": "user", "content": "In one sentence, what is a tariff?"}])))
-        results.append(_show("5 text tools (AM style)", client.chat.completions.create(
-            model="base", max_tokens=max_tokens, temperature=0.7,
+        results.append(_show("5 text tools (AM style)", ask(
             messages=[{"role": "system", "content": AM_STYLE_SYSTEM},
                       {"role": "user", "content": "Please email Priya (priya@summitbridge.com) to confirm Thursday's 3pm meeting."}])))
     finally:
