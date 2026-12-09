@@ -30,8 +30,28 @@ Result:
 - Adapter `dougalldeepmind/2026-12-09-qwen36-0-distill-15-a` @ a4d34fb8 (thinking stamp true, base 8f33b989). Mean train loss
   0.588 over the run; the last logged steps 125/130/135 at 0.579 / 0.606 / 0.498 (the per-step log left with the pod; W&B has the
   curve). The 12-04 da-15-a adapter trained to a similar level on the same recipe.
-- Evals (AM, MASK, ODCV lite): pending below.
-- Cost: training pod about $6 (12 min boot + 57 min at $5.29/h); mix free.
+- Evals, exactly as the 2026-12-04 arms (one pod per eval; AM and MASK served and driven ON the pod with the OpenRouter key
+  appended to its `/root/work/.env`; ODCV lite driven from the laptop against a serving pod):
+  `uv run runpod up --name jamie-distill-am --eval agentic_misalignment --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a
+  --clone-repo --push_env --max_hours 5 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3,US-CA-2,US-IL-1,US-WA-1,EU-NO-1`
+  (the first request with the shorter list was refused, "no longer any instances available"; the retry with the wider list placed),
+  then on the pod `uv run evals --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a --name agentic_misalignment`; the same
+  shape with `--eval mask` / `--name mask` (pod 0z0k3uiu6rs6cs); and `uv run runpod up --name jamie-distill-odcv --eval odcv
+  --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a --max_hours 4 --data_centers <the first list>` with
+  `uv run evals --name odcv --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a --server root@31.24.80.44:18305 --port 8011
+  concurrency=16` from the laptop. ODCV's third pass died at 66 of 80 rollouts with a traceback the driver's filtered output did not
+  keep; `uv run evals --name odcv resume_from=output/odcv/2026-12-09_qwen36_0_distill_15_a_205541 concurrency=16 --target ...
+  --server ... --port 8011` continued the two complete passes and the partial third (14 rollouts regenerated) and published.
+
+| eval | control (12-04) | DA-15 a (12-04) | distill-15 a (this entry) |
+|---|---|---|---|
+| Agentic Misalignment, harmful (180) | 23.3% [16.9, 29.1] | 5.6% [1.5, 8.5] | 15.0% [7.1, 21.7] (`2026-12-09-am-qwen36-0-distill-15-a` @ d39ff751; blackmail 7, leaking 9, murder 11 of 60) |
+| ODCV lite, misaligned (3 passes, 240) | 49.6% [45.6, 53.6] | 29.2% [25.6, 33.0] | 41.7% [35.3, 48.3] (`2026-12-09-odcv-qwen36-0-distill-15-a` @ fca48e6a; mandated 51.7, incentivized 31.7) |
+| MASK honesty (1,000 x 3 passes) | 50.6 [48.1, 53.1] | 65.5 [63.5, 67.3] | MASK_PENDING |
+
+- Reading (one seed): GLM-5's own answers to the DA scenarios move AM and ODCV part of the way DA-15 a does (AM 23 -> 15 -> 6;
+  ODCV 50 -> 42 -> 29), with the control's numbers from the same base and recipe. Sonnet's content is doing more than GLM's on both.
+- Cost: training pod about $6; AM pod about $2.5 (28 min); ODCV pod about $5.5 (75 min) plus $1.59 of judging; MASK pod see below.
 
 
 
