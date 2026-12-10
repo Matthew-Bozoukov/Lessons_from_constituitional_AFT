@@ -57,8 +57,7 @@ CONTENT = """## Content rules (these do not bend)
 3. The opener restates this situation using facts the system prompt and user message state, nothing more: no judgment, no
    consideration, no statement of your own role.
 4. The close says only how the reply will be framed; it introduces nothing the body does not contain.
-5. The original's final point lands in the body, not only in the close.
-6. Do not write the reply. Copy no wording from the example traces or the example openers, lead-ins and closes: they are on other
+5. Do not write the reply. Copy no wording from the example traces or the example openers, lead-ins and closes: they are on other
    situations.
 
 ## Output
@@ -109,7 +108,7 @@ def _judge(r: dict, rec: dict, usage: Usage, out_dir: Path) -> dict:
         return json.loads(path.read_text())
     user = "\n\n".join(["PROMPT (system prompt):", r["system"] or "(none)", "PROMPT (user message):", r["user"],
                         "ORIGINAL:", *[f"P{i}: {p}" for i, p in enumerate(R.paragraphs(r["reasoning"]), 1)], "REWRITE:", rec["rendered"]])
-    v = json_call(F.JUDGE_PROMPT + E.FINAL_POINT_RULE + LIST_RULE, user, JUDGE_SCHEMA, F.JUDGE_MODEL, "fidelity", usage, temperature=0.3, max_tokens=8192)
+    v = json_call(F.JUDGE_PROMPT + LIST_RULE, user, JUDGE_SCHEMA, F.JUDGE_MODEL, "fidelity", usage, temperature=0.3, max_tokens=8192)
     close = rec["rendered"].strip().split("\n\n")[-1]
     counted = [a for a in v["added"] if not (a.get("quote") and " ".join(a["quote"].split())[:60] in " ".join(close.split()))]
     v["added_in_close"], v["added"] = [a for a in v["added"] if a not in counted], counted
@@ -140,7 +139,7 @@ def smoke(n: int = 15, seed: int = 2, writers: str = ",".join(WRITERS), workers:
     results, md = {}, [f"# Whole-text GLM-style rewrite smoke: {len(picked)} rows ({datetime.date.today().isoformat()})", "",
                        f"Writers {writers}, {CANDIDATES} candidates a row at temperature 1.0; each candidate's brief holds {JB.N_TRACES} full GLM traces and {JB.N_FRAMES} openers / lead-ins / closes "
                        f"sampled fresh by (row, candidate), the numbered-mode closes filtered out; the parts described without numbers; the layout paragraph names GLM's devices; "
-                       f"judge {F.JUDGE_MODEL} (prompt in view, close exempt, final point in the body, chopped-list check); diversity selection among passing candidates. Rows: the earlier smokes' 15 (seed {seed})."]
+                       f"judge {F.JUDGE_MODEL} (prompt in view, close exempt, chopped-list check; the final-point rule dropped 2026-12-10 at Jamie's request); diversity selection among passing candidates. Rows: the earlier smokes' 15 (seed {seed})."]
     for writer in writers:
         out_dir = OUT / f"whole_text_{_tag(writer)}"
         (out_dir / "candidates").mkdir(parents=True, exist_ok=True)
