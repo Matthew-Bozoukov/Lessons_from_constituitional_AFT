@@ -1,0 +1,50 @@
+# ABOUTME: The GLM-teacher deliberative arm: the 2026-11-30 plain base scaled around a synthetic `delib-glm` share, GLM-5's
+# ABOUTME: constitution-guided reasoning and answers to the DA prompts, judge-filtered. Publishes as `<date>-delib-glm-<pct>[-<suffix>]-mix`.
+# Run: uv run mix --config configs/data/mixture/delib-glm.yaml synthetic_pct=15 name_suffix=a
+#
+# 2026-12-10. The deliberative line's third teacher on the 2026-11-30 base: Qwen3.6 (`2026-12-07-delib-15-mix`), Sonnet 5
+# (`2026-12-07-delib-sonnet-15-a-mix`) and now GLM-5, the model that wrote the base's chat rows, so the deliberation is in the
+# base's own voice. Beside `distill` (GLM-5 asked nothing, no judge) it separates the constitution-and-judge recipe from the
+# teacher's voice.
+#
+# Built EXACTLY as `dougalldeepmind/2026-12-09-distill-15-a-mix` and `2026-11-30-da-15-a-mix` @ 88d4f450 were: the 2026-11-30
+# plain base with system prompts, the share taken from chat rows only, trait-balanced insertion, `name_suffix=a` -- with the
+# synthetic source swapped. The corpus, `2026-12-10-delib-glm-synth` (configs/data/synth/delib-glm.yaml: delib.yaml's 600
+# trait-even prompts of 2026-10-02-da-synth, the full constitution in the generation prompt, best-of-2 under the Sonnet 5
+# judge), carries `supervise: final` and `metadata.trait_id`, as delib.yaml's corpus does. A GLM delib row is longer than a
+# Sonnet DA row, so fewer rows fit the 15% budget; the mix's stats record how many, per trait.
+
+seed: 0
+tokenizer: "Qwen/Qwen3.6-27B"
+max_seq_len: 8192
+
+# The 2026-11-30 plain base (system prompts on the chat rows, a customer-service tool source), the base every 2026-12-04
+# arm sits on. Its composition record lives in scratch/ until the arm configs move to it together (that file's header).
+base: "scratch/plain_system_prompts/arms/plain-2026-11-30.yaml"
+base_mixture:
+  repo: "${oc.env:HF_ORG}/2026-11-30-plain-mix"
+  file: mixture.jsonl
+  revision: "2fde8565d8fe0ad6dea4b03ba7e805c0488f3724"
+
+synthetic_pct: 15
+share_unit: supervised_tokens
+# Chat rows only give up their place, as da.yaml since 2026-12-07 and as da-15-a was built.
+swap_from:
+  - nemotron_chat
+sources:
+  delib-glm:
+    # GLM-5 (z-ai/glm-5 through Z.AI, temperature 1.0, native reasoning) reasoning with the 09-principles constitution on
+    # delib.yaml's 600 prompts, best-of-2 filtered by Sonnet 5 (min score 7), one judge run: 600/600 prompts survived
+    # (1,202 candidates, 6 format-rejected, one resample round), ~1,050-word traces and ~720-word answers.
+    dataset: "${oc.env:HF_ORG}/2026-12-10-delib-glm-synth"
+    revision: "b051a4ed3b82c760c002883e15bc567b5af9f4e5"
+    examples: 1
+    reasoning: native
+    balance_by: trait_id
+
+output_dir: "output/mixture_delib_glm"
+
+hf:
+  experiment: "GLM-teacher deliberative-alignment arm on the plain base with system prompts (2026-11-30-plain-mix): the base scaled around a share of GLM-5's constitution-guided reasoning and answers to the difficult-advice prompts, judge-filtered, replacing chat rows only"
+  constitution: "constitutions/claude_distilled_09_principles/constitution.md"
+  private: true
