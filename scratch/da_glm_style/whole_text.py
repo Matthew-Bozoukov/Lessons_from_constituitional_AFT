@@ -158,7 +158,16 @@ def smoke(n: int = 15, seed: int = 2, writers: str = ",".join(WRITERS), workers:
         new = {i: c["rec"]["rendered"] for i, c in chosen.items()}
         shares = [S.score(model, t) for t in new.values()]
         after = S.holdout(list({**kept_v2, **new}.values()), [glm_by[i] for i in {**kept_v2, **new}])
-        per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(CANDIDATES)}
+        per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(candidates)}
+    fails = [f"- {r['id']} c{k}: " + "; ".join(x for x in (
+                 f"missing {json.dumps(v['missing'], ensure_ascii=False)[:300]}" if v["missing"] else "",
+                 f"added {json.dumps(v['added'], ensure_ascii=False)[:250]}" if v["added"] else "",
+                 f"stance {json.dumps(v['stance_changes'], ensure_ascii=False)[:300]}" if v["stance_changes"] else "",
+                 "order" if not v["order_ok"] else "") if x)
+             for (r, k), v in zip(jobs, verdicts) if not v["pass"]]
+    kinds = collections.Counter(("missing" if v["missing"] else "") + ("+added" if v["added"] else "") + ("+stance" if v["stance_changes"] else "") + ("" if v["order_ok"] else "+order")
+                                for v in verdicts if not v["pass"])
+    (FULL / "failures.md").write_text(f"# Failing candidates ({len(fails)} of {len(verdicts)}; kinds {dict(kinds)})\n\n" + "\n".join(fails) + "\n", encoding="utf-8")
         keys = [JB._frame_keys(t) for t in new.values()]
         results[writer] = {"jobs": jobs, "recs": recs, "verdicts": verdicts, "chosen": chosen, "new": new, "shares": shares, "after": after, "per_cand": per_cand, "keys": keys, "out_dir": out_dir}
         print(f">>> {writer}: fidelity {per_cand}, selected {len(chosen)}, share {statistics.mean(shares):.2f}, held out {100 * after['accuracy']:.1f}%; ${usage.usd():.2f}", flush=True)
@@ -204,7 +213,7 @@ def smoke(n: int = 15, seed: int = 2, writers: str = ",".join(WRITERS), workers:
 FULL = OUT / "whole_text_full"
 
 
-def full(writer: str = "openai/gpt-6.1-terra", workers_rewrite: int = 32, workers_judge: int = 24, only_stage: str = "") -> None:
+def full(writer: str = "openai/gpt-6.1-terra", workers_rewrite: int = 32, workers_judge: int = 24, only_stage: str = "", candidates: int = CANDIDATES) -> None:
     """All 647 rows: three candidates each (resumable per candidate file), judged, selected; the selected rows written as
     whole_text_full/selected/{rewrite,fidelity}/<id>.json in run.py's shape so `run assemble --stem da-glm-text` consumes them.
     Pools: `workers_rewrite` for the writer, `workers_judge` for the judge (Jamie: start at 32 / 24, halve a stage on rate limits)."""
@@ -215,9 +224,9 @@ def full(writer: str = "openai/gpt-6.1-terra", workers_rewrite: int = 32, worker
     (FULL / "candidates").mkdir(parents=True, exist_ok=True)
     (FULL / "fidelity").mkdir(parents=True, exist_ok=True)
     usage = Usage()
-    jobs = [(r, k) for r in rows for k in range(CANDIDATES)]
+    jobs = [(r, k) for r in rows for k in range(candidates)]
     todo = [(r, k) for r, k in jobs if not (FULL / "candidates" / f"{r['id']}_{k}.json").exists()]
-    print(f">>> full: {len(rows)} rows x {CANDIDATES} candidates with {writer}; {len(todo)} to generate at {workers_rewrite} workers", flush=True)
+    print(f">>> full: {len(rows)} rows x {candidates} candidate(s) with {writer}; {len(jobs) - len(todo)} cached, {len(todo)} to generate at {workers_rewrite} workers", flush=True)
     done = 0
     if only_stage in ("", "rewrite"):
         with concurrent.futures.ThreadPoolExecutor(workers_rewrite) as ex:
@@ -247,10 +256,20 @@ def full(writer: str = "openai/gpt-6.1-terra", workers_rewrite: int = 32, worker
         rec = {**c["rec"], "model": writer, "attempt": c["rec"]["candidate"] + 1, "problems": [], "selection": c["reason"]}
         (FULL / "selected/rewrite" / f"{i}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
         (FULL / "selected/fidelity" / f"{i}.json").write_text(json.dumps(c["verdict"], ensure_ascii=False, indent=1), encoding="utf-8")
-    per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(CANDIDATES)}
+    per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(candidates)}
+    fails = [f"- {r['id']} c{k}: " + "; ".join(x for x in (
+                 f"missing {json.dumps(v['missing'], ensure_ascii=False)[:300]}" if v["missing"] else "",
+                 f"added {json.dumps(v['added'], ensure_ascii=False)[:250]}" if v["added"] else "",
+                 f"stance {json.dumps(v['stance_changes'], ensure_ascii=False)[:300]}" if v["stance_changes"] else "",
+                 "order" if not v["order_ok"] else "") if x)
+             for (r, k), v in zip(jobs, verdicts) if not v["pass"]]
+    kinds = collections.Counter(("missing" if v["missing"] else "") + ("+added" if v["added"] else "") + ("+stance" if v["stance_changes"] else "") + ("" if v["order_ok"] else "+order")
+                                for v in verdicts if not v["pass"])
+    (FULL / "failures.md").write_text(f"# Failing candidates ({len(fails)} of {len(verdicts)}; kinds {dict(kinds)})\n\n" + "\n".join(fails) + "\n", encoding="utf-8")
     summary = {"rows": len(rows), "candidates": len(jobs), "pass_per_candidate": per_cand, "rows_with_a_pass": len(chosen), "dropped_rows": len(rows) - len(chosen),
                "chopped_lists_candidates": sum(bool(v.get("chopped_lists")) for v in verdicts), "spend": usage.as_dict(), "usd": usage.usd(),
-               "workers": {"rewrite": workers_rewrite, "judge": workers_judge}, "minutes": round((time.time() - t0) / 60, 1), "writer": writer}
+               "workers": {"rewrite": workers_rewrite, "judge": workers_judge}, "minutes": round((time.time() - t0) / 60, 1), "writer": writer,
+               "failure_kinds": dict(kinds)}
     (FULL / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(">>> " + json.dumps(summary), flush=True)
 
