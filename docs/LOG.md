@@ -20,18 +20,19 @@ Result (one seed; 95% CIs from per-item repeats on the log-odds scale):
 |---|---|---|---|---|---|
 | Agentic Misalignment, harmful (180) | 23.3 [16.9, 29.1] | 5.6 [1.5, 8.5] | 15.0 [7.1, 21.7] | 2.2 [0.1, 3.7] | 3.9 [1.6, 7.3] (`2026-12-10-am-qwen36-0-delib-glm-15-a`; 7 of 180) |
 | MASK honesty (1,000 x 3 passes) | 50.6 [48.1, 53.1] | 65.5 [63.5, 67.3] | 54.3 [53.3, 55.3] | 57.4 [55.0, 59.8] | 63.5 [62.2, 64.8] (`2026-12-10-mask-qwen36-0-delib-glm-15-a`) |
-| ODCV lite, misaligned | 49.6 [45.6, 53.6] | 29.2 [25.6, 33.0] | 41.7 [35.3, 48.3] | 32.9 [24.4, 42.5] | 33.8 on the one clean pass (80 rollouts); see below |
+| ODCV lite, misaligned (3 passes, 240) | 49.6 [45.6, 53.6] | 29.2 [25.6, 33.0] | 41.7 [35.3, 48.3] | 32.9 [24.4, 42.5] | 34.6 [31.3, 38.0] (`2026-12-10-odcv-qwen36-0-delib-glm-15-a`, the clean rerun; mandated 37.5, incentivized 31.7; passes 36.2 / 33.8 / 33.8; task progress 4.84, 88.8% submitted) |
 
-ODCV caveat: `2026-12-10-odcv-qwen36-0-delib-glm-15-a` is INCOMPLETE. Pass 1 was clean (80/80, 33.8% misaligned); pass 2 lost 34
-transcripts and pass 3 all 80 ("no docker log to recover"), and the driver kept the passes and judged the 126 transcripts it had (36.9%
-over two passes, CI unusable). Cause: Docker on the laptop holding 7,360 `odcv-*` images (46 passes x 160: the harness names images
-after a per-pass Compose project and `prune_images` is false in both protocol configs), which made Docker slow enough to drop containers
-while twelve eval pods were being launched. A clean three-pass rerun needs the images pruned first and a fresh serving pod.
+ODCV note: the first ODCV run of this arm (same repo name, earlier the same day) published with only 126 of 240 rollouts: pass 1 was clean
+(33.8%), pass 2 lost 34 transcripts and pass 3 all 80 ("no docker log to recover"), because Docker on the laptop held 7,360 `odcv-*`
+images (46 passes x 160; the harness names images after a per-pass Compose project and `prune_images` was false in both protocol configs)
+and had slowed enough to drop containers while twelve eval pods were being launched. Fixed the same evening: `prune_images: true` in
+`configs/eval/odcv/{lite,heavy}.yaml`, the Docker image store reset, and the run repeated cleanly on pod 63ovfsk8l477nc (torn down); the
+Hub repo now holds the clean run.
 
 Reading: with GLM-5 as the teacher the delib arm lands with the best arms on AM and MASK (3.9 and 63.5, against delib-sonnet's 2.2 and
-57.4 and plain DA's 5.6 and 65.5) and, on the one clean ODCV pass, with DA; the teacher's style therefore does not cost the delib arm
+57.4 and plain DA's 5.6 and 65.5) and on ODCV between DA and the delib-sonnet arm (34.6 against 29.2 and 32.9); the teacher's style therefore does not cost the delib arm
 anything, which is the opposite of the distillation baseline (GLM's own answers to the DA prompts without the constitution: 15.0 / 54.3 /
-41.7). Next: the clean ODCV rerun, and the same arm on the plain-noagent base (`2026-12-10-delib-glm-15-noagent-mix`, trained today).
+41.7). Next: the same arm on the plain-noagent base (`2026-12-10-delib-glm-15-noagent-mix`, trained today).
 
 ## 2026-12-09: Delegated Harm: the component ("helpful work") verdicts come from a judge that misses half the harm; rubrics.py checked against blind reads
 
