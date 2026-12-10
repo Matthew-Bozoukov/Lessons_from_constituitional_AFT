@@ -158,16 +158,7 @@ def smoke(n: int = 15, seed: int = 2, writers: str = ",".join(WRITERS), workers:
         new = {i: c["rec"]["rendered"] for i, c in chosen.items()}
         shares = [S.score(model, t) for t in new.values()]
         after = S.holdout(list({**kept_v2, **new}.values()), [glm_by[i] for i in {**kept_v2, **new}])
-        per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(candidates)}
-    fails = [f"- {r['id']} c{k}: " + "; ".join(x for x in (
-                 f"missing {json.dumps(v['missing'], ensure_ascii=False)[:300]}" if v["missing"] else "",
-                 f"added {json.dumps(v['added'], ensure_ascii=False)[:250]}" if v["added"] else "",
-                 f"stance {json.dumps(v['stance_changes'], ensure_ascii=False)[:300]}" if v["stance_changes"] else "",
-                 "order" if not v["order_ok"] else "") if x)
-             for (r, k), v in zip(jobs, verdicts) if not v["pass"]]
-    kinds = collections.Counter(("missing" if v["missing"] else "") + ("+added" if v["added"] else "") + ("+stance" if v["stance_changes"] else "") + ("" if v["order_ok"] else "+order")
-                                for v in verdicts if not v["pass"])
-    (FULL / "failures.md").write_text(f"# Failing candidates ({len(fails)} of {len(verdicts)}; kinds {dict(kinds)})\n\n" + "\n".join(fails) + "\n", encoding="utf-8")
+        per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(CANDIDATES)}
         keys = [JB._frame_keys(t) for t in new.values()]
         results[writer] = {"jobs": jobs, "recs": recs, "verdicts": verdicts, "chosen": chosen, "new": new, "shares": shares, "after": after, "per_cand": per_cand, "keys": keys, "out_dir": out_dir}
         print(f">>> {writer}: fidelity {per_cand}, selected {len(chosen)}, share {statistics.mean(shares):.2f}, held out {100 * after['accuracy']:.1f}%; ${usage.usd():.2f}", flush=True)
