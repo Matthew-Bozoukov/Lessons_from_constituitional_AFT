@@ -110,6 +110,22 @@ appropriate" resolves to never, as it did in the exemplar and free-form smokes. 
 first-words, 8 distinct lead-ins (8 rows none), closes "I want/need" 7, "I should" 4, other 4; the selection chose among candidates
 that differ only in frames. Spend about $1.5 (estimated: the run that generated the candidates crashed at the report stage on an
 empty-bullets median before printing usage; the cached rerun was free). Not adopted: the shapes have to be named for this writer.
+The identical design rerun with claude-sonnet-5 as the structured writer (`--writer`, `2026-12-10_jamie_brief_sonnet_results.md`,
+$3.26): 43/45 pass, 15/15 selected, again all prose, GLM share 0.30, held out 87.6%; stopped there by Jamie.
+
+## 2026-12-10: Whole-text smoke, GLM's devices named (`scratch/da_glm_style/whole_text.py`): plain-markdown output, no JSON, no renderer; the brief = task sentence, three fresh full GLM traces, the part description (no numbers), twelve fresh verbatim openers / lead-ins / closes (numbered-mode closes filtered), a layout paragraph naming numbered lists with bold leads, "-" bullets, bold label lines, self-questions, asides, "I should" ("where they fit, do not force them; neither only prose nor only lists"), the content rules; three candidates a row, Sonnet 5 judge with the chopped-list check, diversity selection; writers claude-sonnet-5 (5.5 is not served to this key: permission_error / suspended / no endpoint) and gpt-6.1-terra; the same 15 rows
+
+Result (`2026-12-10_whole_text_results.md`, samples `2026-12-10_whole_text_sample_{sonnet5,terra}.json`; $4.15: rewrites $2.09,
+judging $2.06): naming the devices is what moves layout. terra: fidelity 12/13/13 of 15 per candidate, 14 rows selected, chopped lists
+on 14/45 candidates; selected 14 vs GLM (same rows): numbered list 86 / 73%, bold leads 57 / 33%, bullets on 57 / 100% of rows at 16 / 10
+words, bold label line 29 / 13%, question line 21 / 67%, spaced-hyphen aside 71 / 93%, parenthetical 14 / 100%, em dash 43 / 13%, ten or
+more paragraphs 79 / 87%, prose share of blocks 71 / 66%; GLM share 1.00 (min 1.00), held out 88.3% (v2 89.3%); lead-ins 14 distinct of 14.
+Sonnet 5: fidelity 11/11/12, 14 selected, chopped lists 20/45; numbered list 0%, bullets on 93% of rows at 28 words, em dash 93%, closes
+median 40 words, GLM share 0.79 (min 0.00), held out 88.7%. Reading (IRB row): terra's rewrite has the GLM skeleton (lead-in, "**The
+tension:**" bullets, a sub-list, "**Who bears the risk?**", a numbered escalation list, a one-line close) with the content intact;
+Sonnet's keeps its own cadence and em dashes and chops sentences into two-item bullet lists. Fidelity failures in both are mostly the
+original's last-paragraph point missing and "I'll" -> "I should" stance edits. Jamie's call whether to run terra this way on the 647;
+the chopped-list rate (14/45) and the lost final points are the two things a full run would need handled.
 
 ## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
 
