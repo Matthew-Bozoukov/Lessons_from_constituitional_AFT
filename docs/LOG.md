@@ -100,6 +100,17 @@ rows: share 1.00, held out 89.3%. The self-check changed the text on 59 of 60 ro
 with no named shapes keeps the original's prose and (Sonnet) its em dashes, and the self-check loop rewrites content it was told to
 leave. Not the version to run on 647; the structured route with the fidelity judge remains the one that holds content.
 
+## 2026-12-10: Jamie's brief design smoked on the same 15 rows (`scratch/da_glm_style/jamie_brief.py`): structured JSON blocks kept; the brief is three full GLM traces + an abstract description of a trace's parts (no numbers) + twelve verbatim openers, lead-ins and closes, all sampled fresh per (row, candidate) + one layout line ("where appropriate, use numbered lists and bulleted lists ...") + the content rules; nothing by row id in the renderer; gpt-6.1-terra (the writer that held content in the structured runs), three candidates a row at temperature 1.0, Sonnet judge on all 45, diversity selection among passers
+
+Result (`output/da_glm_style/2026-12-10_jamie_brief_results.md`, sample `2026-12-10_jamie_brief_sample.json`): 45 of 45 candidates
+rendered and passed fidelity, 0 chopped lists; but all 262 blocks are prose, no bullet or numbered list anywhere, lead-in on 47%,
+em dashes on 67% of rows, parenthetical asides 7%, "I should" twice 7%; GLM share 0.40 (min 0.00; v2 of the same rows 1.00); rewrites
+vs GLM held out 88.3% (v2 89.3%). The writer passes the judge by leaving Sonnet's prose as prose: with no named shapes, "where
+appropriate" resolves to never, as it did in the exemplar and free-form smokes. Frames among the 15 selected: 5 distinct opener
+first-words, 8 distinct lead-ins (8 rows none), closes "I want/need" 7, "I should" 4, other 4; the selection chose among candidates
+that differ only in frames. Spend about $1.5 (estimated: the run that generated the candidates crashed at the report stage on an
+empty-bullets median before printing usage; the cached rerun was free). Not adopted: the shapes have to be named for this writer.
+
 ## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
 
 Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
