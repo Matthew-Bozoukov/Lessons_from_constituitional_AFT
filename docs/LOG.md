@@ -74,7 +74,6 @@ Next: no further runs on this line without a decision (Jamie, 2026-12-09 01:30: 
 jobs). If pursued: seeds 1-2 of both arms on AM, and a DA-with-system-prompts arm on the SAME plain-nosys base to
 separate the base from the cue.
 
-## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 ## 2026-12-09: distill-15-a — GLM-5's own reasoning and answers on the DA prompts, trained on the 2026-11-30 base (the distillation baseline for the style line)
 
 Why: the style-matched DA line (same day's entries) rewrites Sonnet's DA reasoning into GLM-5's layout. Its baseline is the
@@ -132,7 +131,7 @@ Result:
 - Cost: training pod about $6; AM pod about $2.5 (28 min); ODCV pod about $5.5 (75 min) plus $1.59 of judging; MASK pod about
   $13 (2 h 30 min at $5.29/h) plus its judging. All four pods terminated and confirmed gone (`uv run runpod pods`: none).
 
-
+## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
 showed a directory listing of /workspace with `.env` in it (HF_TOKEN, HF_ORG, the W&B trio; curl
