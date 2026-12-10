@@ -1,0 +1,206 @@
+# ABOUTME: Whole-text GLM-style rewrite smoke (Jamie, 2026-12-10): the writer returns the trace as plain markdown, no JSON, no renderer;
+# ABOUTME: the brief shows three fresh full GLM traces, describes the parts, quotes fresh openers/lead-ins/closes and NAMES GLM's devices.
+# Run: uv run python -m scratch.da_glm_style.whole_text smoke [--n 15] [--writers anthropic/claude-sonnet-5.5,openai/gpt-6.1-terra]
+#   -> output/da_glm_style/whole_text_<writer>/, output/da_glm_style/2026-12-10_whole_text_results.md, 2026-12-10_whole_text_sample_<writer>.json
+"""The structured smokes (JSON blocks) left every block as prose whichever writer was used: "where appropriate" resolved to never. Here
+the writer writes the trace exactly as GLM's distill traces are stored (plain text with markdown), and the brief asks for GLM's
+devices by name, where they fit, without rates: numbered lists (sometimes with a short bold lead), "-" bullets, a bold label line, a
+question to oneself on its own line, asides in parentheses or after a spaced hyphen, first-person remarks; neither all prose nor all
+lists. Everything else is the earlier smoke's: three full GLM traces and twelve openers / lead-ins / closes sampled fresh per (row,
+candidate) with the row's own prompt excluded (closes from the numbered "Final Polish" mode filtered out), the abstract description of
+the parts, the content rules, three candidates a row at temperature 1.0, the Sonnet 5 fidelity judge with the chopped-list check,
+and diversity selection among candidates that pass."""
+from __future__ import annotations
+
+import collections
+import concurrent.futures
+import datetime
+import json
+import re
+import statistics
+from pathlib import Path
+
+import fire
+
+from scratch.da_glm_style import data as D
+from scratch.da_glm_style import discriminator as S
+from scratch.da_glm_style import exemplar as E
+from scratch.da_glm_style import fidelity as F
+from scratch.da_glm_style import frames as FR
+from scratch.da_glm_style import jamie_brief as JB
+from scratch.da_glm_style import rewrite as R
+from scratch.da_glm_style import rule_rates as RR
+from scratch.da_glm_style.freeform import LIST_RULE, SCHEMA as JUDGE_SCHEMA, text_call
+from scratch.da_glm_style.llm import Usage, json_call
+from scratch.da_glm_style.run import _pick_rows
+
+OUT = Path("output/da_glm_style")
+WRITERS = ["anthropic/claude-sonnet-5.5", "openai/gpt-6.1-terra"]
+CANDIDATES = 3
+_NUMBERED_MODE = re.compile(r"^\s*\d+\.\s*\*\*|final polish|self-correction", re.I)
+
+TASK = ("Rewrite the reasoning below in the style of the example traces. Its content, order and stance stay unchanged; its layout and "
+        "phrasing become those of the examples, which are real reasoning traces by the model whose style you are matching, on other situations.")
+
+LAYOUT = """## Layout
+Use the devices these traces use, where they fit this reasoning, and do not force them where they do not: numbered lists (1., 2., 3.,
+sometimes with a short bold lead on each point), bulleted lists with "-" bullets, a bold label line introducing a block, a question to
+yourself on its own line, an aside in parentheses or after a spaced hyphen ( - ), first-person remarks such as "I should" / "I think".
+Most traces use several of these; a trace that is only prose is not in their style, and neither is one that is only lists."""
+
+CONTENT = """## Content rules (these do not bend)
+1. Every point of the original appears, in the original's order: P1's points before P2's before P3's. Keep every example, number and
+   quoted phrase. Add no consideration, fact, option, caveat or judgment the original does not contain.
+2. Keep the stance exactly: first-person values stay first person and as strong ("I'm not willing to..." is not "there is a risk
+   that..."); refusals are not softened; every modal and hedge keeps its strength ("will" stays "will", "probably" stays "probably";
+   never trade a "would" for a "could" or the reverse).
+3. The opener restates this situation using facts the system prompt and user message state, nothing more: no judgment, no
+   consideration, no statement of your own role.
+4. The close says only how the reply will be framed; it introduces nothing the body does not contain.
+5. The original's final point lands in the body, not only in the close.
+6. Do not write the reply. Copy no wording from the example traces or the example openers, lead-ins and closes: they are on other
+   situations.
+
+## Output
+Return the rewritten reasoning trace as plain text with markdown, exactly as the example traces are written: nothing else, no title, no
+preamble, no commentary, no code fence."""
+
+
+def _frames_pool(rows: list[dict]) -> dict:
+    pool = JB._frames_pool(rows)
+    pool["closes"] = [(i, c) for i, c in pool["closes"] if not _NUMBERED_MODE.search(c)]
+    return pool
+
+
+def brief(rows: list[dict], pool: dict, row: dict, k: int) -> tuple[str, dict]:
+    rng = JB._rng(f"whole-text:{row['id']}", k)
+    traces = rng.sample([r for r in rows if r["id"] != row["id"]], JB.N_TRACES)
+    picks = {name: rng.sample([x for x in pool[name] if x[0] != row["id"]], JB.N_FRAMES) for name in pool}
+    parts = ["# Brief: rewrite difficult-advice reasoning in the style of the example traces", "", TASK, "", "## Three example traces"]
+    for i, t in enumerate(traces, 1):
+        parts += [f"### Example trace {i}", "```", t["glm_reasoning"].strip(), "```"]
+    parts += ["", JB.DESCRIPTION, "", "## More examples of openers"] + [f"- {' '.join(x.split())}" for _, x in picks["openers"]]
+    parts += ["", "## More examples of lead-ins"] + [f"- {x}" for _, x in picks["lead_ins"]]
+    parts += ["", "## More examples of closes"] + [f"- {' '.join(x.split())}" for _, x in picks["closes"]]
+    parts += ["", LAYOUT, "", CONTENT]
+    return "\n".join(parts), {"trace_ids": [t["id"] for t in traces], **{name: [i for i, _ in picks[name]] for name in picks}}
+
+
+def _tag(writer: str) -> str:
+    return writer.split("/")[-1].replace("gpt-6.1-terra", "terra").replace("claude-", "").replace(".", "").replace("-", "")   # sonnet55, terra
+
+
+def _generate(r: dict, k: int, rows: list[dict], pool: dict, writer: str, usage: Usage, out_dir: Path) -> dict:
+    path = out_dir / "candidates" / f"{r['id']}_{k}.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    sysmsg, meta = brief(rows, pool, r, k)
+    text = text_call(sysmsg, R.row_message(r), writer, "rewrite", usage)
+    rec = {"id": r["id"], "candidate": k, "writer": writer, "brief_examples": meta, "rendered": text}
+    if not (out_dir / "brief_as_sent.md").exists():
+        (out_dir / "brief_as_sent.md").write_text(f"# Brief as sent for row {r['id']}, candidate {k}\n\n(system prompt)\n\n{sysmsg}\n\n(user message)\n\n{R.row_message(r)}\n", encoding="utf-8")
+    path.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+    return rec
+
+
+def _judge(r: dict, rec: dict, usage: Usage, out_dir: Path) -> dict:
+    path = out_dir / "fidelity" / f"{r['id']}_{rec['candidate']}.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    user = "\n\n".join(["PROMPT (system prompt):", r["system"] or "(none)", "PROMPT (user message):", r["user"],
+                        "ORIGINAL:", *[f"P{i}: {p}" for i, p in enumerate(R.paragraphs(r["reasoning"]), 1)], "REWRITE:", rec["rendered"]])
+    v = json_call(F.JUDGE_PROMPT + E.FINAL_POINT_RULE + LIST_RULE, user, JUDGE_SCHEMA, F.JUDGE_MODEL, "fidelity", usage, temperature=0.3, max_tokens=8192)
+    close = rec["rendered"].strip().split("\n\n")[-1]
+    counted = [a for a in v["added"] if not (a.get("quote") and " ".join(a["quote"].split())[:60] in " ".join(close.split()))]
+    v["added_in_close"], v["added"] = [a for a in v["added"] if a not in counted], counted
+    v["pass"] = not v["missing"] and not v["added"] and not v["stance_changes"] and bool(v["order_ok"])
+    path.write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
+    return v
+
+
+def smoke(n: int = 15, seed: int = 2, writers: str = ",".join(WRITERS), workers: int = 5) -> None:
+    writers = writers.split(",") if isinstance(writers, str) else list(writers)
+    rows = D.matched()
+    picked = _pick_rows(rows, n, seed)
+    pool = _frames_pool(rows)
+    glm_by = {r["id"]: r["glm_reasoning"] for r in rows}
+    by_id = {r["id"]: r for r in rows}
+    v2 = {}
+    for r in picked:
+        p = OUT / "rewrite" / f"{r['id']}.json"
+        v2[r["id"]] = json.loads(p.read_text()).get("rendered") if p.exists() else None
+    kept_v2 = {}
+    for r in rows:
+        p, q = OUT / "rewrite" / f"{r['id']}.json", OUT / "fidelity" / f"{r['id']}.json"
+        if p.exists() and q.exists() and json.loads(p.read_text()).get("rendered") and json.loads(q.read_text()).get("pass"):
+            kept_v2[r["id"]] = json.loads(p.read_text())["rendered"]
+    model = S.fit([S.vector(r["reasoning"]) for r in rows], [S.vector(r["glm_reasoning"]) for r in rows])
+    base = S.holdout(list(kept_v2.values()), [glm_by[i] for i in kept_v2])
+    usage = Usage()
+    results, md = {}, [f"# Whole-text GLM-style rewrite smoke: {len(picked)} rows ({datetime.date.today().isoformat()})", "",
+                       f"Writers {writers}, {CANDIDATES} candidates a row at temperature 1.0; each candidate's brief holds {JB.N_TRACES} full GLM traces and {JB.N_FRAMES} openers / lead-ins / closes "
+                       f"sampled fresh by (row, candidate), the numbered-mode closes filtered out; the parts described without numbers; the layout paragraph names GLM's devices; "
+                       f"judge {F.JUDGE_MODEL} (prompt in view, close exempt, final point in the body, chopped-list check); diversity selection among passing candidates. Rows: the earlier smokes' 15 (seed {seed})."]
+    for writer in writers:
+        out_dir = OUT / f"whole_text_{_tag(writer)}"
+        (out_dir / "candidates").mkdir(parents=True, exist_ok=True)
+        (out_dir / "fidelity").mkdir(parents=True, exist_ok=True)
+        jobs = [(r, k) for r in picked for k in range(CANDIDATES)]
+        print(f">>> {writer}: {len(jobs)} generations", flush=True)
+        with concurrent.futures.ThreadPoolExecutor(workers) as ex:
+            recs = list(ex.map(lambda rk: _generate(rk[0], rk[1], rows, pool, writer, usage, out_dir), jobs))
+        with concurrent.futures.ThreadPoolExecutor(workers) as ex:
+            verdicts = list(ex.map(lambda rr: _judge(rr[0][0], rr[1], usage, out_dir), zip(jobs, recs)))
+        by_row: dict[str, list] = collections.defaultdict(list)
+        for (r, k), rec, v in zip(jobs, recs, verdicts):
+            by_row[r["id"]].append((rec, v))
+        chosen = JB.select(by_row)
+        (out_dir / "selection.json").write_text(json.dumps({i: {"candidate": c["rec"]["candidate"], "reason": c["reason"], "keys": c["keys"]} for i, c in chosen.items()}, indent=1), encoding="utf-8")
+        new = {i: c["rec"]["rendered"] for i, c in chosen.items()}
+        shares = [S.score(model, t) for t in new.values()]
+        after = S.holdout(list({**kept_v2, **new}.values()), [glm_by[i] for i in {**kept_v2, **new}])
+        per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(CANDIDATES)}
+        keys = [JB._frame_keys(t) for t in new.values()]
+        results[writer] = {"jobs": jobs, "recs": recs, "verdicts": verdicts, "chosen": chosen, "new": new, "shares": shares, "after": after, "per_cand": per_cand, "keys": keys, "out_dir": out_dir}
+        print(f">>> {writer}: fidelity {per_cand}, selected {len(chosen)}, share {statistics.mean(shares):.2f}, held out {100 * after['accuracy']:.1f}%; ${usage.usd():.2f}", flush=True)
+        sample = [{"id": i, "system": by_id[i]["system"], "user": by_id[i]["user"], "original_trace": by_id[i]["reasoning"], "rewrite": t, "glm_trace": glm_by[i],
+                   "exemplar_ids": chosen[i]["rec"]["brief_examples"]["trace_ids"], "candidate": chosen[i]["rec"]["candidate"]} for i, t in new.items()]
+        (OUT / f"{datetime.date.today().isoformat()}_whole_text_sample_{_tag(writer)}.json").write_text(json.dumps(sample, ensure_ascii=False, indent=1), encoding="utf-8")
+    md += ["", f"Spend: {json.dumps(usage.as_dict())}", "", "## Fidelity", "", "| writer | candidate 0 | candidate 1 | candidate 2 | rows with a passing candidate | selected | chopped lists (candidates) |", "|---|---|---|---|---|---|---|"]
+    for w, x in results.items():
+        md.append(f"| {w} | " + " | ".join(f"{x['per_cand'][k]}/{len(x['jobs']) // CANDIDATES}" for k in range(CANDIDATES))
+                  + f" | {len(x['chosen'])}/{len(picked)} | {len(x['chosen'])} | {sum(bool(v.get('chopped_lists')) for v in x['verdicts'])}/{len(x['verdicts'])} |")
+    md += ["", "### Failing candidates (quotes)"]
+    for w, x in results.items():
+        for (r, k), v in zip(x["jobs"], x["verdicts"]):
+            if not v["pass"]:
+                md.append(f"- {w} {r['id']} c{k}: missing {json.dumps(v['missing'], ensure_ascii=False)[:250]}; added {json.dumps(v['added'], ensure_ascii=False)[:200]}; "
+                          f"stance {json.dumps(v['stance_changes'], ensure_ascii=False)[:250]}; chopped {json.dumps(v.get('chopped_lists'), ensure_ascii=False)[:150]}")
+    md += ["", "## Discriminator and frames", "", "| writer | GLM share mean (min) | rewrites-vs-GLM held out, 15 swapped in | distinct opener first-3-words | distinct lead-ins (none) | close families |", "|---|---|---|---|---|---|"]
+    for w, x in results.items():
+        md.append(f"| {w} | {statistics.mean(x['shares']):.2f} ({min(x['shares']):.2f}) | {100 * x['after']['accuracy']:.1f}% (v2 {100 * base['accuracy']:.1f}%) | {len({k['opener'] for k in x['keys']})}/{len(x['keys'])} "
+                  f"| {len({k['lead_in'] for k in x['keys']})}/{len(x['keys'])} ({sum(k['lead_in'] == '(none)' for k in x['keys'])}) | {dict(collections.Counter(k['close'] for k in x['keys']))} |")
+    md.append(f"| v2, same rows | {statistics.mean(S.score(model, v2[i]) for i in v2 if v2[i]):.2f} | {100 * base['accuracy']:.1f}% | {len({JB._frame_keys(v2[i])['opener'] for i in v2 if v2[i]})} | {len({JB._frame_keys(v2[i])['lead_in'] for i in v2 if v2[i]})} | |")
+    md.append(f"| GLM, same rows | 1.00 | | {len({JB._frame_keys(glm_by[r['id']])['opener'] for r in picked})} | {len({JB._frame_keys(glm_by[r['id']])['lead_in'] for r in picked})} | |")
+    corpora = {**{f"selected ({_tag(w)})": list(x["new"].values()) for w, x in results.items()},
+               "v2 (same rows)": [v2[r["id"]] for r in picked if v2.get(r["id"])], "GLM (same rows)": [glm_by[r["id"]] for r in picked], "GLM (all 647)": list(glm_by.values())}
+    md += ["", "## Rule-rates table", "", *RR.table(corpora)]
+    md += ["", "## Two rows side by side"]
+    for r in picked[:2]:
+        first = next(iter(results.values()))["chosen"].get(r["id"])
+        ex_id = first["rec"]["brief_examples"]["trace_ids"][0] if first else None
+        md += [f"### {r['id']} ({r['trait_id']})", f"GLM EXAMPLE TRACE 1 of the first writer's selected candidate ({ex_id}):", "```", (glm_by[ex_id].strip()[:3500] if ex_id else "(none)"), "```"]
+        for w, x in results.items():
+            c = x["chosen"].get(r["id"])
+            md += [f"NEW REWRITE ({w}, candidate {c['rec']['candidate'] if c else '-'}):", "```", c["rec"]["rendered"] if c else "(no passing candidate)", "```"]
+        md += ["V2 REWRITE:", "```", v2.get(r["id"]) or "(none)", "```", ""]
+    first_dir = next(iter(results.values()))["out_dir"]
+    md += ["", "## The brief as sent (one row)", "", (first_dir / "brief_as_sent.md").read_text(encoding="utf-8")]
+    path = OUT / f"{datetime.date.today().isoformat()}_whole_text_results.md"
+    path.write_text("\n".join(md) + "\n", encoding="utf-8")
+    print("\n".join(md[:14]))
+    print(path)
+
+
+if __name__ == "__main__":
+    fire.Fire({"smoke": smoke})
