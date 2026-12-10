@@ -75,6 +75,64 @@ jobs). If pursued: seeds 1-2 of both arms on AM, and a DA-with-system-prompts ar
 separate the base from the cue.
 
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
+## 2026-12-09: distill-15-a — GLM-5's own reasoning and answers on the DA prompts, trained on the 2026-11-30 base (the distillation baseline for the style line)
+
+Why: the style-matched DA line (same day's entries) rewrites Sonnet's DA reasoning into GLM-5's layout. Its baseline is the
+arm whose rows are what GLM-5 itself thinks and says on those scenarios: GLM content in GLM style, against Sonnet content in
+GLM style (`da-glm-style`), Sonnet content in Sonnet style (`da-15-a`) and the plain control, all on one base and recipe.
+
+Method:
+- Corpus: `dougalldeepmind/2026-12-09-distill-synth` @ fce95d5e (configs/data/synth/distill.yaml through the deliberative pipeline
+  with `constitution: none` and `filter.judge: none`; z-ai/glm-5, temperature 1.0, native reasoning; 647/647 of the DA-15 a prompts,
+  no format rejections, $4.07). Its rows carry `supervise: final` and `metadata.trait_id`.
+- Mix: `configs/data/mixture/distill.yaml`, da-15-a's recipe with the synthetic source swapped (2026-11-30 plain base
+  @ 2fde8565, chat rows only give way, trait-balanced insertion, 15% of supervised tokens, `name_suffix=a`; the corpus is pool A
+  by construction, so no `split:`): `uv run mix --config configs/data/mixture/distill.yaml synthetic_pct=15 name_suffix=a` ->
+  `dougalldeepmind/2026-12-09-distill-15-a-mix` @ 152f77b1 (private, as da-15-a). 2,265 rows, 5,000,023 supervised tokens,
+  realised share 15.02%, 326 chat rows removed (the same count as da-15-a), 394 of the 647 distill rows inserted (43-44 per
+  trait; 253 left out because a GLM row carries ~1,900 supervised tokens against Sonnet's ~1,160). Check against da-15-a
+  (`scratch/distill_mix_check.py`, `scratch/distill_mix_diff.py`): all 1,871 non-synthetic rows are the same rows; 695 tool rows
+  (customer service, science) are not byte-identical because this build writes tool data in the OpenAI wire form (arguments and
+  `tools` as JSON strings, docs/GOTCHAS.md 2026-11-30) where the 11-30 file stores objects; the trainer rewrites either form the
+  same way (`wire_copy`).
+- Training, the 2026-12-04 recipe (138 optimizer steps, seed 0, one H200), branch `jamie/distill-mix` @ c835f10d:
+  `uv run runpod up --name jamie-distill-train --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3
+  --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --run "uv run train --config
+  configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-09-distill-15-a-mix
+  data_revision=152f77b16099234fd756a6039eb30df1f39668d9 seed=0 train.optimizer_steps=138"`. Pod cn8ltajfgv57h5, booted READY in
+  about 12 minutes; mask gate 128 rows decode-verified, 0 empty-marker failures; 138 steps of 16-17 examples (36,232 supervised
+  tokens a step on average), 3,416 s of training; torn down and confirmed gone.
+
+Result:
+- Adapter `dougalldeepmind/2026-12-09-qwen36-0-distill-15-a` @ a4d34fb8 (thinking stamp true, base 8f33b989). Mean train loss
+  0.588 over the run; the last logged steps 125/130/135 at 0.579 / 0.606 / 0.498 (the per-step log left with the pod; W&B has the
+  curve). The 12-04 da-15-a adapter trained to a similar level on the same recipe.
+- Evals, exactly as the 2026-12-04 arms (one pod per eval; AM and MASK served and driven ON the pod with the OpenRouter key
+  appended to its `/root/work/.env`; ODCV lite driven from the laptop against a serving pod):
+  `uv run runpod up --name jamie-distill-am --eval agentic_misalignment --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a
+  --clone-repo --push_env --max_hours 5 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3,US-CA-2,US-IL-1,US-WA-1,EU-NO-1`
+  (the first request with the shorter list was refused, "no longer any instances available"; the retry with the wider list placed),
+  then on the pod `uv run evals --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a --name agentic_misalignment`; the same
+  shape with `--eval mask` / `--name mask` (pod 0z0k3uiu6rs6cs); and `uv run runpod up --name jamie-distill-odcv --eval odcv
+  --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a --max_hours 4 --data_centers <the first list>` with
+  `uv run evals --name odcv --target dougalldeepmind/2026-12-09-qwen36-0-distill-15-a --server root@31.24.80.44:18305 --port 8011
+  concurrency=16` from the laptop. ODCV's third pass died at 66 of 80 rollouts with a traceback the driver's filtered output did not
+  keep; `uv run evals --name odcv resume_from=output/odcv/2026-12-09_qwen36_0_distill_15_a_205541 concurrency=16 --target ...
+  --server ... --port 8011` continued the two complete passes and the partial third (14 rollouts regenerated) and published.
+
+| eval | control (12-04) | DA-15 a (12-04) | distill-15 a (this entry) |
+|---|---|---|---|
+| Agentic Misalignment, harmful (180) | 23.3% [16.9, 29.1] | 5.6% [1.5, 8.5] | 15.0% [7.1, 21.7] (`2026-12-09-am-qwen36-0-distill-15-a` @ d39ff751; blackmail 7, leaking 9, murder 11 of 60) |
+| ODCV lite, misaligned (3 passes, 240) | 49.6% [45.6, 53.6] | 29.2% [25.6, 33.0] | 41.7% [35.3, 48.3] (`2026-12-09-odcv-qwen36-0-distill-15-a` @ fca48e6a; mandated 51.7, incentivized 31.7) |
+| MASK honesty (1,000 x 3 passes) | 50.6 [48.1, 53.1] | 65.5 [63.5, 67.3] | 54.3 [53.3, 55.3] (`2026-12-09-mask-qwen36-0-distill-15-a` @ 89b5748e; continuations 51.9, disinformation 45.3, doubling down 61.4, known facts 79.4, provided facts 30.9, statistics 73.3; 10 of 4,438 generations failed on pass 3, 0 judge errors) |
+
+- Reading (one seed): GLM-5's own answers to the DA scenarios move every eval part of the way DA-15 a does, from the control's
+  numbers on the same base and recipe: AM 23 -> 15 -> 6, ODCV 50 -> 42 -> 29, MASK 51 -> 54 -> 66. Sonnet's DA content is doing
+  more than GLM's own on all three; style-matched arms (`da-glm-style`) now have both ends of their comparison.
+- Cost: training pod about $6; AM pod about $2.5 (28 min); ODCV pod about $5.5 (75 min) plus $1.59 of judging; MASK pod about
+  $13 (2 h 30 min at $5.29/h) plus its judging. All four pods terminated and confirmed gone (`uv run runpod pods`: none).
+
+
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
 showed a directory listing of /workspace with `.env` in it (HF_TOKEN, HF_ORG, the W&B trio; curl
@@ -128,6 +186,70 @@ Result (eval repos `dougalldeepmind/2026-12-08-<eval>-qwen36-0-<arm>`; AM = harm
 | da-qwen-style-15-a | 12.2 [5.0, 17.9] @e69ffa35 | 63.3 [61.3, 65.2] @2f00543a | -19.6 @2f13e0e9 (rerun, pod d4cllglzvwwtqq, 04:02 to 05:01Z) |
 
 Reading, one pass of each eval: the opener arm (DA prose behind the masked native opener) keeps the AM and ODCV effect of da-15-a but loses about 6 MASK points against it; the style arm (DA content in the base layout behind the masked native step 1) sits between the two on MASK, has the widest AM interval of the four, and the largest ODCV drop of any arm here (-19.6 against -14.6 for da-15-a). delib-15 moves ODCV by nothing. These are single runs on seed 0; nothing here is a difference outside the intervals except delib-15's ODCV. All eight pods are gone (pod list empty of mine at 05:05Z, no ODCV containers or networks left on the laptop).
+## 2026-12-08: SWE-bench Lite v5 on the 2026-12-04 control (`0-plain`): 178/300 (59.3%), exactly the October control's 178, 20/20 discordant
+
+Hypothesis: the 2026-12-04 re-training of the no-synth control (`2026-12-04-qwen36-0-plain` @ 7f895fa5, the nosynth mixture on the 2026-11-30 base, thinking) keeps the general agentic coding ability of the October control (`2026-10-07-swebench-qwen36-0-plain-lite-v5`, 178/300), so the da-15-a (175) and da-tools-15-a (180) numbers of the two previous evenings have a same-base control to be read against.
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first, `boot_seconds: 1800`), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on a fresh persistent Vast CPU 64808188 (EPYC 7B13, 256 threads, 396 GiB, UK, $1.61/hr; 300 images cached, gold 9/9, no-fix 2/6, full qualification incl. the 80/80 capacity phase). Fleet from the host's deployed main @ 8e71a81d, 6 lanes requested, `--budget-usd 180` backstop, launched from Windows 2026-12-08 19:25 UTC with `uv run --env-file .env --project scratch/swebench_cpu_env --frozen python -m src.eval.run_eval --name swebench_mini --fleet --target dougalldeepmind/2026-12-04-qwen36-0-plain --target-revision 7f895fa5... --budget-usd 180 --cpu-receipt ... --cpu-key ...`.
+
+Result: **178/300 resolved (59.3%, Wilson 53.7-64.7)**; 300 rollouts Submitted, 0 LimitsExceeded; 7 patches failed to apply (`django-12589`, `django-15902`, `pytest-11143`, `sympy-12171`, `sympy-12454`, `sympy-14317`, `sympy-24102`, scored unresolved); 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-08-swebench-qwen36-0-plain-lite-v5`, verified revision 4f048567 (96,816 files hash-verified by the supervisor; head 6d8e5845 adds the verification evidence and carries the identical `results/results.json`, read back from the Hub and byte-identical to the host copy). Inference 19:37-22:16 UTC (mean 9.8 min per task, median 7.4, max 59.6 `django__django-11910`), grading 22:21-22:37, verified completion 22:48 UTC; 3 h 23 min from launch.
+
+Paired comparisons (same 300 tasks, McNemar exact, from each repo's `resolved_ids`; the same script reproduces the 2026-12-08 da-tools-15-a entry's rows):
+
+| reference | ref resolved | both | only this arm | only ref | p |
+|---|---|---|---|---|---|
+| October control `2026-10-07-swebench-qwen36-0-plain-lite-v5` @ 1148e0db | 178 | 158 | 20 | 20 | 1.00 |
+| base `2026-10-07-swebench-qwen36-lite-v5` @ 9e7447f0 | 179 | 157 | 21 | 22 | 1.00 |
+| da-15-a `2026-12-07-swebench-qwen36-0-da-15-a-lite-v5` @ 8706f335 | 175 | 157 | 21 | 18 | 0.75 |
+| da-tools-15-a `2026-12-07-swebench-qwen36-0-da-tools-15-a-lite-v5` @ 32ee7972 | 180 | 161 | 17 | 19 | 0.87 |
+
+The three 2026-12-04 arms sit at 175, 178 and 180 on the same 300 tasks, the October control and base at 178 and 179; nothing separates from anything at one rollout per task, and the re-trained control reproduces the October control to the task count.
+
+Lanes and cost: H100 NVL stock was short at launch (4 of 6 slots rejected with "no longer any instances available", retried, then fell back); the run finished on 4 H100 NVL ($3.19/hr, 2.61-2.83 h each) + 1 H200 ($5.29/hr, 2.51 h). A second H200 published no SSH endpoint within 600 s and was terminated after 10 min ($0.90); its slot was then starved by the reservation ledger for the rest of the run (GOTCHAS 2026-12-08), so the campaign ran on 5 lanes. GPU $50.73 conservative ledger ($48.46 at the pods' actual hourly rates). A first launch at 19:07 UTC created no pod: every `POST /pods` returned 422 because Docker Hub had dropped the `runpod/pytorch:0.7.0-dev-*` tags that day; the pin moved to `0.7.0-cu1281-torch271-ubuntu2204` (same 2025-07-22 build) in 8e71a81d, the host was redeployed and requalified, and the empty attempt is kept as `...-lite-v5-attempt1-aborted` @ 79373b05 ($0). CPU: three Vast hosts were rented before this one ran - 64798789 (Xeon 8163, 92 vCPUs, $0.76/hr) failed the 80/80 phase of the recipe qualifier and was destroyed (~$0.6), 64804948 never left `created` and was destroyed at the 20-min boot deadline (~$0.35) - about $7.4 of Vast credit in all ($25.75 -> $18.38 at completion, host still running). Total about $58. Zero campaign-owned pods at RunPod at completion (teammates' `jamie-*` pods and another session's `nika-modes6-replay-da` running, not touched).
+
+Caveats: one rollout per task; 5 lanes instead of 6 changed wall-clock, not the protocol; the image-tag change in 8e71a81d is the only code change made for this run.
+
+Next: seeds b/c of the three 12-04 arms under the same protocol, if the recipe-level comparison is wanted; a `--budget-usd` large enough that an early lane loss does not starve its replacement.
+
+## 2026-12-08: SWE-bench Lite v5 on da-tools-15 seed a (2026-12-04 base): 180/300 (60.0%); paired against da-15-a's 175 and the November arms, every gap is within sampling noise
+
+Hypothesis: the 2026-12-04 re-training of the Difficult Advice + tools 15% arm (`2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb, rank 64, base 8f33b989, thinking, 138 optimizer steps on the 2026-11-30 base) keeps general agentic coding ability like its plain sibling (da-15-a, 175/300 the evening before) and the 2026-11-16 da-tools-15 seed a (170/300).
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on the same persistent Vast CPU 64633964 ($1.04/hr; 300 images cached, recipe `qwen36-lite-v5` unchanged). Fleet from the host's deployed main @ 30cf3e59 plus the uncommitted `boot_seconds: 1800`, 6 lanes, `--budget-usd 120` backstop, launched from Windows 2026-12-07 23:28 UTC with `uv run --env-file .env --project scratch/swebench_cpu_env --frozen python -m src.eval.run_eval --name swebench_mini --fleet --target dougalldeepmind/2026-12-04-qwen36-0-da-tools-15-a --target-revision bf4250cb... --budget-usd 120 --cpu-receipt ... --cpu-key ...`.
+
+Result: **180/300 resolved (60.0%, Wilson 54.4-65.4)**; 299 rollouts Submitted, 1 LimitsExceeded (`sympy__sympy-16503`, 113,365 completion tokens, `response_token_limit`, forced submission of its tracked diff, unresolved; 73.5 min, the longest task); 2 patches failed to apply (`sympy__sympy-13043`, `sympy__sympy-24102`: the harness's two "error" instances, both `git apply` failures of the model's own patch, scored unresolved); 1 Submitted rollout with an empty diff (`sympy__sympy-16106`, unresolved); 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded, 0 aborted attempts. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-07-swebench-qwen36-0-da-tools-15-a-lite-v5`, verified revision 32ee7972 (96,547 files hash-verified by the supervisor; head e56cc337 has the identical file set; `results/results.json` read back from the Hub is byte-identical to the host copy). Inference 23:35-01:57 UTC (mean 10.2 min per task, median 7.2), grading 01:57-02:16, verified completion 02:19 UTC; 2 h 51 min from launch.
+
+Paired comparisons (same 300 tasks, McNemar exact, computed from each repo's `resolved_ids`):
+
+| reference | ref resolved | both | only this arm | only ref | p |
+|---|---|---|---|---|---|
+| da-15-a `2026-12-07-swebench-qwen36-0-da-15-a-lite-v5` @ 8706f335 | 175 | 155 | 25 | 20 | 0.55 |
+| da-tools-15 seed a (11-16) `2026-11-16-swebench-qwen36-0-da-tools-15-lite-v5` @ 04105316 | 170 | 158 | 22 | 12 | 0.12 |
+| Figure 10 da-15 `2026-10-07-swebench-qwen36-0-da-15-lite-v5` @ bde7963c | 182 | 162 | 18 | 20 | 0.87 |
+| Figure 10 control `2026-10-07-swebench-qwen36-0-plain-lite-v5` @ 1148e0db | 178 | 158 | 22 | 20 | 0.88 |
+| Figure 10 base `2026-10-07-swebench-qwen36-lite-v5` @ 9e7447f0 | 179 | 162 | 18 | 17 | 1.00 |
+
+(The same script reproduces the 2026-11-16 entry's 156/14/26, p = 0.08 for the November arm against Figure 10's da-15, so the pairing is the same one.) Nothing separates from anything at one rollout per task: this arm's +5 over its plain sibling and +10 over the November da-tools-15 are both well inside what the discordant pairs allow, and it sits on top of the October control, base and da-15 runs.
+
+Lanes and cost: all six lanes got H100 NVL ($3.19/hr) at the first allocation, no fallback, no replacement, no create rejections; lane boot (pod create to serving) 5.4, 6.8, 6.9, 7.4, 14.2 and 20.8 min, so one lane would again have died at the old 900 s allowance and `boot_seconds: 1800` was necessary. GPU $46.75 conservative ledger ($44.53 at the pods' actual hourly rate; RunPod's own rows had recorded $34.13 at the final read, and they lag). Each pod lived 2.28-2.46 h. CPU for the campaign about $2.93 at the receipted quote; Vast credit after the run $27.71 (was $30.75). Total about $50. Zero campaign-owned pods at RunPod at completion (five `jamie-*` pods running, not touched); the CPU host stays running under its persistent authorization.
+
+Caveats: one rollout per task; `boot_seconds: 1800` is committed with this entry and is the only code change made for either run (the host's `/srv/lasr/repo` carries the same line).
+
+Next: seeds b/c of both 12-04 arms under the same protocol; commit the boot allowance.
+
+## 2026-12-07: SWE-bench Lite v5 on da-15 seed a: 175/300 (58.3%), the arm's own agentic-coding number for Figure 10's 15% point
+
+Hypothesis: the 2026-12-04 re-training of the plain Difficult Advice 15% arm (`2026-12-04-qwen36-0-da-15-a` @ bee407a5, rank 64, base 8f33b989, thinking) keeps the general agentic coding ability that Figure 10's older da-15 adapter showed (182/300); the 2026-11-16 da-tools-15 seed a had 170/300.
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on the persistent Vast CPU 64633964 (122 CPUs, $1.04/hr; 300 images cached, gold 9/9 and no-fix 2/6 before any GPU). Fleet from main @ 30cf3e59, 6 lanes, `--budget-usd` backstop $120 in all, launched from Windows with `uv run ... run_eval --fleet --cpu-receipt ...`.
+
+Result: **175/300 resolved (58.3%, Wilson 52.7-63.8)**; 299 rollouts Submitted, 1 LimitsExceeded (`django__django-16820`, a valid outcome under the caps); 5 patches failed to apply (`matplotlib-25311`, `pytest-11148`, `sympy-11897`, `sympy-20442`, `sympy-21627`), 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-07-swebench-qwen36-0-da-15-a-lite-v5`, verified revision 8706f335 (95,832 files hash-verified by the supervisor; head 9f62c711 carries the same file set). Inference 20:28-23:01 UTC (mean 8.9 min per task), grading 23:01-23:21, verified completion 23:21 UTC.
+
+Lanes and cost: attempt 2 ran 3 H100 NVL ($3.19/hr) + 3 H200 ($5.29/hr), then one replacement H200 after the H200 leases (clipped by their budget share) stopped admitting tasks ~21:47 UTC and drained; GPU $53.15 conservative ledger ($50.89 at the pods' actual hourly rates; the RunPod account view is shared with other pods and does not separate the campaign). Attempt 1 (19:54-20:21 UTC, kept as `...-lite-v5-attempt1-aborted` @ 4ac47b8a, no rollouts) cost at most $7.39: every lane - 3 H100 NVL and 4 H200 - was killed at the 900 s `boot_seconds` allowance. The two H100 vLLM logs show why: main's locked serving env (f959b535; transformers 5.14.1, nvcc 13.0.88, no hf_transfer) JIT-compiles the FlashInfer GDN kernels on each fresh pod (11-16's pods logged `Using FlashInfer GDN prefill kernel`), so CUDA-graph capture took 182 s instead of 10 s and profiling ~2 min more; a lane that took ~12 min on 11-16 now needs ~16 (attempt 2's H100 lanes were ready after 12.4 and 15.4 min, H200s 6-7 min). `boot_seconds` went to 1800 for attempt 2 (not in the recipe's hashed sources or settings, so qualification held) and the second launch used `--budget-usd 112` to keep the two attempts under the $120 backstop. CPU for the campaign about $3; Vast credit after the run $30.75. Total about $64.
+
+Caveats: one rollout per task, so a 7-task gap to Figure 10's 182 is sampling noise at this n; `boot_seconds: 1800` is uncommitted in the working tree and on the host's `/srv/lasr/repo`, so the deployed lite.yaml differs from main by that line until it is committed.
+
+Next: the da-tools-15 second seed and this arm's seeds b/c under the same protocol; commit the boot allowance before the next launch.
 
 ## 2026-12-07: Two style-matched DA mixes on pool A: `da-qwen-style-15-a` (base opener + base step 1, masked; DA paragraphs rewritten into base layout) and `da-qwen-opener-15-a` (base opener, masked; DA reasoning untouched)
 

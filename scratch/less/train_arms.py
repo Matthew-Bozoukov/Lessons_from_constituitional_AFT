@@ -54,7 +54,7 @@ from src.utils import git_sha, origin_url  # noqa: E402
 REST = "https://api.runpod.io/v2"
 BUNDLE = "LASR-Callum/2026-08-19-less-top10-arms-code-bundle"
 BASE = "Qwen/Qwen3.6-27B"
-IMAGE = "runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204"
+IMAGE = "runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204"
 
 # H200 only. ModelProfile carries a MEASURED positive entry for H200 and, for H100 80GB, a
 # measured NEGATIVE bound (a 1x~8k fwd+bwd OOMed 7.4GiB short). These rows are far shorter

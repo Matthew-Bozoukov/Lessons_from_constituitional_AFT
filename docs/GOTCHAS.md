@@ -42,6 +42,56 @@ boot command (PID 1's argv contains the whole bootstrap), restarted both contain
 two MASK runs mid-pass: the same trap as `pkill -f vllm`. `tr '\0' ' ' < /proc/1/cmdline | grep
 <pattern>` before any pkill on a pod, and kill by pid.
 
+## SWE-bench CPU host: the recipe qualifier needs fast cores, and a dead lane's replacement can be starved by the reservation ledger (2026-12-08)
+
+Three things from the 0-plain lite-v5 campaign (`dougalldeepmind/2026-12-08-swebench-qwen36-0-plain-lite-v5`):
+
+- **Per-core speed decides the capacity qualification, not the CPU count.** Vast 64798789 (Xeon
+  Platinum 8163 @ 2.5 GHz, 92 vCPUs, no SMT, $0.76/hr) passed readiness, every test and the smoke run,
+  then failed `scratch/swebench_qualify_recipe.py` on the UNGATED 80-agents/80-tools stress phase of
+  `swebench_cpu_load`: 7 of 26 astropy `test_angles.py` commands hit the 120 s in-container limit
+  (exit 124/137; 41.6 s uncontended, 77 s median under 160 demanded CPUs on 92 cores). The production
+  phase (80 agents behind the 32-command gate) was clean, but the qualifier requires every phase
+  clean and was not relaxed. Replacement 64808188 (EPYC 7B13, 256 threads, 396 GiB, $1.61/hr) ran
+  the same phase in 64 s with 0 failures. When choosing an offer, 64 "effective CPUs" of an old Xeon
+  is not the EPYC 7713 the floor was measured on; prefer >=128 threads of a Zen 2+ part. Also: a
+  Vast VM can sit in `actual_status=created` with `status_msg "success, running ... kvm"` forever
+  (64804948, machine 8649) - the 20-minute boot deadline is what saves the credit.
+- **A lane that dies after allocation may never be replaced.** Slot 22's H200 published no SSH
+  endpoint within 600 s and was terminated after 10 min ($0.90). Its slot then retried 47+ times
+  with `Allocation deferred: cumulative budget reservation unavailable` until the end of the run:
+  the five live lanes' 24 h leases already reserved more than the $180 backstop, so the sixth lane
+  was starved by the ledger, not by GPU stock. The campaign finished on 5 lanes in 2 h 39 min of
+  inference; a bigger `--budget-usd` is the only way to keep six lanes after an early loss.
+- **The 180 s `upload_timeout_seconds` checkpoint can time out after grading on a slow-upload
+  host** (this host uploaded at 1-2 MB/s; 305 MB of grading logs): the log says `HF checkpoint
+  failed: TimeoutExpired` and `supervisor.json.last_error` keeps it, but `publish_until_verified`
+  runs `fleet.publish` in-process with no timeout, so the final publication and the 96,816-file
+  verification still completed 11 minutes after grading. Read `supervisor.json.status`, not
+  `last_error`, to decide whether publication failed.
+
+The RunPod image pin moving from `0.7.0-dev-cu1281-torch271-ubuntu2204` to
+`0.7.0-cu1281-torch271-ubuntu2204` (Docker Hub dropped every `0.7.0-dev-*` tag that day; twelve 422s,
+no pod created, `-attempt1-aborted`) is in commit 8e71a81d's message.
+
+## SWE-bench fleet: a 900 s boot allowance no longer fits a Qwen3.6 lane (2026-12-07)
+
+`boot_seconds` in `configs/eval/swebench_mini/lite.yaml` bounds pod creation + bootstrap (vLLM venv,
+weight pull) + vLLM start-up together, and the worker is killed at it even when the server is
+seconds from ready - there is no boot-failure breaker, so every lane fails the same way and the
+fleet keeps renting ($7.39 on 2026-12-07 for 7 lanes, no task ever started). The locked serving
+env on main (f959b535) JIT-compiles the FlashInfer GDN kernels on every fresh pod (the 2026-11-16
+pods logged `Using FlashInfer GDN prefill kernel`; these log `FlashInfer GDN prefill is JIT-compiled`):
+CUDA-graph capture 182 s instead of 10 s, profiling ~2 min longer, an H100 NVL lane ready after
+~16 min instead of ~12. 900 was already marginal on 11-16 (two lanes timed out on it). Now 1800.
+Diagnose from `metadata/vllm-<slot>.log` (phase timestamps) and `replica-<slot>.log`; an H200 lane
+with NO replica log never finished bootstrap (`assert wait_bootstrapped` fails with an empty
+AssertionError). Changing `boot_seconds` does not touch `fleet.sources()` or `recipe_settings()`,
+so the recipe qualification stands; a stopped campaign cannot be relaunched or resumed with a
+changed config (`explicit_stop` / manifest equality), so it is a fresh campaign: move the Hub repo
+to `-attemptN-aborted`, create and delete an empty repo at the freed name to clear HF's redirect,
+and rename the run root under `/srv/lasr/runs` the same way.
+
 ## A table loader re-spells decimals inside tool calls: tool data is STORED as JSON strings (2026-11-30)
 
 `datasets` (>=4.7; this repo pins 5.x) loads a jsonl column whose objects differ from row to row
