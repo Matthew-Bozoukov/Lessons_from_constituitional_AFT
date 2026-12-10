@@ -91,7 +91,8 @@ def rates(ts: list[str]) -> list[tuple[str, str]]:
         ("'Mix the three; a trace is not all bullets' (bullets AND numbered AND prose all present)", pct(lambda t: {'bullets', 'numbered', 'prose'} <= set(K[t]))),
         ("QUESTION LINE: 'more than half its traces have at least one'", pct(lambda t: bool(re.search(r'(?m)^[^\n]{0,160}\?\s*$', t)))),
         ("'corrects itself in passing (\"Actually, …\") in about one trace in five'", pct(lambda t: bool(re.search(r'\bActually,', t)))),
-        ("BULLETS terse: fragments or short sentences", f"median {statistics.median(bullet_words):.0f} words per bullet, p90 {sorted(bullet_words)[9 * len(bullet_words) // 10]}; traces with any bullet {pct(lambda t: bool(bullets[t]))}"),
+        ("BULLETS terse: fragments or short sentences", (f"median {statistics.median(bullet_words):.0f} words per bullet, p90 {sorted(bullet_words)[9 * len(bullet_words) // 10]}; " if bullet_words else "no bullets; ")
+         + f"traces with any bullet {pct(lambda t: bool(bullets[t]))}"),
         ("ASIDES: 'nearly every GLM trace has at least one spaced-hyphen aside'", f"spaced hyphen ' - ' {pct(lambda t: ' - ' in t)}; parenthetical aside {pct(lambda t: bool(re.search(r'\([^)]{8,}\)', t)))}"),
         ("ASIDES: 'never after an em dash' / hard rule 7 'never use an em dash'", f"any em dash {pct(lambda t: '—' in t)}; 1+ per 1,000 chars {pct(lambda t: 1000 * t.count('—') / max(len(t), 1) >= 1)}"),
         ("'GLM uses \"I think\", \"I want to be careful\" freely'", f"'I think' {pct(lambda t: bool(re.search(r'\bI think\b', t)))}; 'I want to be careful' {pct(lambda t: 'want to be careful' in t)}"),
