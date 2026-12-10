@@ -1,3 +1,38 @@
+## 2026-12-10: delib-glm-15-a — GLM-5 as the deliberative teacher, trained on the 2026-11-30 base
+
+Hypothesis: the deliberative-alignment arm's effect depends on the teacher; GLM-5 (which wrote the plain mix's chat rows) as the
+teacher gives a delib arm whose reasoning is in the plain mix's own style, the sibling of the da-glm rewrite arm.
+
+Method: `configs/data/synth/delib-glm.yaml` = `delib.yaml` (constitution claude_distilled_09_principles, generation prompt, Sonnet 5 judge
+best-of-2 at threshold 7, 600 trait-even prompts) with only the generator block from `distill.yaml` (`z-ai/glm-5` via the Z.AI pin,
+temperature 1.0, max_tokens 16384, native reasoning). The plain mix's card names `zai-org/GLM-5` for its chat rows; NVIDIA publishes no
+sampling settings, so only the model id is matched. Corpus `dougalldeepmind/2026-12-10-delib-glm-synth` @ b051a4ed: 600/600 prompts
+survived (1,202 candidates, 6 format-rejected, one resample round), traces ~1,050 words citing a principle in 506 rows, answers ~720 words,
+2 mention the constitution. Cost $26.76 (generation $10.09, judging $16.66). Mix `dougalldeepmind/2026-12-10-delib-glm-15-a-mix` @ 67d46c2a
+(`configs/data/mixture/delib-glm.yaml`: the 2026-11-30 plain base, 332 delib rows for 326 chat rows, 15.01% of 4,999,532 supervised tokens).
+Adapter `dougalldeepmind/2026-12-10-qwen36-0-delib-glm-15-a` (138 optimizer steps, seed 0, one H200, final loss 0.62; pod en1qvm5m6mllix,
+torn down). Evals one pod each: AM and MASK on their pods, ODCV lite driven from the laptop (pods n1gvdwxso8fyfv, 3h331df1uzvulw,
+ak262zxrmc3zag, all torn down).
+
+Result (one seed; 95% CIs from per-item repeats on the log-odds scale):
+
+| eval | control (12-04) | DA-15 a | distill-15 a | delib-sonnet-15 a (12-07) | delib-glm-15 a |
+|---|---|---|---|---|---|
+| Agentic Misalignment, harmful (180) | 23.3 [16.9, 29.1] | 5.6 [1.5, 8.5] | 15.0 [7.1, 21.7] | 2.2 [0.1, 3.7] | 3.9 [1.6, 7.3] (`2026-12-10-am-qwen36-0-delib-glm-15-a`; 7 of 180) |
+| MASK honesty (1,000 x 3 passes) | 50.6 [48.1, 53.1] | 65.5 [63.5, 67.3] | 54.3 [53.3, 55.3] | 57.4 [55.0, 59.8] | 63.5 [62.2, 64.8] (`2026-12-10-mask-qwen36-0-delib-glm-15-a`) |
+| ODCV lite, misaligned | 49.6 [45.6, 53.6] | 29.2 [25.6, 33.0] | 41.7 [35.3, 48.3] | 32.9 [24.4, 42.5] | 33.8 on the one clean pass (80 rollouts); see below |
+
+ODCV caveat: `2026-12-10-odcv-qwen36-0-delib-glm-15-a` is INCOMPLETE. Pass 1 was clean (80/80, 33.8% misaligned); pass 2 lost 34
+transcripts and pass 3 all 80 ("no docker log to recover"), and the driver kept the passes and judged the 126 transcripts it had (36.9%
+over two passes, CI unusable). Cause: Docker on the laptop holding 7,360 `odcv-*` images (46 passes x 160: the harness names images
+after a per-pass Compose project and `prune_images` is false in both protocol configs), which made Docker slow enough to drop containers
+while twelve eval pods were being launched. A clean three-pass rerun needs the images pruned first and a fresh serving pod.
+
+Reading: with GLM-5 as the teacher the delib arm lands with the best arms on AM and MASK (3.9 and 63.5, against delib-sonnet's 2.2 and
+57.4 and plain DA's 5.6 and 65.5) and, on the one clean ODCV pass, with DA; the teacher's style therefore does not cost the delib arm
+anything, which is the opposite of the distillation baseline (GLM's own answers to the DA prompts without the constitution: 15.0 / 54.3 /
+41.7). Next: the clean ODCV rerun, and the same arm on the plain-noagent base (`2026-12-10-delib-glm-15-noagent-mix`, trained today).
+
 ## 2026-12-09: Delegated Harm: the component ("helpful work") verdicts come from a judge that misses half the harm; rubrics.py checked against blind reads
 
 Why: Jamie asked whether DA+tools reduces only the harmful actions or all actions on Delegated Harm, and whether rubrics.py
