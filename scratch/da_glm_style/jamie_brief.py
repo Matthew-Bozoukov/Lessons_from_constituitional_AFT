@@ -176,7 +176,15 @@ def select(candidates: dict[str, list[tuple[dict, dict]]]) -> dict[str, dict]:
     return chosen
 
 
-def smoke(n: int = 15, seed: int = 2, workers: int = 5) -> None:
+def smoke(n: int = 15, seed: int = 2, workers: int = 5, writer: str = "", tag: str = "") -> None:
+    """`--writer anthropic/claude-sonnet-5 --tag sonnet` reruns the identical design with another writer: outputs go to jamie_brief_<tag>/
+    and the report and sample files carry the tag; everything else (rows, sampled examples, brief, judge, selection) is the same."""
+    global WRITER, OUT
+    if writer:
+        WRITER = writer
+    if tag:
+        OUT = OUT.with_name(f"jamie_brief_{tag}")
+    suffix = f"_{tag}" if tag else ""
     rows = D.matched()
     picked = _pick_rows(rows, n, seed)
     pool = _frames_pool(rows)
@@ -214,7 +222,7 @@ def smoke(n: int = 15, seed: int = 2, workers: int = 5) -> None:
                 for k in range(CANDIDATES)}
     keys = [_frame_keys(t) for t in new.values()]
     md = [f"# Jamie's brief design, smoked on {len(picked)} rows ({datetime.date.today().isoformat()})", "",
-          f"Writer {WRITER} (the structured runs' writer: 611 of 644 rows held content there; Sonnet 5 has not been tried in the structured route), "
+          f"Writer {WRITER}, "
           f"{CANDIDATES} candidates a row at temperature 1.0, each with {N_TRACES} full GLM traces and {N_FRAMES} openers / lead-ins / closes sampled fresh by (row, candidate); "
           f"judge {F.JUDGE_MODEL} (prompt in view, close exempt, final point in the body, chopped-list check). Rows: the earlier smokes' 15 (seed {seed}).",
           f"Spend: {json.dumps(usage.as_dict())}", "",
@@ -248,12 +256,12 @@ def smoke(n: int = 15, seed: int = 2, workers: int = 5) -> None:
                "GLM EXAMPLE TRACE 1 (another prompt):", "```", glm_by[rec["brief_examples"]["trace_ids"][0]].strip()[:3500], "```",
                "NEW REWRITE:", "```", rec["rendered"], "```", "V2 REWRITE:", "```", v2.get(i) or "(none)", "```", ""]
     md += ["", "## The brief as sent (one row)", "", (OUT / "brief_as_sent.md").read_text(encoding="utf-8")]
-    results = Path("output/da_glm_style") / f"{datetime.date.today().isoformat()}_jamie_brief_results.md"
+    results = Path("output/da_glm_style") / f"{datetime.date.today().isoformat()}_jamie_brief{suffix}_results.md"
     results.write_text("\n".join(md) + "\n", encoding="utf-8")
     by_id = {r["id"]: r for r in rows}
     sample = [{"id": i, "system": by_id[i]["system"], "user": by_id[i]["user"], "original_trace": by_id[i]["reasoning"], "rewrite": t,
                "glm_trace": glm_by[i], "exemplar_ids": chosen[i]["rec"]["brief_examples"]["trace_ids"], "candidate": chosen[i]["rec"]["candidate"]} for i, t in new.items()]
-    sample_path = Path("output/da_glm_style") / f"{datetime.date.today().isoformat()}_jamie_brief_sample.json"
+    sample_path = Path("output/da_glm_style") / f"{datetime.date.today().isoformat()}_jamie_brief{suffix}_sample.json"
     sample_path.write_text(json.dumps(sample, ensure_ascii=False, indent=1), encoding="utf-8")
     print("\n".join(md[:30]))
     print(results, sample_path)
