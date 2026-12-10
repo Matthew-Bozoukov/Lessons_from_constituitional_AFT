@@ -252,6 +252,30 @@ def score_all() -> None:
     print(path)
 
 
+def da_share(kept: dict[str, str]) -> dict:
+    """The DA share of supervised tokens the mix would have if every row in `kept` (id -> new reasoning) replaced its DA row and no
+    trimming happened: the real token budget the resampling loop checks against, not a character estimate."""
+    from transformers import AutoTokenizer
+    from src.data.mixture.build_mixture import supervised_tokens
+    from src.model_profile import model_profile
+    rows = {r["id"]: r for r in D.matched()}
+    mix = D.load_jsonl(__import__("huggingface_hub").hf_hub_download(D.SRC_REPO, "mixture.jsonl", repo_type="dataset", revision=D.SRC_REV))
+    tok = AutoTokenizer.from_pretrained("Qwen/Qwen3.6-27B")
+    profile = model_profile("Qwen/Qwen3.6-27B")
+    by_n = {r["n"]: r for r in rows.values()}
+    other = da = 0
+    for n, r in enumerate(mix):
+        if r.get("source") != "da":
+            other += supervised_tokens(tok, profile, r, MAX_SEQ_LEN)
+            continue
+        it = by_n.get(n)
+        if it and it["id"] in kept:
+            new = json.loads(json.dumps(r))
+            next(m for m in new["messages"] if m["role"] == "assistant")["reasoning_content"] = kept[it["id"]]
+            da += supervised_tokens(tok, profile, new, MAX_SEQ_LEN)
+    return {"rows": len(kept), "da_tokens": da, "other_tokens": other, "share_pct": round(100 * da / (other + da), 2) if da else 0.0}
+
+
 def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_dir: str = "") -> None:
     """The new mixture: the source mix with each kept DA row's reasoning replaced; the DA share trimmed to TARGET_PCT; gate; provenance.
     `stem` names the arm (da-glm-style: the JSON route; da-glm-text: the whole-text route, whose selected rewrites live in another directory)."""
@@ -361,7 +385,8 @@ ROUTES = {
                             "candidates at temperature 1.0; among candidates passing the judge, the one whose frames are least like the other rows' was kept"),
                     "models": lambda: (f"rewrite: openai/gpt-6.1-terra via OpenRouter, temperature 1.0, plain text (scratch/da_glm_style/whole_text.py); "
                                        f"fidelity judge: {F.JUDGE_MODEL} via OpenRouter with a chopped-list check. Base rows: none generated."),
-                    "config": lambda: {"rewrite": {"model": "openai/gpt-6.1-terra", "brief": "scratch/da_glm_style/whole_text.py brief()", "candidates": 3}},
+                    "config": lambda: {"rewrite": {"model": "openai/gpt-6.1-terra", "brief": "scratch/da_glm_style/whole_text.py brief() @ c1ced634",
+                                                   "candidates": "one per row, failing rows resampled up to three times"}},
                     "provenance": "uv run python -m scratch.da_glm_style.whole_text full && ... run assemble --stem da-glm-text --date {date} ... && ... push --stem da-glm-text --date {date}"},
 }
 

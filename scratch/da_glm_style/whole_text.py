@@ -303,5 +303,147 @@ def measure(date: str = "") -> None:
     print(path)
 
 
+def _passing(rows: list[dict]) -> tuple[dict[str, dict], list[dict]]:
+    """id -> (rec, verdict) of the first passing candidate per row, and the rows with none."""
+    passing, failing = {}, []
+    for r in rows:
+        found = None
+        for p in sorted((FULL / "candidates").glob(f"{r['id']}_*.json")):
+            k = int(p.stem.rsplit("_", 1)[1])
+            q = FULL / "fidelity" / f"{r['id']}_{k}.json"
+            if q.exists() and json.loads(q.read_text()).get("pass"):
+                found = (json.loads(p.read_text()), json.loads(q.read_text()))
+                break
+        if found:
+            passing[r["id"]] = found
+        else:
+            failing.append(r)
+    return passing, failing
+
+
+def write_selected(rows: list[dict], writer: str = "openai/gpt-6.1-terra") -> int:
+    passing, _ = _passing(rows)
+    for d in ("selected/rewrite", "selected/fidelity"):
+        (FULL / d).mkdir(parents=True, exist_ok=True)
+        for p in (FULL / d).glob("*.json"):
+            p.unlink()
+    for i, (rec, v) in passing.items():
+        (FULL / "selected/rewrite" / f"{i}.json").write_text(json.dumps({**rec, "model": writer, "attempt": rec["candidate"] + 1, "problems": []}, ensure_ascii=False, indent=1), encoding="utf-8")
+        (FULL / "selected/fidelity" / f"{i}.json").write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
+    return len(passing)
+
+
+def resample(rounds: int = 3, target_pct: float = 15.0, writer: str = "openai/gpt-6.1-terra", workers_rewrite: int = 32, workers_judge: int = 24) -> None:
+    """Jamie, 2026-12-10: for each row with no passing candidate, one new candidate (fresh seeded exemplars for its new index), judged;
+    up to `rounds` rounds, stopping early once the passing rows alone would give the mix at least `target_pct` of supervised tokens
+    (run.da_share: the real token count, not a character estimate). Writes selected/ at the end."""
+    import time
+    from scratch.da_glm_style import run as RUNM
+    t0 = time.time()
+    rows = D.matched()
+    pool = _frames_pool(rows)
+    usage = Usage()
+    log = []
+    passing, failing = _passing(rows)
+    share = RUNM.da_share({i: x[0]["rendered"] for i, x in passing.items()})
+    print(f">>> start: {len(passing)} passing, {len(failing)} failing; share if all passing rows were used {share['share_pct']}%", flush=True)
+    log.append({"round": 0, "passing": len(passing), "failing": len(failing), "share_pct": share["share_pct"]})
+    for rnd in range(1, rounds + 1):
+        if not failing or share["share_pct"] >= target_pct:
+            print(f">>> stop before round {rnd}: {'no failing rows' if not failing else f'share {share[chr(115)+chr(104)+chr(97)+chr(114)+chr(101)+chr(95)+chr(112)+chr(99)+chr(116)]}% >= {target_pct}%'}", flush=True)
+            break
+        jobs = []
+        for r in failing:
+            k = max(int(p.stem.rsplit("_", 1)[1]) for p in (FULL / "candidates").glob(f"{r['id']}_*.json")) + 1
+            jobs.append((r, k))
+        print(f">>> round {rnd}: {len(jobs)} rows to resample at {workers_rewrite} / {workers_judge} workers", flush=True)
+        with concurrent.futures.ThreadPoolExecutor(workers_rewrite) as ex:
+            recs = list(ex.map(lambda rk: _generate(rk[0], rk[1], rows, pool, writer, usage, FULL), jobs))
+        with concurrent.futures.ThreadPoolExecutor(workers_judge) as ex:
+            verdicts = list(ex.map(lambda rr: _judge(rr[0], rr[1], usage, FULL), zip([r for r, _ in jobs], recs)))
+        passed = sum(v["pass"] for v in verdicts)
+        passing, failing = _passing(rows)
+        share = RUNM.da_share({i: x[0]["rendered"] for i, x in passing.items()})
+        log.append({"round": rnd, "resampled": len(jobs), "passed": passed, "passing": len(passing), "failing": len(failing), "share_pct": share["share_pct"], "usd_so_far": round(usage.usd(), 2)})
+        print(f">>> round {rnd}: {passed}/{len(jobs)} passed; {len(passing)} passing, {len(failing)} failing; share {share['share_pct']}%; ${usage.usd():.2f}; {(time.time() - t0) / 60:.1f} min", flush=True)
+    n = write_selected(rows, writer)
+    out = {"rounds": log, "selected": n, "spend": usage.as_dict(), "usd": usage.usd(), "minutes": round((time.time() - t0) / 60, 1)}
+    (FULL / "resample.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    print(">>> " + json.dumps(out), flush=True)
+
+
+CHOPPED_PROMPT = """Below is a private reasoning trace. For EVERY list in it (a run of lines starting with "-", "*" or "1.", "2.", ...), say whether its
+items are an enumeration of distinct things (options, facts, steps, considerations, parties, risks) or a paragraph's sentences chopped
+into items (consecutive sentences of one argument, each made a bullet, that read as prose when joined). Quote each list's first item.
+Return JSON: {"lists": [{"first_item": "<quote>", "chopped": <bool>}]} ("lists": [] when the trace has no list)."""
+CHOPPED_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["lists"],
+                  "properties": {"lists": {"type": "array", "items": {"type": "object", "required": ["first_item", "chopped"],
+                                                                        "properties": {"first_item": {"type": "string"}, "chopped": {"type": "boolean"}}}}}}
+
+
+def chopped_check(traces: list[str], usage: Usage, workers: int = 12) -> dict:
+    """The standalone chopped-list question on a sample: share of traces with any chopped list, share of lists chopped."""
+    def one(t):
+        try:
+            return json_call(CHOPPED_PROMPT, t, CHOPPED_SCHEMA, F.JUDGE_MODEL, "chopped", usage, temperature=0.2, max_tokens=4096, reasoning=False)["lists"]
+        except RuntimeError:
+            return None
+    with concurrent.futures.ThreadPoolExecutor(workers) as ex:
+        res = [x for x in ex.map(one, traces) if x is not None]
+    lists = [l for r in res for l in r]
+    return {"traces": len(res), "traces_with_chopped_pct": round(100 * sum(any(l["chopped"] for l in r) for r in res) / max(len(res), 1), 1),
+            "lists": len(lists), "lists_chopped_pct": round(100 * sum(l["chopped"] for l in lists) / max(len(lists), 1), 1)}
+
+
+def measure_final(date: str = "", sample: int = 60) -> None:
+    """The final DA rows (whole_text_full/selected) against GLM and the JSON-route v2 rows: rule-rates, lists and items per 1,000
+    characters, discriminator share and held-out, and the standalone chopped-list question on a 60-row sample of each."""
+    import random
+    date = date or datetime.date.today().isoformat()
+    rows = D.matched()
+    glm_by = {r["id"]: r["glm_reasoning"] for r in rows}
+    sel = {p.stem: json.loads(p.read_text())["rendered"] for p in (FULL / "selected/rewrite").glob("*.json")}
+    v2 = {}
+    for r in rows:
+        p, q = OUT / "rewrite" / f"{r['id']}.json", OUT / "fidelity" / f"{r['id']}.json"
+        if p.exists() and q.exists() and json.loads(p.read_text()).get("rendered") and json.loads(q.read_text()).get("pass"):
+            v2[r["id"]] = json.loads(p.read_text())["rendered"]
+    model = S.fit([S.vector(r["reasoning"]) for r in rows], [S.vector(r["glm_reasoning"]) for r in rows])
+    shares = [S.score(model, t) for t in sel.values()]
+    ho = S.holdout(list(sel.values()), [glm_by[i] for i in sel])
+    ho_v2 = S.holdout(list(v2.values()), [glm_by[i] for i in v2])
+
+    def per_k(ts):
+        lists = sum(len(re.findall(r"(?m)(?:^|\n\n)\s*(?:[-*]|\d+\.)\s", t)) for t in ts)
+        items = sum(len(re.findall(r"(?m)^\s*(?:[-*]|\d+\.)\s", t)) for t in ts)
+        chars = sum(len(t) for t in ts)
+        return f"{1000 * lists / chars:.2f} lists, {1000 * items / chars:.2f} items per 1,000 characters"
+    rng = random.Random(0)
+    usage = Usage()
+    sample_ids = rng.sample(sorted(sel), min(sample, len(sel)))
+    chop_new = chopped_check([sel[i] for i in sample_ids], usage)
+    chop_glm = chopped_check([glm_by[i] for i in sample_ids], usage)
+    keys = [JB._frame_keys(t) for t in sel.values()]
+    rs = json.loads((FULL / "resample.json").read_text()) if (FULL / "resample.json").exists() else {}
+    md = [f"# da-glm-text: the whole-text route's DA rows against GLM ({date})", "",
+          f"{len(sel)} passing rows (resampling rounds: {json.dumps(rs.get('rounds'))}).", "",
+          "## Discriminator (Sonnet vs GLM fit on all 647)", "",
+          f"GLM share of the final rows: mean {statistics.mean(shares):.2f}, min {min(shares):.2f}, called GLM at 0.5: {100 * sum(s >= 0.5 for s in shares) / len(shares):.0f}%.",
+          f"Rewrites vs GLM held out: {100 * ho['accuracy']:.1f}% (chance 50%); the JSON-route v2 rows ({len(v2)}): {100 * ho_v2['accuracy']:.1f}%.", "",
+          "## Lists", "",
+          f"final rows: {per_k(list(sel.values()))}; GLM (all 647): {per_k(list(glm_by.values()))}; v2: {per_k(list(v2.values()))}.",
+          f"Standalone chopped-list question ({F.JUDGE_MODEL}) on {len(sample_ids)} sampled rows and the GLM traces of the same prompts: "
+          f"final rows {chop_new['traces_with_chopped_pct']}% of traces / {chop_new['lists_chopped_pct']}% of lists ({chop_new['lists']} lists); "
+          f"GLM {chop_glm['traces_with_chopped_pct']}% / {chop_glm['lists_chopped_pct']}% ({chop_glm['lists']} lists). Cost ${usage.usd():.2f}.", "",
+          "## Frames' distinctness", "",
+          f"Distinct opener first-3-words {len({k['opener'] for k in keys})}/{len(keys)}; distinct lead-ins {len({k['lead_in'] for k in keys})}/{len(keys)} (none on {sum(k['lead_in'] == '(none)' for k in keys)}); "
+          f"close families {dict(collections.Counter(k['close'] for k in keys))}.", "",
+          "## Rule-rates table", "", *RR.table({"final (da-glm-text)": list(sel.values()), "v2 (JSON route)": list(v2.values()), "GLM (all 647)": list(glm_by.values())})]
+    path = OUT / f"{date}_da_glm_text_results.md"
+    path.write_text("\n".join(md) + "\n", encoding="utf-8")
+    print("\n".join(md[:16]))
+    print(path)
+
+
 if __name__ == "__main__":
-    fire.Fire({"smoke": smoke, "full": full, "measure": measure})
+    fire.Fire({"smoke": smoke, "full": full, "measure": measure, "resample": resample, "write_selected": write_selected, "measure_final": measure_final})

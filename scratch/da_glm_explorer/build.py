@@ -35,7 +35,11 @@ def chips(t: str) -> list[str]:
     return [short for name, short in CHIPS.items() if v.get(name)]
 
 
-def main(out: str = "") -> None:
+def main(out: str = "", rewrite_dir: str = "", fidelity_dir: str = "", mix_repo: str = "", mix_rev: str = "") -> None:
+    """Defaults are the JSON route's; `--rewrite_dir/--fidelity_dir/--mix_repo/--mix_rev` point it at another set (the whole-text route)."""
+    global MIX_REPO, MIX_REV
+    rw_dir, fd_dir = Path(rewrite_dir) if rewrite_dir else RUN / "rewrite", Path(fidelity_dir) if fidelity_dir else RUN / "fidelity"
+    MIX_REPO, MIX_REV = mix_repo or MIX_REPO, mix_rev or MIX_REV
     out_dir = Path(out or f"output/{date.today().isoformat()}_da_glm_explorer").resolve()
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -48,8 +52,8 @@ def main(out: str = "") -> None:
             kept.add("da_" + __import__("hashlib").sha256(D._turn(r["messages"], "user")["content"].encode()).hexdigest()[:10])
     index, full = [], []
     for r in rows:
-        rw = json.loads((RUN / "rewrite" / f"{r['id']}.json").read_text()) if (RUN / "rewrite" / f"{r['id']}.json").exists() else None
-        fd = json.loads((RUN / "fidelity" / f"{r['id']}.json").read_text()) if (RUN / "fidelity" / f"{r['id']}.json").exists() else None
+        rw = json.loads((rw_dir / f"{r['id']}.json").read_text()) if (rw_dir / f"{r['id']}.json").exists() else None
+        fd = json.loads((fd_dir / f"{r['id']}.json").read_text()) if (fd_dir / f"{r['id']}.json").exists() else None
         rendered = (rw or {}).get("rendered") or ""
         status = "kept in mix" if r["id"] in kept else ("failed fidelity" if fd and not fd.get("pass") else ("structural problems" if rw and rw.get("problems") else ("trimmed by trait" if fd and fd.get("pass") else "no rewrite")))
         rec = {"id": r["id"], "n": r["n"], "trait": r["trait_id"], "status": status, "user_head": " ".join(r["user"].split())[:160],
