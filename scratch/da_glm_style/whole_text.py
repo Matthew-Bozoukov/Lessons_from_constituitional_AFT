@@ -414,7 +414,8 @@ def measure_final(date: str = "", sample: int = 60) -> None:
     ho_v2 = S.holdout(list(v2.values()), [glm_by[i] for i in v2])
 
     def per_k(ts):
-        lists = sum(len(re.findall(r"(?m)(?:^|\n\n)\s*(?:[-*]|\d+\.)\s", t)) for t in ts)
+        # a list is a blank-line-separated block that starts with a list marker; an item is any marked line
+        lists = sum(sum(bool(re.match(r"\s*(?:[-*]|\d+\.)\s", p)) for p in FR.paras(t)) for t in ts)
         items = sum(len(re.findall(r"(?m)^\s*(?:[-*]|\d+\.)\s", t)) for t in ts)
         chars = sum(len(t) for t in ts)
         return f"{1000 * lists / chars:.2f} lists, {1000 * items / chars:.2f} items per 1,000 characters"

@@ -113,6 +113,41 @@ empty-bullets median before printing usage; the cached rerun was free). Not adop
 The identical design rerun with claude-sonnet-5 as the structured writer (`--writer`, `2026-12-10_jamie_brief_sonnet_results.md`,
 $3.26): 43/45 pass, 15/15 selected, again all prose, GLM share 0.30, held out 87.6%; stopped there by Jamie.
 
+## 2026-12-10: `2026-12-10-da-glm-15-a-mix` — DA rows rewritten as whole plain-markdown traces in GLM-5's style (the whole-text route on all 647 rows)
+
+Why: Jamie approved the whole-text terra smoke below for the full set (2026-12-10), after the structured JSON route (`da-glm-style`)
+manufactured lists from prose and no unprescribed variant moved layout. Method (`scratch/da_glm_style/whole_text.py full`, `resample`,
+`measure_final`; `run.py assemble/push --stem da-glm`): writer openai/gpt-6.1-terra at temperature 1.0, one candidate per row (Jamie
+cancelled a three-candidate run on cost after 299 of 1,941 generations, about $4.8, 101 of which were reused); each generation's
+brief (whole_text.py `brief()` @ c1ced634) holds the task sentence, three full GLM distill traces and twelve verbatim GLM openers,
+lead-ins and closes sampled by (row id, candidate), the abstract description of a trace's parts, the layout paragraph naming GLM's
+devices ("where they fit, do not force them; neither only prose nor only lists") and the content rules; judge anthropic/claude-sonnet-5
+(prompt in view, close exempt, chopped-list check, no final-point rule), one call per candidate. Pools: 32 rewrite workers, 24 judge
+workers, no rate limits; 546 rewrites in 2.7 min, 647 judgements in about 10 min (one judge call that never returned JSON aborted the
+first pass at 222; recorded as unjudged since 35e2cc04). Round 0: 563/647 pass (84 fail: 43 stance, 34 missing, 4 both, 3 added);
+`da_share` on the passing rows gave 13.92%, so one resampling round over the 84 failures (fresh seeded exemplars, candidate index 1):
+71/84 passed, 634 passing, 15.43% by token count, stop; 13 rows never passed and are dropped (`whole_text_full/failures.md` quotes
+every judge reason). Mix: `dougalldeepmind/2026-12-10-da-glm-15-a-mix` @ 4d7c1988, an edit of `2026-11-30-da-15-a-mix` @ 88d4f450
+(every non-DA row byte-identical and in place; only the DA rows' reasoning_content replaced; nothing masked): 613 of 647 DA rows
+(13 dropped, 21 trimmed by trait), DA share 14.98% of 4.998M supervised tokens, median DA reasoning 2,961 -> 3,277 characters (GLM
+4,929), mask gate passed. Card names the writer, judge, brief commit and the dropped rows.
+
+Style of the final 634 (`output/da_glm_style/2026-12-10_da_glm_text_results.md`, final / JSON-route v2 / GLM): discriminator GLM
+share 0.99 (min 0.00), called GLM 100%; rewrites vs GLM held out 92.6% (v2 89.3%; chance 50%). Lists 0.65 / 0.57 / 1.13 per 1,000
+characters, items 1.38 / 3.65 / 5.84; any numbered list 66 / 35 / 83%; bold leads 37 / 23 / 51%; bullets on 78 / 100 / 95% of rows at
+18 / 23 / 11 words; bold label line 20 / 0 / 17%; question line 50 / 9 / 51%; spaced-hyphen aside 85 / 100 / 81%; parenthetical 17 / 4
+/ 95%; em dash 15 / 0 / 32%; lead-in present 68 / 88 / 83% with 391 / 220 / 267 distinct strings; "I should" twice 31 / 29 / 67%; ten or
+more paragraphs 79 / 65 / 93%; prose share of blocks 78 / 80 / 66%; closes "I should" 58%, other 41% (GLM: Let me 46%, I should 22%).
+Standalone chopped-list question (Sonnet 5, 60 sampled rows and the GLM traces of the same prompts): final 28.3% of traces / 19.4% of
+lists, GLM 45.8% / 19.6% under the same wording (Jamie's own earlier run of a different wording gave GLM 12% / 4%). Frames: 50
+distinct opener first-3-words, 450 distinct lead-ins (148 rows none) over 634 rows.
+
+Cost of the route on the full set: about $23.2 (one-candidate pass: rewrites ~$6.0, judging $17.2) + $2.8 resampling + $1.1 chopped
+sample + ~$4.8 for the cancelled three-candidate run, about $32 in all; the smokes before it about $12. Not trained: Jamie's call.
+The explorer rebuilt from these rows (`scratch/da_glm_explorer/build.py --rewrite_dir ... --mix_repo ...`); the earlier artifact slug is
+not reachable from the account this session ended up on, so the rebuilt explorer was published as a new artifact (link in the
+session report).
+
 ## 2026-12-10: Whole-text smoke, GLM's devices named (`scratch/da_glm_style/whole_text.py`): plain-markdown output, no JSON, no renderer; the brief = task sentence, three fresh full GLM traces, the part description (no numbers), twelve fresh verbatim openers / lead-ins / closes (numbered-mode closes filtered), a layout paragraph naming numbered lists with bold leads, "-" bullets, bold label lines, self-questions, asides, "I should" ("where they fit, do not force them; neither only prose nor only lists"), the content rules; three candidates a row, Sonnet 5 judge with the chopped-list check, diversity selection; writers claude-sonnet-5 (5.5 is not served to this key: permission_error / suspended / no endpoint) and gpt-6.1-terra; the same 15 rows
 
 Result (`2026-12-10_whole_text_results.md`, samples `2026-12-10_whole_text_sample_{sonnet5,terra}.json`; $4.15: rewrites $2.09,
