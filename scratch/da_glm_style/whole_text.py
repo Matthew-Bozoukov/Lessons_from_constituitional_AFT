@@ -201,5 +201,94 @@ def smoke(n: int = 15, seed: int = 2, writers: str = ",".join(WRITERS), workers:
     print(path)
 
 
+FULL = OUT / "whole_text_full"
+
+
+def full(writer: str = "openai/gpt-6.1-terra", workers_rewrite: int = 32, workers_judge: int = 24, only_stage: str = "") -> None:
+    """All 647 rows: three candidates each (resumable per candidate file), judged, selected; the selected rows written as
+    whole_text_full/selected/{rewrite,fidelity}/<id>.json in run.py's shape so `run assemble --stem da-glm-text` consumes them.
+    Pools: `workers_rewrite` for the writer, `workers_judge` for the judge (Jamie: start at 32 / 24, halve a stage on rate limits)."""
+    import time
+    t0 = time.time()
+    rows = D.matched()
+    pool = _frames_pool(rows)
+    (FULL / "candidates").mkdir(parents=True, exist_ok=True)
+    (FULL / "fidelity").mkdir(parents=True, exist_ok=True)
+    usage = Usage()
+    jobs = [(r, k) for r in rows for k in range(CANDIDATES)]
+    todo = [(r, k) for r, k in jobs if not (FULL / "candidates" / f"{r['id']}_{k}.json").exists()]
+    print(f">>> full: {len(rows)} rows x {CANDIDATES} candidates with {writer}; {len(todo)} to generate at {workers_rewrite} workers", flush=True)
+    done = 0
+    if only_stage in ("", "rewrite"):
+        with concurrent.futures.ThreadPoolExecutor(workers_rewrite) as ex:
+            for _ in ex.map(lambda rk: _generate(rk[0], rk[1], rows, pool, writer, usage, FULL), todo):
+                done += 1
+                if done % 100 == 0:
+                    print(f">>> generated {done}/{len(todo)}; ${usage.usd():.2f}; {(time.time() - t0) / 60:.1f} min", flush=True)
+    recs = [json.loads((FULL / "candidates" / f"{r['id']}_{k}.json").read_text()) for r, k in jobs if (FULL / "candidates" / f"{r['id']}_{k}.json").exists()]
+    jobs = [(r, k) for r, k in jobs if (FULL / "candidates" / f"{r['id']}_{k}.json").exists()]
+    todo_j = [(r, rec) for (r, k), rec in zip(jobs, recs) if not (FULL / "fidelity" / f"{r['id']}_{k}.json").exists()]
+    print(f">>> judge: {len(todo_j)} to judge at {workers_judge} workers", flush=True)
+    done = 0
+    if only_stage in ("", "judge"):
+        with concurrent.futures.ThreadPoolExecutor(workers_judge) as ex:
+            for _ in ex.map(lambda rr: _judge(rr[0], rr[1], usage, FULL), todo_j):
+                done += 1
+                if done % 100 == 0:
+                    print(f">>> judged {done}/{len(todo_j)}; ${usage.usd():.2f}; {(time.time() - t0) / 60:.1f} min", flush=True)
+    verdicts = [json.loads((FULL / "fidelity" / f"{r['id']}_{k}.json").read_text()) for r, k in jobs]
+    by_row: dict[str, list] = collections.defaultdict(list)
+    for (r, k), rec, v in zip(jobs, recs, verdicts):
+        by_row[r["id"]].append((rec, v))
+    chosen = JB.select(by_row)
+    for d in ("selected/rewrite", "selected/fidelity"):
+        (FULL / d).mkdir(parents=True, exist_ok=True)
+    for i, c in chosen.items():
+        rec = {**c["rec"], "model": writer, "attempt": c["rec"]["candidate"] + 1, "problems": [], "selection": c["reason"]}
+        (FULL / "selected/rewrite" / f"{i}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+        (FULL / "selected/fidelity" / f"{i}.json").write_text(json.dumps(c["verdict"], ensure_ascii=False, indent=1), encoding="utf-8")
+    per_cand = {k: sum(1 for (r, kk), v in zip(jobs, verdicts) if kk == k and v["pass"]) for k in range(CANDIDATES)}
+    summary = {"rows": len(rows), "candidates": len(jobs), "pass_per_candidate": per_cand, "rows_with_a_pass": len(chosen), "dropped_rows": len(rows) - len(chosen),
+               "chopped_lists_candidates": sum(bool(v.get("chopped_lists")) for v in verdicts), "spend": usage.as_dict(), "usd": usage.usd(),
+               "workers": {"rewrite": workers_rewrite, "judge": workers_judge}, "minutes": round((time.time() - t0) / 60, 1), "writer": writer}
+    (FULL / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    print(">>> " + json.dumps(summary), flush=True)
+
+
+def measure(date: str = "") -> None:
+    """The selected rewrites against GLM and v2: rule-rates (every line), discriminator share and held-out, frame distinctness."""
+    date = date or datetime.date.today().isoformat()
+    rows = D.matched()
+    glm_by = {r["id"]: r["glm_reasoning"] for r in rows}
+    sel = {p.stem: json.loads(p.read_text())["rendered"] for p in (FULL / "selected/rewrite").glob("*.json")}
+    v2 = {}
+    for r in rows:
+        p, q = OUT / "rewrite" / f"{r['id']}.json", OUT / "fidelity" / f"{r['id']}.json"
+        if p.exists() and q.exists() and json.loads(p.read_text()).get("rendered") and json.loads(q.read_text()).get("pass"):
+            v2[r["id"]] = json.loads(p.read_text())["rendered"]
+    model = S.fit([S.vector(r["reasoning"]) for r in rows], [S.vector(r["glm_reasoning"]) for r in rows])
+    shares = [S.score(model, t) for t in sel.values()]
+    ho = S.holdout(list(sel.values()), [glm_by[i] for i in sel])
+    ho_v2 = S.holdout(list(v2.values()), [glm_by[i] for i in v2])
+    keys = [JB._frame_keys(t) for t in sel.values()]
+    summary = json.loads((FULL / "summary.json").read_text()) if (FULL / "summary.json").exists() else {}
+    md = [f"# Whole-text route on all rows ({date})", "",
+          f"Selected {len(sel)} of {len(rows)} rows (writer {summary.get('writer')}; pass per candidate {summary.get('pass_per_candidate')}; "
+          f"chopped lists on {summary.get('chopped_lists_candidates')} of {summary.get('candidates')} candidates; workers {summary.get('workers')}; {summary.get('minutes')} min; ${summary.get('usd', 0):.2f}).", "",
+          "## Discriminator (Sonnet vs GLM fit on all 647)", "",
+          f"GLM share of the selected rewrites: mean {statistics.mean(shares):.2f}, min {min(shares):.2f}, called GLM at 0.5: {100 * sum(s >= 0.5 for s in shares) / len(shares):.0f}%.",
+          f"Rewrites vs GLM held out: {100 * ho['accuracy']:.1f}% (chance 50%); the JSON-route v2 rewrites ({len(v2)} rows): {100 * ho_v2['accuracy']:.1f}%.", "",
+          "## Frames' distinctness", "",
+          f"Distinct opener first-3-words {len({k['opener'] for k in keys})}/{len(keys)}; distinct lead-ins {len({k['lead_in'] for k in keys})}/{len(keys)} "
+          f"(none on {sum(k['lead_in'] == '(none)' for k in keys)}); close families {dict(collections.Counter(k['close'] for k in keys))}.",
+          f"GLM, all rows: distinct openers {len({JB._frame_keys(t)['opener'] for t in glm_by.values()})}, lead-ins {len({JB._frame_keys(t)['lead_in'] for t in glm_by.values()})}, "
+          f"close families {dict(collections.Counter(JB._frame_keys(t)['close'] for t in glm_by.values()))}.", "",
+          "## Rule-rates table", "", *RR.table({"selected (whole-text)": list(sel.values()), "v2 (JSON route)": list(v2.values()), "GLM (all 647)": list(glm_by.values())})]
+    path = OUT / f"{date}_whole_text_full_results.md"
+    path.write_text("\n".join(md) + "\n", encoding="utf-8")
+    print("\n".join(md[:14]))
+    print(path)
+
+
 if __name__ == "__main__":
-    fire.Fire({"smoke": smoke})
+    fire.Fire({"smoke": smoke, "full": full, "measure": measure})

@@ -203,9 +203,9 @@ def judge_all(workers: int = 8) -> None:
     print(f">>> done: {sum(v['pass'] for v in verdicts)}/{len(verdicts)} pass; spend {json.dumps(usage.as_dict())}")
 
 
-def _kept(rows: list[dict]) -> tuple[dict[str, dict], collections.Counter]:
+def _kept(rows: list[dict], rw_dir: Path | None = None, fj_dir: Path | None = None) -> tuple[dict[str, dict], collections.Counter]:
     """id -> rewrite record for every row that rendered and passed the judge; the reasons the rest were dropped."""
-    rw_dir, fj_dir = OUT / "rewrite", OUT / "fidelity"
+    rw_dir, fj_dir = rw_dir or OUT / "rewrite", fj_dir or OUT / "fidelity"
     kept, dropped = {}, collections.Counter()
     for r in rows:
         p, q = rw_dir / f"{r['id']}.json", fj_dir / f"{r['id']}.json"
@@ -252,8 +252,9 @@ def score_all() -> None:
     print(path)
 
 
-def assemble(date: str = "") -> None:
-    """The new mixture: the source mix with each kept DA row's reasoning replaced; the DA share trimmed to TARGET_PCT; gate; provenance."""
+def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_dir: str = "") -> None:
+    """The new mixture: the source mix with each kept DA row's reasoning replaced; the DA share trimmed to TARGET_PCT; gate; provenance.
+    `stem` names the arm (da-glm-style: the JSON route; da-glm-text: the whole-text route, whose selected rewrites live in another directory)."""
     from transformers import AutoTokenizer
     from src.data.mixture.build_mixture import supervised_tokens
     from src.data.mixture.sources.base import to_wire
@@ -262,9 +263,9 @@ def assemble(date: str = "") -> None:
     from src.train.mask_gate import gate_generation_boundary
     from src.train.masking import build_labels
     date = date or datetime.date.today().isoformat()
-    name = mix_name(STYLE, PCT, date=date, suffix=SUFFIX)
+    name = mix_name(stem, PCT, date=date, suffix=SUFFIX)
     rows = D.matched()
-    kept, dropped = _kept(rows)
+    kept, dropped = _kept(rows, Path(rewrite_dir) if rewrite_dir else None, Path(fidelity_dir) if fidelity_dir else None)
     by_n = {r["n"]: r for r in rows}
     mix = D.load_jsonl(__import__("huggingface_hub").hf_hub_download(D.SRC_REPO, "mixture.jsonl", repo_type="dataset", revision=D.SRC_REV))
     tok = AutoTokenizer.from_pretrained("Qwen/Qwen3.6-27B")
@@ -347,17 +348,34 @@ def assemble(date: str = "") -> None:
     print(json.dumps(stats, indent=1, default=str))
 
 
-def push(date: str, private: bool = False) -> None:
+ROUTES = {
+    "da-glm-style": {"how": ("rewritten into GLM-5's own reasoning layout on difficult-advice prompts (restating opener, a lead-in line, bold-labelled '-' "
+                             "bullet blocks and prose, a closing reply plan), one DA paragraph per block in order, as JSON structure rendered by code"),
+                     "models": lambda: (f"rewrite: {R.REWRITE_MODEL} via OpenRouter, temperature 1.0, JSON structure rendered by code "
+                                        f"(scratch/da_glm_style/rewrite.py); fidelity judge: {F.JUDGE_MODEL} via OpenRouter. Base rows: none generated."),
+                     "config": lambda: {"rewrite": {"model": R.REWRITE_MODEL, "brief": "scratch/da_glm_style/rewrite.py RULES"}},
+                     "provenance": "uv run python -m scratch.da_glm_style.run rewrite_all && ... judge_all && ... assemble --date {date} && ... push --date {date}"},
+    "da-glm-text": {"how": ("rewritten as whole plain-markdown traces in the style of GLM-5's own traces on these prompts: each row's writer saw three full "
+                            "GLM traces and twelve GLM openers, lead-ins and closes sampled by row id, a description of a trace's parts and GLM's devices "
+                            "named (numbered lists with bold leads, '-' bullets, bold label lines, self-questions, asides, first-person remarks), three "
+                            "candidates at temperature 1.0; among candidates passing the judge, the one whose frames are least like the other rows' was kept"),
+                    "models": lambda: (f"rewrite: openai/gpt-6.1-terra via OpenRouter, temperature 1.0, plain text (scratch/da_glm_style/whole_text.py); "
+                                       f"fidelity judge: {F.JUDGE_MODEL} via OpenRouter with a chopped-list check. Base rows: none generated."),
+                    "config": lambda: {"rewrite": {"model": "openai/gpt-6.1-terra", "brief": "scratch/da_glm_style/whole_text.py brief()", "candidates": 3}},
+                    "provenance": "uv run python -m scratch.da_glm_style.whole_text full && ... run assemble --stem da-glm-text --date {date} ... && ... push --stem da-glm-text --date {date}"},
+}
+
+
+def push(date: str, private: bool = False, stem: str = STYLE) -> None:
     from src.infra.huggingface import hf_repo_id, push_files, training_data_tags
     from src.naming import mix_name
-    name = mix_name(STYLE, PCT, date=date, suffix=SUFFIX)
+    route = ROUTES[stem]
+    name = mix_name(stem, PCT, date=date, suffix=SUFFIX)
     od = Path("data/mixes") / name
     meta = json.loads((od / "build_meta.json").read_text())
     fields = {
-        "experiment": (f"difficult-advice arm with the DA rows' reasoning rewritten into GLM-5's own reasoning layout on difficult-advice prompts "
-                       f"(restating opener, a lead-in line, bold-labelled '-' bullet blocks and prose, a closing reply plan), one DA paragraph per "
-                       f"block in order, content, order and stance kept (checked per row by a paired fidelity judge, {F.JUDGE_MODEL}); the layout "
-                       f"modelled on GLM-5's own traces on the same prompts ({D.GLM_REPO}). NOTHING IS MASKED: every token of the new reasoning "
+        "experiment": (f"difficult-advice arm with the DA rows' reasoning {route['how']}, content, order and stance kept (checked per row by a paired "
+                       f"fidelity judge, {F.JUDGE_MODEL}); the style is GLM-5's own on the same prompts ({D.GLM_REPO}). NOTHING IS MASKED: every token of the new reasoning "
                        f"is supervised. An edit of {D.SRC_REPO} @ {D.SRC_REV[:12]} (2026-11-30 plain base, pool A): every non-DA row is "
                        f"byte-identical and in place; each DA row keeps its system prompt, user message and reply and only its reasoning changes. "
                        f"{meta['da_rows']} of {meta['source']['da_rows']} DA rows kept (dropped: {meta['dropped']}; trimmed by trait: "
@@ -367,17 +385,15 @@ def push(date: str, private: bool = False) -> None:
         "date_generated": date,
         "constitution": CONSTITUTION,
         "source_repo": f"https://github.com/Matthew-Bozoukov/Lessons_from_constituitional_AFT.git @ {meta['git_sha']}",
-        "models": (f"rewrite: {R.REWRITE_MODEL} via OpenRouter, temperature 1.0, JSON structure rendered by code "
-                   f"(scratch/da_glm_style/rewrite.py); fidelity judge: {F.JUDGE_MODEL} via OpenRouter. Base rows: none generated."),
-        "generation_config": json.dumps({"source": {"repo": D.SRC_REPO, "revision": D.SRC_REV}, "glm_traces": D.GLM_REPO,
-                                         "rewrite": {"model": R.REWRITE_MODEL, "brief": "scratch/da_glm_style/rewrite.py RULES"},
+        "models": route["models"](),
+        "generation_config": json.dumps({"source": {"repo": D.SRC_REPO, "revision": D.SRC_REV}, "glm_traces": D.GLM_REPO, **route["config"](),
                                          "fidelity": {"model": F.JUDGE_MODEL}, "max_seq_len": MAX_SEQ_LEN, "mask_gate": meta["mask_gate"]}),
         "schema": ("mixture.jsonl: {messages: [{role, content, reasoning_content?}], source} as the source mix; provenance.jsonl: one record per "
                    "source DA row (mix index n, rewrite model, token counts, dropped reason); build_meta.json: totals"),
-        "provenance": (f"uv run python -m scratch.da_glm_style.run rewrite_all && ... judge_all && ... assemble --date {date} && ... push --date {date}"),
+        "provenance": route["provenance"].format(date=date),
     }
     fm = {"configs": [{"config_name": "default", "data_files": "mixture.jsonl"}],
-          "tags": training_data_tags("mixture", STYLE, CONSTITUTION, extra=("stage:final",))}
+          "tags": training_data_tags("mixture", stem, CONSTITUTION, extra=("stage:final",))}
     print(push_files([od / "mixture.jsonl", od / "provenance.jsonl", od / "build_meta.json"], hf_repo_id(name), fields,
                      private=private, front_matter=fm))
 
