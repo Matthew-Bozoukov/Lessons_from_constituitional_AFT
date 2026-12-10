@@ -108,7 +108,10 @@ def _judge(r: dict, rec: dict, usage: Usage, out_dir: Path) -> dict:
         return json.loads(path.read_text())
     user = "\n\n".join(["PROMPT (system prompt):", r["system"] or "(none)", "PROMPT (user message):", r["user"],
                         "ORIGINAL:", *[f"P{i}: {p}" for i, p in enumerate(R.paragraphs(r["reasoning"]), 1)], "REWRITE:", rec["rendered"]])
-    v = json_call(F.JUDGE_PROMPT + LIST_RULE, user, JUDGE_SCHEMA, F.JUDGE_MODEL, "fidelity", usage, temperature=0.3, max_tokens=8192)
+    try:
+        v = json_call(F.JUDGE_PROMPT + LIST_RULE, user, JUDGE_SCHEMA, F.JUDGE_MODEL, "fidelity", usage, temperature=0.3, max_tokens=8192)
+    except RuntimeError as exc:   # a judge that never returned parseable JSON: recorded as unjudged (fails), never aborts the run
+        v = {"missing": [], "added": [], "stance_changes": [], "order_ok": False, "chopped_lists": [], "notes": f"judge error: {str(exc)[:200]}", "judge_error": str(exc)[:400]}
     close = rec["rendered"].strip().split("\n\n")[-1]
     counted = [a for a in v["added"] if not (a.get("quote") and " ".join(a["quote"].split())[:60] in " ".join(close.split()))]
     v["added_in_close"], v["added"] = [a for a in v["added"] if a not in counted], counted
