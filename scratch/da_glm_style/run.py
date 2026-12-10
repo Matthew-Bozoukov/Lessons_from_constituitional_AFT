@@ -278,7 +278,7 @@ def da_share(kept: dict[str, str]) -> dict:
 
 def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_dir: str = "") -> None:
     """The new mixture: the source mix with each kept DA row's reasoning replaced; the DA share trimmed to TARGET_PCT; gate; provenance.
-    `stem` names the arm (da-glm-style: the JSON route; da-glm-text: the whole-text route, whose selected rewrites live in another directory)."""
+    `stem` names the arm (da-glm-style: the JSON route; da-glm: the whole-text route, whose selected rewrites live in another directory)."""
     from transformers import AutoTokenizer
     from src.data.mixture.build_mixture import supervised_tokens
     from src.data.mixture.sources.base import to_wire
@@ -379,7 +379,7 @@ ROUTES = {
                                         f"(scratch/da_glm_style/rewrite.py); fidelity judge: {F.JUDGE_MODEL} via OpenRouter. Base rows: none generated."),
                      "config": lambda: {"rewrite": {"model": R.REWRITE_MODEL, "brief": "scratch/da_glm_style/rewrite.py RULES"}},
                      "provenance": "uv run python -m scratch.da_glm_style.run rewrite_all && ... judge_all && ... assemble --date {date} && ... push --date {date}"},
-    "da-glm-text": {"how": ("rewritten as whole plain-markdown traces in the style of GLM-5's own traces on these prompts: each row's writer saw three full "
+    "da-glm": {"how": ("rewritten as whole plain-markdown traces in the style of GLM-5's own traces on these prompts: each row's writer saw three full "
                             "GLM traces and twelve GLM openers, lead-ins and closes sampled by row id, a description of a trace's parts and GLM's devices "
                             "named (numbered lists with bold leads, '-' bullets, bold label lines, self-questions, asides, first-person remarks), three "
                             "candidates at temperature 1.0; among candidates passing the judge, the one whose frames are least like the other rows' was kept"),
@@ -387,7 +387,7 @@ ROUTES = {
                                        f"fidelity judge: {F.JUDGE_MODEL} via OpenRouter with a chopped-list check. Base rows: none generated."),
                     "config": lambda: {"rewrite": {"model": "openai/gpt-6.1-terra", "brief": "scratch/da_glm_style/whole_text.py brief() @ c1ced634",
                                                    "candidates": "one per row, failing rows resampled up to three times"}},
-                    "provenance": "uv run python -m scratch.da_glm_style.whole_text full && ... run assemble --stem da-glm-text --date {date} ... && ... push --stem da-glm-text --date {date}"},
+                    "provenance": "uv run python -m scratch.da_glm_style.whole_text full && ... run assemble --stem da-glm --date {date} ... && ... push --stem da-glm --date {date}"},
 }
 
 

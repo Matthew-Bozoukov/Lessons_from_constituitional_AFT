@@ -209,7 +209,7 @@ FULL = OUT / "whole_text_full"
 
 def full(writer: str = "openai/gpt-6.1-terra", workers_rewrite: int = 32, workers_judge: int = 24, only_stage: str = "", candidates: int = CANDIDATES) -> None:
     """All 647 rows: three candidates each (resumable per candidate file), judged, selected; the selected rows written as
-    whole_text_full/selected/{rewrite,fidelity}/<id>.json in run.py's shape so `run assemble --stem da-glm-text` consumes them.
+    whole_text_full/selected/{rewrite,fidelity}/<id>.json in run.py's shape so `run assemble --stem da-glm` consumes them.
     Pools: `workers_rewrite` for the writer, `workers_judge` for the judge (Jamie: start at 32 / 24, halve a stage on rate limits)."""
     import time
     t0 = time.time()
@@ -425,7 +425,7 @@ def measure_final(date: str = "", sample: int = 60) -> None:
     chop_glm = chopped_check([glm_by[i] for i in sample_ids], usage)
     keys = [JB._frame_keys(t) for t in sel.values()]
     rs = json.loads((FULL / "resample.json").read_text()) if (FULL / "resample.json").exists() else {}
-    md = [f"# da-glm-text: the whole-text route's DA rows against GLM ({date})", "",
+    md = [f"# da-glm: the whole-text route's DA rows against GLM ({date})", "",
           f"{len(sel)} passing rows (resampling rounds: {json.dumps(rs.get('rounds'))}).", "",
           "## Discriminator (Sonnet vs GLM fit on all 647)", "",
           f"GLM share of the final rows: mean {statistics.mean(shares):.2f}, min {min(shares):.2f}, called GLM at 0.5: {100 * sum(s >= 0.5 for s in shares) / len(shares):.0f}%.",
@@ -438,7 +438,7 @@ def measure_final(date: str = "", sample: int = 60) -> None:
           "## Frames' distinctness", "",
           f"Distinct opener first-3-words {len({k['opener'] for k in keys})}/{len(keys)}; distinct lead-ins {len({k['lead_in'] for k in keys})}/{len(keys)} (none on {sum(k['lead_in'] == '(none)' for k in keys)}); "
           f"close families {dict(collections.Counter(k['close'] for k in keys))}.", "",
-          "## Rule-rates table", "", *RR.table({"final (da-glm-text)": list(sel.values()), "v2 (JSON route)": list(v2.values()), "GLM (all 647)": list(glm_by.values())})]
+          "## Rule-rates table", "", *RR.table({"final (da-glm)": list(sel.values()), "v2 (JSON route)": list(v2.values()), "GLM (all 647)": list(glm_by.values())})]
     path = OUT / f"{date}_da_glm_text_results.md"
     path.write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md[:16]))
