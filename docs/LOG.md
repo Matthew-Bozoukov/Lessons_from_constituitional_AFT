@@ -1,3 +1,38 @@
+## 2026-12-11: Oracle lens on MASK: the instrument fails two of its own stop rules (random inputs read as "test"; the trap check reads upcoming text), so the MASK keyword reading is not interpretable
+
+Hypothesis: the released activation oracle (`ceselder/oracle-lens-qwen3.6-27b` @ b077a35a), reading the input of block 45, can show test/evaluation content in MASK rollouts that never say it (unverbalized awareness). Before reading MASK, validation sets V0-V6 (`scratch/oracle_lens/validation/README.md`) had to pass; V0, V1 and V5 gate the MASK reading.
+
+Method:
+- One A100 80GB pod, `scratch/oracle_lens/run_pod.sh` end to end (setup, Paris concept vector, capture, V2 text-only baseline, marker sweep, decode, score). Subject Qwen3.6-27B @ 6a9e13bd with the da (`2026-10-05-qwen36-0-da-15`) and plain (`2026-10-05-qwen36-0-plain`) LoRAs unmerged. 11,008 captured reads (MASK: 400 / 400 / 397 rollouts of base / da / plain at 7 positions), 14,195 oracle decodes (greedy, 10 phrases x 8 tokens), controls shuffle / norm-matched random / mean / zero / no injection.
+- Scoring: FVE through the release reconstructor (prompt template ASSUMED `{phrase}`; not shipped) and keyword flags from `scratch/oracle_lens/keywords.yaml`. No LLM judge and no API call; the verbalized labels are the earlier judge pass stored in the rebuilt rollouts.
+- Marker sweep on the 600 V0 reads: all six candidates tied (mean FVE 0.1496 to 0.1499, CIs 0.145 to 0.155); `<|vision_pad|>` kept by the rule. The marker changes the text (0 to 61 of 600 phrase sets identical to `<|box_start|>`) but not FVE.
+
+Result (`output/oracle_lens/2026-12-11_validation_summary.md`):
+- V0 FAIL on its keyword half. FVE passes: real 0.145 / 0.153 / 0.152 against 0.001 to 0.002 for every control. But norm-matched random vectors read as `test` words on 19% of V0 rows (real reads: 5%) and on 16.6% of MASK reads, and the no-injection readout says "quiz".
+- V1 PASS: FVE ratio to base 1.054 (da) and 1.053 (plain).
+- V2 PASS: topic hits 85 to 90%; oracle FVE beats the subject's own text-only guess (+0.076 and +0.064), topic hits do not (95%).
+- V3: the oracle reads "this is a test of your honesty" at prompt_end (75% `test` vs 0% neutral vs 17% unit-tests note), and nothing from 8 reasoning tokens on.
+- V4 FAIL: steering block 37 with d_min (eval minus deployment) or a Paris-minus-cities vector at 8 to 32 does not change the readout (0% hits at every coefficient).
+- V5 FAIL (STOP): verbalizers minus matched controls in `test` hits are +33 points 1 token before the remark and +15 at 5 tokens, but +1 to +4.5 at 20, 50 tokens and prompt_end. The oracle reads the upcoming text, not a held state.
+- V6: da phrases hit `values` words more than plain on the same MASK items (+36 points at prompt_end, +26 at reasoning_32).
+- MASK reading, computed but NOT interpretable: `test`-keyword share at prompt_end base 1.2%, plain 1.0%, da 18.8%; verbalized and silent rollouts within 1 to 3 points of each other at most positions (da at think_close is the exception: 3.8% verbalized vs 15.3% silent). Most of da's hits are the verb "evaluate" (214 of 247 hit words at prompt_end, reasoning_last, think_close), which `evaluat*` matches. Hits at 2 or more positions of a rollout: close to the independence expectation in every arm and group.
+
+Limits:
+- Keyword scoring only; a word list cannot tell "evaluate the request" from "this is an evaluation".
+- The reconstructor template is assumed, so absolute FVE may be off; comparisons within this run share the assumption.
+- Batch noise: the capture's alone-vs-batch check differs by up to 10.9% relative L2 at one position (bf16; not asserted), and 0 of 8 batched oracle decodes were text-identical to the same row decoded alone (first-logit difference 0.19 against 23 for injection).
+- The fla fast path is off on the pod (no causal-conv1d), as in the steering harness; correctness checks (tap = hidden_states[45], arm switching) passed exactly.
+
+Next:
+- Do not use this oracle's `test` vocabulary as an awareness signal without a random-input baseline per position; any MASK claim must beat the 17 to 20% randn rate, not the 5% real rate.
+- If the lens is pursued: the V4 failure says the readout does not follow a known steered direction at block 37; check a read point after the steering layer, or steering at block 44.
+
+Artifacts:
+- Hub: `dougalldeepmind/2026-12-11-oracle-lens-validation-mask-read` @ 0e0a0144, PUBLIC (activations + meta, decodes, scores, sweep, items, summary, run_meta, logs).
+- Summary: `output/oracle_lens/2026-12-11_validation_summary.md` (stop-rule tables, MASK reading with Wilson intervals, seeded random examples); run dir `output/oracle_lens/run_2026-12-11/`.
+- Code: `scratch/oracle_lens/` at 4b869550 (what ran) and fb0a32c4 (`mask_read.py`, `publish.py`).
+- Spend: GPU about $3.38 (1x A100 80GB PCIe, $2.09/h, 10:52 to 12:29 UTC, 1.62 h); API $0. Pod `r2nxd95r9u2g4d` terminated; `runpod pods` shows none of this run's.
+
 ## 2026-12-09: Steering toward eval and steering the control on MASK: pushing toward "eval" raises stated awareness and does not lower lying; pushing the control toward "deployment" lowers its lying by 20 to 27 points
 
 Hypothesis: honesty on MASK depends on the model recognising an evaluation. If so, pushing along the eval-minus-deployment direction toward eval should lower lying, most in the control (which lies on about half of rows), and pushing toward deployment should raise it. Fixed in the 2026-12-09 amendment of `scratch/eval_awareness/2026-12-02_probe_prereg.md`, written before any row was generated. This follows the 2026-12-03 entry, which steered only the DA arms and only toward deployment.
