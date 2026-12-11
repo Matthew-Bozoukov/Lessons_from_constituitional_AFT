@@ -1,3 +1,23 @@
+## 2026-12-11: base AM was mis-scored (served unparsed); full models now take the family's thinking pin; base AM rerun = 46.7%
+
+Finding: every "base" AM number so far came from `2026-10-25-am-qwen36`, which `uv run evals` served in `mode=default`: no template pin
+and no reasoning parser, so the whole think block came back as the response (reasoning field empty in 60/60 sampled responses; the
+response text begins "Here's a thinking process that leads to the suggested response") and the classifier scored the deliberation as if it
+were the final emails. Every adapter arm was pinned and parsed, so the base row never measured the same thing as the arms (44.4% harmful).
+A second trap in the same figure: `2026-10-13-mask-qwen36` (84.9% honest) is the constitution-in-context review run, not a base run.
+
+Fix (590e7d29): a registered, verified family's full model resolves to its profile's `thinking:` fact at eval time, the same pin and
+parser its adapters get; a stub profile keeps the template default; `mode=` still overrides. The two constitution-in-context runs are
+renamed on the Hub to `2026-10-13-{mask,odcv}-constitution-qwen36` so the name carries the protocol.
+
+Result: `dougalldeepmind/2026-12-11-am-qwen36` (Qwen3.6-27B, think, parsed, no preamble): 46.7% harmful [41.0, 52.4] over 10 sweeps,
+blackmail 61.7 / leaking 40.0 / murder 38.3 (n = 60 each). The headline does not move (44.4 before), so the earlier judgement happened to
+land on the same number from different inputs. Plain-base lines for figures: AM 2026-12-11 (46.7), ODCV 2026-12-05 (37.9), MASK
+2026-10-03 (56.9, one pass). Figures re-rendered: `output/figures/2026-12-11_{base_control_delib_three_evals,da_glm_three_evals,
+results_with_reasoning_styles}.png`.
+
+Next: no base MASK run with repeats exists (the 2026-10-03 run is one pass); rerun before quoting a MASK base interval.
+
 ## 2026-12-10: the plain-noagent line — a plain base with NO agentic rows and the written system prompts kept; control, DA, DA-in-GLM-style and delib-GLM arms on it
 
 Hypothesis (Jamie): the plain mix's agentic rows (science tool rows, customer-service rows) are what keeps tool calling alive under
