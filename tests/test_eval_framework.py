@@ -127,16 +127,25 @@ def test_shell_preflight_checks_physical_bytes_without_changing_data(tmp_path):
 ADAPTER_CONFIG = {"base_model_name_or_path": "Qwen/Qwen3-32B", "r": 16}
 
 
-def test_full_model_uses_template_default_mode():
-    spec = _spec_from_files("Qwen/Qwen3-32B", None, None)
+def test_full_model_is_pinned_to_its_familys_thinking_fact():
+    # 2026-12-11: a registered family's full model is served with the same pin its adapters get, so the
+    # base arm and its adapters are judged on the same parsed output (before: "default", unparsed).
+    spec = _spec_from_files("Qwen/Qwen3.6-27B", None, None)
     assert spec == TargetSpec(
-        hf_path="Qwen/Qwen3-32B",
-        base_model="Qwen/Qwen3-32B",
+        hf_path="Qwen/Qwen3.6-27B",
+        base_model="Qwen/Qwen3.6-27B",
         adapter=False,
-        mode="default",
-        model_key="qwen3",  # canonical spelling (src/utils.py)
+        mode="think",
+        model_key="qwen36",
         lora_rank=None,
     )
+
+
+def test_unverified_full_model_keeps_template_default_mode():
+    # Qwen3-32B has a registered key but a stub profile with no verified template block, so there is no
+    # pin to apply: it keeps the template's own default (and an unregistered model cannot be named at all).
+    spec = _spec_from_files("Qwen/Qwen3-32B", None, None)
+    assert spec.mode == "default" and spec.adapter is False and spec.model_key == "qwen3"
 
 
 def test_adapter_mode_comes_from_training_meta():

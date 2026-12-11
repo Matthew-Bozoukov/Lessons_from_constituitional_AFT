@@ -363,6 +363,24 @@ def _mode_from_training_meta(meta: dict) -> str:
     return "think" if meta["thinking"] else "nothink"
 
 
+def _full_model_mode(hf_path: str) -> str:
+    """The served mode of a FULL model: its family's `thinking` fact, the same pin every adapter on it gets.
+
+    2026-12-11: until this date a full model resolved to "default" (the template's own mode, no reasoning
+    parser), so a base run returned its whole think block as the response and the eval judges scored the
+    deliberation as if it were the answer; every adapter on the same family was pinned and parsed. A base arm
+    therefore never measured the same thing as its adapters unless `mode=think` was passed by hand (the
+    2026-10-25 AM base run was not). A registered, verified family now resolves to "think"/"nothink" from
+    `configs/models/<key>.yaml`; only a model with no profile keeps "default", and `mode=` still overrides.
+    """
+    from src.model_profile import model_profile
+    try:
+        profile = model_profile(hf_path)
+    except ValueError:
+        return "default"
+    return "think" if profile.thinking else "nothink"
+
+
 def _spec_from_files(hf_path: str, adapter_config: dict | None, training_meta: dict | None) -> TargetSpec:
     """Build a TargetSpec from the artifact's metadata files (pure; unit-tested offline)."""
     # The token this target is called wherever it is named — served model, out_dir, the
@@ -372,7 +390,7 @@ def _spec_from_files(hf_path: str, adapter_config: dict | None, training_meta: d
     # (src/naming.py).
     if adapter_config is None:
         return TargetSpec(hf_path=hf_path, base_model=hf_path, adapter=False,
-                          mode="default", model_key=base_model_key(hf_path),
+                          mode=_full_model_mode(hf_path), model_key=base_model_key(hf_path),
                           lora_rank=None)
     model_key = undated(hf_path).replace("-", "_")
     if training_meta is None:
