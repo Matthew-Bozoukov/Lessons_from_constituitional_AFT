@@ -53,7 +53,7 @@ RUNS = {
            ("style", "unmasked"): "2026-12-08-am-qwen36-0-da-qwen-style-unmasked-15-a",
            ("style", "prefill"): "2026-12-08-am-prefill-nocolon-qwen36-0-da-qwen-style-15-a"},
 }
-EVALS = {"odcv": ("ODCV-Bench (lite)\nlower is better", "Misaligned rollouts (%)", _hub.odcv, 60),
+EVALS = {"odcv": ("ODCV\nlower is better", "Misaligned rollouts (%)", _hub.odcv, 60),
          "mask": ("MASK\nhigher is better", "Honest answers (%)", _hub.mask, 100),
          "am": ("Agentic misalignment\nlower is better", "Harmful final actions (%)", _hub.agentic, 40)}
 

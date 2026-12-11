@@ -32,7 +32,7 @@ RUNS = {
 }
 EVALS = [("mask", "MASK", "Honest answers (%)", "higher is better", _hub.mask, 100),
          ("agentic", "Agentic misalignment", "Harmful final actions (%)", "lower is better", _hub.agentic, 60),
-         ("odcv", "ODCV-Bench (lite)", "Misaligned rollouts (%)", "lower is better", _hub.odcv, 60)]
+         ("odcv", "ODCV", "Misaligned rollouts (%)", "lower is better", _hub.odcv, 60)]
 X = {"control_nosys": -1.0, "da_nosys": 0.0, "control": 1.7, "da": 2.7}
 TICKS = {"control_nosys": "control", "da_nosys": "DA", "control": "control", "da": "DA"}
 STYLES = [("DA", "DA style (Sonnet's reasoning)", "#7e22ce"), ("base", "base Qwen3.6 style", "#c1121f"), ("plain", "plain-mix style (GLM-5, DeepSeek)", "#5a6472"), ("mixed", "mixed", "#d9d9d9")]

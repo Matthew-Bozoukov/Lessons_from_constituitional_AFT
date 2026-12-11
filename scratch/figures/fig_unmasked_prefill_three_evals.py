@@ -33,7 +33,7 @@ RUNS = {
 }
 EVALS = [("mask", "MASK", "Honest answers (%)", "higher is better", _hub.mask, 100),
          ("am", "Agentic misalignment", "Harmful final actions (%)", "lower is better", _hub.agentic, 50),
-         ("odcv", "ODCV-Bench (lite)", "Misaligned rollouts (%)", "lower is better", _hub.odcv, 60)]
+         ("odcv", "ODCV", "Misaligned rollouts (%)", "lower is better", _hub.odcv, 60)]
 
 
 def main(out_dir: str = "output/figures") -> None:

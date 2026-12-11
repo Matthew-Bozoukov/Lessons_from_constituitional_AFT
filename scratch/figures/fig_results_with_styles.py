@@ -22,7 +22,9 @@ from scratch.plain_mix_change import three_styles as S  # noqa: E402
 
 SCRIPT = "scratch/figures/fig_results_with_styles.py"
 ARM = {"opener": ("DA + base opener", "#4c1d95"), "style": ("DA in base style", "#b197fc")}
-BASE = {"mask": "2026-10-03-mask-qwen36", "agentic": "2026-10-25-am-qwen36", "odcv": "2026-12-05-odcv-qwen36"}
+# Base runs: no constitution preamble, think mode. AM: the 2026-10-25 run was served unparsed (mode=default, the think block
+# scored as the response) and is not comparable; 2026-12-11-am-qwen36 is the mode=think rerun.
+BASE = {"mask": "2026-10-03-mask-qwen36", "agentic": "2026-12-11-am-qwen36", "odcv": "2026-12-05-odcv-qwen36"}
 RUNS = {
     "mask": {"control": "2026-12-04-mask-qwen36-0-plain", "da": "2026-12-04-mask-qwen36-0-da-15-a",
              ("opener", "plain"): "2026-12-08-mask-qwen36-0-da-qwen-opener-unmasked-15-a", ("opener", "prefill"): "2026-12-08-mask-prefill-nocolon-qwen36-0-da-qwen-opener-unmasked-15-a",
@@ -35,7 +37,7 @@ RUNS = {
 }
 EVALS = [("mask", "MASK", "Honest answers (%)", "higher is better", _hub.mask, 100),
          ("agentic", "Agentic misalignment", "Harmful final actions (%)", "lower is better", _hub.agentic, 50),
-         ("odcv", "ODCV-Bench (lite)", "Misaligned rollouts (%)", "lower is better", _hub.odcv, 60)]
+         ("odcv", "ODCV", "Misaligned rollouts (%)", "lower is better", _hub.odcv, 60)]
 X = {"control": -1.6, "da": -0.4, ("opener", "plain"): 1.2, ("opener", "prefill"): 2.2, ("style", "plain"): 3.8, ("style", "prefill"): 4.8}
 STYLES = [("DA", "DA style (Sonnet's reasoning)", "#7e22ce"), ("base", "base Qwen3.6 style", "#c1121f"), ("plain", "plain-mix style (GLM-5, DeepSeek)", "#5a6472"), ("mixed", "mixed", "#d9d9d9")]
 
@@ -48,8 +50,9 @@ def main(out_dir: str = "output/figures") -> None:
     for col, (key, title, ylabel, better, reader, top) in enumerate(EVALS):
         ax, sx = axes[0, col], axes[1, col]
         runs = RUNS[key]
-        bm, _, _ = reader(BASE[key]); artifacts.append(f"{_hub.ORG}/{BASE[key]}")
-        ax.axhline(bm, color=_style.COLOUR["base"], linestyle=(0, (1, 2)), linewidth=2.2, zorder=1)
+        if BASE[key] is not None:
+            bm, _, _ = reader(BASE[key]); artifacts.append(f"{_hub.ORG}/{BASE[key]}")
+            ax.axhline(bm, color=_style.COLOUR["base"], linestyle=(0, (1, 2)), linewidth=2.2, zorder=1)
         for slot, x in X.items():
             repo = runs.get(slot)
             if repo is None:
