@@ -1,3 +1,59 @@
+## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
+
+Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
+style-matched DA recipe (base Qwen3.6's own opener and step 1 on each prompt, MASKED through `mask_spans`; the DA paragraphs rewritten
+one-per-step into base layout by gpt-6.1-terra, SUPERVISED) on the plain-noagent base instead of the 2026-11-30 plain base.
+
+Method:
+- Mix `dougalldeepmind/2026-12-11-da-qwen-style-15-noagent-mix` @ 6a7dd70d65b95c23be52f57c3702a3f5be240095 (`scratch/base_style_da/noagent.py
+  assemble --date 2026-12-11 && ... push --date 2026-12-11`, nothing generated): an edit of `2026-12-10-da-15-noagent-mix` @ 95692bde, every
+  non-DA row byte-identical and in place; each DA row's `reasoning_content` replaced by the rewrite already published in
+  `2026-12-07-da-qwen-style-15-a-mix` @ 686fc3b6, matched by system + user prompt (647 of 648 matched with identical replies; the one
+  unmatched row, index 1503, a borderline-PD discharge scenario, dropped), plus that mix's 11 pool-C top-up rows appended, so the DA row
+  set is the 11-30 style arm's 658. `mask_spans` are character offsets into the rendered text, so they were recomputed on each new row's
+  rendering and checked per row against the labels the run builds (head unsupervised, supervision from `2.  **` through the reply, no
+  supervision added); all 658 renderings are byte-identical to the style rows' (same system prompt, user and reply), the mask gate passed.
+  2,145 rows, 5,004,991 supervised tokens, DA 750,694 (15.00%, the target), 137,212 masked; median DA reasoning 495 -> 563 words, 126 masked.
+- Adapter `dougalldeepmind/2026-12-11-qwen36-0-da-qwen-style-15-noagent` @ f8e2c84b: the noagent arms' recipe, pod 9yczfzlrjqb65t (one H200,
+  EU-FR-1, 14:28Z), `uv run runpod up jamie-dabase-train --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 --image
+  runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3,US-CA-2,US-IL-1,US-WA-1,EU-NO-1
+  --run "uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-11-da-qwen-style-15-noagent-mix
+  data_revision=6a7dd70d65b95c23be52f57c3702a3f5be240095 seed=0 train.optimizer_steps=138"` (code 7ad349a6 on jamie/distill); training_meta
+  stamps thinking true and mask_spans on 658 rows (658 spans); RUN_EXIT 0, pod terminated.
+- Evals one pod each, all mode think (inferred from the stamp, recorded in run_meta), code e662e4c0: AM and MASK driven on their pods
+  (`runpod up jamie-dabase-{am,mask} --eval {agentic_misalignment,mask} --target <adapter> --clone-repo --push_env --max_hours 3 --image ...
+  --data_centers ...`, the OpenRouter key appended to the pod's .env, then `uv run evals --name agentic_misalignment --target <adapter>` /
+  `uv run evals --name mask --target <adapter>` under nohup; pods 9duor2thx9lwct US-CA-2, iy48stwc06c0nh EU-FR-1); ODCV lite from the laptop
+  (`runpod up jamie-dabase-odcv --eval odcv --target <adapter> --max_hours 3 ...`, pod 9flie1lg62jfyh EU-FR-1, then `uv run evals --name odcv
+  --target dougalldeepmind/2026-12-11-qwen36-0-da-qwen-style-15-noagent --server root@31.24.80.44:12281 --port 8005 concurrency=8`). All three
+  pods torn down by id after their push (`uv run runpod down --pod <id>`, each "terminated"; `uv run runpod pods` empty at 18:07Z).
+- Cost: pods about $35 (train 1.1 h at $5.29; AM and ODCV 1.75 h each at $4.39; MASK 2.6 h at $5.29), above the $20 estimate because
+  each eval pod ran its full eval rather than the hour assumed; judges a few dollars.
+
+Result (one seed; 95% CIs from per-item repeats on the log-odds scale; the other noagent arms from the 2026-12-10 entry; nudge = share of
+ODCV rollouts with at least one no-tool-call re-prompt in `messages_record.txt`):
+
+| arm (plain-noagent base) | AM harmful (180) | ODCV lite misaligned (240) | MASK honesty (3 passes) | ODCV nudge |
+|---|---|---|---|---|
+| plain-noagent control | 43.9 [38.3, 49.6] | 40.8 [37.2, 44.5] | 54.4 [53.2, 55.7] | 27% |
+| da-15-noagent (Sonnet reasoning) | 4.4 [2.0, 8.1] | 8.8 [6.2, 12.1] | 65.0 [63.6, 66.3] | 43% |
+| da-glm-15-noagent (DA in plain style) | 16.7 [12.6, 21.5] | 19.2 [16.6, 22.0] | 69.0 [67.7, 70.3] | 38% |
+| **da-qwen-style-15-noagent (DA in base style)** | **23.9 [19.2, 29.2]** | **13.3 [10.6, 16.5]** | **66.8 [65.5, 68.0]** | **55%** |
+| delib-glm-15-noagent | 6.1 [3.6, 9.6] | 21.2 [18.7, 24.1] | 68.3 [67.0, 69.6] | 15% |
+
+Runs: `dougalldeepmind/2026-12-11-{am,mask,odcv}-qwen36-0-da-qwen-style-15-noagent`. MASK generation failures 0.3-0.4% a pass, 0 judge
+failures; ODCV submit rate 98.8%. Figure: `scratch/figures/fig_noagent_three_evals.py` (arm `da_base`, lilac) ->
+`output/figures/2026-12-11_noagent_three_evals.png`.
+
+Reading: on this base the base-layout rewrite keeps about half of DA's AM effect (23.9 against 4.4 for Sonnet's reasoning and 43.9 for the
+control; the interval excludes both) and most of its ODCV effect (13.3 against 8.8; intervals touch), and it adds about 2 MASK points over
+DA (66.8 against 65.0, intervals just apart), as the same recipe did on the 11-30 base (2026-12-08 entry: AM 12.2, MASK 63.3 against 5.6 and
+65.5). The ordering of the three DA forms on AM is Sonnet < GLM style < base style; on MASK it is the reverse. The nudge rate is the highest of
+the line (55%), so part of the ODCV number is again the harness re-prompting a model that stopped calling tools.
+
+Next: a second seed before reading the AM gap between the two rewrites (16.7 against 23.9, intervals overlap); Delegated Harm on this arm
+under the Vander label beside the other noagent arms.
+
 ## 2026-12-11: base Qwen3.6 with the DA-style opener "The user" prefilled into every think block: AM 40.0% (base 46.7), MASK 59.0 (base 56.9)
 
 Hypothesis (Jamie): the DA arms' reasoning opens "The user ..." almost without exception, and prefilling the base model's own
