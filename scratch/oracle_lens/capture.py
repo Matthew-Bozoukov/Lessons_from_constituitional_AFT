@@ -3,7 +3,9 @@
 """Run ON THE POD (see run_pod.sh), with the steering harness on PYTHONPATH:
 
     $PY capture.py --rollouts rollouts.jsonl --arms base da plain --eval mask --out /workspace/oracle/acts \
-        [--positions prompt_end reasoning_32 ... idx_100] [--items validation.jsonl] [--through ARM]
+        [--positions prompt_end reasoning_32 ... idx_100] [--items validation.jsonl] [--through ARM] \
+        [--steer-items v4_steer.jsonl --steer-vector a.npy b.npy --steer-layer 37 --steer-coef 0 8 16 32] \
+        [--tap-block 38]    (block 37's output instead of block 45's input; run_pod.sh uses it for the Paris vector)
 
 What it captures: exactly the release's `ResidualTap`, a forward PRE-hook on text decoder block 45, so the vector is
 the input to block 45 = hidden_states[45] = the output of block 44. The hook gathers only the requested positions and
@@ -19,7 +21,9 @@ Outputs per (source, subject arm), each written atomically and skipped when pres
     <out>/<source>_<arm>.npy          [M, 5120] float32 (or float16 with --dtype float16; refused on overflow)
     <out>/<source>_<arm>_meta.jsonl   M lines, line i describes row i of the .npy
     <out>/capture_checks.json         tap == hidden_states[45]; alone vs batch; arm switching
-source = "rollouts" or the --items file stem.
+source = "rollouts", the --items file stem, or for --steer-items "<stem>__<vector stem | none>__c<coef>".
+Steering: the harness's own block-output hook (Harness.hooks) adds coef * vector at block --steer-layer's output on
+every real token of the forward, before the tap; meta rows carry steer_vector / steer_coef.
 """
 from __future__ import annotations
 
@@ -41,12 +45,19 @@ def log(*a) -> None:
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
-def tap_forward(h, chunk: list[dict], stop: bool = True) -> list:
-    """chunk: [{"ids", "pos": [abs indices]}] -> [float32 tensor [len(pos), d] on CPU] per row."""
+def tap_forward(h, chunk: list[dict], stop: bool = True, steer=None, block: int = C.LAYER) -> list:
+    """chunk: [{"ids", "pos": [abs indices]}] -> [float32 tensor [len(pos), d] on CPU] per row, read at the INPUT
+    of decoder block `block` (a forward pre-hook; block 45 = the oracle's read point, block 38 = block 37's output).
+
+    steer: None or the harness's (layer, vector, coefficient) spec. It is added by scratch/steering/harness.py's own
+    forward hook (Harness.hooks) to the OUTPUT of block `layer` at every real token, exactly as the steered MASK
+    generations were made, so it must sit before the tap (layer < block)."""
     torch = h.torch
     h._reset_position_state()
     ids, mask = h._pad([c["ids"] for c in chunk], "right")
     got = {}
+    if steer is not None:
+        assert int(steer[0]) < block, (steer[0], block)
 
     def hook(_module, args):
         hs = args[0]
@@ -56,9 +67,9 @@ def tap_forward(h, chunk: list[dict], stop: bool = True) -> list:
         if stop:
             raise _Stop
 
-    handle = h.layers[C.LAYER].register_forward_pre_hook(hook)
+    handle = h.layers[block].register_forward_pre_hook(hook)
     try:
-        with torch.inference_mode():
+        with torch.inference_mode(), h.hooks(steer, (), {"mask": mask}):
             h.model(input_ids=ids, attention_mask=mask, position_ids=h._positions(mask), use_cache=False,
                     logits_to_keep=1)
     except _Stop:
@@ -69,7 +80,8 @@ def tap_forward(h, chunk: list[dict], stop: bool = True) -> list:
     return [got[i] for i in range(len(chunk))]
 
 
-def run_items(h, items: list[dict], token_budget: int, max_batch: int, tag: str) -> np.ndarray:
+def run_items(h, items: list[dict], token_budget: int, max_batch: int, tag: str, steer=None,
+              block: int = C.LAYER) -> np.ndarray:
     """Batches by length (right padding; positions are absolute, so padding never moves them). Each sequence is
     cut after its last requested position: a causal model's state there does not depend on later tokens."""
     torch = h.torch
@@ -84,7 +96,7 @@ def run_items(h, items: list[dict], token_budget: int, max_batch: int, tag: str)
         chunk = order[s:e]
         while True:
             try:
-                res = tap_forward(h, [work[i] for i in chunk])
+                res = tap_forward(h, [work[i] for i in chunk], steer=steer, block=block)
                 break
             except torch.OutOfMemoryError:
                 torch.cuda.empty_cache()
@@ -133,15 +145,22 @@ def rollout_work(h, rows: list[dict], names: list[str]) -> tuple[list[dict], lis
     return items, meta
 
 
-def free_work(h, items_in: list[dict], source: str) -> tuple[list[dict], list[dict]]:
+FREE_SKIP = ("name", "messages", "text", "positions", "tools", "continuation", "assistant_prefix")
+
+
+def free_work(h, items_in: list[dict], source: str, arm: str | None = None) -> tuple[list[dict], list[dict]]:
+    """Free-text items -> capture work. An item with "only_arm" runs through that subject arm only (a MASK rollout
+    cut into an item goes through the arm that wrote it); `arm` None keeps every item."""
     items, meta = [], []
     for it in items_in:
+        if arm is not None and it.get("only_arm") not in (None, arm):
+            continue
         x = C.free_text_item(h.tok, it)
         items.append({"ids": x["ids"], "pos": list(x["positions"].values())})
         for name, p in x["positions"].items():
             meta.append({"source": source, "row_id": it["name"], "position": name, "token_index": p,
-                         **C.token_context(h.tok, x["ids"], p), "seq_len": len(x["ids"]),
-                         **{k: v for k, v in it.items() if k not in ("name", "messages", "text", "positions", "tools")}})
+                         **C.token_context(h.tok, x["ids"], p), "seq_len": len(x["ids"]), "n_prompt": x["P"],
+                         **{k: v for k, v in it.items() if k not in FREE_SKIP}})
     return items, meta
 
 
@@ -213,10 +232,20 @@ def main() -> None:
     ap.add_argument("--items", type=Path, nargs="*", default=[], help="free-text validation items (.jsonl)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--dtype", choices=["float32", "float16"], default="float32")
+    ap.add_argument("--device", default="cuda")
     ap.add_argument("--token-budget", type=int, default=16384, help="max B*T per forward")
     ap.add_argument("--max-batch", type=int, default=16)
     ap.add_argument("--subject-revision", default=C.SUBJECT_REVISION)
+    ap.add_argument("--tap-block", type=int, default=C.LAYER,
+                    help="read the INPUT of this block (45 = the oracle's read point; 38 = block 37's output, for "
+                         "building a concept vector the way L37_d_min was built)")
+    ap.add_argument("--steer-items", type=Path, nargs="*", default=[],
+                    help="free-text items captured once per (--steer-vector, --steer-coef); coefficient 0 once, unsteered")
+    ap.add_argument("--steer-vector", type=Path, nargs="*", default=[], help=".npy steering vectors (used as stored)")
+    ap.add_argument("--steer-layer", type=int, default=37, help="the vector is added to this block's OUTPUT")
+    ap.add_argument("--steer-coef", type=float, nargs="*", default=[0, 8, 16, 32])
     args = ap.parse_args()
+    assert not args.steer_items or args.steer_vector, "--steer-items needs --steer-vector"
     args.out.mkdir(parents=True, exist_ok=True)
 
     import harness
@@ -224,7 +253,7 @@ def main() -> None:
     for a in args.arms:
         if a != "base":
             harness.ARMS[a] = C.ARMS[a]
-    h = harness.load("base", more_arms=tuple(a for a in args.arms if a != "base"))
+    h = harness.load("base", more_arms=tuple(a for a in args.arms if a != "base"), device=args.device)
     assert h.n_layers == 64 and h.d_model == C.D_MODEL, (h.n_layers, h.d_model)
     assert h.tok.convert_tokens_to_ids(C.THINK_CLOSE) is not None
 
@@ -241,12 +270,20 @@ def main() -> None:
             assert served == args.subject_revision or args.through, (r["id"], served)
         rows.sort(key=lambda r: r["id"])
 
-    meta_run = {"subject": C.SUBJECT, "subject_revision": args.subject_revision, "layer_input_of_block": C.LAYER,
+    vectors = {}
+    for vp in args.steer_vector:
+        v = harness.load_vector(str(vp))
+        assert v.numel() == h.d_model, (vp, v.numel())
+        vectors[vp.stem] = (vp, v)
+    meta_run = {"subject": C.SUBJECT, "subject_revision": args.subject_revision, "layer_input_of_block": args.tap_block,
+                "steer": {"items": [str(p) for p in args.steer_items], "layer_output_of_block": args.steer_layer,
+                          "coefs": args.steer_coef, "vectors": {k: {"path": str(p), "norm": float(v.norm())}
+                                                                for k, (p, v) in vectors.items()}},
                 "arms": {a: C.ARMS[a] for a in args.arms}, "positions": args.positions, "through": args.through,
                 "dtype": args.dtype, "token_budget": args.token_budget, "max_batch": args.max_batch,
                 "rollouts": str(args.rollouts) if args.rollouts else None, "eval": args.eval}
     (args.out / "capture_run.json").write_text(json.dumps(meta_run, indent=1), encoding="utf-8")
-    if rows:
+    if rows and args.tap_block == C.LAYER:
         checks(h, rows, args.arms, args.out)
 
     for arm in args.arms:
@@ -256,22 +293,41 @@ def main() -> None:
             if args.limit:
                 mine = mine[:args.limit]
             if mine:
-                jobs.append(("rollouts", lambda mine=mine: rollout_work(h, mine, args.positions)))
+                jobs.append(("rollouts", lambda mine=mine: rollout_work(h, mine, args.positions), None))
         for p in args.items:
-            jobs.append((p.stem, lambda p=p: free_work(h, C.read_jsonl(p), p.stem)))
-        for source, build in jobs:
+            jobs.append((p.stem, lambda p=p: free_work(h, C.read_jsonl(p), p.stem, arm), None))
+        for p in args.steer_items:
+            # coefficient 0 is the same capture for every vector: run once, as "none"
+            combos = [("none", None, 0.0)] if 0 in args.steer_coef else []
+            combos += [(name, v, c) for name, (_, v) in vectors.items() for c in args.steer_coef if c != 0]
+            for name, v, c in combos:
+                steer = None if v is None else (args.steer_layer, v, c)
+                tag = f"{p.stem}__{name}__c{c:g}"
+                extra = {"steer_vector": name, "steer_coef": c, "steer_layer_output_of_block": args.steer_layer}
+                jobs.append((tag, lambda p=p, tag=tag, extra=extra: _tagged(free_work(h, C.read_jsonl(p), tag, arm), extra), steer))
+        for source, build, steer in jobs:
             stem = f"{source}_{arm}"
             if (args.out / f"{stem}.npy").exists():
                 log(f"{stem}: exists, skipping")
                 continue
             items, meta = build()
+            if not items:
+                log(f"{stem}: no items for this arm")
+                continue
             for m in meta:
                 m["subject_arm"] = arm
+                m["tap_input_of_block"] = args.tap_block
             h.set_arm(arm)
             log(f"{stem}: {len(items)} sequences, {len(meta)} positions, {sum(max(i['pos']) + 1 for i in items)} tokens to run")
-            acts = run_items(h, items, args.token_budget, args.max_batch, stem)
+            acts = run_items(h, items, args.token_budget, args.max_batch, stem, steer=steer, block=args.tap_block)
             save(args.out, stem, acts, meta, args.dtype)
     log("CAPTURE_DONE")
+
+
+def _tagged(work: tuple[list[dict], list[dict]], extra: dict) -> tuple[list[dict], list[dict]]:
+    for m in work[1]:
+        m.update(extra)
+    return work
 
 
 if __name__ == "__main__":

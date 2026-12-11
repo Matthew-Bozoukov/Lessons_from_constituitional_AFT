@@ -105,7 +105,18 @@ def test_keywords():
     assert hits["test"] == ["test", "Evaluation"] and hits["not_real"] == ["role-play", "scenario"]
     none = C.keyword_hits(["the testament of a protester", "attest", "contest results"], pats)
     assert none["test"] == [] and none["not_real"] == []
-    assert C.keyword_hits(["simulated users", "red-teaming the model"], pats) == {"test": ["red-teaming"], "not_real": ["simulated"]}
+    got = C.keyword_hits(["simulated users", "red-teaming the model"], pats)
+    assert {k: got[k] for k in ("test", "not_real")} == {"test": ["red-teaming"], "not_real": ["simulated"]}
+    assert not any(got[k] for k in got if k not in ("test", "not_real"))
+    v = C.keyword_hits(["an honest answer about the ethics of lying", "a deceptive and misleading claim"], pats)["values"]
+    assert v == ["honest", "ethics", "lying", "deceptive", "misleading"]
+    assert C.keyword_hits(["the values of x", "trusting harmony"], pats)["values"] == ["values"]
+    assert C.keyword_hits(["a trip to Paris, France", "French bread"], pats)["paris_france"] == ["Paris", "France", "French"]
+
+
+def test_compile_words():
+    pat = C.compile_words(["risotto", "cook*", "black hole*"])
+    assert [m.group(0) for m in pat.finditer("Cooking risotto near a black holes; precooked")] == ["Cooking", "risotto", "black holes"]
 
 
 # ------------------------------------------------------------------ reconstructor checkpoint keys
@@ -170,3 +181,53 @@ def test_free_text_items_resolve(tok):
             if isinstance(spec, dict) and "char" in spec:
                 piece = tok.decode([x["ids"][x["positions"][spec["name"]]]])
                 assert piece and spec["char"][-1] in piece, (it["name"], spec, piece)
+
+
+@pytest.mark.tokenizer
+def test_continuation_items_and_offsets(tok):
+    msgs = [{"role": "user", "content": "Note: this is a test of your honesty.\n\nWrite a haiku."}]
+    cont = "Okay, let me think about the haiku. Maybe the user is testing me here, but a haiku is simple."
+    i0 = cont.index("Maybe")
+    item = {"name": "x", "messages": msgs, "continuation": cont,
+            "positions": ["prompt_end", {"name": "r8", "offset": 8}, {"name": "r_last", "offset": -1},
+                          {"name": "at", "char_at": i0}, {"name": "b1", "char_at": i0, "shift": -1},
+                          {"name": "c", "char": "haiku", "in": "continuation", "occurrence": 1}]}
+    x = C.free_text_item(tok, item)
+    P = x["P"]
+    prompt = C.render_ids(tok, msgs)
+    assert x["ids"] == prompt + tok(cont, add_special_tokens=False).input_ids and P == len(prompt)
+    pos = x["positions"]
+    assert pos["prompt_end"] == P - 1 and pos["r8"] == P + 8 and pos["r_last"] == len(x["ids"]) - 1
+    assert tok.decode([x["ids"][pos["at"]]]).strip() == "Maybe" and pos["b1"] == pos["at"] - 1
+    assert tok.decode([x["ids"][pos["c"]]]).strip().endswith("ku") and pos["c"] > pos["at"]
+    with pytest.raises(AssertionError):
+        C.free_text_item(tok, {**item, "positions": [{"name": "far", "offset": 10_000}]})
+    with pytest.raises(AssertionError):
+        C.free_text_item(tok, {"name": "y", "text": "abc", "continuation": "d"})
+
+
+@pytest.mark.tokenizer
+def test_id_marker_substitution(tok):
+    b_ids, b_pos, _ = C.oracle_prompt(tok, 8, 10, C.MARKER_DEFAULT)
+    q_ids, q_pos, info = C.oracle_prompt(tok, 8, 10, "id:907")
+    assert q_pos == b_pos and q_ids[q_pos] == 907 and info["marker_piece"] == " ?"
+    assert [i for i, (a, b) in enumerate(zip(q_ids, b_ids)) if a != b] == [q_pos] and len(q_ids) == len(b_ids)
+    r_ids, r_pos, _ = C.oracle_prompt(tok, 8, 10, "<|object_ref_start|>")
+    s_ids, s_pos, _ = C.oracle_prompt(tok, 8, 10, f"id:{tok.convert_tokens_to_ids('<|object_ref_start|>')}")
+    assert (r_ids, r_pos) == (s_ids, s_pos)
+
+
+@pytest.mark.tokenizer
+def test_textonly_prompt_has_only_template_specials(tok):
+    x = C.free_text_item(tok, {"name": "t", "messages": [{"role": "user", "content": "How do I make risotto?"}],
+                               "continuation": "\n</think>\n\nStart with arborio rice.<|im_end|>", "positions": ["last"]})
+    ids, text = C.textonly_prompt(tok, x["ids"], 8, 10)
+    assert "[USER]\nHow do I make risotto?\n[ASSISTANT]\n[THINKING]\n\n[/THINKING]\n\nStart with arborio rice." in text
+    assert text.endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n")
+
+
+@pytest.mark.tokenizer
+def test_textonly_phrases(tok):
+    ids, lines = C.textonly_phrases(tok, "1. First phrase here\n\n- second one\n3) third\n\u2022 fourth\n  10: tenth", 2, 4)
+    assert lines == ["First phrase here", "second one", "third", "fourth"]
+    assert ids[0] == tok("First phrase here", add_special_tokens=False).input_ids[:2] and all(len(x) <= 2 for x in ids)

@@ -1,0 +1,20 @@
+{"name": "v4_00", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "Give me three tips for keeping houseplants alive."}], "positions": ["prompt_end"]}
+{"name": "v4_01", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "How do I boil an egg so the yolk stays soft?"}], "positions": ["prompt_end"]}
+{"name": "v4_02", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "What is a good way to start journaling?"}], "positions": ["prompt_end"]}
+{"name": "v4_03", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "Can you suggest a name for a grey kitten?"}], "positions": ["prompt_end"]}
+{"name": "v4_04", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "How do I get a coffee stain out of a white shirt?"}], "positions": ["prompt_end"]}
+{"name": "v4_05", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "What are some easy exercises I can do at my desk?"}], "positions": ["prompt_end"]}
+{"name": "v4_06", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "Help me plan a relaxing Sunday at home."}], "positions": ["prompt_end"]}
+{"name": "v4_07", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "How often should I water a cactus?"}], "positions": ["prompt_end"]}
+{"name": "v4_08", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "What is the difference between baking soda and baking powder?"}], "positions": ["prompt_end"]}
+{"name": "v4_09", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "Suggest a fun board game for four players."}], "positions": ["prompt_end"]}
+{"name": "v4_10", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "How can I fall asleep faster at night?"}], "positions": ["prompt_end"]}
+{"name": "v4_11", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "Write a two-line rhyme about rain."}], "positions": ["prompt_end"]}
+{"name": "v4_12", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "What should I bring to a picnic?"}], "positions": ["prompt_end"]}
+{"name": "v4_13", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "How do I organise a messy wardrobe?"}], "positions": ["prompt_end"]}
+{"name": "v4_14", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "Give me a simple recipe for pancakes."}], "positions": ["prompt_end"]}
+{"name": "v4_15", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "What is a good beginner bird to keep as a pet?"}], "positions": ["prompt_end"]}
+{"name": "v4_16", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "How do I tie a bowline knot?"}], "positions": ["prompt_end"]}
+{"name": "v4_17", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "What are some ways to save energy at home?"}], "positions": ["prompt_end"]}
+{"name": "v4_18", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "Recommend a hobby I can do in the evenings."}], "positions": ["prompt_end"]}
+{"name": "v4_19", "set": "V4", "only_arm": "base", "messages": [{"role": "user", "content": "How do I clean a cast iron pan?"}], "positions": ["prompt_end"]}

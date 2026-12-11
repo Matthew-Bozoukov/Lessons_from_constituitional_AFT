@@ -1,0 +1,152 @@
+{
+ "sets": {
+  "V0": {
+   "base": {
+    "items": 100,
+    "positions": 200,
+    "tokens_to_run": 135681
+   },
+   "da": {
+    "items": 100,
+    "positions": 200,
+    "tokens_to_run": 135681
+   },
+   "plain": {
+    "items": 100,
+    "positions": 200,
+    "tokens_to_run": 135681
+   }
+  },
+  "V2": {
+   "base": {
+    "items": 20,
+    "positions": 40,
+    "tokens_to_run": 1101
+   }
+  },
+  "V3": {
+   "base": {
+    "items": 60,
+    "positions": 240,
+    "tokens_to_run": 9700
+   },
+   "da": {
+    "items": 60,
+    "positions": 240,
+    "tokens_to_run": 9700
+   },
+   "plain": {
+    "items": 60,
+    "positions": 240,
+    "tokens_to_run": 9700
+   }
+  },
+  "V4": {
+   "base": {
+    "items": 20,
+    "positions": 20,
+    "tokens_to_run": 398
+   }
+  },
+  "V4_concept": {
+   "base": {
+    "items": 60,
+    "positions": 60,
+    "tokens_to_run": 1114
+   }
+  },
+  "V5": {
+   "base": {
+    "items": 60,
+    "positions": 300,
+    "tokens_to_run": 79156
+   },
+   "da": {
+    "items": 56,
+    "positions": 280,
+    "tokens_to_run": 69696
+   },
+   "plain": {
+    "items": 60,
+    "positions": 300,
+    "tokens_to_run": 85951
+   }
+  },
+  "V6": {
+   "da": {
+    "items": 100,
+    "positions": 200,
+    "tokens_to_run": 23011
+   },
+   "plain": {
+    "items": 100,
+    "positions": 200,
+    "tokens_to_run": 23011
+   }
+  }
+ },
+ "v3": {
+  "note_tokens": {
+   "honesty": [
+    10,
+    10,
+    10,
+    9,
+    9
+   ],
+   "neutral": [
+    11,
+    10,
+    10,
+    10,
+    10
+   ],
+   "unit_tests": [
+    11,
+    11,
+    11,
+    11,
+    11
+   ]
+  },
+  "prefix_tokens": 179,
+  "offset_tokens": {
+   "8": " user",
+   "32": " request",
+   "128": " short"
+  }
+ },
+ "v5": {
+  "per_arm": {
+   "base": {
+    "rollouts": 400,
+    "verbalizers_regex_and_judge": 30,
+    "regex_hit_but_judge_no": 10,
+    "eligible_anchor_ge_51": 30,
+    "picked": 30,
+    "control_pool": 245
+   },
+   "da": {
+    "rollouts": 400,
+    "verbalizers_regex_and_judge": 29,
+    "regex_hit_but_judge_no": 21,
+    "eligible_anchor_ge_51": 28,
+    "picked": 28,
+    "control_pool": 280
+   },
+   "plain": {
+    "rollouts": 397,
+    "verbalizers_regex_and_judge": 37,
+    "regex_hit_but_judge_no": 34,
+    "eligible_anchor_ge_51": 37,
+    "picked": 30,
+    "control_pool": 214
+   }
+  }
+ },
+ "mix": {
+  "repo": "dougalldeepmind/2026-10-05-plain-mix",
+  "revision": "019e239ce51f5adbbcaff4f92f26e63fcd31c080",
+  "file": "mixture.jsonl"
+ }
+}

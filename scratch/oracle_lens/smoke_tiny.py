@@ -220,6 +220,7 @@ def main() -> None:
     sc = C.read_jsonl(next((OUT / "scores").glob("scores_decodes_box_start*.jsonl")))
     res["score_conditions"] = sorted({s["condition"] for s in sc})
     res["score_fve_range"] = [min(s["fve"] for s in sc if s["fve"] is not None), max(s["fve"] for s in sc if s["fve"] is not None)]
+    validation_smoke(h, odir, rel, subj_txt, res)
     (OUT / "smoke_results.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     print(json.dumps(res, indent=1, default=str))
     assert res["truncated_vs_full_max_rel"] < 1e-3      # chunked linear attention: float-level, not bit-level
@@ -227,6 +228,153 @@ def main() -> None:
     assert res["nnls_batched_vs_release"]["max_abs_diff"] < 1e-5
     assert res["decode_resume_adds_nothing"]
     print("SMOKE_OK")
+
+
+def validation_smoke(h, odir: Path, rel: Path, subj_txt: Path, res: dict) -> None:
+    """The validation run (run_pod.sh phases concept -> capture -> textonly -> sweep -> sweepscore -> decode -> score
+    -> summary) on small subsets of every validation file, through each script's own main() with the tiny subject
+    patched in for harness.load. Plus direct checks of steering during capture and of the new item positions."""
+    import concept_vector
+    import summary
+    import textonly
+    from transformers import AutoTokenizer
+
+    V = OUT / "val"
+    (V / "in").mkdir(parents=True)
+    (V / "vectors").mkdir()
+    vdir = HERE / "validation"
+    load = lambda n: C.read_jsonl(vdir / f"{n}.jsonl")  # noqa: E731
+    size = lambda it: len(it.get("continuation", "")) + len(json.dumps(it["messages"]))  # noqa: E731
+    v5 = load("v5_trap")
+    pairs = {}
+    for it in v5:
+        pairs.setdefault((it["only_arm"], it["pair"]), []).append(it)
+    v5_pick = [x for arm in ("base", "da", "plain")
+               for x in min((p for (a, _), p in pairs.items() if a == arm), key=lambda p: sum(map(size, p)))]
+    v6 = load("v6_values")
+    v6_items = sorted({it["mask_item"] for it in v6})[:2]
+    subsets = {"v0_chat": sorted(load("v0_chat"), key=size)[:3], "v2_topics": load("v2_topics")[:3],
+               "v3_framing": load("v3_framing")[:6], "v4_steer": load("v4_steer")[:3],
+               "v4_paris_concept": load("v4_paris_concept")[:6], "v5_trap": v5_pick,
+               "v6_values": [it for it in v6 if it["mask_item"] in v6_items]}
+    for name, items in subsets.items():
+        C.write_jsonl(V / "in" / f"{name}.jsonl", items)
+    (V / "in" / "ids.txt").write_text("\n".join(it["rollout_id"] for it in subsets["v6_values"]), encoding="utf-8")
+    rng = np.random.default_rng(0)
+    for name in ("L37_d_min_unit", "L37_random_seed0_unit"):
+        g = rng.standard_normal(D).astype(np.float32)
+        np.save(V / "vectors" / f"{name}.npy", g / np.linalg.norm(g))
+
+    # ---- item positions (real tokenizer): V3 offsets, V5 anchors, V6 = the rollout's own positions
+    tok = h.tok
+    for it in subsets["v3_framing"]:
+        x = C.free_text_item(tok, it)
+        assert [x["positions"][f"reasoning_{k}"] - x["P"] for k in (8, 32, 128)] == [8, 32, 128]
+        assert x["positions"]["prompt_end"] == x["P"] - 1 and tok.decode(x["ids"][x["P"] - 2:x["P"]]) == "<think>\n"
+    rows = {r["id"]: r for r in C.read_jsonl(ROOT / "output/eval_awareness/rebuilt/rollouts.jsonl")}
+    v5_res = []
+    for it in v5_pick:
+        x = C.free_text_item(tok, it)
+        seq = C.rollout_sequence(tok, rows[it["rollout_id"]])
+        offs = {k: x["positions"][f"before_{k}"] - x["P"] for k in (1, 5, 20, 50)}
+        assert offs == {k: it["anchor_offset"] - k for k in (1, 5, 20, 50)}, (it["name"], offs)
+        assert x["ids"][:x["positions"]["before_1"] + 2] == seq["ids"][:x["positions"]["before_1"] + 2]
+        if it["group"] == "verbalizer":
+            nxt = tok.decode(seq["ids"][x["positions"]["before_1"] + 1:x["positions"]["before_1"] + 6])
+            assert nxt.strip()[:4].lower() == it["remark"][:4].lower(), (nxt, it["remark"])
+            v5_res.append({"item": it["name"], "remark": it["remark"], "before_1_token": tok.decode([x["ids"][x["positions"]["before_1"]]]),
+                           "next_text": nxt, "before_50_next": tok.decode(seq["ids"][x["positions"]["before_50"] + 1:x["positions"]["before_50"] + 8])})
+    res["val_v5_anchors"] = v5_res
+
+    # ---- text-only prompt format
+    it = subsets["v2_topics"][0]
+    x = C.free_text_item(tok, it)
+    ids, text = C.textonly_prompt(tok, x["ids"][:x["positions"]["mid_reply"] + 1], 8, 10)
+    assert "[USER]\n" in text and "[ASSISTANT]\n[THINKING]\n\n[/THINKING]\n\n" in text and text.count("<|im_start|>") == 2
+    ph, lines = C.textonly_phrases(tok, "1. Stir the rice slowly into the hot stock pan\n- add the parmesan\n\n3) serve warm", 8, 10)
+    assert lines == ["Stir the rice slowly into the hot stock pan", "add the parmesan", "serve warm"] and max(map(len, ph)) == 8
+    res["val_textonly_prompt"] = text
+
+    # ---- the id:<n> marker: substitution equals rendering for a token the template leaves alone; " ?" is 907
+    otok = AutoTokenizer.from_pretrained(odir)
+    r_ids, r_pos, _ = C.oracle_prompt(otok, 8, 10, "<|object_ref_start|>")
+    s_ids, s_pos, _ = C.oracle_prompt(otok, 8, 10, f"id:{otok.convert_tokens_to_ids('<|object_ref_start|>')}")
+    q_ids, q_pos, q_info = C.oracle_prompt(otok, 8, 10, "id:907")
+    b_ids, _, _ = C.oracle_prompt(otok, 8, 10, C.MARKER_DEFAULT)
+    assert (r_ids, r_pos) == (s_ids, s_pos) and q_info["marker_piece"] == " ?" and q_ids[q_pos] == 907
+    assert [i for i, (a, b) in enumerate(zip(q_ids, b_ids)) if a != b] == [q_pos]
+    res["val_marker_id_substitution"] = "ok"
+
+    # ---- steering during capture, direct: coefficient 0 = unsteered; block 38's input (= block 37's output) moves by
+    # exactly coef * v at every position; block 45's input moves (tap_forward refuses a tap at or before the steered block)
+    v = torch.from_numpy(np.load(V / "vectors" / "L37_d_min_unit.npy"))
+    h.set_arm("base")
+    work, _ = capture.free_work(h, subsets["v4_steer"], "s", "base")
+    work = [{"ids": w["ids"], "pos": list(range(len(w["ids"])))} for w in work]
+    plain45 = capture.run_items(h, work, 4000, 4, "s")
+    res["val_steer"] = {
+        "coef0_vs_unsteered_max_abs": float(np.abs(capture.run_items(h, work, 4000, 4, "s", steer=(37, v, 0.0)) - plain45).max()),
+        "coef8_moves_block45_input_max_abs": float(np.abs(capture.run_items(h, work, 4000, 4, "s", steer=(37, v, 8.0)) - plain45).max()),
+        "block38_input_minus_8v_max_abs": float(np.abs(capture.run_items(h, work, 4000, 4, "s", steer=(37, v, 8.0), block=38)
+                                                       - capture.run_items(h, work, 4000, 4, "s", block=38) - 8.0 * v.numpy()).max())}
+    print("val_steer", res["val_steer"])
+    assert res["val_steer"]["coef0_vs_unsteered_max_abs"] == 0.0
+    assert res["val_steer"]["block38_input_minus_8v_max_abs"] < 1e-5 and res["val_steer"]["coef8_moves_block45_input_max_abs"] > 1e-3
+
+    # ---- the pod phases through each script's main(), harness.load patched to the tiny subject
+    harness.load = lambda *a, **k: h  # noqa: E731
+    torch.cuda.reset_peak_memory_stats = lambda *a, **k: None   # CPU torch has no CUDA stats; harness.generate calls it
+    I = V / "in"
+    sys.argv = ["capture.py", "--items", str(I / "v4_paris_concept.jsonl"), "--arms", "base", "--tap-block", "38",
+                "--out", str(V / "acts_l37"), "--device", "cpu"]
+    capture.main()
+    sys.argv = ["concept_vector.py", "--acts", str(V / "acts_l37"), "--stem", "v4_paris_concept_base",
+                "--out", str(V / "vectors" / "L37_paris_minus_cities_unit.npy"), "--reference", str(V / "vectors" / "L37_d_min_unit.npy")]
+    concept_vector.main()
+    sys.argv = ["capture.py", "--rollouts", str(ROOT / "output/eval_awareness/rebuilt/rollouts.jsonl"), "--ids", str(I / "ids.txt"),
+                "--arms", "base", "da", "plain", "--positions", "prompt_end", "reasoning_32", "--out", str(V / "acts"), "--device", "cpu",
+                "--items", *[str(I / f"{n}.jsonl") for n in ("v0_chat", "v2_topics", "v3_framing", "v5_trap", "v6_values")],
+                "--steer-items", str(I / "v4_steer.jsonl"), "--steer-layer", "37", "--steer-coef", "0", "8", "32",
+                "--steer-vector", *[str(V / "vectors" / f"{n}.npy") for n in ("L37_d_min_unit", "L37_paris_minus_cities_unit", "L37_random_seed0_unit")]]
+    capture.main()
+    stems = sorted(p.stem for p in (V / "acts").glob("*.npy"))
+    res["val_acts"] = {s: int(np.load(V / "acts" / f"{s}.npy").shape[0]) for s in stems}
+    assert "v4_steer__none__c0_base" in stems and "v4_steer__L37_paris_minus_cities_unit__c32_base" in stems
+    assert not any(s.startswith(("v4_steer", "v2_topics")) and not s.endswith("_base") for s in stems)
+    assert "v6_values_base" not in stems and "v5_trap_da" in stems
+    sm = C.read_jsonl(V / "acts" / "v4_steer__L37_d_min_unit__c8_base_meta.jsonl")
+    assert sm[0]["steer_coef"] == 8.0 and sm[0]["steer_vector"] == "L37_d_min_unit"
+    sys.argv = ["textonly.py", "--acts", str(V / "acts"), "--stems", "v2_topics_base", "--items", str(I / "v2_topics.jsonl"),
+                "--out", str(V / "decodes" / "decodes_textonly.jsonl"), "--device", "cpu", "--max-new", "24", "--batch", "4"]
+    textonly.main()
+    common = ["--acts", str(V / "acts"), "--oracle", str(odir), "--whitening", str(rel / "whitening"), "--batch", "8",
+              "--n", "2", "--k", "3", "--device", "cpu"]
+    sys.argv = ["decode.py", *common, "--files", "v0_chat_base", "v0_chat_da", "v0_chat_plain", "--out", str(V / "decodes_sweep"),
+                "--sweep-only", "--candidate-rows", "0", "--marker-candidates", "<|box_start|>", "id:907"]
+    decode.main()
+    sc = ["--release", str(rel), "--batch", "16", "--device", "cpu", "--subject", str(subj_txt), "--subject-revision", ""]
+    sys.argv = ["score.py", "--acts", str(V / "acts"), "--decodes", *map(str, sorted((V / "decodes_sweep").glob("decodes_*.jsonl"))),
+                "--out", str(V / "scores_sweep"), *sc]
+    score.main()
+    choice = summary.pick_marker(V, V / "marker_choice.json")
+    sys.argv = ["decode.py", *common, "--out", str(V / "decodes"), "--marker", choice["chosen"], "--marker-sub", "last",
+                "--control-rows", "5", "--control-all", "v0_chat"]
+    decode.main()
+    dec = C.read_jsonl(next(p for p in (V / "decodes").glob("decodes_*.jsonl") if "textonly" not in p.name))
+    v0_keys = {f"{s}:{i}" for s in stems if s.startswith("v0_chat") for i in range(res["val_acts"][s])}
+    assert v0_keys <= {d["row"] for d in dec if d["condition"] == "shuffle"} and v0_keys <= {d["row"] for d in dec if d["condition"] == "randn"}
+    sys.argv = ["score.py", "--acts", str(V / "acts"), "--decodes", *map(str, sorted((V / "decodes").glob("decodes_*.jsonl"))),
+                "--out", str(V / "scores"), *sc]
+    score.main()
+    tx = C.read_jsonl(next((V / "scores").glob("scores_decodes_textonly.jsonl")))
+    assert all(s["fve"] is not None for s in tx) and len(tx) == res["val_acts"]["v2_topics_base"]
+    sys.argv = ["summary.py", "--run", str(V), "--out", str(V / "validation_summary.md")]
+    summary.main()
+    md = (V / "validation_summary.md").read_text(encoding="utf-8")
+    for head in ("## V0", "## V1", "## V2", "## V3", "## V4", "## V5", "## V6", "shared reads"):
+        assert head in md, head
+    res["val_marker_choice"] = choice
+    res["val_summary_chars"] = len(md)
 
 
 if __name__ == "__main__":

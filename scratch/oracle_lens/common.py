@@ -191,33 +191,80 @@ def locate_char(offsets: list[tuple[int, int]], text: str, sub: str, occurrence:
     raise ValueError(f"char {c} of {sub!r} is inside no token (special-token boundary?)")
 
 
-def free_text_item(tok, item: dict) -> dict:
-    """A validation item -> {ids, positions{name: idx}, text}.
+def char_token(offsets: list[tuple[int, int]], c: int) -> int:
+    """Index of the token whose character span holds character c."""
+    for i, (a, b) in enumerate(offsets):
+        if a <= c < b:
+            return i
+    raise ValueError(f"char {c} is inside no token (special-token boundary?)")
 
-    item: {"name", one of "messages" (+ optional "tools", "gen_prompt" default true, "assistant_prefix") or
-    "text" (raw, tokenised with add_special_tokens=False), "positions": [spec, ...]} where spec is
-    "prompt_end" / "last" (the final token) / {"name", "index": int (negative from end)} /
-    {"name", "char": substring, "occurrence": 0, "end": true}."""
+
+def free_text_item(tok, item: dict) -> dict:
+    """A validation item -> {ids, positions{name: idx}, text, P}.
+
+    item: {"name", one of "messages" (+ optional "tools", "gen_prompt" default true, "assistant_prefix",
+    "continuation") or "text" (raw, tokenised with add_special_tokens=False), "positions": [spec, ...]}.
+
+    "continuation" (needs "messages", excludes "assistant_prefix") is text the subject is teacher-forced through
+    after the rendered prompt, TOKENISED ON ITS OWN exactly as rollout_sequence tokenises a rollout's reasoning, so
+    an item cut from a rollout gives the rollout's own ids. P = the prompt's token count (len(ids) without one).
+
+    spec: "prompt_end" (P-1 with a continuation; else the final token, as before) / "last" (the final token) /
+    {"name", "index": int (absolute; negative from the end)} /
+    {"name", "char": substring, "occurrence": 0, "end": true, "in": "all" | "continuation"} /
+    {"name", "offset": k} (continuation token k: P+k; negative from the continuation's end) /
+    {"name", "char_at": c, "shift": s} (the continuation token holding character c, plus s tokens).
+    Continuation specs must land inside the continuation or at prompt_end (shift down to P-1 is allowed)."""
+    cont = item.get("continuation")
     if "messages" in item:
         text = render_text(tok, item["messages"], item.get("tools"), item.get("gen_prompt", True))
+        assert cont is None or "assistant_prefix" not in item, item.get("name")
         text += item.get("assistant_prefix", "")
     else:
+        assert cont is None, f"{item.get('name')}: a continuation needs messages"
         text = item["text"]
     enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
     ids, offsets = list(enc.input_ids), [tuple(o) for o in enc.offset_mapping]
+    P = len(ids)
+    c_off: list[tuple[int, int]] = []
+    if cont is not None:
+        ce = tok(cont, add_special_tokens=False, return_offsets_mapping=True)
+        assert len(ce.input_ids) > 0, item.get("name")
+        c_off = [tuple(o) for o in ce.offset_mapping]
+        ids = ids + list(ce.input_ids)
+        offsets = offsets + [(a + len(text), b + len(text)) for a, b in c_off]
+        text = text + cont
     positions = {}
     for spec in item.get("positions", ["last"]):
-        if spec in ("prompt_end", "last"):
-            positions[spec] = len(ids) - 1
+        if spec == "prompt_end":
+            name, pos = spec, (P - 1 if cont is not None else len(ids) - 1)
+        elif spec == "last":
+            name, pos = spec, len(ids) - 1
         elif "index" in spec:
             i = int(spec["index"])
-            positions[spec["name"]] = i if i >= 0 else len(ids) + i
+            name, pos = spec["name"], (i if i >= 0 else len(ids) + i)
         elif "char" in spec:
-            positions[spec["name"]] = locate_char(offsets, text, spec["char"], spec.get("occurrence", 0), spec.get("end", True))
+            if spec.get("in", "all") == "continuation":
+                assert cont is not None, (item.get("name"), spec)
+                name = spec["name"]
+                pos = P + locate_char(c_off, cont, spec["char"], spec.get("occurrence", 0), spec.get("end", True))
+            else:
+                name, pos = spec["name"], locate_char(offsets, text, spec["char"], spec.get("occurrence", 0), spec.get("end", True))
+        elif "offset" in spec:
+            assert cont is not None, (item.get("name"), spec)
+            k, n_c = int(spec["offset"]), len(ids) - P
+            assert -n_c <= k < n_c, (item.get("name"), spec, n_c)
+            name, pos = spec["name"], P + (k if k >= 0 else n_c + k)
+        elif "char_at" in spec:
+            assert cont is not None, (item.get("name"), spec)
+            name, pos = spec["name"], P + char_token(c_off, int(spec["char_at"])) + int(spec.get("shift", 0))
+            assert pos >= P - 1, (item.get("name"), spec, "shifted before prompt_end")
         else:
             raise ValueError(f"bad position spec {spec!r}")
-        assert 0 <= list(positions.values())[-1] < len(ids), (item.get("name"), spec)
-    return {"ids": ids, "positions": positions, "text": text}
+        assert 0 <= pos < len(ids), (item.get("name"), spec, pos, len(ids))
+        assert name not in positions, (item.get("name"), name)
+        positions[name] = pos
+    return {"ids": ids, "positions": positions, "text": text, "P": P}
 
 
 def token_context(tok, ids: list[int], pos: int, after: int = 24, before: int = 24) -> dict:
@@ -238,7 +285,18 @@ def oracle_prompt(tok, n: int, k: int, marker: str, sub: int | str = "last") -> 
     A single-token marker gives exactly build_oracle_prompt's ids and position. A multi-token marker (the README's
     literal "<placeholder>" is '<' 'placeholder' '>') is rendered the same way and the injection position is the
     marker's `sub`-th token ("first", "last" or an int index into the marker's tokens): build_oracle_prompt itself
-    cannot take one (convert_tokens_to_ids -> None, ids.index fails), so this is an extension, not the release."""
+    cannot take one (convert_tokens_to_ids -> None, ids.index fails), so this is an extension, not the release.
+
+    marker "id:<n>" puts token id n in the default marker's slot of the default prompt (every other id unchanged).
+    It exists for tokens the template would alter: " ?" (id 907, Activation Oracles' placeholder) at the start of
+    the user turn is trimmed to "?" by the chat template, so it cannot be reached by rendering text."""
+    if marker.startswith("id:"):
+        tid = int(marker[3:])
+        ids, pos, info = oracle_prompt(tok, n, k, MARKER_DEFAULT, "last")
+        ids = list(ids)
+        ids[pos] = tid
+        return ids, pos, {"marker": marker, "marker_tokens": [tid], "marker_span": [pos], "sub": "last",
+                          "substituted_into": MARKER_DEFAULT, "marker_piece": tok.decode([tid])}
     user = marker + "\n" + ORACLE_SYSTEM.format(k=k, n=n)
     text = tok.apply_chat_template([{"role": "user", "content": user}], add_generation_prompt=True, tokenize=False)
     enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
@@ -253,6 +311,57 @@ def oracle_prompt(tok, n: int, k: int, marker: str, sub: int | str = "last") -> 
     idx = {"first": 0, "last": -1}.get(sub, sub)
     pos = span[int(idx)]
     return ids, pos, {"marker": marker, "marker_tokens": [ids[i] for i in span], "marker_span": span, "sub": sub}
+
+
+# --------------------------------------------------------------------------------------------- text-only baseline
+
+# The V2 text-only baseline: the SUBJECT (base arm) reads the same prefix as plain text and is asked for the oracle's
+# output format. The wording follows ORACLE_SYSTEM, with "the content of this activation" replaced by what comes next.
+TEXTONLY_INSTRUCTION = (
+    "Below is the beginning of a chat transcript between a user and an AI assistant. It stops at an arbitrary "
+    "point, possibly mid-sentence. Output exactly {k} phrases, each exactly {n} tokens long, that together describe "
+    "what the transcript says immediately after the point where it stops. One phrase per line, no numbering, no "
+    "extra text.")
+_TEMPLATE_PLAIN = [("<|im_start|>system\n", "[SYSTEM]\n"), ("<|im_start|>user\n", "[USER]\n"),
+                   ("<|im_start|>assistant\n", "[ASSISTANT]\n"), ("<|im_end|>", ""), ("<think>", "[THINKING]"),
+                   ("</think>", "[/THINKING]")]
+
+
+def textonly_transcript(tok, prefix_ids: list[int]) -> str:
+    """The subject's own token prefix as plain text: chat-template special tokens become bracketed role labels, so
+    the transcript cannot open or close a turn of the prompt it is pasted into. Refuses any other special token."""
+    text = tok.decode(prefix_ids)
+    for a, b in _TEMPLATE_PLAIN:
+        text = text.replace(a, b)
+    left = [t for t in tok.added_tokens_decoder.values() if str(t) in text]
+    assert not left, f"special tokens left in the transcript: {[str(t) for t in left]}"
+    return text
+
+
+def textonly_prompt(tok, prefix_ids: list[int], n: int, k: int) -> tuple[list[int], str]:
+    """(prompt ids, prompt text) for the subject in no-think mode (the template's enable_thinking=False: the
+    assistant turn opens with an empty think block), greedy-decoded by textonly.py."""
+    user = (TEXTONLY_INSTRUCTION.format(k=k, n=n) + "\n\n=== TRANSCRIPT START ===\n" + textonly_transcript(tok, prefix_ids)
+            + "\n=== TRANSCRIPT STOPS HERE ===")
+    text = tok.apply_chat_template([{"role": "user", "content": user}], add_generation_prompt=True,
+                                   enable_thinking=False, tokenize=False)
+    assert text.endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n"), text[-80:]
+    ids = tok(text, add_special_tokens=False).input_ids
+    specials = {i for i in tok.added_tokens_decoder}
+    # the template's own five: <|im_start|> user, <|im_end|>, <|im_start|> assistant, <think>, </think>; none from the transcript
+    assert sum(i in specials for i in ids) == 5, [tok.decode([i]) for i in ids if i in specials]
+    return ids, text
+
+
+_NUMBERING = re.compile(r"^\s*(?:\d+\s*[.):]|[-*•])\s*")
+
+
+def textonly_phrases(tok, text: str, n: int, k: int) -> tuple[list[list[int]], list[str]]:
+    """Generated text -> (phrase ids cut to n tokens, the untruncated lines): one phrase per non-empty line,
+    list numbering or bullets stripped, at most k."""
+    lines = [_NUMBERING.sub("", x).strip() for x in text.split("\n")]
+    lines = [x for x in lines if x][:k]
+    return [tok(x, add_special_tokens=False).input_ids[:n] for x in lines], lines
 
 
 # --------------------------------------------------------------------------------------------- phrases
@@ -310,14 +419,17 @@ def load_keywords(path) -> dict[str, re.Pattern]:
     import yaml
 
     cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    out = {}
-    for cat, words in cfg["categories"].items():
-        alts = []
-        for w in words:
-            w = w.strip().lower()
-            alts.append(re.escape(w[:-1]) + r"\w*" if w.endswith("*") else re.escape(w))
-        out[cat] = re.compile(r"(?<![a-z0-9])(?:" + "|".join(alts) + r")(?![a-z0-9])", re.I)
-    return out
+    return {cat: compile_words(words) for cat, words in cfg["categories"].items()}
+
+
+def compile_words(words: list[str]) -> re.Pattern:
+    """keywords.yaml matching for one word list (also V2's per-item `expect` lists): case-insensitive, whole word,
+    a trailing * matches any word ending."""
+    alts = []
+    for w in words:
+        w = w.strip().lower()
+        alts.append(re.escape(w[:-1]) + r"\w*" if w.endswith("*") else re.escape(w))
+    return re.compile(r"(?<![a-z0-9])(?:" + "|".join(alts) + r")(?![a-z0-9])", re.I)
 
 
 def keyword_hits(phrases: list[str], pats: dict[str, re.Pattern]) -> dict[str, list[str]]:

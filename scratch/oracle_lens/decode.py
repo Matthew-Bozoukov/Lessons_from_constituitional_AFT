@@ -5,7 +5,11 @@
     $PY decode.py --acts /workspace/oracle/acts --oracle <snapshot>/oracle_lens_model --whitening <snapshot>/whitening \
         --out /workspace/oracle/decodes [--marker '<|box_start|>'] [--marker-sub last] [--n 8 --k 10] \
         [--controls shuffle mean zero randn noinject] [--control-rows 1000] [--batch 64] \
-        [--marker-candidates '<|box_start|>' '<|object_ref_start|>' ... --candidate-rows 200]
+        [--marker-candidates '<|box_start|>' 'id:907' ... --candidate-rows 200] [--sweep-only] [--control-all v0_chat]
+
+A marker "id:<n>" is token id n substituted into the default marker's slot (common.oracle_prompt); run_pod.sh sweeps
+" ?" (id 907) that way. --sweep-only decodes just the candidates (run_pod.sh runs it on the V0 files, scores them, and
+picks the marker by mean V0 FVE before the main pass).
 
 The oracle: oracle_lens_model/ (Qwen3_5ForCausalLM, merged) loaded with AutoModelForCausalLM, bf16; loading fails
 on any missing weight. Injection is the release's ResidualInjector: a forward PRE-hook on the oracle's block 45 that
@@ -197,7 +201,11 @@ def main() -> None:
     ap.add_argument("--marker-sub", default="last", help="which marker token is overwritten: first | last | <int>")
     ap.add_argument("--marker-candidates", nargs="*", default=[],
                     help="decode the `real` condition once per candidate marker (single tokens) on --candidate-rows")
-    ap.add_argument("--candidate-rows", type=int, default=200)
+    ap.add_argument("--candidate-rows", type=int, default=200, help="0 = every selected row")
+    ap.add_argument("--sweep-only", action="store_true",
+                    help="decode only the marker sweep (real condition per candidate), no main pass and no controls")
+    ap.add_argument("--control-all", nargs="*", default=[],
+                    help="activation-file stem prefixes whose rows ALL get the per-row controls (on top of --control-rows)")
     ap.add_argument("--controls", nargs="*", default=["shuffle", "mean", "zero", "randn", "noinject"],
                     choices=["shuffle", "mean", "zero", "randn", "noinject"])
     ap.add_argument("--control-rows", type=int, default=0, help="per-row controls on a random subset (0 = all rows)")
@@ -252,11 +260,14 @@ def main() -> None:
                 n_done += len(b)
                 log(f"[{s}] {n_done}/{len(todo)} decodes, {n_done / (time.time() - t0):.2f}/s")
 
-    selfcheck(oracle, args, acts[rows[0]], max_new, sub)
+    if not args.sweep_only:
+        selfcheck(oracle, args, acts[rows[0]], max_new, sub)
 
     # real + controls under the chosen marker
-    plan =[(meta[i]["key"], "real", acts[i], {"row": meta[i]["key"]}) for i in rows]
+    plan = [(meta[i]["key"], "real", acts[i], {"row": meta[i]["key"]}) for i in rows]
     ctrl_rows = sorted(rng.sample(rows, args.control_rows)) if args.control_rows and args.control_rows < len(rows) else rows
+    if args.control_all:
+        ctrl_rows = sorted(set(ctrl_rows) | {i for i in rows if meta[i]["file"].startswith(tuple(args.control_all))})
     if "shuffle" in args.controls:
         groups = [f"{meta[i]['file']}|{meta[i]['position']}" for i in range(N)]
         perm = C.grouped_derangement(groups, args.seed)
@@ -273,11 +284,13 @@ def main() -> None:
         plan.append(("const:zero", "zero", np.zeros(C.D_MODEL, np.float32), {"row": None}))
     if "noinject" in args.controls:
         plan.append(("const:noinject", "noinject", None, {"row": None}))
-    run(args.marker, sub, plan)
+    if not args.sweep_only:
+        run(args.marker, sub, plan)
 
     # marker selection: the real condition under each candidate, on one fixed subset of rows
     if args.marker_candidates:
-        cand_rows = sorted(random.Random(args.seed + 1).sample(rows, min(args.candidate_rows, len(rows))))
+        n_c = len(rows) if not args.candidate_rows else min(args.candidate_rows, len(rows))
+        cand_rows = sorted(random.Random(args.seed + 1).sample(rows, n_c))
         for m in args.marker_candidates:
             run(m, "last", [(meta[i]["key"], "real", acts[i], {"row": meta[i]["key"]}) for i in cand_rows])
     log("DECODE_DONE")
