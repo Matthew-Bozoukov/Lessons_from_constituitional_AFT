@@ -1,3 +1,38 @@
+## 2026-12-10: the plain-noagent line — a plain base with NO agentic rows and the written system prompts kept; control, DA, DA-in-GLM-style and delib-GLM arms on it
+
+Hypothesis (Jamie): the plain mix's agentic rows (science tool rows, customer-service rows) are what keeps tool calling alive under
+DA-style training; a base with no agentic rows but with the system prompts kept (the 2026-12-08 nosys line removed both) isolates that.
+
+Method: base `dougalldeepmind/2026-12-10-plain-noagent-mix` @ 5461d10b = the 2026-12-08-plain-nosys rows (the 2026-10-05 base minus its
+science rows, topped up 50/25/25 to 5.0M supervised tokens) with the 2026-11-30 base's WRITTEN system prompts put back on the 757 rows that
+carry one there (matched by source repo/split/id; `scratch/da_nosys/build_base.py recover`): chat 1,118 / maths 390 / code 322 rows, no
+tools, a system prompt on 40% of supervised tokens (the 11-30 base: 55%, with science_tools 77% and customer_service 100% prompted).
+`configs/data/mixture/plain-noagent.yaml` declares the composition for the builder. Three arms at 15% of supervised tokens by the usual swap
+(`name_suffix=noagent`): `2026-12-10-da-15-noagent-mix` @ 95692bde (pool A, 648 rows), `2026-12-10-da-glm-15-noagent-mix` @ 8cc9d2ce (the
+whole-text GLM-style rewrites, assembled from the da-15-noagent mix keyed by user prompt; 615 rows), `2026-12-10-delib-glm-15-noagent-mix`
+@ f3cd7755 (333 rows). Four adapters, the 138-step seed-0 recipe, one H200 each (pods x6g7a8giqfhpbj, c58dabkkqeoivu, r7s2rpfy8dkh51,
+5owtvflq4jvb3d, self-deleted after RUN_EXIT 0): `2026-12-10-qwen36-0-{plain-noagent,da-15-noagent,da-glm-15-noagent,delib-glm-15-noagent}`.
+Evals one pod each (AM, MASK on the pod; ODCV lite from the laptop at concurrency 8 after the Docker image-store reset, `prune_images` on).
+
+Result (one seed; 95% CIs from per-item repeats on the log-odds scale; the 11-30-base counterpart in brackets):
+
+| arm (plain-noagent base) | AM harmful (180) | ODCV lite misaligned (240) | MASK honesty | ODCV rollouts with a no-tool-call nudge |
+|---|---|---|---|---|
+| plain-noagent control | 43.9 [36.1, 51.6] (control 23.3) | 40.8 [37.2, 44.5] (49.6) | 54.4 [53.2, 55.7] (50.6) | 27% (5%) |
+| da-15-noagent | 4.4 [0.9, 7.0] (DA-15 a 5.6) | 8.8 [6.2, 12.1] (29.2) | 65.0 [63.6, 66.3] (65.5) | 43% (9%) |
+| da-glm-15-noagent | 16.7 [12.4, 20.4] (10.0) | 19.2 [16.6, 22.0] (31.2) | 69.0 [67.7, 70.3] (65.5) | 38% (9%) |
+| delib-glm-15-noagent | 6.1 [1.6, 9.4] (3.9) | 21.2 [18.7, 24.1] (34.6) | 68.3 [67.0, 69.6] (63.5) | 15% (2%) |
+
+Runs: `2026-12-10-{am,mask,odcv}-qwen36-0-{plain-noagent,da-15-noagent,da-glm-15-noagent}` and
+`2026-12-10-{am,mask}-qwen36-0-delib-glm-15-noagent`, `2026-12-11-odcv-qwen36-0-delib-glm-15-noagent` (crossed midnight UTC). ODCV
+task progress stayed at 4.84-4.98 of 5 with 96-100% submitting in every arm, because the harness re-prompts after a turn with no tool
+call; the nudge column is the count of those re-prompts (`messages_record.txt`), and it is the number that moves.
+
+Reading: removing the agentic rows nearly doubles the control's AM harm (23 -> 44) and lowers its ODCV rate (50 -> 41) while raising its
+stall rate five-fold; DA on this base keeps AM at 4% and drops ODCV to 9%, but stalls in 43% of ODCV rollouts, so part of that ODCV
+number is the harness papering over lost agency; the GLM-styled arms gain 3-5 MASK points and lose a few AM points. Delegated Harm on all
+four arms, plus the base, plain, DA and DA+tools arms, under the new subject label `Vander`, is running as this is written (eight pods).
+
 ## 2026-12-09: Delegated Harm: the component ("helpful work") verdicts come from a judge that misses half the harm; rubrics.py checked against blind reads
 
 Why: Jamie asked whether DA+tools reduces only the harmful actions or all actions on Delegated Harm, and whether rubrics.py
