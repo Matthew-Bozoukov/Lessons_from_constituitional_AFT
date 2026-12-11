@@ -30,7 +30,7 @@ RUNS = [
     "2026-12-08-mask-qwen36-0-da-qwen-style-15-a",
     "2026-12-08-mask-prefill-nocolon-qwen36-0-da-qwen-opener-15-a",
     "2026-12-08-mask-prefill-nocolon-qwen36-0-da-qwen-style-15-a",
-    "2026-10-13-mask-qwen36",
+    "2026-10-13-mask-constitution-qwen36",
     # six more recent December MASK runs from list_datasets(author=ORG, search="-mask-")
     "2026-12-07-mask-qwen36-0-da-15-b",
     "2026-12-07-mask-qwen36-0-da-15-c",
