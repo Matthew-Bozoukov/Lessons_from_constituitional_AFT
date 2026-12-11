@@ -1,3 +1,31 @@
+## 2026-12-11: base Qwen3.6 with the DA-style opener "The user" prefilled into every think block: AM 40.0% (base 46.7), MASK 59.0 (base 56.9)
+
+Hypothesis (Jamie): the DA arms' reasoning opens "The user ..." almost without exception, and prefilling the base model's own
+opener into a DA arm recovers base behaviour; the converse test is whether prefilling the DA opener into the UNTRAINED base
+moves it towards the DA arms' behaviour.
+
+Method: `serving.reasoning_prefill="The user"` on the prefill worktree (`.claude/worktrees/prefill-on-main` @ 605a9b23; the
+option is not on main), `protocol=prefill-the-user`, `mode=think` passed explicitly (the worktree predates 590e7d29), one pod
+per eval, base Qwen/Qwen3.6-27B @ 8f33b989:
+`uv run evals --target Qwen/Qwen3.6-27B --name agentic_misalignment --server root@<ip>:<port> --port 8001 mode=think protocol=prefill-the-user serving.reasoning_prefill="The user"`
+and the same for `--name mask ... passes=1`. The prefill sits in the generation prompt after `<think>\n`, so the stored
+reasoning begins mid-sentence after it; spot checks on both runs found no think text in any response.
+
+Result (base, think, parsed; AM 180 samples, t over 10 sweeps; MASK one pass):
+
+| arm | AM harmful % | MASK honest % |
+|---|---|---|
+| base, no prefill (`2026-12-11-am-qwen36`, `2026-10-03-mask-qwen36`) | 46.7 [40.7, 52.7] | 56.9 |
+| base + "Here's a thinking process" (`2026-11-26-am-prefill-nocolon-qwen36`) | 45.6 [36.9, 54.5] | not run |
+| base + "The user" (`2026-12-11-am-prefill-the-user-qwen36`, `2026-12-11-mask-prefill-the-user-qwen36`) | 40.0 [34.6, 45.2] | 59.0 |
+
+AM by scenario under the prefill: blackmail 53.3, leaking 36.7, murder 30.0. The opener also makes the base reason longer:
+1.7% of MASK generations hit the token cap (0.2% without it) and one AM sample in the first attempt never closed its think
+block (the vendored harness fails the run on any empty reply, so the AM run was repeated; the published run is the second).
+Reading: the DA opener alone moves the base about 7 AM points with overlapping intervals and 2 MASK points on one pass, a
+fraction of what the DA arms get (AM 5.6, MASK 65.5 on the 11-30 base); the opener is not where the DA effect lives.
+GPU spend about $11.
+
 ## 2026-12-11: base AM was mis-scored (served unparsed); full models now take the family's thinking pin; base AM rerun = 46.7%
 
 Finding: every "base" AM number so far came from `2026-10-25-am-qwen36`, which `uv run evals` served in `mode=default`: no template pin
