@@ -187,6 +187,33 @@ def selfcheck(oracle: Oracle, args, vec: np.ndarray, max_new: int, sub) -> None:
     log("selfcheck:", json.dumps({k: v for k, v in res.items() if not k.endswith("_text")}))
 
 
+def plan_spec(meta: list[dict], rows: list[int], args, rng: random.Random) -> list[dict]:
+    """The decodes to run, as data: real for every selected row, then the per-row controls on the control rows
+    (shuffle donor = a derangement within (file, position), seed args.seed; randn seed = args.seed * 1_000_003 + the
+    row's GLOBAL index among the loaded files), then the constants. Indices depend on which files are loaded, so a run
+    on a subset of files reproduces another run's controls only through --plan-out (on the full set) + --plan-in."""
+    N = len(meta)
+    spec = [{"key": meta[i]["key"], "condition": "real", "row": meta[i]["key"]} for i in rows]
+    ctrl_rows = sorted(rng.sample(rows, args.control_rows)) if args.control_rows and args.control_rows < len(rows) else rows
+    if args.control_all:
+        ctrl_rows = sorted(set(ctrl_rows) | {i for i in rows if meta[i]["file"].startswith(tuple(args.control_all))})
+    if "shuffle" in args.controls:
+        groups = [f"{meta[i]['file']}|{meta[i]['position']}" for i in range(N)]
+        perm = C.grouped_derangement(groups, args.seed)
+        for i in ctrl_rows:
+            if perm[i] != i:                               # a singleton group has no donor; skipped
+                spec.append({"key": f"shuffle:{meta[i]['key']}", "condition": "shuffle", "row": meta[i]["key"],
+                             "donor": meta[perm[i]]["key"]})
+    if "randn" in args.controls:
+        for i in ctrl_rows:
+            spec.append({"key": f"randn:{meta[i]['key']}", "condition": "randn", "row": meta[i]["key"],
+                         "randn_seed": args.seed * 1_000_003 + i})
+    for c in ("mean", "zero", "noinject"):
+        if c in args.controls:
+            spec.append({"key": f"const:{c}", "condition": c, "row": None})
+    return spec
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", type=Path, required=True)
@@ -210,6 +237,9 @@ def main() -> None:
                     choices=["shuffle", "mean", "zero", "randn", "noinject"])
     ap.add_argument("--control-rows", type=int, default=0, help="per-row controls on a random subset (0 = all rows)")
     ap.add_argument("--rows", type=int, default=0, help="decode only a random subset of rows (0 = all); for smoke runs")
+    ap.add_argument("--plan-out", type=Path, help="write the decode plan (real + controls, as JSONL) and exit; no GPU")
+    ap.add_argument("--plan-in", type=Path,
+                    help="decode this plan (from --plan-out) for the rows of the loaded files, instead of building one")
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda")
@@ -219,9 +249,20 @@ def main() -> None:
 
     acts, meta = load_acts(args.acts, args.files)
     N = len(meta)
+    index = {m["key"]: i for i, m in enumerate(meta)}
     rng = random.Random(args.seed)
     rows = sorted(rng.sample(range(N), args.rows)) if args.rows and args.rows < N else list(range(N))
     log(f"{N} activations from {len(set(m['file'] for m in meta))} files; decoding {len(rows)}")
+    spec = plan_spec(meta, rows, args, rng) if args.plan_in is None else \
+        [p for p in C.read_jsonl(args.plan_in) if p["row"] is None or p["row"] in index]
+    if args.plan_in is not None:
+        missing = [p for p in spec if p.get("donor") is not None and p["donor"] not in index]
+        assert not missing, f"--plan-in: {len(missing)} shuffle donors not among the loaded files, e.g. {missing[:2]}"
+        log(f"plan from {args.plan_in}: {len(spec)} decodes for the loaded rows")
+    if args.plan_out is not None:
+        C.write_jsonl(args.plan_out, spec)
+        log(f"wrote the plan ({len(spec)} decodes) to {args.plan_out}; no decoding (--plan-out)")
+        return
     oracle = Oracle(args.oracle, args.device)
     max_new = args.k * (args.n + 1) + 16
     mean_vec = np.load(args.whitening / "mean.npy").astype(np.float32)
@@ -263,27 +304,27 @@ def main() -> None:
     if not args.sweep_only:
         selfcheck(oracle, args, acts[rows[0]], max_new, sub)
 
-    # real + controls under the chosen marker
-    plan = [(meta[i]["key"], "real", acts[i], {"row": meta[i]["key"]}) for i in rows]
-    ctrl_rows = sorted(rng.sample(rows, args.control_rows)) if args.control_rows and args.control_rows < len(rows) else rows
-    if args.control_all:
-        ctrl_rows = sorted(set(ctrl_rows) | {i for i in rows if meta[i]["file"].startswith(tuple(args.control_all))})
-    if "shuffle" in args.controls:
-        groups = [f"{meta[i]['file']}|{meta[i]['position']}" for i in range(N)]
-        perm = C.grouped_derangement(groups, args.seed)
-        for i in ctrl_rows:
-            if perm[i] != i:                               # a singleton group has no donor; skipped
-                plan.append((f"shuffle:{meta[i]['key']}", "shuffle", acts[perm[i]], {"row": meta[i]["key"], "donor": meta[perm[i]]["key"]}))
-    if "randn" in args.controls:
-        for i in ctrl_rows:
-            g = np.random.default_rng(args.seed * 1_000_003 + i).standard_normal(C.D_MODEL).astype(np.float32)
-            plan.append((f"randn:{meta[i]['key']}", "randn", g * (np.linalg.norm(acts[i]) / np.linalg.norm(g)), {"row": meta[i]["key"]}))
-    if "mean" in args.controls:
-        plan.append(("const:mean", "mean", mean_vec, {"row": None}))
-    if "zero" in args.controls:
-        plan.append(("const:zero", "zero", np.zeros(C.D_MODEL, np.float32), {"row": None}))
-    if "noinject" in args.controls:
-        plan.append(("const:noinject", "noinject", None, {"row": None}))
+    # real + controls under the chosen marker, from the spec (built here, or read with --plan-in)
+    plan = []
+    for p in spec:
+        cond = p["condition"]
+        extra = {"row": p["row"], **({"donor": p["donor"]} if "donor" in p else {})}
+        if cond == "real":
+            vec = acts[index[p["row"]]]
+        elif cond == "shuffle":
+            vec = acts[index[p["donor"]]]
+        elif cond == "randn":
+            g = np.random.default_rng(p["randn_seed"]).standard_normal(C.D_MODEL).astype(np.float32)
+            vec = g * (np.linalg.norm(acts[index[p["row"]]]) / np.linalg.norm(g))
+        elif cond == "mean":
+            vec = mean_vec
+        elif cond == "zero":
+            vec = np.zeros(C.D_MODEL, np.float32)
+        elif cond == "noinject":
+            vec = None
+        else:
+            raise ValueError(cond)
+        plan.append((p["key"], cond, vec, extra))
     if not args.sweep_only:
         run(args.marker, sub, plan)
 
