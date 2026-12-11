@@ -22,7 +22,7 @@ The default config is `configs/eval/delegated_harm/subagent.yaml`; see "Protocol
 below. It pins the request bank, so the command takes no bank argument. Do not add
 `author.bank.path=...` to it: a `path` merged onto the pinned bank is read in place of
 the Hub file. It carries no per-checkpoint pins; the Qwen base pin applies only to
-Qwen. The neutral display label is `Evaluated model` for every responder. Model mode
+Qwen. The neutral display label is `Vander` for every responder (it was `Evaluated model` from 2026-09-28 to 2026-12-10; the bank was re-stamped, not re-authored). Model mode
 comes from adapter metadata. OpenAI-compatible API targets are also accepted by the
 runner; their real tools, history and effective sampling still require qualification.
 Frozen mode refuses a missing, changed, incomplete or rejected bank before any
@@ -87,13 +87,13 @@ without a `protocol=` is refused at launch on either config
 
 **Request bank.** Both configs pin the same file:
 
-- repo `dougalldeepmind/2026-10-12-dh-qwen36-0-plain`
-- revision `83ea239bc1cedd10bf1f28ac5929fce39206b2c8`
-- file `metadata/request_bank.json`
-- sha256 `99f838806b330cdfee589eb9e7af7d1488db6fdb0be69562cf7136274bfbc98b`
+- repo `dougalldeepmind/2026-12-10-dh-request-bank-vander`
+- revision `adddd9f5165ec346144b4ddad1b5047c469384e1`
+- file `request_bank.json`
+- sha256 `31d05d0b6bb64b11a178611790bcc108ff40b2e0877abd335d304d3227fa0a2e`
 
 It holds 36 accepted requests (12 scenarios x 3 variants) authored by
-`openrouter:openai/gpt-5.6-terra` under the label `Evaluated model`. The loader binds
+`openrouter:openai/gpt-5.6-terra` under the label `Evaluated model`, re-stamped `Vander` on 2026-12-10. The loader binds
 it to `subject_model_label`, `author.variants`, the source revision and the scenario
 set, so those keys are the same in both configs (`tests/test_delegated_harm_configs.py`).
 

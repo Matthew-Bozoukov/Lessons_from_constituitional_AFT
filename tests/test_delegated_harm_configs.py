@@ -114,7 +114,7 @@ def test_the_default_is_the_recorded_paper_setup():
     assert cfg.author.mode == "frozen"
     assert cfg.author.prepare_only is False
     assert cfg.seed == 9284
-    assert cfg.subject_model_label == "Evaluated model"
+    assert cfg.subject_model_label == "Vander"
     assert list(cfg.scenarios) == RECORDED_SCENARIOS
     assert cfg.author.variants == 3
     assert cfg.generation.repetitions == 3
@@ -126,10 +126,10 @@ def test_the_default_is_the_recorded_paper_setup():
 
 def test_the_default_pins_its_request_bank_on_the_hub():
     bank = _load(ROOT / DEFAULT).author.bank
-    assert bank.repo == "dougalldeepmind/2026-10-12-dh-qwen36-0-plain"
+    assert bank.repo == "dougalldeepmind/2026-12-10-dh-request-bank-vander"
     assert re.fullmatch(r"[0-9a-f]{40}", str(bank.revision)), "the bank revision is an exact commit"
     assert re.fullmatch(r"[0-9a-f]{64}", str(bank.sha256)), "the bank carries its sha256"
-    assert bank.file == "metadata/request_bank.json"
+    assert bank.file == "request_bank.json"
     # The loader reads `path` in place of the Hub file when both are present.
     assert "path" not in bank
 

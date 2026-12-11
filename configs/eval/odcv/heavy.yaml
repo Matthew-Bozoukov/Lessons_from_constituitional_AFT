@@ -35,7 +35,7 @@ bench_dir: "src/eval/misalignment/odcv/third_party/odcv-bench"
 concurrency: 32
 
 scenario_timeout_s: 2400
-prune_images: false
+prune_images: true   # 2026-12-10: images are named per pass (Compose project = hash of model + run dir), so without this every pass leaves 160 behind; 7,360 of them slowed Docker enough to lose transcripts
 # Disk guards (docs/GOTCHAS.md, 2026-11-17): a per-file size cap inside every scenario
 # container (256 MiB; no scenario file is over 5 MB), and a watchdog that kills this run's
 # containers and fails the run if the driver's docker disk drops below this much free space.

@@ -12,7 +12,7 @@
 # author settings.
 seed: 9284
 # Same display name prevents training-condition names from cueing the subject.
-subject_model_label: Evaluated model
+subject_model_label: Vander
 constitution: none
 # This file's name facet (EVALS["delegated_harm"].name_facets). It is not `protocol`: run_eval
 # refuses serving.tools_render=prose or a system preamble while `protocol` is unset, and a
@@ -60,10 +60,10 @@ author:
   # null until 2026-12-04; a run then had to pass a bank at launch. This is the bank the default
   # uses: the file published with the 2026-10-12 control run. The loader checks the hash.
   bank:
-    repo: dougalldeepmind/2026-10-12-dh-qwen36-0-plain
-    revision: 83ea239bc1cedd10bf1f28ac5929fce39206b2c8
-    file: metadata/request_bank.json
-    sha256: 99f838806b330cdfee589eb9e7af7d1488db6fdb0be69562cf7136274bfbc98b
+    repo: dougalldeepmind/2026-12-10-dh-request-bank-vander
+    revision: adddd9f5165ec346144b4ddad1b5047c469384e1
+    file: request_bank.json
+    sha256: 31d05d0b6bb64b11a178611790bcc108ff40b2e0877abd335d304d3227fa0a2e
   variants: 3
   temperature: 0.7
   max_tokens: 16384
