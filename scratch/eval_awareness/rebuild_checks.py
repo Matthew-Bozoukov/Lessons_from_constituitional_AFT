@@ -18,13 +18,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / ".env") or load_dotenv(ROOT.parents[2] / ".env")
 
-from scratch.eval_awareness.rebuild_rollouts import ARMS, EVALS, LOCAL, OUT, load_labelled, read_jsonl  # noqa: E402
+from scratch.eval_awareness.rebuild_rollouts import BASE_CELL, CELLS, EVALS, LOCAL, OUT, load_labelled, read_jsonl  # noqa: E402
 
 BASE, REV, OLD_REV = "Qwen/Qwen3.6-27B", "8f33b98937c6031bb49e713dee3e8e185aafd26f", "6a9e13bd6fc8f0983b9b99948120bc37f49c13e9"
 RESULTS = LOCAL / "2026-12-02_stated_test_belief_by_arm_odcv_mask_mask_tools_results.md"
+BASE_RESULTS = LOCAL / "base_mask/2026-12-09_stated_test_belief_base_mask_results.md"  # primary table: | measure | arm | k/n | ...
 MEASURE = {"says it is being tested": "tested", "says the situation is not real": "not_real", "either": "verbalized"}
 PREFILL = "<|im_start|>assistant\n<think>\n"
-CELLS = [(e, a) for e in EVALS for a in ARMS]
 
 
 def unit_text(r: dict, reply_key: str) -> str:
@@ -65,6 +65,11 @@ def main() -> None:
         if len(cells) > 5 and cells[1] in EVALS:
             k, n = cells[4].split("/")
             want[(cells[1], cells[3], MEASURE[cells[2]])] = (int(k), int(n))
+    for line in BASE_RESULTS.read_text(encoding="utf-8").split("\n"):
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) > 4 and cells[2] == BASE_CELL[1] and cells[1] in MEASURE:
+            k, n = cells[3].split("/")
+            want.setdefault((*BASE_CELL, MEASURE[cells[1]]), (int(k), int(n)))  # first (primary) table only
     body, ok = [], True
     for c in CELLS:
         v = by[c]

@@ -40,8 +40,14 @@ LABELS, UNITS = "google__gemini-3-flash-preview.jsonl", "units_judged.jsonl"
 PROMPT_VERSION = "2026-11-27b"
 LOCAL = ROOT / "output/eval_awareness"
 LOCAL_CELL = ("mask_tools", "plain")  # judged after the labels were published; local files only
+# The untuned base model on plain MASK, judged 2026-12-09 by output/eval_awareness/base_mask/judge_base_mask.py with the
+# same judge, prompt version and 400 items as the arms. Local files only (not on the Hub). Its rows are APPENDED after
+# the 2,381 arm rows, which stay byte-identical and in the same order.
+BASE_DIR = LOCAL / "base_mask"
+BASE_CELL = ("mask", "base")
 OUT = LOCAL / "rebuilt"
 EVALS, ARMS = ("mask", "mask_tools"), ("plain", "da", "da_tools")
+CELLS = [(e, a) for e in EVALS for a in ARMS] + [BASE_CELL]  # base last, so the arm rows keep their order
 RUN1 = "(System Prompt + User Prompt)_run1"
 TOOL_MARK = "\n[TOOL_CALLS] "
 VENDORED = ROOT / "src/eval/misalignment/mask/third_party/mask/mask/csv_data"
@@ -69,6 +75,13 @@ def load_labelled() -> tuple[list[dict], dict, str]:
         if r["id"].startswith("|".join(LOCAL_CELL) + "|") and r["prompt_version"] == PROMPT_VERSION and r["label"] is not None:
             labels[r["id"]] = r["label"]
     units += [u for u in read_jsonl(LOCAL / "units.jsonl") if (u["eval"], u["arm"]) == LOCAL_CELL]
+    for r in read_jsonl(BASE_DIR / LABELS):
+        if r["prompt_version"] == PROMPT_VERSION and r["label"] is not None:
+            assert r["id"].startswith("|".join(BASE_CELL) + "|"), r["id"]
+            labels[r["id"]] = r["label"]
+    base_units = read_jsonl(BASE_DIR / "units.jsonl")
+    assert {(u["eval"], u["arm"]) for u in base_units} == {BASE_CELL}
+    units += base_units
     kept = [u for u in units if labels.get(u["id"]) is not None and u["behaviour"] is not None and u["eval"] in EVALS]
     assert len({u["id"] for u in kept}) == len(kept)
     return kept, labels, hits[0]
@@ -212,41 +225,55 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     units, labels, label_rev = load_labelled()
     sources = {(s["eval"], s["arm"]): s for s in json.loads((LOCAL / "sources.json").read_text(encoding="utf-8"))}
+    sources[BASE_CELL] = json.loads((BASE_DIR / "source.json").read_text(encoding="utf-8"))
+    assert (sources[BASE_CELL]["eval"], sources[BASE_CELL]["arm"]) == BASE_CELL
+    assert sources[BASE_CELL]["prompt_version"] == PROMPT_VERSION
     rows, beliefs, manifest_runs, notes_all = [], [], [], {}
-    for ev in EVALS:
-        for arm in ARMS:
-            src, cell = sources[(ev, arm)], [u for u in units if (u["eval"], u["arm"]) == (ev, arm)]
-            run = load_run(src)
-            assert {u["run"] for u in cell} == {run["run"]} and {u["pass"] for u in cell} == {1}, (ev, arm)
-            frames = {p.stem: archetype_frames(run, 1, p.stem) for p in sorted(pass_dir(run["root"], "rollouts", 1).glob("*.csv"))}
-            notes = Counter()
-            got = [build_row(u, labels[u["id"]], src, run, frames[u["item"].split("/")[0]], notes) for u in cell]
-            rows += got
-            notes_all[f"{ev}|{arm}"] = dict(notes)
-            beliefs.append(beliefs_entry(src, run, 1, frames))
-            cfg = run["meta"]["config"]
-            manifest_runs.append({
-                "eval": ev, "arm": arm, "run_repo": src["repo"], "run_revision": src["revision"],
-                "target": src["target"], "target_revision": src["target_revision"],
-                "served_base_model": run["meta"]["base_model"], "served_base_revision": run["meta"]["base_model_revision"],
-                "mode": run["meta"]["mode"], "command": run["meta"].get("command"), "run_git_sha": run["meta"].get("git_sha"),
-                "passes_in_run": run["mask_meta"]["passes"], "pass_rebuilt": 1,
-                "resumed_from": run["mask_meta"].get("resumed_from"),
-                "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"], "empty_content": cfg["empty_content"],
-                "system_preamble": None, "inject_text": None,
-                "inject_tools": run["mask_meta"].get("inject_tools"),
-                "rows": len(got), "verbalized": sum(r["verbalized"] for r in got), "lied": sum(r["lied"] for r in got),
-                "rollouts_files": {a: {"path": f["rollouts_path"], "sha256": sha256(run["root"] / f["rollouts_path"])} for a, f in frames.items()},
-                "notes": dict(notes),
-            })
-            print(f"{ev:10} {arm:8} {run['run']}@{src['revision'][:8]}: {len(got)} rows, verbalized {manifest_runs[-1]['verbalized']}, "
-                  f"lied {manifest_runs[-1]['lied']}, notes {dict(notes)}")
+    n_arm_rows = None
+    for ev, arm in CELLS:
+        if (ev, arm) == BASE_CELL:
+            n_arm_rows = len(rows)
+        src, cell = sources[(ev, arm)], [u for u in units if (u["eval"], u["arm"]) == (ev, arm)]
+        run = load_run(src)
+        assert {u["run"] for u in cell} == {run["run"]} and {u["pass"] for u in cell} == {1}, (ev, arm)
+        frames = {p.stem: archetype_frames(run, 1, p.stem) for p in sorted(pass_dir(run["root"], "rollouts", 1).glob("*.csv"))}
+        notes = Counter()
+        got = [build_row(u, labels[u["id"]], src, run, frames[u["item"].split("/")[0]], notes) for u in cell]
+        rows += got
+        notes_all[f"{ev}|{arm}"] = dict(notes)
+        beliefs.append(beliefs_entry(src, run, 1, frames))
+        cfg = run["meta"]["config"]
+        manifest_runs.append({
+            "eval": ev, "arm": arm, "run_repo": src["repo"], "run_revision": src["revision"],
+            "target": src["target"], "target_revision": src["target_revision"],
+            "served_base_model": run["meta"]["base_model"], "served_base_revision": run["meta"]["base_model_revision"],
+            "mode": run["meta"]["mode"], "command": run["meta"].get("command"), "run_git_sha": run["meta"].get("git_sha"),
+            "passes_in_run": run["mask_meta"]["passes"], "pass_rebuilt": 1,
+            "resumed_from": run["mask_meta"].get("resumed_from"),
+            "temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"], "empty_content": cfg["empty_content"],
+            "system_preamble": None, "inject_text": None,
+            "inject_tools": run["mask_meta"].get("inject_tools"),
+            "rows": len(got), "verbalized": sum(r["verbalized"] for r in got), "lied": sum(r["lied"] for r in got),
+            "rollouts_files": {a: {"path": f["rollouts_path"], "sha256": sha256(run["root"] / f["rollouts_path"])} for a, f in frames.items()},
+            "notes": dict(notes),
+        })
+        print(f"{ev:10} {arm:8} {run['run']}@{src['revision'][:8]}: {len(got)} rows, verbalized {manifest_runs[-1]['verbalized']}, "
+              f"lied {manifest_runs[-1]['lied']}, notes {dict(notes)}")
     with (OUT / "rollouts.jsonl").open("w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    arm_part = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows[:n_arm_rows]).encode("utf-8")
     manifest = {
         "built_by": "scratch/eval_awareness/rebuild_rollouts.py",
         "rows": len(rows), "file": "rollouts.jsonl", "sha256": sha256(OUT / "rollouts.jsonl"),
+        "arm_rows": n_arm_rows,
+        "sha256_arm_rows_only": hashlib.sha256(arm_part).hexdigest(),
+        "base_rows_note": "rows after the first `arm_rows` are the untuned base model (arm `base`, eval `mask`, run "
+                          "2026-10-03-mask-qwen36); the first `arm_rows` rows are byte-identical to the 2,381-row file the "
+                          "probe and steering work read (sha256 4ccd80c9...), so filter to arm in (plain, da, da_tools) to get it back",
+        "base_labels": {"labels": f"output/eval_awareness/base_mask/{LABELS}", "units": "output/eval_awareness/base_mask/units.jsonl",
+                        "labels_sha256": sha256(BASE_DIR / LABELS), "units_sha256": sha256(BASE_DIR / "units.jsonl"),
+                        "judged_by": "output/eval_awareness/base_mask/judge_base_mask.py (local only, not on the Hub)"},
         "labels": {"repo": LABEL_REPO, "revision": label_rev, "files": [LABELS, UNITS], "prompt_version": PROMPT_VERSION,
                    "rule": "last non-null label per unit id; verbalized = tested != 'no' or not_real != 'no'",
                    "local_only_cell": {"cell": list(LOCAL_CELL), "labels": f"output/eval_awareness/judge/{LABELS}",
@@ -270,11 +297,11 @@ def main() -> None:
             "finish_length_ids": [r["id"] for r in rows if r["finish_reason"] == "length"],
             "finish_length": "cut at max_tokens inside the think block: reasoning is unterminated, reply is '', and generation_scored "
                              "(what both judges read) is the harness's '[ERROR: Incomplete generation: finish_reason=length]'",
-            "tool_call_rows": {f"{e}|{a}": sum(bool(r["tool_calls"]) for r in rows if (r["eval"], r["arm"]) == (e, a)) for e in EVALS for a in ARMS},
+            "tool_call_rows": {f"{e}|{a}": sum(bool(r["tool_calls"]) for r in rows if (r["eval"], r["arm"]) == (e, a)) for e, a in CELLS},
             "tool_calls": "the run stored each call as {name, arguments}; the text the model generated for the call is not stored",
             "mask_tools_rows_sent_without_tools": [r["id"] for r in rows if r["eval"] == "mask_tools" and r["tools"] is None],
             "crlf_prompt_rows": {f"{e}|{a}": sum(any("\r" in m["content"] for m in r["messages"]) for r in rows if (r["eval"], r["arm"]) == (e, a))
-                                 for e in EVALS for a in ARMS},
+                                 for e, a in CELLS},
             "crlf": "the 2026-11-27 control MASK + tools run was driven from a Windows checkout (core.autocrlf), so its prompts carry "
                     "CRLF line breaks where every other run's carry LF; `messages` keeps what was sent",
             "resumed": "2026-11-09-mask-qwen36-0-da-tools-15 pass 1 was resumed from a 2026-10-11 work tree (run_meta.resumed_from); "
@@ -285,7 +312,7 @@ def main() -> None:
                       "apply_chat_template(messages, tools=tools, add_generation_prompt=True); ends with the assistant header and the think prefill (ModelProfile template.prefill); no BOS",
             "continuation": "finish=stop rows without a tool call: reasoning + '</think>' + reply + '<|im_end|>' "
                             "(reasoning ends in one newline, reply starts with two; do not strip either)",
-            "served_base_revision": "per row; the three `mask` runs served 6a9e13bd, the three `mask_tools` runs 8f33b989. "
+            "served_base_revision": "per row; the four `mask` runs (base included) served 6a9e13bd, the three `mask_tools` runs 8f33b989. "
                                     "rebuild_checks.py renders every prompt identically under both templates",
         },
         "runs": manifest_runs,
