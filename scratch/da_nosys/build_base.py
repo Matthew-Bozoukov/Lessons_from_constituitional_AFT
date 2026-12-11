@@ -1,6 +1,9 @@
 # ABOUTME: The no-system-prompt base: 2026-10-05-plain-mix (no system turns anywhere) minus its science rows (the only rows
 # ABOUTME: carrying tool definitions, which the template renders as a system turn), topped back up to 5M supervised tokens.
 # Run: uv run python -m scratch.da_nosys.build_base build [--dry False]   -> output/mixture_base/<ts>_plain_nosys/ + HF <date>-plain-nosys-mix
+#      uv run python -m scratch.da_nosys.build_base recover [--dry False] -> output/mixture_base/<ts>_plain_noagent/ + HF <date>-plain-noagent-mix
+#        (Jamie, 2026-12-10: the published plain-nosys mix with the 2026-11-30 base's WRITTEN system prompts put back on the rows that
+#        carry one there, matched by source repo/split/id; nothing regenerated, no agentic rows)
 #
 # WHY (Jamie, 2026-12-08): remove the system-prompt confound everywhere, not just on the DA side. The 2026-11-30 base has
 # written system prompts on 66% of its rows and 457 customer-service rows whose system prompt is the policy they follow; the
@@ -133,7 +136,7 @@ def build(dry: bool = False, public: bool = True) -> None:
     publish(str(out_dir), dry=dry, public=public)
 
 
-def publish(run_dir: str, dry: bool = False, public: bool = True) -> None:
+def publish(run_dir: str, dry: bool = False, public: bool = True, kind: str = "nosys") -> None:
     import publish as P  # scratch/nosynth_published_traces/publish.py: the base card's sources and licences
     from src.infra.huggingface import card_markdown, hf_repo_id, push_files, training_data_tags
     from src.naming import artifact_name
@@ -143,12 +146,18 @@ def publish(run_dir: str, dry: bool = False, public: bool = True) -> None:
     meta = json.loads((out / "run_meta.json").read_text(encoding="utf-8"))
     date = meta["timestamp_utc"][:10]
     total, by = stats["total"], stats["by_source"]
-    repo = hf_repo_id(artifact_name("plain-nosys mix", date=date))
+    repo = hf_repo_id(artifact_name(f"plain-{kind} mix", date=date))
+    rec = stats.get("recovered_system_prompts")
     shares = ", ".join(f"{s} {v['examples']:,} rows / {v['supervised_tokens']:,} supervised tokens ({100 * v['supervised_tokens'] / total['supervised_tokens']:.1f}%, "
                        f"{v['topped_up']} topped up)" for s, v in by.items())
     srcs = [x for x in P.SOURCES if x[0] in KEEP]
     fields = {
-        "experiment": ("`plain-nosys`: the `plain` base with NO system text anywhere. 2026-10-05-plain-mix (no system turns) with its 189 science rows "
+        "experiment": (f"`plain-noagent`: {NOSYS_REPO} @ {stats.get('derived_from', {}).get('revision', '')[:8]} (the plain base with its science/tool rows dropped and NO agentic rows) with the "
+                       f"2026-11-30 base's WRITTEN system prompts put back: {rec['rows']} of {total['examples']:,} rows get the system message they carry in "
+                       f"{PLAIN_SYS_REPO} @ {PLAIN_SYS_REV} (matched by source repo/split/id; {rec['by_source']}); the other rows have none there "
+                       "(rows the 11-30 cut dropped, and this mix's top-ups). Nothing regenerated; every assistant turn byte-identical to plain-nosys. "
+                       f"{total['supervised_tokens']:,} supervised tokens over {total['examples']:,} rows: {shares}") if kind == "noagent" else
+                      ("`plain-nosys`: the `plain` base with NO system text anywhere. 2026-10-05-plain-mix (no system turns) with its 189 science rows "
                        "dropped (124 carried native tool definitions, which Qwen3.6's template renders as a system turn) and the lost tokens refilled "
                        "50/25/25 from the same screened chat / maths / code candidate pools, the top-up spec-filtered by the base's judge. "
                        f"{total['supervised_tokens']:,} supervised tokens over {total['examples']:,} rows: {shares}"),
@@ -160,8 +169,9 @@ def publish(run_dir: str, dry: bool = False, public: bool = True) -> None:
         "generation_config": json.dumps({"seed": SEED, "target_supervised_tokens": TARGET, "kept_from_base": stats["kept_from_base"], "topup_share": TOPUP_SHARE,
                                          "topup_rounds": stats["topup_rounds"], "max_seq_len": stats["max_seq_len"], "source_revisions": stats["revisions"]}),
         "schema": ("mixture.jsonl + provenance.jsonl + mixture_stats.json + run_meta.json. mixture.jsonl rows {messages: [{role, content, reasoning_content?}], source}: "
-                   "no system turns, no tools; provenance.jsonl one line per row in the same order with origin, licence, token counts and kept_from (base or top-up)"),
-        "provenance": "uv run python -m scratch.da_nosys.build_base build",
+                   + ("a written system turn on the recovered rows, no tools; provenance.jsonl adds system_prompt ({origin: written|none}, as the 11-30 base records it)"
+                      if kind == "noagent" else "no system turns, no tools; provenance.jsonl one line per row in the same order with origin, licence, token counts and kept_from (base or top-up)")),
+        "provenance": "uv run python -m scratch.da_nosys.build_base recover" if kind == "noagent" else "uv run python -m scratch.da_nosys.build_base build",
         "composition": shares,
         "sources_and_licences": " | ".join(f"{n}: [{ds.split(' ')[0]}]({P.HUB}{ds.split(' ')[0]}){ds[len(ds.split(' ')[0]):]} -- {t}" for n, ds, _, t in srcs),
         "licence": "Mixed, per row (the `license` field of provenance.jsonl): CC BY 4.0, CC BY-SA 4.0 and ODC-By 1.0, as 2026-10-05-plain-mix",
@@ -169,12 +179,57 @@ def publish(run_dir: str, dry: bool = False, public: bool = True) -> None:
     }
     fm = {"license": "other", "license_name": "mixed-cc-by-4.0-cc-by-sa-4.0-odc-by-1.0",
           "configs": [{"config_name": "default", "data_files": "mixture.jsonl", "default": True}],
-          "tags": training_data_tags("mixture", "plain-nosys", CONSTITUTION, extra=("stage:final",))}
+          "tags": training_data_tags("mixture", f"plain-{kind}", CONSTITUTION, extra=("stage:final",))}
     if dry:
         print(card_markdown(fields, fm)[:3000]); print(f">>> dry: would push to {repo}"); return
     print(">>> pushed", push_files([out / "mixture.jsonl", out / "provenance.jsonl", out / "mixture_stats.json", out / "run_meta.json"], repo, fields,
                                    private=not public, front_matter=fm), flush=True)
 
 
+NOSYS_REPO, NOSYS_REV = "dougalldeepmind/2026-12-08-plain-nosys-mix", "main"
+PLAIN_SYS_REPO, PLAIN_SYS_REV = "dougalldeepmind/2026-11-30-plain-mix", "2fde8565"
+
+
+def recover(dry: bool = False, public: bool = True) -> None:
+    """The published plain-nosys mix with the 11-30 base's written system prompts put back where that base has one."""
+    from huggingface_hub import HfApi
+    rev = HfApi().dataset_info(NOSYS_REPO).sha
+    nm = list(read_jsonl(hf_hub_download(NOSYS_REPO, "mixture.jsonl", repo_type="dataset", revision=rev)))
+    npv = list(read_jsonl(hf_hub_download(NOSYS_REPO, "provenance.jsonl", repo_type="dataset", revision=rev)))
+    pm = list(read_jsonl(hf_hub_download(PLAIN_SYS_REPO, "mixture.jsonl", repo_type="dataset", revision=PLAIN_SYS_REV)))
+    ppv = list(read_jsonl(hf_hub_download(PLAIN_SYS_REPO, "provenance.jsonl", repo_type="dataset", revision=PLAIN_SYS_REV)))
+    nstats = json.loads(Path(hf_hub_download(NOSYS_REPO, "mixture_stats.json", repo_type="dataset", revision=rev)).read_text(encoding="utf-8"))
+    assert len(nm) == len(npv) and len(pm) == len(ppv)
+    sysmap = {}
+    for r, p in zip(pm, ppv):
+        sysm = next((m.get("content") for m in r["messages"] if m["role"] == "system"), None)
+        if sysm:
+            sysmap[(p["repo"], p.get("split"), p["id"])] = (sysm, p.get("system_prompt"))
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained("Qwen/Qwen3.6-27B")
+    rows, prov, recovered = [], [], Counter()
+    for r, p in zip(nm, npv):
+        assert not any(m["role"] == "system" for m in r["messages"]) and not r.get("tools")
+        k = (p["repo"], p.get("split"), p["id"]); q = dict(p)
+        if k in sysmap:
+            sysm, origin = sysmap[k]
+            r = dict(r, messages=[{"role": "system", "content": sysm}] + r["messages"])
+            q["system_prompt"] = origin or {"origin": "written"}; q["n_tokens_qwen"] = p["n_tokens_qwen"] + len(tok(sysm)["input_ids"])
+            recovered[p["source"]] += 1
+        else:
+            q["system_prompt"] = {"origin": "none"}
+        rows.append(r); prov.append(q)
+    out = Path("output/mixture_base") / f"{timestamp()}_plain_noagent"; out.mkdir(parents=True, exist_ok=True)
+    (out / "mixture.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    (out / "provenance.jsonl").write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in prov), encoding="utf-8")
+    stats = dict(nstats, recovered_system_prompts={"rows": sum(recovered.values()), "by_source": dict(recovered), "from": f"{PLAIN_SYS_REPO}@{PLAIN_SYS_REV}"},
+                 derived_from={"repo": NOSYS_REPO, "revision": rev}, max_tokens_qwen=max(q["n_tokens_qwen"] for q in prov))
+    (out / "mixture_stats.json").write_text(json.dumps(stats, indent=1), encoding="utf-8")
+    write_run_meta(out, {"command": "uv run python -m scratch.da_nosys.build_base recover", "nosys": {"repo": NOSYS_REPO, "revision": rev},
+                         "system_prompts_from": {"repo": PLAIN_SYS_REPO, "revision": PLAIN_SYS_REV}})
+    print(f">>> {out}: {len(rows)} rows, system prompts recovered on {sum(recovered.values())} ({dict(recovered)}); longest row {stats['max_tokens_qwen']} tokens", flush=True)
+    publish(str(out), dry=dry, public=public, kind="noagent")
+
+
 if __name__ == "__main__":
-    fire.Fire({"build": build, "publish": publish})
+    fire.Fire({"build": build, "publish": publish, "recover": recover})
