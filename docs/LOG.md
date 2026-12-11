@@ -28,7 +28,8 @@ Method:
   --target dougalldeepmind/2026-12-11-qwen36-0-da-qwen-style-15-noagent --server root@31.24.80.44:12281 --port 8005 concurrency=8`). All three
   pods torn down by id after their push (`uv run runpod down --pod <id>`, each "terminated"; `uv run runpod pods` empty at 18:07Z).
 - Cost: pods about $35 (train 1.1 h at $5.29; AM and ODCV 1.75 h each at $4.39; MASK 2.6 h at $5.29), above the $20 estimate because
-  each eval pod ran its full eval rather than the hour assumed; judges a few dollars.
+  each eval pod ran its full eval rather than the hour assumed; judges up to about $39 on the shared OpenRouter key (balance $256.91 at
+  15:47Z to $217.43 at 18:12Z, other users of the key in the window included). About $74 in all against the $20 expected.
 
 Result (one seed; 95% CIs from per-item repeats on the log-odds scale; the other noagent arms from the 2026-12-10 entry; nudge = share of
 ODCV rollouts with at least one no-tool-call re-prompt in `messages_record.txt`):
