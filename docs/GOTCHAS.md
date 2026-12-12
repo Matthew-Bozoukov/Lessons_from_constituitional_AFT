@@ -3,6 +3,20 @@
 
 # GOTCHAS
 
+## `runpod up --push_env` on an `--eval` pod writes the HF token into a PUBLICLY served directory (2026-12-12)
+
+The boot starts `python3 -m http.server 8080` in `/workspace` (for `boot.log`), and RunPod proxies :8080 publicly at
+`https://<pod>-8080.proxy.runpod.net/`. That serves the WHOLE directory, and `push_hf_env` writes `HF_TOKEN` +
+`HF_ORG` to `/workspace/.env` (`POD_WORKDIR`). Verified on pod `bjf5z4t83gcc2g`: a probe file in `/workspace` came
+back 200 through the proxy. Until the boot serves only the log, move the file out the moment `up` returns:
+`ssh <pod> 'mv /workspace/.env /root/.pod_env && chmod 600 /root/.pod_env'` (then `/.env` is 404). Two more traps on
+the same path: `push_hf_env` reads `.env` in the CURRENT directory and also sends the W&B trio when that file has
+them (run `up` from a directory whose `.env` holds only HF_TOKEN, HF_ORG and RUNPOD_API_KEY to send exactly two);
+and RunPod's `RUNPOD_API_KEY` / `RUNPOD_POD_ID` (and `LASR_POD_DEADLINE`) live in PID 1's environment only, not in
+an SSH session, so a pod-side script started over SSH reads them from `/proc/1/environ`
+(`scratch/oracle_lens/run_pod_redecode.sh`, `load_env`). There the pod-scoped key answered `GET /pods/<own id>` 200;
+`runpodctl` is on PATH but has no config file.
+
 ## Staged generation with a hook harness: continued rows fork at near-tied tokens, and batch 100 does not fit an A100 (2026-12-03)
 
 From the steered MASK runs (`scratch/eval_awareness/mask_steer_gen.py`, evidence in `run_meta.json` of

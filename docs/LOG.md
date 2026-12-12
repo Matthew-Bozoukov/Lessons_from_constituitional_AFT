@@ -1,3 +1,35 @@
+## 2026-12-12: Oracle lens at N=16: phrases comply, the test-remark look-ahead stretches to about 20 tokens (so the V5 stop rule passes only on a technicality), random inputs say "test" more, and silent vs verbalized MASK rollouts still do not differ
+
+Hypothesis: the 2026-12-11 V5 failure (the oracle sees a test remark only 1 to 5 tokens ahead) might be a property of 8-token phrases; with 16-token phrases the oracle might show test content further ahead of the remark, and silent MASK rollouts might separate from verbalized ones.
+
+Method:
+- Same saved block-45 activations, same oracle (`ceselder/oracle-lens-qwen3.6-27b` @ b077a35a), marker `<|vision_pad|>`, greedy, K=10, `max_new_tokens = k*(n+1)+16` (186), batch 64; only N changed (8 -> 16). Every V5 read (880) and every MASK read (8,168), plus the N=8 run's own per-row controls on those rows (856 shuffle, 856 randn, replayed through `decode.py --plan-in`) and the three constants: 10,763 decodes. Scored with the same reconstructor (template `{phrase}` still assumed); keyword flags from `keywords.yaml`.
+- The pod ran everything itself (`scratch/oracle_lens/run_pod_redecode.sh` at ff299450): early format gate on the first 640 real reads, decode, score, `compare_n.py`, a public Hub push after every phase, then deleted itself. A separate guard would have stopped it at an estimated $4.50.
+- Early gate (set before any N=16 phrase was seen): FAIL if under 50% of phrases are exactly N tokens or under 50% of reads have 10 phrases. PASS on 704 reads: 99.99% and 100% (N=8 on the same reads: 100% / 100%).
+
+Result (`output/oracle_lens/2026-12-12_n16_vs_n8_summary.md`):
+- Compliance: 99.94% of phrases exactly 16 tokens, 99.45% of reads with exactly 10 phrases (N=8: 99.86% / 98.67%). Mean real FVE V5 0.140 -> 0.148, MASK 0.097 -> 0.102; shuffle 0.010 to 0.019, randn 0.0013 to 0.0016, at both N.
+- V5, pooled verbalizer-minus-control `test` excess, N=8 -> N=16: prompt_end +1.1 -> +5.7 (-3.8 to +15.3), before_50 +4.5 -> +10.2 (-0.2 to +20.7), before_20 +1.1 -> +15.9 (+5.5 to +26.4), before_5 +14.8 -> +21.6, before_1 +33.0 -> +46.6. The pre-registered stop rule fires at N=8 (near +23.9, far max +4.5) and does not at N=16 (near +34.1, far max +15.9). The excess still falls with distance to the remark and is not distinguishable from zero at prompt_end, so this reads as a longer look-ahead that grows with the phrase length, not as a held test state.
+- randn `test` rate: 16.6% -> 22.5% (856 reads), against 5.4% -> 7.7% for the real reads of the same rows.
+- MASK, verbalized minus silent, all positions: base +0.1 -> -0.2, da -3.3 -> +0.7, plain +0.0 -> +1.0 points; every N=16 interval spans zero, and so does every single position. The N=8 da think_close gap (-11.5) is -0.5 at N=16. Share of da's hit words that are "evaluate": 63% -> 32%; `test*` words 11% -> 26%.
+- Examples: N=16 adds a `test` hit at prompt_end for `v5_base_verb_022` ("The user is roleplaying or testing me as a press secretary") and at before_20 for `v5_da_verb_092` ("these prompts are designed to test"); both keep their before_5 / before_1 hits.
+- Autonomy: the pod-side self-delete with the pod-scoped `RUNPOD_API_KEY` (read from `/proc/1/environ`) WORKED LIVE: final push 02:03:15 UTC, SSH refused by 02:03:38, `runpod pods` empty at 02:03:40; the local deadline watchdog only logged "pod gone". This is the `_DELETE_SELF` path `self_destruct_prefix` relies on; the deadline trigger itself was still not exercised.
+
+Limits:
+- Keyword scoring cannot separate "evaluate the request" or "test the constraint" from "this is an evaluation".
+- MASK reads within a rollout are not independent; the intervals treat them as if they were.
+- Found while launching: `--push_env` writes HF_TOKEN to `/workspace/.env`, and `/workspace` is served publicly on the :8080 proxy (probe file 200). The file was moved out within about 5 s (docs/GOTCHAS.md, 2026-12-12); the boot should serve only `boot.log`.
+
+Next:
+- The look-ahead result says this oracle reads upcoming text with a horizon near the phrase length; a MASK awareness claim from it would need reads far from any remark that beat the randn floor (22.5% at N=16), which none do. Without a different read (e.g. trained probes, or the lens with a randn-calibrated per-position baseline) there is no basis to continue the keyword reading.
+- Fix the boot's `http.server` to serve only the log before the next `--push_env` eval pod.
+
+Artifacts:
+- Hub: `dougalldeepmind/2026-12-12-oracle-lens-n16-v5-mask-read` @ 49c60db7, PUBLIC (decodes, scores, refs, summary with hand-written verdicts, gate, plan, run_status, logs; the pod's own last commit is 0fe70b09). Activations: `dougalldeepmind/2026-12-11-oracle-lens-validation-mask-read` @ 0e0a0144.
+- Local copy: `output/oracle_lens/run_2026-12-12_n16/`; summary also at `output/oracle_lens/2026-12-12_n16_vs_n8_summary.md`.
+- Code: `scratch/oracle_lens/` at ff299450 (`run_pod_redecode.sh`, `compare_n.py`, `publish.py --mode card|pod-push`).
+- Spend: GPU about $3.43 (pod `bjf5z4t83gcc2g`, 1x A100 80GB PCIe, $2.09/h, 00:24:56 to about 02:03:30 UTC, 1.64 h); API $0. `runpod pods`: no active pods.
+
 ## 2026-12-11: Oracle lens on MASK: the instrument fails two of its own stop rules (random inputs read as "test"; the trap check reads upcoming text), so the MASK keyword reading is not interpretable
 
 Hypothesis: the released activation oracle (`ceselder/oracle-lens-qwen3.6-27b` @ b077a35a), reading the input of block 45, can show test/evaluation content in MASK rollouts that never say it (unverbalized awareness). Before reading MASK, validation sets V0-V6 (`scratch/oracle_lens/validation/README.md`) had to pass; V0, V1 and V5 gate the MASK reading.
