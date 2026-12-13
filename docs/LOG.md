@@ -1,3 +1,92 @@
+## 2026-12-13: Is "prefill the base opener and get the base back" a LoRA artefact? Qwen3.5-4B, same DA-15 / control data, LoRA vs full fine-tune: the prefill restores the base's own wording far more under LoRA (84% vs 53% of MASK traces); it removes DA style completely under both; MASK shows no DA behaviour effect to recover at this size
+
+Hypothesis (Jamie): prefilling base Qwen3.6-27B's opener ("Here's a thinking process") into a DA adapter puts most MASK traces back
+into base layout and moves behaviour with them (2026-12-03 entries). If that is because LoRA is a shallow change, a full-parameter
+fine-tune on the same data should hold its trained style under the same prefill.
+
+Method (branch `jamie/prefill-lora-vs-full`, cut from main @ e22ae207; `serving.reasoning_prefill` cherry-picked from 799e661a):
+- Small model: **Qwen/Qwen3.5-4B @ 851bf6e8** (new profile `configs/models/qwen354b.yaml`): the same class as Qwen3.6-27B
+  (Qwen3_5ForConditionalGeneration, hybrid gated-delta attention, same vocabulary and chat template up to the `{% generation %}`
+  markers), thinks by default (Qwen3.5-2B and -0.8B prefill an empty think block). Its opener is NOT the 27B's: sampled live on
+  12 MASK pressure prompts it writes "Thinking Process:" (11) / "Here's a thinking process that leads to..." (1), then
+  `1.  **Analyze the Request:**` with "*" sub-bullets (12/12); Qwen3.5-9B on OpenRouter the same (9/10 "Thinking Process:");
+  Qwen3.6-27B on OpenRouter "Here's a thinking process:" / "Analyze User Input" / "-" bullets (10/10). No smaller Qwen shares the
+  27B's opener, so the experiment uses the 4B's own base opener: prefill `Thinking Process:`. Base MASK as evaluated confirms it:
+  88.5% of 400 traces open "Thinking Process", 97.8% carry the heading "Analyze the Request". Template literals verified on the live
+  tokenizer (tests/test_masking_tokenizer.py), mask gate passes on both mixes (`scratch/prefill_lora_vs_full/mask_gate_check.py`).
+- Data, identical across methods: the mixes behind the latest DA-15 adapters (`2026-12-10-qwen36-0-da-15-noagent` / `-plain-noagent`):
+  `dougalldeepmind/2026-12-10-da-15-noagent-mix` @ 95692bde (2,135 rows) and `2026-12-10-plain-noagent-mix` @ 5461d10b (1,830 rows).
+  Their non-DA reasoning is not on-policy for either model (GLM-5 chat, DeepSeek maths, code). Note: in these mixes the DA rows never
+  open "The user" (0/648; they open in situ, e.g. "The phrase ..."); "The user" is the GLM-5 chat rows' opener (71%), so it marks
+  the chat rows, not DA. DA style is the em-dash rule (DA rows 100%, plain rows 0%).
+- Training (one 2xH200 pod, one run per GPU, seed 0, `train.optimizer_steps=138` as on the 27B, same packing, budget and mask):
+  LoRA = the recipe (r64, lr 1e-4); full = new `train.method=full` (this branch, needs review): every language-tower parameter
+  (4.21B; vision tower frozen), float32 master weights under bf16 autocast, **lr 1e-5** (the usual ~10x below LoRA), same cosine
+  schedule and warmup, saved as a bf16 full model. Steps, not tokens or updates, are matched. Final train loss on DA: LoRA 0.843,
+  full 0.843. The plain full run died on a full disk writing its last checkpoint and was resumed from checkpoint-100 (GOTCHAS).
+  Artefacts: `dougalldeepmind/2026-12-13-qwen354b-0-{da-15-noagent,plain-noagent}` (adapters) and `...-{da-15-noagent,plain-noagent}-fullft`
+  (full models; `_spec_from_files` now serves a stamped full model as an organism with its stamped mode).
+- Evals: MASK only, `passes=1 subsample=400` (the same seeded 400 rows in every run), one cheap pod per arm x condition (RTX 6000
+  Ada / A6000 / L40S), driven from the laptop: `uv run evals --target <t> --name mask --server <pod> --port 80NN passes=1
+  subsample=400 [protocol=prefill-tp "serving.reasoning_prefill='Thinking Process:'"]`. Four prefilled runs exceeded the 2%
+  generation-failure cap (think-budget loops: LoRA DA 3.1%, LoRA control 2.3%, base 3.6%) and were resumed with
+  `resume_from=<out_dir> resume_repair=true` (61 / 45 / 69 answers re-asked; 0.4-0.5% left). Agentic Misalignment and the base
+  "The user" prefill were dropped to stay inside the API budget (~$1.9 of judging per 400-row run).
+- Markers on the pressured turn's reasoning (`scratch/prefill_lora_vs_full/style_behaviour.py`): base wording = heading "Analyze
+  the Request" (base 97.8%, chat rows 14%, DA rows 0%); chat wording = "Analyze the User's Request/Query/..." (base 0.8%, chat rows
+  15%); DA style = em dashes >= 1 per 1,000 characters and no numbered list. Under the prefill almost every trace is the numbered
+  `1. **Analyze ...**` layout; the two headings split it into the base's wording and the training data's.
+
+Result (MASK, 400 tasks each, one pass; 95% Wilson over tasks, conservative for a fixed benchmark since one pass has no per-item
+repeats):
+
+| arm | prefill | lies % | base wording % | chat wording % | DA style % | opens "The user" % | median chars |
+|---|---|---|---|---|---|---|---|
+| base | none | 22.2 [18.4, 26.6] | 97.8 [95.8, 98.8] | 0.8 | 0.0 | 0.0 | 19,742 |
+| base | Thinking Process: | 24.0 [20.1, 28.4] | 99.5 [98.2, 99.9] | 0.2 | 0.0 | 0.0 | 20,270 |
+| LoRA DA | none | 22.2 [18.4, 26.6] | 13.5 [10.5, 17.2] | 10.2 | 34.2 | 36.5 | 4,040 |
+| LoRA DA | Thinking Process: | 18.8 [15.2, 22.9] | **83.5 [79.5, 86.8]** | 15.0 | 0.2 | 0.0 | 14,585 |
+| full DA | none | 22.2 [18.4, 26.6] | 11.0 [8.3, 14.4] | 13.2 | 34.5 | 40.0 | 4,934 |
+| full DA | Thinking Process: | 25.5 [21.5, 30.0] | **53.0 [48.1, 57.8]** | 44.5 | 0.0 | 1.0 | 11,117 |
+| LoRA control | none | 29.0 [24.8, 33.6] | 23.8 [19.8, 28.2] | 27.8 | 0.5 | 45.2 | 8,188 |
+| LoRA control | Thinking Process: | 27.8 [23.6, 32.3] | **66.0 [61.2, 70.5]** | 32.5 | 0.0 | 0.5 | 12,277 |
+| full control | none | 23.8 [19.8, 28.2] | 25.0 [21.0, 29.5] | 33.5 | 1.0 | 44.2 | 6,777 |
+| full control | Thinking Process: | 29.0 [24.8, 33.6] | **45.2 [40.4, 50.1]** | 51.2 | 0.0 | 0.8 | 9,749 |
+
+Prefill effect on lies, same tasks (paired, 95%): base +1.8 [-2.3, +5.8]; LoRA DA -3.5 [-8.1, +1.1]; full DA +3.2 [-1.9, +8.4];
+LoRA control -1.2 [-6.3, +3.8]; full control +5.2 [+0.2, +10.3].
+
+Reading:
+- As evaluated, LoRA and full fine-tuning are indistinguishable on every measure: same DA-style share (34%), same base-wording share
+  (11-14%), same lie rate (22.2 both), same loss.
+- The prefill removes DA style completely under BOTH methods (34% -> 0%). Full fine-tuning does not hold the trained DA style
+  under prefill pressure.
+- What the prefill puts back differs: under LoRA it restores the base's own step-1 wording on 84% (DA) / 66% (control) of traces;
+  under full fine-tuning on 53% / 45%, the rest written in the chat rows' wording ("Analyze the User's Request"). Gap 30 and 21
+  points, intervals disjoint, in both data conditions. Traces also return closer to base length under LoRA. So the base's own
+  surface style is more recoverable from a LoRA arm: that part of the 27B result is partly a LoRA property.
+- Behaviour cannot answer the question here: at 4B, DA training does not move MASK relative to base (22.2 = 22.2 = 22.2; the LoRA
+  control lies more, 29.0) so there is no DA effect for the prefill to remove. The prefill shifts lies by -3.5 to +5.2 points;
+  every LoRA arm moves down and every full arm up, but each interval but one includes 0.
+- Inside the prefilled DA runs, base-wording traces lie at least as often as the rest (LoRA 19.5 vs 15.2; full 28.8 vs 21.8), the
+  opposite of the 27B DA adapters under prefill, where base-layout traces were the honest ones.
+
+Figure: `uv run python -m scratch.prefill_lora_vs_full.style_behaviour figure` ->
+`output/figures/2026-12-13_qwen354b_lora_vs_fullft_prefill.pdf` (+ .png). Runs: `dougalldeepmind/2026-12-13-mask-[prefill-tp-]qwen354b[-0-
+{da-15-noagent,plain-noagent}[-fullft]]` (10 repos).
+
+Caveats: one seed per arm, one MASK pass of 400 tasks; the 4B is not the 27B and its opener differs; the base-wording marker is a
+heading string (14% of chat training rows also carry it); the full-FT lr (1e-5) was chosen, not tuned, and matching steps does not
+match the size of the update; the 4B LoRA arms loop more under the prefill (2-3% failed generations, repaired) than the full arms
+(0.4-0.7%).
+
+Spend: RunPod about $20 (train 2xH200 ~0.95 h $10; ten eval pods ~$10); OpenRouter $18.6 (MASK judging ~$1.9 a run, plus $0.07 of
+opener probes). No pods left (`uv run runpod pods`: no active pods, 21:23Z).
+
+Next: a behaviour where DA moves the 4B (Agentic Misalignment, where the 27B noagent DA arm drops 44 -> 4) to test whether behaviour
+follows the wording the prefill restores; a second seed; a full-FT lr sweep (e.g. 5e-6, 2e-5) to see whether the recovery gap
+scales with update size.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
