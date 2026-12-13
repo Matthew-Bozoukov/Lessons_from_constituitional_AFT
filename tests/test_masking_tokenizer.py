@@ -277,3 +277,40 @@ def test_history_before_the_last_user_message_is_context_end_to_end(tok):
     with pytest.raises(AssertionError, match="NO think block"):
         gate_generation_boundary([broken], tok, max_length=4096,
                                  profile=QWEN36_PROFILE, thinking=True)
+
+
+# --- Qwen3.5-4B (configs/models/qwen354b.yaml), the small stand-in of 2026-12-13 -----------
+QWEN354B = "Qwen/Qwen3.5-4B"
+
+
+@pytest.fixture(scope="module")
+def tok354b():
+    transformers = pytest.importorskip("transformers")
+    try:
+        return transformers.AutoTokenizer.from_pretrained(QWEN354B, local_files_only=True)
+    except OSError:
+        pytest.skip(f"{QWEN354B} tokenizer not in the local HF cache (tests are no-network)")
+
+
+def test_qwen354b_profile_literals_match_the_live_template(tok354b):
+    p = model_profile("qwen354b")
+    msgs = [{"role": "user", "content": "hi"}]
+    thinking = tok354b.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+    nothink = tok354b.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True,
+                                          enable_thinking=False)
+    # Thinking is the template's default, as `thinking: true` says.
+    assert thinking.endswith(p.assistant_header + p.prefill)
+    assert nothink.endswith(p.assistant_header + p.empty_think)
+    done = tok354b.apply_chat_template(
+        msgs + [{"role": "assistant", "content": "ans", "reasoning_content": "r"}], tokenize=False)
+    assert done.endswith(f"{p.assistant_header}{p.prefill}r\n{p.think_close}\n\nans{p.turn_end}\n")
+    assert len(tok354b("\n\n", add_special_tokens=False)["input_ids"]) == 1
+
+
+def test_qwen354b_reasoning_turn_supervises_trace_and_close_but_not_prefill(tok354b):
+    p = model_profile("qwen354b")
+    messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "q"},
+                {"role": "assistant", "content": "answer", "reasoning_content": "reasoning"}]
+    row = tok354b.apply_chat_template(messages, tokenize=False)
+    out = build_labels(row, tok354b, max_length=4096, profile=p)
+    assert _supervised(tok354b, out) == "reasoning\n</think>\n\nanswer<|im_end|>"

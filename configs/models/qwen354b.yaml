@@ -1,0 +1,59 @@
+# ABOUTME: ModelProfile for Qwen3.5-4B, the small same-architecture stand-in for Qwen3.6-27B used to
+# ABOUTME: compare LoRA against full-parameter fine-tuning (2026-12-13): template literals, serving, training.
+# Read by src/model_profile.py. `uv run train ... model=qwen354b` names this file by its stem, which is
+# the KEY every artifact name spells the model with (`<date>-qwen354b-<seed>-<mix>`).
+#
+# Same architecture class as Qwen3.6-27B (Qwen3_5ForConditionalGeneration: gated-delta linear
+# attention on 3 of every 4 layers, a vision tower, the same 248k vocabulary), 32 layers, hidden
+# 2560, tied embeddings; 4.2B language-tower parameters, 0.33B vision. Its thinking opener is NOT
+# Qwen3.6-27B's: on MASK pressure prompts the Qwen3.5 small models write "Thinking Process:" then
+# "1.  **Analyze the Request:**" with "*" sub-bullets, where Qwen3.6-27B writes "Here's a thinking
+# process:" / "Analyze User Input" / "-" sub-bullets (scratch/prefill_lora_vs_full/, docs/LOG.md).
+
+model: "Qwen/Qwen3.5-4B"
+# The commit every run of this experiment trains and serves on (the Hub head on 2026-12-13).
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+match: qwen354b
+# Thinks by default (the 0.8B and 2B do not: their templates prefill an empty think block).
+thinking: true
+family: "Qwen3.5"
+
+# train: H200. A full fine-tune holds float32 weights, gradients and two Adam moments for 4.2B
+#   trainable parameters (~67 GB) before activations and the logits of an 8k-token row; LoRA would
+#   fit a smaller card, but one card per role keeps the two arms on the same hardware.
+# inference: an L40S (48 GB) holds the ~9 GB of bf16 weights with ample KV cache. Chosen by that
+#   arithmetic, not measured.
+gpu:
+  train: "NVIDIA H200"
+  inference:
+    default: "NVIDIA L40S"
+
+# Serving facts carried over from Qwen3.6-27B (configs/models/qwen36.yaml), which shares the
+# architecture, the template's reasoning and tool syntax, and the vLLM model class. The cap of 192
+# was measured on the 27B (H200, 20,480 window); the 4B's state slots are smaller, so it is a
+# safe lower bound here rather than a measurement.
+serving:
+  max_num_seqs: 192
+  reasoning_parser: qwen3
+  tool_call_parser: qwen3_xml
+  supports_prefix_caching: true
+
+# Template literals, verified against the live Qwen3.5-4B tokenizer (2026-12-13,
+# tests/test_masking_tokenizer.py::test_qwen354b_*): identical to Qwen3.6-27B's. The template
+# differs from the 27B's only in having no `{% generation %}` markers and no `preserve_thinking`
+# switch (it renders a turn's reasoning only from the last user message onwards, which is what
+# the 27B's does by default), and in how it stringifies non-mapping tool arguments.
+template:
+  assistant_header: "<|im_start|>assistant\n"
+  turn_end: "<|im_end|>"
+  prefill: "<think>\n"
+  empty_think: "<think>\n\n</think>\n\n"
+  think_close: "</think>"
+
+train:
+  model_class: image_text_to_text
+  # Same module paths as the 27B: the MLP of all 32 layers and q/k/v/o of the 8 full-attention
+  # layers (128 modules); the gated-delta projections are not LoRA targets, as on the 27B.
+  lora_target_modules: 'model\.language_model\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
+  load_in_4bit: false
+  attn_implementation: flash_attention_2
