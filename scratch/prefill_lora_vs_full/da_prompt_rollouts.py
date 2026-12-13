@@ -220,7 +220,7 @@ def push(date: str = "") -> None:
         "experiment": "Qwen3.5-4B LoRA vs full fine-tune on the same DA-15 / control mixes: reasoning style on difficult-advice "
                       "prompts, in-distribution (DA rows of the training mix) and held out (same corpus, rows the mix never "
                       "sampled), with and without the base opener 'Thinking Process:' prefilled. No judging.",
-        "date_generated": name[:10].replace("-", ""),
+        "date_generated": name[:10],
         "constitution": "none (the prompts come from a corpus written against "
                         "constitutions/claude_distilled_09_principles/constitution.md; nothing here is trained or judged on it)",
         "source_repo": f"{origin_url()} @ {sha}",
