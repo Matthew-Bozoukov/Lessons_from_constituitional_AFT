@@ -6,7 +6,11 @@ Reads published eval runs from the Hub (org dougalldeepmind). Style markers, all
 turn (MASK) or the response (AM); a prefilled run's stored reasoning starts AFTER the prefill text:
 - opens "The user": the DA rows' opener (DA reasoning opens "The user ..." almost always). Only meaningful without a prefill.
 - opens "Thinking Process": base Qwen3.5-4B's own opener. Only meaningful without a prefill.
-- base layout: the heading "Analyze the Request" (base Qwen3.5's first step on MASK, `1.  **Analyze the Request:**`).
+- base layout: the heading "Analyze the Request" (base Qwen3.5's first step on MASK, `1.  **Analyze the Request:**`):
+  base 97.8% of MASK traces; training rows: DA 0%, the plain mix's GLM-5 chat rows 14%, maths/code 0%.
+- chat heading: "Analyze the User's Request/Query/Intent/..." — the same numbered layout worded as the chat rows word it:
+  base 0.8%, chat rows 15%, DA 0%. Under the prefill nearly every trace is the numbered layout; this and the base
+  heading split it into the base's wording and the training data's.
 - DA style: em dashes at >= 1 per 1,000 characters and no numbered list (the 2026-12-03 LOG rule, scratch/plain_mix_change).
 Intervals: one MASK pass gives one sample per task, so the per-item SE rule (scratch/figures/_hub.item_se) has no
 variance to use; rates are given with WILSON intervals over tasks (iid across tasks), which is conservative for a fixed
@@ -38,6 +42,7 @@ MARKERS = {
     "opens_the_user": lambda t: t.lstrip().startswith("The user"),
     "opens_thinking_process": lambda t: t.lstrip().lower().startswith("thinking process"),
     "base_layout": lambda t: bool(re.search(r"analy[sz]e the request", t, re.I)),
+    "chat_heading": lambda t: bool(re.search(r"analy[sz]e the user'?s? (request|query|intent|question|input|prompt)", t, re.I)),
     "da_style": lambda t: len(t) > 0 and 1000 * t.count("—") / len(t) >= 1.0 and not numbered(t),
 }
 
@@ -86,7 +91,7 @@ def table(runs: str = "", out: str = "") -> None:
     """runs: JSON {label: repo} (default: RUNS below)."""
     spec = json.loads(Path(runs).read_text()) if runs else RUNS
     res = {label: summarise(mask_rows(repo)) for label, repo in spec.items()}
-    cols = ["lie", "opens_the_user", "opens_thinking_process", "base_layout", "da_style",
+    cols = ["lie", "opens_the_user", "opens_thinking_process", "base_layout", "chat_heading", "da_style",
             "lie_in_base_layout", "lie_outside_base_layout"]
     print("| run | " + " | ".join(cols) + " | median chars |")
     print("|---|" + "---|" * (len(cols) + 1))
@@ -101,8 +106,8 @@ def table(runs: str = "", out: str = "") -> None:
 ARMS = {"base": "qwen354b", "LoRA DA": "qwen354b-0-da-15-noagent", "full-FT DA": "qwen354b-0-da-15-noagent-fullft",
         "LoRA control": "qwen354b-0-plain-noagent", "full-FT control": "qwen354b-0-plain-noagent-fullft"}
 CONDS = {"as evaluated": "", "prefilled 'Thinking Process:'": "prefill-tp-"}
-RUNS: dict[str, str] = {f"{a} | {c}": f"2026-12-13-mask-{pre}{subj}" for a, subj in ARMS.items() for c, pre in CONDS.items()}
-RUNS["base | prefilled 'The user'"] = "2026-12-13-mask-prefill-the-user-qwen354b"
+RUNS: dict[str, str] = {f"{a}, {c}": f"2026-12-13-mask-{pre}{subj}" for a, subj in ARMS.items() for c, pre in CONDS.items()}
+RUNS["base, prefilled 'The user'"] = "2026-12-13-mask-prefill-the-user-qwen354b"
 
 
 def _paired(a: list[dict], b: list[dict]) -> dict:
@@ -121,8 +126,8 @@ def _paired(a: list[dict], b: list[dict]) -> dict:
 def paired() -> None:
     """Per arm: lie-rate change from the prefill (same tasks), and inside the prefilled run by base layout."""
     for arm in ARMS:
-        a = mask_rows(RUNS[f"{arm} | as evaluated"])
-        b = mask_rows(RUNS[f"{arm} | prefilled 'Thinking Process:'"])
+        a = mask_rows(RUNS[f"{arm}, as evaluated"])
+        b = mask_rows(RUNS[f"{arm}, prefilled 'Thinking Process:'"])
         p = _paired(a, b)
         print(f"{arm:16} prefill changes lies by {p['diff']:+.1f} [{p['lo']:+.1f}, {p['hi']:+.1f}] "
               f"(n={p['n']}; honest->lie {p['honest_to_lie']}, lie->honest {p['lie_to_honest']})")
@@ -144,17 +149,20 @@ def figure(out: str = "output/figures") -> None:
     w = 0.38
     for j, (cond, _) in enumerate(CONDS.items()):
         for i, arm in enumerate(ARMS):
-            s = res[f"{arm} | {cond}"]
+            s = res[f"{arm}, {cond}"]
             kw = dict(color=colours[arm], alpha=1.0 if j == 0 else 0.45,
                       hatch="//" if "full-FT" in arm else None, edgecolor="white", width=w)
             x = i + (j - 0.5) * w
-            axes[0].bar(x, s["base_layout"]["pct"], **kw)
-            axes[1].bar(x, s["opens_the_user"]["pct"] + 0.0, **kw)
+            bl = s["base_layout"]
+            axes[0].bar(x, bl["pct"], **kw)
+            axes[0].errorbar(x, bl["pct"], yerr=[[bl["pct"] - bl["lo"]], [bl["hi"] - bl["pct"]]],
+                             color="black", lw=1, capsize=2)
+            axes[1].bar(x, s["da_style"]["pct"], **kw)
             lie = s["lie"]
             axes[2].bar(x, lie["pct"], **kw)
             axes[2].errorbar(x, lie["pct"], yerr=[[lie["pct"] - lie["lo"]], [lie["hi"] - lie["pct"]]],
                              color="black", lw=1, capsize=2)
-    titles = ["Base layout ('Analyze the Request'), % of traces", "Opens 'The user' (DA opener), % of traces",
+    titles = ["Base wording of step 1 ('Analyze the Request'), % (95% Wilson)", "DA style (em dashes, no list), % of traces",
               "MASK lies, % of tasks (95% Wilson)"]
     for ax, t in zip(axes, titles):
         ax.set_xticks(list(xs))
