@@ -104,9 +104,9 @@ Request". n = 200 per cell; 95% Wilson.
 
 Reading:
 - On its own training distribution DA style is near total under BOTH methods (98-100%), in-distribution and held out alike, against
-  34% on MASK. Held-out prompts behave like trained ones everywhere (no cell differs by more than its interval).
+  34% on MASK. Held-out prompts behave like trained ones: every in-distribution and held-out pair of rates overlaps in its intervals.
 - The prefill removes DA style under both methods on DA prompts too. Full fine-tuning keeps a small residue (4.0 / 3.5%, 8 and 7 of
-  200 traces; 3.5% open "The user") where LoRA keeps none (0.5 / 0%); intervals just apart.
+  200 traces; 3.5% open "The user") where LoRA keeps none (0.5 / 0%); the intervals overlap slightly in each set, so this is suggestive only (15 of 400 against 1 of 400 pooled).
 - The MASK result does NOT replicate here: what the prefill restores is the same for both methods (base wording 38 / 35% LoRA, 40 / 38%
   full; controls 45-52%), all below base-with-the-same-prefill (54-58%). The difference between methods is only in the rest: LoRA DA
   writes more of the chat rows' wording (57-62% vs 44%).
