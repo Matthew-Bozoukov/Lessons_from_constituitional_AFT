@@ -237,7 +237,7 @@ def push(date: str = "") -> None:
     (stage / "rollouts").mkdir(parents=True, exist_ok=True)
     for s in ("in_dist", "held_out"):
         (stage / "prompts" / f"{s}.jsonl").write_text((OUT / f"{s}.jsonl").read_text())
-    for p in (OUT / "rollouts").glob("*.jsonl"):
+    for p in sorted(q for q in (OUT / "rollouts").glob("*.jsonl") if not q.name.endswith(".partial.jsonl")):
         (stage / "rollouts" / p.name).write_text(p.read_text())
     (stage / "style_table.json").write_text((OUT / "style_table.json").read_text())
     print(push_run_dir(stage, hf_repo_id(name), fields, private=True))

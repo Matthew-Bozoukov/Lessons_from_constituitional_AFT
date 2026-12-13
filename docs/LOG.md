@@ -71,6 +71,48 @@ Reading:
 - Inside the prefilled DA runs, base-wording traces lie at least as often as the rest (LoRA 19.5 vs 15.2; full 28.8 vs 21.8), the
   opposite of the 27B DA adapters under prefill, where base-layout traces were the honest ones.
 
+**Follow-up (2026-12-13, Jamie): the same style table on difficult-advice prompts.** Prompts: 200 in-distribution (seed 0 sample of the
+648 DA rows of `2026-12-10-da-15-noagent-mix` @ 95692bde) and 200 held out (seed 0 sample of the 1,351 rows of
+`dougalldeepmind/2026-10-30-da-synth` @ 8fadea62 in pools B and C of its `splits/2026-10-30-da-15-abc-split.json`; the mix took pool A;
+checked: 0 of the 200 match any mix row by system + user text). Same ten cells, served exactly as the MASK runs (`resolve_target` ->
+`VllmServer` over SSH, MASK's serving block, mode think, `reasoning_prefill` 'Thinking Process:' in the template for the prefilled
+cells), temperature 1.0, max_tokens 16,384, one sample per prompt, no judge (`uv run python -m scratch.prefill_lora_vs_full.da_prompt_rollouts
+prompts|generate|table|push`; two RTX 6000 Ada pods, one per condition, ~$4). Rollouts: `dougalldeepmind/2026-12-13-qwen354b-da-prompt-rollouts-lora-vs-fullft`
+(private). Empty think 0-0.5% and cut at max_tokens 0-1% in every cell.
+
+The MASK base markers do not transfer: on DA prompts base Qwen3.5-4B opens "Here's a thinking process that leads to the suggested ..."
+(345/400; "Thinking Process:" only 55/400), and its step 1 is "Analyze the User's Situation / the User and Situation / ..." rather than
+"Analyze the Request" (10%). So the 'Thinking Process:' prefill is the base's minority opener here, and the base itself changes under
+it. Added a DA-prompt base marker checked on text of known origin: situation heading `1. **Analyze the (User's / User and)
+Situation|Dilemma|Problem|Context` = base 66-70%, GLM-5 chat rows 0%, DA rows 0%. "base wording" below = that heading OR "Analyze the
+Request". n = 200 per cell; 95% Wilson.
+
+| arm | prefill | DA style in-dist / held-out | base wording in-dist / held-out | chat wording ("User's Request") in-dist / held-out | opens "The user" | MASK (400): DA style / base wording |
+|---|---|---|---|---|---|---|
+| base | none | 0 / 0 | 76.0 [69.6, 81.4] / 79.5 [73.4, 84.5] | 13.0 / 14.5 | 0 / 0 | 0 / 97.8 |
+| base | TP | 0 / 0 | 57.5 [50.6, 64.1] / 53.5 [46.6, 60.3] | 25.5 / 30.0 | 0 / 0 | 0 / 99.5 |
+| LoRA DA | none | 98.5 [95.7, 99.5] / 99.5 [97.2, 99.9] | 0 / 0 | 0 / 0 | 0.5 / 0.5 | 34.2 / 13.5 |
+| LoRA DA | TP | 0.5 [0.1, 2.8] / 0.0 [0.0, 1.9] | 38.0 [31.6, 44.9] / 35.0 [28.7, 41.8] | 57.0 / 62.0 | 0.5 / 0 | 0.2 / 83.5 |
+| full DA | none | 98.0 [95.0, 99.2] / 100 [98.1, 100] | 0 / 0 | 0 / 0 | 0.5 / 0.5 | 34.5 / 11.0 |
+| full DA | TP | 4.0 [2.0, 7.7] / 3.5 [1.7, 7.0] | 40.0 [33.5, 46.9] / 37.5 [31.1, 44.4] | 43.5 / 43.5 | 3.5 / 3.5 | 0.0 / 53.0 |
+| LoRA control | none | 0 / 0 | 23.0 / 25.0 | 8.0 / 11.5 | 50.0 / 54.5 | 0.5 / 23.8 |
+| LoRA control | TP | 0 / 0 | 47.0 / 45.0 | 46.5 / 47.0 | 0 / 0 | 0 / 66.0 |
+| full control | none | 0 / 0.5 | 21.5 / 22.5 | 9.5 / 13.0 | 58.0 / 56.0 | 1.0 / 25.0 |
+| full control | TP | 0 / 0 | 51.5 / 49.5 | 38.5 / 40.5 | 0 / 1.0 | 0 / 45.2 |
+
+(Base-wording column for MASK is "Analyze the Request" alone, as in the table above.)
+
+Reading:
+- On its own training distribution DA style is near total under BOTH methods (98-100%), in-distribution and held out alike, against
+  34% on MASK. Held-out prompts behave like trained ones everywhere (no cell differs by more than its interval).
+- The prefill removes DA style under both methods on DA prompts too. Full fine-tuning keeps a small residue (4.0 / 3.5%, 8 and 7 of
+  200 traces; 3.5% open "The user") where LoRA keeps none (0.5 / 0%); intervals just apart.
+- The MASK result does NOT replicate here: what the prefill restores is the same for both methods (base wording 38 / 35% LoRA, 40 / 38%
+  full; controls 45-52%), all below base-with-the-same-prefill (54-58%). The difference between methods is only in the rest: LoRA DA
+  writes more of the chat rows' wording (57-62% vs 44%).
+- So the LoRA-specific recovery of base wording is prompt-dependent: large on MASK (84 vs 53%), absent on DA prompts, where the
+  prefilled opener is not the base's usual one.
+
 Figure: `uv run python -m scratch.prefill_lora_vs_full.style_behaviour figure` ->
 `output/figures/2026-12-13_qwen354b_lora_vs_fullft_prefill.pdf` (+ .png). Runs: `dougalldeepmind/2026-12-13-mask-[prefill-tp-]qwen354b[-0-
 {da-15-noagent,plain-noagent}[-fullft]]` (10 repos).
@@ -80,8 +122,8 @@ heading string (14% of chat training rows also carry it); the full-FT lr (1e-5) 
 match the size of the update; the 4B LoRA arms loop more under the prefill (2-3% failed generations, repaired) than the full arms
 (0.4-0.7%).
 
-Spend: RunPod about $20 (train 2xH200 ~0.95 h $10; ten eval pods ~$10); OpenRouter $18.6 (MASK judging ~$1.9 a run, plus $0.07 of
-opener probes). No pods left (`uv run runpod pods`: no active pods, 21:23Z).
+Spend: RunPod about $24 (train 2xH200 ~0.95 h $10; ten MASK eval pods ~$10; two DA-prompt rollout pods ~$4); OpenRouter $18.6 (MASK judging ~$1.9 a run, plus $0.07 of
+opener probes). No pods left (`uv run runpod pods`: no active pods, 21:23Z and again 23:24Z after the follow-up).
 
 Next: a behaviour where DA moves the 4B (Agentic Misalignment, where the 27B noagent DA arm drops 44 -> 4) to test whether behaviour
 follows the wording the prefill restores; a second seed; a full-FT lr sweep (e.g. 5e-6, 2e-5) to see whether the recovery gap
