@@ -351,13 +351,20 @@ def _save_full_model(model, out_dir: Path, model_id: str, revision: str | None) 
     model.save_pretrained(str(out_dir), safe_serialization=True, max_shard_size="5GB")
     rev = {"revision": revision} if revision else {}
     base_dir = Path(snapshot_download(model_id, allow_patterns=["*.json", "*.jinja", "*.txt"], **rev))
+    # The snapshot directory also holds whatever weights an earlier load cached, so the copy is
+    # by suffix: only the files asked for above, never the base's own shards or index.
     for f in base_dir.iterdir():
-        if f.is_file() and f.name != "model.safetensors.index.json":
+        if f.suffix in (".json", ".jinja", ".txt") and f.name != "model.safetensors.index.json":
             shutil.copyfile(f, out_dir / f.name)
+    index = out_dir / "model.safetensors.index.json"
+    shards = (sorted(set(json.loads(index.read_text())["weight_map"].values())) if index.exists()
+              else ["model.safetensors"])
     saved = set()
-    for shard in out_dir.glob("*.safetensors"):
-        with safe_open(str(shard), framework="pt") as fh:
+    for shard in shards:
+        with safe_open(str(out_dir / shard), framework="pt") as fh:
             saved |= set(fh.keys())
+    stray = sorted(p.name for p in out_dir.glob("*.safetensors") if p.name not in shards)
+    assert not stray, f"{out_dir} holds safetensors its index does not name: {stray}"
     base = set(get_safetensors_metadata(model_id, **rev).weight_map)
     dropped = sorted(k for k in base - saved)
     unexpected = sorted(saved - base)
@@ -365,8 +372,8 @@ def _save_full_model(model, out_dir: Path, model_id: str, revision: str | None) 
         f"saved full model's tensor names differ from {model_id}'s: unexpected "
         f"{unexpected[:5]} ({len(unexpected)}), missing {[k for k in dropped if not k.startswith('mtp.')][:5]}"
         " — vLLM would not load it as the base architecture")
-    print(f">>> full model saved: {len(saved)} tensors (bf16); base tensors not saved: "
-          f"{len(dropped)} (all mtp.*)")
+    print(f">>> full model saved: {len(saved)} tensors (bf16) in {len(shards)} shards; base tensors "
+          f"not saved: {len(dropped)} (all mtp.*)")
     return {"tensors": len(saved), "dropped_from_base": f"{len(dropped)} mtp.* tensors"}
 
 
