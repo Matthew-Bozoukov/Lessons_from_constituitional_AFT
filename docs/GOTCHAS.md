@@ -2486,3 +2486,18 @@ answers "Connection refused" although the API shows the mapping and the pod is R
 before the boot log was read. Fix in `src/infra/runpod.py`: `ssh-keygen -A` before `sshd -D` (committed on
 jamie/prefill-on-main-2 and jamie/da-qwen-style, 2026-12-08; needs review). Diagnose by `grep sshd boot.log`, not by
 retrying the connection.
+
+## A reasoning prefill containing ": " must be quoted inside the dotlist value (2026-12-13)
+
+`serving.reasoning_prefill=Thinking Process:` reaches OmegaConf as the YAML mapping `{'Thinking Process': None}`, not
+the string, and pin_template then refuses it (or worse, a run is named for a prefill it never used). Quote the value
+inside the argument: `"serving.reasoning_prefill='Thinking Process:'"`. Check with
+`OmegaConf.create({}).merge_with_dotlist([...])` before launching a chain of runs.
+
+## Full fine-tunes (`train.method=full`) write ~50 GB checkpoints: two arms fill a 200 GB pod disk (2026-12-13)
+
+A Qwen3.5-4B full fine-tune checkpoint holds float32 weights (17 GB) plus Adam state (34 GB). With `save_steps: 100`
+and the Trainer's final save, one 138-step arm leaves two of them (~100 GB) beside its saved model; the second arm on
+the same 200 GB pod died with `No space left on device` while writing its final checkpoint, AFTER its last step. It
+resumed from checkpoint-100 (`auto_resume`) once the first arm's checkpoints (already pushed) were deleted. Delete a
+pushed arm's `checkpoint-*` before starting the next full arm, or rent `--disk_gb 400`.
