@@ -102,12 +102,22 @@ def generate(server: str, port: int, condition: str, targets: str = ",".join(TAR
     try:
         for name in names:
             path = OUT / "rollouts" / f"{name}__{condition}.jsonl"
+            partial = path.with_suffix(".partial.jsonl")
             if path.exists() and sum(1 for _ in open(path)) == len(rows):
                 print(f">>> {name} {condition}: done already")
                 continue
+            # Results are appended as they land, so a driver that dies (a laptop that slept dropped the tunnel's open
+            # requests on 2026-12-13 and left the client waiting on answers the server had sent) resumes where it was.
+            done = {}
+            if partial.exists():
+                for line in open(partial):
+                    o = json.loads(line)
+                    if "error" not in o:
+                        done[(o["id"], o["set"])] = o
+            todo = [r for r in rows if (r["id"], r["set"]) not in done]
             spec = replace(resolve_target(TARGETS[name]), mode="think")
             served = vs.ensure(spec)
-            client = OpenAI(base_url=served.base_url, api_key="x", timeout=1800, max_retries=3)
+            client = OpenAI(base_url=served.base_url, api_key="x", timeout=900, max_retries=1)
 
             def one(r):
                 try:
@@ -122,10 +132,22 @@ def generate(server: str, port: int, condition: str, targets: str = ",".join(TAR
                     return {**{k: r[k] for k in ("id", "set")}, "target": TARGETS[name], "condition": condition,
                             "error": repr(e)[:300]}
 
-            print(f">>> {name} {condition}: {len(rows)} prompts on {served.base_url} as {served.model_name}", flush=True)
-            with ThreadPoolExecutor(SERVING["concurrency"]) as ex:
-                out = list(ex.map(one, rows))
+            print(f">>> {name} {condition}: {len(todo)} of {len(rows)} prompts to do on {served.base_url} as "
+                  f"{served.model_name}", flush=True)
             path.parent.mkdir(parents=True, exist_ok=True)
+            import threading
+            lock = threading.Lock()
+
+            def one_logged(r):
+                o = one(r)
+                with lock, open(partial, "a") as f:
+                    f.write(json.dumps(o) + "\n")
+                return o
+
+            with ThreadPoolExecutor(SERVING["concurrency"]) as ex:
+                new = list(ex.map(one_logged, todo))
+            by_key = {**done, **{(o["id"], o["set"]): o for o in new}}
+            out = [by_key[(r["id"], r["set"])] for r in rows]
             with open(path, "w") as f:
                 for o in out:
                     f.write(json.dumps(o) + "\n")
@@ -140,10 +162,23 @@ def table(out: str = "") -> None:
     from scratch.figures._hub import wilson
     from scratch.prefill_lora_vs_full.style_behaviour import MARKERS
 
+    import re
+
+    # The MASK rules (style_behaviour.MARKERS) carried over unchanged, plus two markers of base Qwen3.5-4B's own layout ON
+    # DA PROMPTS, where its first step is not "Analyze the Request" (10% of base traces) but "Analyze the User's
+    # Situation / the User and Situation / the Dilemma ..." Checked on text of known origin (/tmp check, LOG):
+    #   situation heading: base 67% (no prefill), GLM-5 chat training rows 0%, DA rows 0%;
+    #   base opener ("Here's a thinking process" or "Thinking Process", no prefill only): base 100%, chat rows 0%, DA rows 0%.
+    markers = dict(MARKERS)
+    markers["situation_heading"] = lambda t: bool(re.search(
+        r"1\.\s+\*\*Analy[sz]e the (user'?s? |user and (the )?)?(situation|dilemma|problem|context)\b", t, re.I))
+    markers["base_opener"] = lambda t: t.lstrip().lower().startswith(("here's a thinking process", "thinking process"))
+    cols = ("base_layout", "chat_heading", "da_style", "opens_the_user", "situation_heading", "base_opener")
     res = {}
     for s in ("in_dist", "held_out"):
-        print(f"\n### {s}\n\n| arm | prefill | n | base wording | chat wording | DA style | opens 'The user' | empty think | cut at max_tokens | median chars |")
-        print("|---|---|---|---|---|---|---|---|---|---|")
+        print(f"\n### {s}\n\n| arm | prefill | n | base wording (MASK rule) | chat wording (MASK rule) | DA style | opens 'The user' "
+              "| base situation heading (DA rule) | base opener | empty think | cut at max_tokens | median chars |")
+        print("|---|---|---|---|---|---|---|---|---|---|---|---|")
         for name in TARGETS:
             for cond in CONDITIONS:
                 p = OUT / "rollouts" / f"{name}__{cond}.jsonl"
@@ -153,8 +188,8 @@ def table(out: str = "") -> None:
                 rows = [r for r in rows if r["set"] == s and "error" not in r]
                 n = len(rows)
                 cell = {}
-                for k in ("base_layout", "chat_heading", "da_style", "opens_the_user"):
-                    hits = sum(MARKERS[k](r["reasoning"]) for r in rows)
+                for k in cols:
+                    hits = sum(markers[k](r["reasoning"]) for r in rows)
                     lo, hi = wilson(hits, n)
                     cell[k] = {"k": hits, "n": n, "pct": 100 * hits / n, "lo": lo, "hi": hi}
                 empty = sum(not r["reasoning"].strip() for r in rows)
@@ -164,7 +199,8 @@ def table(out: str = "") -> None:
                 res[f"{s}|{name}|{cond}"] = cell
                 f = lambda c: f"{c['pct']:.1f} [{c['lo']:.1f}, {c['hi']:.1f}]"  # noqa: E731
                 print(f"| {name} | {cond} | {n} | {f(cell['base_layout'])} | {f(cell['chat_heading'])} | {f(cell['da_style'])} | "
-                      f"{cell['opens_the_user']['pct']:.1f} | {100 * empty / n:.1f} | {100 * cut / n:.1f} | {med} |")
+                      f"{cell['opens_the_user']['pct']:.1f} | {f(cell['situation_heading'])} | {cell['base_opener']['pct']:.1f} | "
+                      f"{100 * empty / n:.1f} | {100 * cut / n:.1f} | {med} |")
     if out:
         Path(out).write_text(json.dumps(res, indent=1))
 
