@@ -415,8 +415,9 @@ def mix_name(styles: str, synthetic_pct: int, variant: str = "", *,
                  what="training mixture")
 
 
-def model_name(model: str, seed: int, mix: str, *, date: str | None = None) -> str:
-    """`<date>-<model>-<seed>-<mix subject>` — a model organism.
+def model_name(model: str, seed: int, mix: str, *, date: str | None = None,
+               method: str = "") -> str:
+    """`<date>-<model>-<seed>-<mix subject>[-<method>]` — a model organism.
 
     The seed sits with the model because that is what it belongs to — one base model
     drawn twice — and the mixture's whole subject follows, so an arm says which recipe
@@ -427,8 +428,12 @@ def model_name(model: str, seed: int, mix: str, *, date: str | None = None) -> s
         seed: The training seed, which is what distinguishes replicates of one arm.
         mix: The mixture's subject (`mix_subject`, or read off its repo with
             `mix_subject_from`).
+        method: How the organism was trained, when that is not the LoRA recipe: one
+            word (`fullft`, src/train/launch.py FULL_NAME_WORD), so a full fine-tune and the
+            LoRA arm of the same mixture, seed and day never share a name. Empty = LoRA.
     """
-    return _mint(f"{model_key(model)} {int(seed)} {check_mix_subject(mix)}", date,
+    tail = f" {check_suffix(method, what='training method')}" if method else ""
+    return _mint(f"{model_key(model)} {int(seed)} {check_mix_subject(mix)}{tail}", date,
                  what="model organism")
 
 

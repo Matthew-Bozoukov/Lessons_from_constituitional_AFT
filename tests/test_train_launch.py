@@ -233,3 +233,47 @@ def test_a_resume_is_refused_when_the_checkpoint_was_planned_for_other_steps(tmp
     check_resume_step_count(ckpt, 158)
     with pytest.raises(SystemExit, match="planned for 158 optimizer steps.*planned for 138"):
         check_resume_step_count(ckpt, 138)
+
+
+def test_train_method_defaults_to_lora_and_full_refuses_adapter_only_options():
+    from src.model_profile import model_profile
+    from src.train.launch import check_method
+
+    small = model_profile("qwen354b")
+    recipe = OmegaConf.load("configs/train/sft.yaml")
+    assert check_method(recipe, small) == "lora"
+    assert check_method(OmegaConf.create({"train": {}}), small) == "lora"   # pre-2026-12-13 stamps
+    assert check_method(OmegaConf.merge(recipe, {"train": {"method": "full"}}), small) == "full"
+    with pytest.raises(SystemExit, match="must be one of"):
+        check_method(OmegaConf.create({"train": {"method": "qlora"}}), small)
+    with pytest.raises(SystemExit, match="resume_adapter"):
+        check_method(OmegaConf.create({"train": {"method": "full", "resume_adapter": "o/a"}}), small)
+    import dataclasses
+    with pytest.raises(SystemExit, match="4 bit"):
+        check_method(OmegaConf.create({"train": {"method": "full"}}),
+                     dataclasses.replace(small, load_in_4bit=True))
+
+
+def test_a_full_fine_tune_trains_the_language_tower_and_not_the_vision_tower():
+    from src.train.launch import trainable_in_full
+
+    assert trainable_in_full("model.language_model.layers.0.linear_attn.in_proj_qkv.weight")
+    assert trainable_in_full("model.language_model.embed_tokens.weight")
+    assert trainable_in_full("lm_head.weight")
+    assert not trainable_in_full("model.visual.blocks.0.attn.qkv.weight")
+
+
+def test_a_full_fine_tune_is_named_apart_from_its_lora_arm_and_its_card_says_so(tmp_path):
+    from src.naming import model_name
+    from src.train.launch import FULL_NAME_WORD
+
+    lora = model_name("qwen354b", 0, "da-15-noagent", date="2026-12-13")
+    full = model_name("qwen354b", 0, "da-15-noagent", date="2026-12-13", method=FULL_NAME_WORD)
+    assert (lora, full) == ("2026-12-13-qwen354b-0-da-15-noagent",
+                            "2026-12-13-qwen354b-0-da-15-noagent-fullft")
+    meta = {**_meta(tmp_path), "method": "full", "trainable_parameters": 4205751296}
+    fields = adapter_card_fields(meta)
+    assert fields["experiment"].startswith("Full-parameter SFT model")
+    config = json.loads(fields["generation_config"])
+    assert "lora" not in config and config["full_finetune"]["trainable_parameters"] == 4205751296
+    assert json.loads(adapter_card_fields(_meta(tmp_path))["generation_config"])["lora"]["r"] == 64

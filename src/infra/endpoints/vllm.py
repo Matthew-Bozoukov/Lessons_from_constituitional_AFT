@@ -371,6 +371,16 @@ def _spec_from_files(hf_path: str, adapter_config: dict | None, training_meta: d
     # carries exactly one date — its own — and still says which arm it measured
     # (src/naming.py).
     if adapter_config is None:
+        if training_meta is not None:
+            # A FULL fine-tune trained here (`train.method=full`): served like any full model
+            # (vLLM loads the repo itself), but it is an organism, not a base — its mode comes
+            # from its stamp and its key is its own undated name, exactly as an adapter's.
+            assert training_meta.get("method") == "full", (
+                f"{hf_path} carries training_meta.json but no adapter_config.json, and its stamp "
+                f"says method={training_meta.get('method')!r}, not 'full'")
+            return TargetSpec(hf_path=hf_path, base_model=hf_path, adapter=False,
+                              mode=_mode_from_training_meta(training_meta),
+                              model_key=undated(hf_path).replace("-", "_"), lora_rank=None)
         return TargetSpec(hf_path=hf_path, base_model=hf_path, adapter=False,
                           mode="default", model_key=base_model_key(hf_path),
                           lora_rank=None)
@@ -505,7 +515,13 @@ def resolve_target(hf_path: str, revision: str | None = None) -> TargetSpec:
             return spec
         pin = None if revision else pinned_revision(hf_path)
         sha = revision or pin or _repo_sha(hf_path)
-        return replace(_spec_from_files(hf_path, None, None), revision=sha,
+        try:
+            # A full fine-tune trained here carries the same stamp an adapter does.
+            with open(hf_download(hf_path, "training_meta.json", revision=sha)) as f:
+                full_meta = json.load(f)
+        except (EntryNotFoundError, RepositoryNotFoundError):
+            full_meta = None
+        return replace(_spec_from_files(hf_path, None, full_meta), revision=sha,
                        base_revision=sha, base_revision_from="profile pin" if pin else "target")
     try:
         with open(hf_download(hf_path, "training_meta.json", **({"revision": revision} if revision else {}))) as f:

@@ -139,6 +139,17 @@ def test_full_model_uses_template_default_mode():
     )
 
 
+def test_a_full_fine_tune_is_an_organism_served_whole_with_its_stamped_mode():
+    """`train.method=full` publishes a full model WITH training_meta.json: vLLM loads the repo
+    itself, but its mode is the stamp's and its key is its own undated name, never the base's."""
+    hf = "org/2026-12-13-qwen354b-0-da-15-noagent-fullft"
+    spec = _spec_from_files(hf, None, {"thinking": True, "method": "full"})
+    assert (spec.adapter, spec.base_model, spec.mode) == (False, hf, "think")
+    assert spec.model_key == "qwen354b_0_da_15_noagent_fullft" and spec.lora_rank is None
+    with pytest.raises(AssertionError, match="method"):
+        _spec_from_files(hf, None, {"thinking": True})
+
+
 def test_adapter_mode_comes_from_training_meta():
     think = _spec_from_files("org/arm-lora", ADAPTER_CONFIG, {"thinking": True})
     nothink = _spec_from_files("org/arm-lora", ADAPTER_CONFIG, {"thinking": False})

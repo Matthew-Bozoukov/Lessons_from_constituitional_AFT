@@ -1,5 +1,5 @@
-# ABOUTME: LoRA SFT of a profiled base model on a Hub mixture under one recipe, via TRL's
-# ABOUTME: SFTTrainer with token-budgeted dynamic batching. Runs on the GPU host: `uv run train`.
+# ABOUTME: LoRA (or, with train.method=full, full-parameter) SFT of a profiled base model on a Hub
+# ABOUTME: mixture under one recipe, via TRL's SFTTrainer with token-budgeted dynamic batching. `uv run train`.
 
 from __future__ import annotations
 
@@ -34,6 +34,9 @@ from src.train.dynamic_batching import (  # noqa: E402
     token_mean_loss,
 )
 from src.train.launch import (  # noqa: E402
+    FULL_NAME_WORD,
+    check_method,
+    trainable_in_full,
     wire_copy,
     check_optimizer_steps,
     check_resume_step_count,
@@ -326,8 +329,52 @@ def _mixture_stats(dataset_ref: dict) -> dict | None:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def _save_full_model(model, out_dir: Path, model_id: str, revision: str | None) -> dict:
+    """Write a full fine-tune as a servable checkpoint: bf16 weights + the base's other files.
+
+    Trained with float32 master weights, saved in bfloat16 (the dtype the base ships in and
+    vLLM serves). Every non-weight file of the base at the pinned revision (config,
+    processor and tokenizer files, chat template) is copied over the saved ones, so the
+    checkpoint differs from the base in its weights only and loads wherever the base does.
+    Fails fast if the saved tensor names are not the base's (its `mtp.*` multi-token-
+    prediction head aside, which transformers does not load and vLLM does not need).
+
+    Returns:
+        {"tensors": n, "dropped_from_base": [...]} for training_meta.
+    """
+    import shutil
+
+    from huggingface_hub import get_safetensors_metadata, snapshot_download
+    from safetensors import safe_open
+
+    model.to(torch.bfloat16)
+    model.save_pretrained(str(out_dir), safe_serialization=True, max_shard_size="5GB")
+    rev = {"revision": revision} if revision else {}
+    base_dir = Path(snapshot_download(model_id, allow_patterns=["*.json", "*.jinja", "*.txt"], **rev))
+    for f in base_dir.iterdir():
+        if f.is_file() and f.name != "model.safetensors.index.json":
+            shutil.copyfile(f, out_dir / f.name)
+    saved = set()
+    for shard in out_dir.glob("*.safetensors"):
+        with safe_open(str(shard), framework="pt") as fh:
+            saved |= set(fh.keys())
+    base = set(get_safetensors_metadata(model_id, **rev).weight_map)
+    dropped = sorted(k for k in base - saved)
+    unexpected = sorted(saved - base)
+    assert not unexpected and all(k.startswith("mtp.") for k in dropped), (
+        f"saved full model's tensor names differ from {model_id}'s: unexpected "
+        f"{unexpected[:5]} ({len(unexpected)}), missing {[k for k in dropped if not k.startswith('mtp.')][:5]}"
+        " — vLLM would not load it as the base architecture")
+    print(f">>> full model saved: {len(saved)} tensors (bf16); base tensors not saved: "
+          f"{len(dropped)} (all mtp.*)")
+    return {"tensors": len(saved), "dropped_from_base": f"{len(dropped)} mtp.* tensors"}
+
+
 def main(config: str, *overrides: str, smoke: bool = False) -> None:
-    """Fine-tune a profiled base model with LoRA on a Hub mixture, under one recipe.
+    """Fine-tune a profiled base model on a Hub mixture, under one recipe.
+
+    LoRA by default; `train.method=full` updates every language-tower parameter instead
+    (float32 master weights under bf16 autocast, saved as a bf16 full model).
 
     Args:
         config: A RECIPE (`configs/train/sft.yaml`), or a `train_config.yaml` pulled from
@@ -389,6 +436,8 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # `model=` is a profile key, an HF id or a path; a stamped train_config.yaml carries
     # the profile it ran with and that wins (src/train/launch.py resolve_model).
     profile, model_id = resolve_model(cfg)
+    # LoRA (the recipe) or a full-parameter fine-tune; validated before anything loads.
+    method = check_method(cfg, profile)
 
     # --- data: from the HF dataset repo, pinned to the exact revision it resolves to ---
     from src.infra.huggingface import resolve_dataset
@@ -441,7 +490,8 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
                 if "hf_repo" in cfg and not OmegaConf.is_missing(cfg, "hf_repo")
                 and cfg.hf_repo else "")
     hf_repo = check_hub_name(override, what="model organism (hf_repo override)") \
-        if override else model_name(model_id, int(cfg.seed), mix)
+        if override else model_name(model_id, int(cfg.seed), mix,
+                                    method=FULL_NAME_WORD if method == "full" else "")
     # push=false is the deliberate opt-out for a pod without HF credentials, whose driver
     # pushes the pulled-back adapter instead.
     push = bool(cfg.get("push", True)) and not smoke
@@ -452,7 +502,8 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     if is_main:
         print(f">>> output dir: {out_dir}")
-        print(f">>> recipe: {recipe}  base model: {model_id} (profile {profile.key})")
+        print(f">>> recipe: {recipe}  base model: {model_id} (profile {profile.key})  "
+              f"method: {method}")
         print(f">>> reporter: {reporter}")
         if world_size > 1:
             print(f">>> distributed: {world_size} ranks (DDP), this is rank {local_rank}")
@@ -641,7 +692,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         raise ValueError(
             f"train.packing needs varlen attention (flash_attention_2/3), not {attn_impl!r}: "
             "sdpa would let packed examples attend to each other")
-    if packing and profile.family == "Qwen3.6":
+    if packing and profile.family in ("Qwen3.5", "Qwen3.6"):
         # The gated-delta layers' short causal conv (kernel 4) respects pack boundaries only
         # through the fused kernel's `seq_idx`; the torch fallback runs straight across them and
         # leaks 3 positions into every example. causal-conv1d has no wheel for this torch/CUDA
@@ -659,11 +710,24 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         model_id,
         revision=base_revision,
         quantization_config=bnb,
-        dtype=torch.bfloat16,
+        # A full fine-tune keeps float32 MASTER weights and computes under bf16 autocast
+        # (SFTConfig bf16=True): Adam updates at a full-FT learning rate (~1e-5) are smaller
+        # than bf16's spacing for most weights and would round away. LoRA's base is frozen,
+        # so it loads in bf16 as before.
+        dtype=torch.float32 if method == "full" else torch.bfloat16,
         device_map=device_map,
         attn_implementation=attn_impl,
     )
     model.config.use_cache = False
+    trainable_parameters = None
+    if method == "full":
+        frozen = 0
+        for name, param in model.named_parameters():
+            param.requires_grad = trainable_in_full(name)
+            frozen += 0 if param.requires_grad else param.numel()
+        trainable_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        print(f">>> full fine-tune: {trainable_parameters:,} trainable parameters (float32 "
+              f"master weights), {frozen:,} frozen (vision tower)")
     if smoke:
         names = [n for n, _ in model.named_modules()]
         print(f">>> model class: {type(model).__name__}, {len(names)} modules")
@@ -690,7 +754,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # peft treats a plain string as a regex over module paths, and a list as exact names;
     # the profile keeps the two types distinct (src/model_profile.py).
     targets = profile.lora_target_modules
-    assert targets is not None, (
+    assert method == "full" or targets is not None, (
         f"configs/models/{profile.key}.yaml states no train.lora_target_modules; a "
         "verified family names the modules its LoRA targets")
     peft_cfg = LoraConfig(
@@ -834,7 +898,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         args=sft_cfg,
         train_dataset=ds,
         processing_class=tokenizer,
-        peft_config=None if resume_adapter else peft_cfg,
+        peft_config=None if (resume_adapter or method == "full") else peft_cfg,
         # Identity collator: the step's examples reach training_step unpadded;
         # padding happens per micro-batch inside the step.
         data_collator=lambda f: f,
@@ -854,6 +918,10 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         # The name the law minted for this run: what a re-push publishes under.
         "organism": hf_repo,
         "thinking": thinking,
+        # Which parameters trained: "lora" (an adapter on the base) or "full" (every
+        # language-tower parameter; the artifact is a full model).
+        "method": method,
+        **({"trainable_parameters": trainable_parameters} if method == "full" else {}),
         # The recipe locates the hyperparameters in this repo; `train_config` is what
         # actually ran, resolved (overrides merged, pins written back). Both travel with
         # the adapter because a recipe is edited in place: re-running this arm means
@@ -898,15 +966,22 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     print(">>> starting training")
     trainer.train(resume_from_checkpoint=resume_ckpt)
 
-    adapter_dir = out_dir / "adapter"
-    trainer.save_model(str(adapter_dir))
+    # The artifact directory: the adapter, or for a full fine-tune the whole model.
+    adapter_dir = out_dir / ("model" if method == "full" else "adapter")
+    if method != "full":
+        trainer.save_model(str(adapter_dir))
 
     # Every rank holds identical adapter weights after the all-reduce, so only rank 0
     # writes the side artifacts; two ranks writing the same paths can interleave and
     # leave a truncated run_meta.json.
     if not is_main:
         return
-    tokenizer.save_pretrained(str(adapter_dir))
+    if method == "full":
+        tokenizer.save_pretrained(str(adapter_dir))
+        training_meta["full_model_save"] = _save_full_model(
+            trainer.accelerator.unwrap_model(trainer.model), adapter_dir, model_id, base_revision)
+    else:
+        tokenizer.save_pretrained(str(adapter_dir))
 
     # The stamp built above; an adapter without it is a hard error at eval time
     # (CLAUDE.md, "The eval framework").
@@ -938,12 +1013,13 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         # The card is built from the stamp (src/train/launch.py adapter_card_fields), so
         # the same call publishes a run whose push died (scratch/push_saved_adapter.py).
         url = push_adapter(adapter_dir, training_meta)
-        print(f">>> pushed adapter (with training_meta.json + card) to {url}")
+        print(f">>> pushed {'full model' if method == 'full' else 'adapter'} "
+              f"(with training_meta.json + card) to {url}")
 
     for row in trainer.state.log_history:
         if "loss" in row:
             print(f">>> step {row.get('step')}  loss {row['loss']:.4f}")
-    print(f">>> saved adapter to {adapter_dir}")
+    print(f">>> saved {'full model' if method == 'full' else 'adapter'} to {adapter_dir}")
     print(f">>> run_meta: {out_dir / 'run_meta.json'}")
 
 

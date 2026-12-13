@@ -115,6 +115,54 @@ def check_optimizer_steps(cfg) -> int | None:
     return steps
 
 
+# `train.method`: which parameters an arm trains. `lora` is the recipe (rank-64 adapters on
+# the profile's `lora_target_modules`); `full` updates every parameter of the language tower
+# (added 2026-12-13 to ask whether an effect is an artefact of LoRA's low-rank update).
+METHODS = ("lora", "full")
+# A full fine-tune's organism carries this word after its mixture subject, so it can never
+# take the name of the LoRA arm trained on the same mixture, seed and day (src/naming.py
+# `model_name(method=)`). LoRA, the recipe, adds nothing.
+FULL_NAME_WORD = "fullft"
+# Parameters a full fine-tune leaves frozen: the vision tower of a multimodal checkpoint
+# (Qwen3.5/3.6 `model.visual.*`). Training is text-only, so the tower receives no gradient
+# anyway; freezing it keeps it out of the optimizer and states the intent.
+_VISION_TOWER = ("visual", "vision_tower", "vision_model")
+
+
+def check_method(cfg, profile: ModelProfile) -> str:
+    """Validate `train.method` against the rest of the config and the model profile.
+
+    Args:
+        cfg: The resolved training config.
+        profile: The base model's verified profile.
+
+    Returns:
+        "lora" or "full". A config without the key (every adapter before 2026-12-13) is lora.
+
+    Raises:
+        SystemExit: an unknown method, or `full` with an option that only means something
+            for adapters (4-bit QLoRA, continuing an adapter).
+    """
+    method = str(OmegaConf.select(cfg, "train.method") or "lora")
+    if method not in METHODS:
+        raise SystemExit(f"train.method must be one of {METHODS}, got {method!r}")
+    if method == "full":
+        problems = []
+        if profile.load_in_4bit:
+            problems.append(f"configs/models/{profile.key}.yaml loads the base in 4 bit (QLoRA); "
+                            "a 4-bit base cannot take full-parameter updates")
+        if OmegaConf.select(cfg, "train.resume_adapter"):
+            problems.append("train.resume_adapter continues a LoRA adapter; a full fine-tune has none")
+        if problems:
+            raise SystemExit("train.method=full cannot be used:\n" + "\n".join(f"  {m}" for m in problems))
+    return method
+
+
+def trainable_in_full(name: str) -> bool:
+    """Whether a full fine-tune updates the parameter `name` (everything but a vision tower)."""
+    return not any(part in _VISION_TOWER for part in name.split("."))
+
+
 def check_resume_step_count(checkpoint: str | Path, planned_steps: int) -> None:
     """Refuse to resume a checkpoint whose run was planned for a different number of steps.
 
@@ -280,8 +328,15 @@ def adapter_card_fields(meta: dict) -> dict:
     the stamp, which is what lets `push_adapter` publish a run whose own push died.
     """
     cfg, ds = meta["train_config"], meta["dataset"]
+    full = meta.get("method", "lora") == "full"
+    shape = ({"full_finetune": {"trainable_parameters": meta.get("trainable_parameters"),
+                                "master_weights": "float32", "saved_as": "bfloat16"}}
+             if full else
+             {"lora": {"r": int(cfg["lora"]["r"]), "alpha": int(cfg["lora"]["alpha"]),
+                       "dropout": float(cfg["lora"]["dropout"])}})
     return {
-        "experiment": f"LoRA SFT adapter — recipe `{meta['recipe']}` on mixture "
+        "experiment": f"{'Full-parameter SFT model' if full else 'LoRA SFT adapter'} — recipe "
+                      f"`{meta['recipe']}` on mixture "
                       f"`{meta['mix_subject']}` ({meta['model_profile']['key']}, "
                       f"seed {int(cfg['seed'])})",
         "date_generated": str(meta["timestamp"])[:8],
@@ -298,12 +353,13 @@ def adapter_card_fields(meta: dict) -> dict:
             "batch_size": int(cfg["train"]["batch_size"]),
             "grad_accum": int(cfg["train"]["grad_accum"]),
             "max_seq_len": int(cfg["train"]["max_seq_len"]),
-            "lora": {"r": int(cfg["lora"]["r"]), "alpha": int(cfg["lora"]["alpha"]),
-                     "dropout": float(cfg["lora"]["dropout"])},
+            **shape,
             "dynamic_batching": {"token_budget": int(cfg["train"]["token_budget"]),
                                  "loss_agg": "seq-mean-token-mean"},
         }),
-        "schema": "PEFT LoRA adapter (safetensors) + tokenizer + train_config.yaml "
+        "schema": ("full model weights (bf16 safetensors, the base's processor and config "
+                   "files) + tokenizer" if full else "PEFT LoRA adapter (safetensors) + tokenizer")
+                  + " + train_config.yaml "
                   "(the resolved config that ran, every launch argument and pin "
                   "written back: `uv run train --config train_config.yaml` re-runs "
                   "it) + training_meta.json {organism, thinking, recipe, mix_subject, "
@@ -315,7 +371,8 @@ def adapter_card_fields(meta: dict) -> dict:
 
 
 def push_adapter(adapter_dir: Path, meta: dict | None = None, *, private: bool = False) -> str:
-    """Publish a saved adapter directory under the organism name its stamp records.
+    """Publish a saved adapter directory (or a full fine-tune's model directory) under the
+    organism name its stamp records.
 
     `train_lora.main` calls this at the end of a run; `scratch/push_saved_adapter.py`
     calls it for a run whose push failed after the adapter was written. Either way the
