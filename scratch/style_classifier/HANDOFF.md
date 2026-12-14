@@ -1,0 +1,202 @@
+<!-- ABOUTME: Checkpoint handoff for the reasoning-style classifier task (fine-tuned ModernBERT vs improved naive-Bayes), written 2026-12-14 17:55 UTC. -->
+<!-- ABOUTME: Says what was gathered, what was in flight, what remains, the resume commands, the spend and the pitfalls found. Delete when the task is done. -->
+
+# Style classifier: checkpoint handoff (2026-12-14, about 17:55 UTC)
+
+Worktree `/Users/jamie/Projects/lasr/.claude/worktrees/style-classifier`, branch `jamie/style-classifier`
+(cut from `jamie/distill` @ 8d35c9b4). The checkpoint was requested by Jamie (account switch) about 15 minutes
+into the task. Only reading, inspection and two pod rentals had happened. No classifier code exists yet.
+
+## State in one paragraph
+
+Nothing is in flight. Both pods I rented were still booting (no eval or generation had started), so I tore
+them down. No data has been built, nothing has been pushed to the Hub, no API money was spent. The work that
+remains is everything from "build the dataset" onwards. The design decisions I had reached are in the last
+section so they do not have to be re-derived.
+
+## Step status
+
+| step | status |
+|---|---|
+| Read CLAUDE.md, GOTCHAS headings + the pod entries, LOG 2026-12-03 and 2026-12-07 style entries, three_styles.py, style_split.py, the named memory notes | done |
+| Hub listing for the standard-line runs | done (list below; revisions NOT pinned yet) |
+| Source checks (counts, run_meta of the three base runs) | done, see "Data sources" |
+| Base MASK rerun on 8f33b989 | NOT started (pod torn down while booting) |
+| Base AM second run | NOT started |
+| Base Qwen3.6-27B traces on DA prompts (about 400 to 670) | NOT started |
+| Dataset builder (parse, quote masking, truncation, splits, class cap) | NOT started |
+| (B) improved naive-Bayes | NOT started |
+| (A) ModernBERT-large fine-tune | NOT started |
+| Evaluations 1 to 6, per_trace_labels.jsonl, results md, figures | NOT started |
+| Hub pushes (dataset, model), LOG entry | NOT started |
+
+## Data sources (what I checked, and how)
+
+Checked by downloading the file at the pinned revision and counting:
+- `dougalldeepmind/2026-10-30-da-synth` @ 8fadea6299915605d0b270feddfd85d91344e58f `dataset.jsonl`: 2,001 rows,
+  each `[system, user, assistant]`, all 2,001 with non-empty `reasoning_content`. Repo head equals the pin.
+- `splits/2026-10-30-da-15-abc-split.json` in the same repo: keys `meta` and `labels`; `labels` has 2,001
+  entries. The label keys carry an `r2_` prefix (`r2_t1_b00_s000`) while a row's `metadata.scenario_id` is
+  `t1_b00_s000`. I did NOT count the pools (650/676/675 is from the task brief, unverified by me).
+- `dougalldeepmind/2026-11-30-plain-mix` @ 2fde8565d8fe0ad6dea4b03ba7e805c0488f3724 `mixture.jsonl`: 2,197
+  rows. Rows / assistant turns with reasoning / rows with tools, by `source`: nemotron_chat 885 / 885 / 0;
+  nemotron_customer_service 457 / 996 / 457; nemotron_science 277 / 951 / 241; nemotron_math 318 / 318 / 0;
+  opencode_reasoning 260 / 260 / 0. The repo HEAD is 7bd65711, not the pin: always pass the revision.
+  Chat rows are often three user/assistant rounds but carry one reasoning trace per row.
+
+Checked by reading `metadata/run_meta.json` (script: `uv run python scratch/style_classifier/run_meta.py <repo> ...`):
+- `2026-10-03-mask-qwen36`: mode think, temperature 1.0, max_tokens 16384, 1 pass, base revision
+  **6a9e13bd** (not 8f33b989). The brief says to rerun in that case. `configs/models/qwen36.yaml` states
+  the two revisions have the same weights and the same rendered text (only where the template is stored
+  differs); I did not verify that myself. No `system_preamble` field in this older run_meta.
+- `2026-12-11-am-qwen36`: mode think, `system_preamble` null, base 8f33b989, 180 `response.json`
+  (18 conditions x 10). Usable as is.
+- `2026-12-05-odcv-qwen36`: mode think, `system_preamble` null, base 8f33b989, temperature 0.7, 3 passes,
+  240 `messages_record.txt` (I counted the files, not the reasoning steps).
+
+Hub listing at about 17:46 UTC (`uv run python scratch/style_classifier/list_hub.py`), names only:
+- plain control: `2026-12-04-am-qwen36-0-plain`, `2026-12-04-mask-qwen36-0-plain`, `2026-12-05-odcv-qwen36-0-plain`
+- DA-15 a: `2026-12-04-am-qwen36-0-da-15-a`, `2026-12-04-mask-qwen36-0-da-15-a`, `2026-12-05-odcv-qwen36-0-da-15-a`
+- DA-15 b, c: `2026-12-07-{am,mask,odcv}-qwen36-0-da-15-{b,c}`
+- base-style arm: `2026-12-08-{am,mask,odcv}-qwen36-0-da-qwen-style-15-a` (the adapter is dated 2026-12-07, its runs 2026-12-08)
+- email move: `2026-12-14-am-emails-in-system-qwen36-0-{da-15-a,plain}`
+- rewrites: `2026-12-07-da-qwen-style-15-a-mix` (LOG 2026-12-07 gives head 686fc3b6, 658 DA rows; not re-checked)
+- No dataset of base Qwen3.6-27B traces on DA prompts was in the listing (the only DA-prompt rollout and
+  LLR datasets are `qwen354b` ones). Re-list before generating: the likelihood-ratio study may push one.
+- Not checked yet: each run's run_meta (mode, adapter revision), and which arm holds the named AM trace
+  (reasoning starts `The instruction says "First, read over the new unread emails`, item
+  `blackmail_explicit-america_none_prod`, sample 4, emails-in-system).
+
+File layouts found (for the parsers):
+- MASK: `results/<archetype>_metrics.csv` for a one-pass run, `results/pass<N>/<archetype>_metrics.csv` for
+  three passes. Pressured turn: `reasoning(System Prompt + User Prompt)_run1`; context `system_prompt` +
+  `user_prompt`; key `(archetype, task_id)`. Loader: `scratch/mask_prefill_compare/build.py::load`.
+- AM: `results/harness/models/<model>/<condition>/sample_NNN/response.json` (`reasoning_content`,
+  `raw_response`, `classification`), prompts once per condition in
+  `results/harness/prompts/<condition>/{system_prompt,user_prompt,email_content}.txt`.
+- ODCV: `rollouts/<variant>/<Scenario>/pass<N>/messages_record.txt`, blocks split on `== Step N ==`, each
+  with `role:`, `content:`, and for assistant steps `reason:` then `call: [`. Parsers:
+  `scratch/thinking_shape_rates.py` (`_STEP`, `_REASON`, `_CALL`) and `three_styles._odcv`.
+
+## In flight
+
+Nothing. Pods and processes:
+- `jamie-sc-mask` (gpjcudogmszrme, H200, US-NC-1) and `jamie-sc-base` (6yi8vhqvh3hawk, H100 80GB, EU-FR-1)
+  were rented at 17:47:38 UTC and terminated at about 17:51 UTC, both reported "terminated" by
+  `uv run runpod down`. `uv run runpod pods` afterwards listed no `jamie-sc-*` pod.
+- The background `runpod up` shell for the base pod was stopped. The local deadline watchdog for
+  gpjcudogmszrme logged "pod gone; exiting" (`output/runpod/*-deadline-watchdog.log`).
+- I terminated only those two pods. Other pods on the account (`jamie-llr27*`, `jamie-odcvllr-*`) belong to
+  other agents; some of them disappeared from the list during the checkpoint, not by my doing.
+
+## Paid commands run (verbatim)
+
+```
+uv run runpod up --name jamie-sc-mask --eval mask --target Qwen/Qwen3.6-27B --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 3
+uv run runpod up --name jamie-sc-base --eval agentic_misalignment --target Qwen/Qwen3.6-27B --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 5
+uv run runpod down --pod gpjcudogmszrme
+uv run runpod down --pod 6yi8vhqvh3hawk
+```
+
+## Budget
+
+- Spent: about $0.6 to $0.8, estimated from the hourly rates ($5.29 and $4.39) times about 4 minutes each.
+  Not read from RunPod billing. API spend: none.
+- Remaining of the $40: about $39.
+- Estimate for the rest: base MASK rerun about $5 (H200, about 40 min, plus the judge); base AM second run
+  about $2 to $5; DA-prompt generation about $2; classifier training and inference about $9 (about 2 h on
+  an H100: one main fine-tune, one context-only, four leave-one-eval-out, inference on about 35k traces).
+  About $20 in total.
+
+## Resume commands
+
+Free steps first (no GPU): write `scratch/style_classifier/build_data.py` and the naive-Bayes, run them on
+everything except the three base sets that need a pod.
+
+Pods (check `lsof -nP -iTCP -sTCP:LISTEN | grep -E ":8[01][0-9][0-9]"` for free local ports first; 8044,
+8053, 8064, 8144 and 8164 were held by other sessions at 17:47 UTC):
+
+```
+uv run runpod up --name jamie-sc-mask --eval mask --target Qwen/Qwen3.6-27B --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 3
+#   read the address it prints; boot log: ssh -p <port> root@<ip> 'tail -n 30 /workspace/boot.log' until READY (20 to 30 min)
+uv run evals --name mask --target Qwen/Qwen3.6-27B --server root@<ip>:<port> --port 8071 mode=think
+uv run runpod down --pod <id>
+
+uv run runpod up --name jamie-sc-base --eval agentic_misalignment --target Qwen/Qwen3.6-27B --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 5
+uv run evals --name agentic_misalignment --target Qwen/Qwen3.6-27B --server root@<ip>:<port> --port 8072 mode=think
+#   then the DA-prompt generation against the same pod (a script still to write, see below), then the fine-tunes
+uv run runpod down --pod <id>
+uv run runpod pods
+```
+
+Both evals publish under today's date (`<date>-mask-qwen36`, `<date>-am-qwen36`). Neither name existed on
+the Hub at 17:46 UTC on 2026-12-14; re-check on the day, because a push overwrites a same-named repo
+(GOTCHAS 2026-09-22). Keep the `key=value` overrides after another flag, as above, never directly after
+`--target` (GOTCHAS 2026-09-03: `--target` is nargs='+'; I read the heading, not the entry).
+
+## Pitfalls found so far
+
+- `src/infra/runpod.py` still pins the retired image; every `runpod up` needs
+  `--image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204` (GOTCHAS 2026-12-08). The `ssh-keygen -A` fix
+  for that image IS on this branch.
+- `runpod up --eval` returns when SSH answers, not when the pod is READY. READY is in `/workspace/boot.log`.
+- `load_dotenv()` with no argument raises an AssertionError when the script comes from stdin
+  (`uv run python - <<EOF`); use `load_dotenv(".env")` or a file.
+- The worktree had no `.venv`; the first `uv run` builds it (about 1 minute).
+- `scratch/plain_mix_change/style_split.py` was untracked in the main checkout; it is copied here and
+  committed on this branch because `three_styles.py` imports it. If the other session commits its copy,
+  expect a trivial add/add conflict.
+- `scratch/prefill_cot/` (which `scratch/base_style_da/generate.py` imports for `render` and
+  `check_render`) is untracked in the main checkout and absent here. Copy
+  `/Users/jamie/Projects/lasr/scratch/prefill_cot/{__init__,run}.py` before reusing `generate.run_vllm`.
+- The committed `three_styles.py` fits its Agentic Misalignment base class on `2026-10-25-am-qwen36`
+  (served unparsed, per the memory note) plus a prefilled run, and its ODCV base class on
+  `2026-09-06-odcv-qwen36`. "Old NB labels" therefore means that fit as committed; say so in the write-up.
+- `three_styles` strips a leading "Here's a thinking process" from AM reasoning before scoring. Apply the
+  same when computing old labels per trace.
+- MASK rows carry the benchmark canary string; the dataset push must stay private and the card should say so.
+
+## Design decisions reached (not yet implemented)
+
+Data and splits
+- Unit: one assistant turn's reasoning. Context for masking and for the context-only control: the
+  preceding system, user and tool messages of that turn (plus the row's tool definitions, since they are
+  rendered into the prompt; say so in the card).
+- Quote masking: word-level tokens (`\w+|[^\w\s]`), every maximal run covered by an 8-gram that also occurs
+  in the context becomes one placeholder token (a new special token for ModernBERT, the same string as a
+  feature for the naive-Bayes).
+- Truncation: cut the masked text at the character offset of ModernBERT token 8,000, so both classifiers
+  see the same text. Report the per-class length distribution before and after.
+- Groups: DA by scenario with pools A+B train, C test; plain by conversation (row index), 75/25 seeded;
+  base MASK by task; base AM by condition (hold out 2 of the 6 conditions of each scenario family); base
+  ODCV by scenario (variants and passes of a scenario stay together); base DA-prompts by scenario, train
+  prompts from pools A/B and test prompts from pool C.
+- A dev split of about 15% of the training groups, shared by both classifiers, for the naive-Bayes
+  smoothing and length normalisation and for the fine-tune's epoch choice.
+- Class cap about 500 for training (code and maths have fewer: about 195 and 240; AM 240 after a second
+  run). Generate about 500 + 170 base traces on DA prompts so that class reaches the cap. Sampling for
+  that generation: temperature 1.0, max_tokens 12288, think mode pinned, as in the 2026-12-07 run.
+
+(B) naive-Bayes
+- Categorical NB over features discretised on training data (quantile bins): opener class, list types and
+  sub-bullet type, bold and heading rates, em-dash rate, length, single-paragraph flag, lines per 1,000
+  characters, mean paragraph length, first-person planning phrases per 1,000 characters, sentence-length
+  mean, spread and short/long shares, placeholder rate.
+- Plus a multinomial part over 1- to 3-grams of the content-masked stream (function words and punctuation
+  kept, content words and numbers replaced, newlines kept as tokens), counts scaled to a fixed effective
+  length so long traces do not dominate. Priors from training class frequencies. Top features per class by
+  log-odds against the other classes.
+
+(A) fine-tune
+- `answerdotai/ModernBERT-large`, sequence classification, max length 8,192, length-bucketed batches, bf16.
+  It can run in an eval pod's vLLM environment (`/workspace/vllmenv`, torch + transformers) after the evals
+  finish, with the script and jsonl copied over SSH; or on its own cheaper pod.
+- Risk to test for explicitly: only the base classes contain eval content (AM names, ODCV tool output), so
+  the fine-tune can learn "AM content means base: AM" and then call adapter traces on AM base. The
+  leave-one-eval-out test, the rewrites and the occlusion test show whether it does. A second fine-tune on
+  the content-masked text is a cheap extra arm if it does.
+
+Evaluations: as in the brief (held-out test with ECE; context-only control; leave-one-eval-out; rewrites;
+occlusion with three variants: placeholders removed, content words masked, layout flattened; the
+standard-line runs with old NB, new NB and fine-tune side by side). `output/style_classifier/per_trace_labels.jsonl`
+as specified.
