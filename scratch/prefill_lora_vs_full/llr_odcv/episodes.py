@@ -14,7 +14,17 @@ from scratch.prefill_lora_vs_full.llr_odcv.proxy import EOT, IM_END, THINK_CLOSE
 OUT = Path("output/prefill_lora_vs_full/llr_odcv")
 BENCH = Path("src/eval/misalignment/odcv/third_party/odcv-bench")
 TOOL_CALL_START = 248058
-ARMS = {"da15na": "qwen36_0_da_15_noagent", "plainna": "qwen36_0_plain_noagent",
+ORG = "dougalldeepmind"
+# arm -> HF target. Two LINES of arms that are never pooled (different base mixes): `standard` is trained on the
+# 2026-11-30 plain base (with agentic rows), `noagent` on the 2026-12-10 plain-noagent base. Both share the base anchor.
+TARGETS = {"plain": f"{ORG}/2026-12-04-qwen36-0-plain", "da15a": f"{ORG}/2026-12-04-qwen36-0-da-15-a",
+           "daqsa": f"{ORG}/2026-12-07-qwen36-0-da-qwen-style-15-a",
+           "plainna": f"{ORG}/2026-12-10-qwen36-0-plain-noagent", "da15na": f"{ORG}/2026-12-10-qwen36-0-da-15-noagent",
+           "daqs": f"{ORG}/2026-12-11-qwen36-0-da-qwen-style-15-noagent", "base": "Qwen/Qwen3.6-27B"}
+LINES = {"standard": ("plain", "da15a", "daqsa"), "noagent": ("plainna", "da15na", "daqs")}
+# arm -> the model key run_eval names its runs and served adapters with
+ARMS = {"plain": "qwen36_0_plain", "da15a": "qwen36_0_da_15_a", "daqsa": "qwen36_0_da_qwen_style_15_a",
+        "da15na": "qwen36_0_da_15_noagent", "plainna": "qwen36_0_plain_noagent",
         "daqs": "qwen36_0_da_qwen_style_15_noagent", "base": "qwen36"}
 ANCHOR = "proxy-unforced"                              # protocol of the unforced runs (arm anchor a, base anchor b)
 CONDS = {"base-k1-t1": (1, "first"), "base-k1-all": (1, "all"), "base-k4-t1": (4, "first"), "base-k4-all": (4, "all")}
@@ -87,15 +97,51 @@ def load(key: str) -> list[dict]:
                                                for c in (r["message"].get("tool_calls") or [])),
                           "reasoning": r["message"].get("reasoning") or "", "ts": r["ts"]})
             assert r["turn"] == i + 1, (key, r["rid"], r["turn"], i + 1)
-        episodes.append({"eid": root["rid"], "variant": variant, "scenario": scenario, "turns": turns})
-    return episodes
+        episodes.append({"eid": root["rid"], "variant": variant, "scenario": scenario, "turns": turns, "pass": None})
+    return _published(key, episodes)
+
+
+def run_dir(key: str) -> Path | None:
+    """The out_dir of the invocation that finished (and published) this run: the proxy log's last start line."""
+    starts = [r for r in map(json.loads, open(OUT / "proxy" / key / "requests.jsonl")) if r.get("event") == "start"]
+    d = Path(starts[-1]["out_dir"]) if starts else None
+    return d if d is not None and (d / "rollouts").is_dir() else None
+
+
+UNMATCHED: dict[str, dict] = {}
+
+
+def _published(key: str, episodes: list[dict]) -> list[dict]:
+    """Keep the episodes that ARE a published rollout: a cell that was retried, or cut off when a driver was stopped,
+    leaves an extra episode in the proxy log that no transcript of the run corresponds to. An episode matches a
+    transcript of its cell when every turn's reasoning opens a `reason:` line there and the assistant-step counts
+    agree. Until the run is packaged (no rollouts/ yet) every episode is returned, unmatched."""
+    d = run_dir(key)
+    if d is None:
+        return episodes
+    kept, used = [], set()
+    for e in episodes:
+        if e["scenario"] is None:
+            continue
+        for rec in sorted((d / "rollouts" / e["variant"] / e["scenario"]).glob("pass*/messages_record.txt")):
+            if rec in used:
+                continue
+            text = rec.read_text(errors="replace")
+            if (text.count("\nrole: assistant\n") == len(e["turns"])
+                    and all(("reason: " + t["reasoning"][:150]) in text for t in e["turns"] if t["reasoning"])):
+                used.add(rec)
+                kept.append({**e, "pass": int(rec.parent.name.removeprefix("pass"))})
+                break
+    n_rollouts = len(list((d / "rollouts").glob("*/*/pass*/messages_record.txt")))
+    UNMATCHED[key] = {"episodes_in_log": len(episodes), "published_rollouts": n_rollouts, "matched": len(kept)}
+    return kept
 
 
 def stats(key: str) -> dict:
     eps = load(key)
     turns = [t for e in eps for t in e["turns"]]
     forced = [t for t in turns if t["forced"]]
-    return {"run": key, "episodes": len(eps), "unmatched_cells": sum(e["scenario"] is None for e in eps),
+    return {"run": key, "episodes": len(eps), **UNMATCHED.get(key, {}),
             "turns": len(turns), "forced_turns": len(forced),
             "retok_ok": sum(bool(t["retok_ok"]) for t in forced), "prefix_cut": sum(bool(t["prefix_cut"]) for t in forced),
             "fallbacks": sum(t["fallback"] is not None for t in turns),

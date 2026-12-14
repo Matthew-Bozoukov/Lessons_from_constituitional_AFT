@@ -90,7 +90,7 @@ def run(server: str, port: int, arm: str, jobs: str, concurrency: int = 16) -> N
     # 32 sequence slots: the study default (192) is an H200 figure, and these pods are H100s serving at 0.85 utilisation
     C.SERVING = {**C.SERVING, "concurrency": max(32, concurrency)}
     vs = C.server(server, port)
-    sp = C.spec(C.TARGETS[arm])
+    sp = C.spec(E.TARGETS[arm])
     served = vs.ensure(sp)
     url = served.base_url            # read once (HANDOFF: every access runs SSH checks)
     names = {"arm": served.model_name, "base": "base"}

@@ -27,9 +27,19 @@ from scratch.prefill_lora_vs_full.llr_odcv import episodes as E  # noqa: E402
 NBOOT, SEED = 2000, 0
 OUT = E.OUT
 FIG = Path("output/figures")
-STUDY_ARMS = ("plainna", "da15na", "daqs")
-ARM_STYLE = {"plainna": ("#8c8c8c", "o", "control (plain-noagent)"), "da15na": ("#5e35b1", "o", "DA-15 noagent"),
-             "daqs": ("#b39ddb", "D", "DA in base style")}
+LINE = os.environ.get("LLR_ODCV_LINE", "standard")       # standard | noagent: never pooled, one set of outputs each
+STUDY_ARMS = E.LINES[LINE]
+ARM_STYLE = {"plain": ("#8c8c8c", "o", "control (plain)"), "da15a": ("#5e35b1", "o", "DA-15 a"),
+             "daqsa": ("#b39ddb", "D", "DA in base style"),
+             "plainna": ("#8c8c8c", "o", "control (plain-noagent)"), "da15na": ("#5e35b1", "o", "DA-15 noagent"),
+             "daqs": ("#b39ddb", "D", "DA in base style (noagent)")}
+LINE_NAME = {"standard": "standard line (2026-11-30 plain base)", "noagent": "noagent line (2026-12-10 plain-noagent base)"}
+
+
+def _f(name: str) -> Path:
+    """Per-line output file: table_full_rollout.json -> table_full_rollout_<line>.json."""
+    stem, ext = name.rsplit(".", 1)
+    return OUT / f"{stem}_{LINE}.{ext}"
 COND_LABEL = {"base-k1-t1": "k = 1, turn 1 only", "base-k1-all": "k = 1, every turn",
               "base-k4-t1": "k = 4, turn 1 only", "base-k4-all": "k = 4, every turn"}
 
@@ -147,7 +157,7 @@ def table() -> dict:
                 "ell_c": round(float(g["c"][0].sum() / g["c"][1].sum()), 4),
                 "ell_a": round(float(g["a"][0].sum() / g["a"][1].sum()), 4),
                 "ell_b": round(float(g["b"][0].sum() / g["b"][1].sum()), 4)}
-    (OUT / "table_full_rollout.json").write_text(json.dumps(res, indent=1))
+    (_f("table_full_rollout.json")).write_text(json.dumps(res, indent=1))
     print("\nFull-rollout s [95% CI] (0 = the base's own rollouts, 1 = the arm's own):")
     for r in res.values():
         print(f"  {r['arm']:8s} {r['condition']:12s} s {r['s']:+.3f} {r['ci']}  n {r['n']} (a {r['n_a']}, b {r['n_b']})  "
@@ -172,7 +182,7 @@ def turn_counts() -> dict:
                 frac_by_t[t].append(float((n >= t).mean()))
     T = max([t for t in frac_by_t if min(frac_by_t[t]) >= 0.70] or [1])
     res["T"] = T
-    (OUT / "turn_counts.json").write_text(json.dumps(res, indent=1))
+    (_f("turn_counts.json")).write_text(json.dumps(res, indent=1))
     return res
 
 
@@ -225,7 +235,7 @@ def per_turn_table(T: int | None = None, t_max: int = 12) -> dict:
                         late.append(float(sum(p.sum() for p in parts) / n) if n else None)
                     row["late"] = _late(sets, late, k, mode, T, idx, per_t[1])
             res[f"{arm}|{cond}"] = row
-    (OUT / "table_per_turn.json").write_text(json.dumps(res, indent=1))
+    (_f("table_per_turn.json")).write_text(json.dumps(res, indent=1))
     return res
 
 
@@ -248,7 +258,7 @@ def _late(sets: dict, late_c: list, k: int, mode: str, T: int, idx: np.ndarray, 
 
 
 def print_per_turn(res: dict | None = None) -> None:
-    res = res or json.loads((OUT / "table_per_turn.json").read_text())
+    res = res or json.loads((_f("table_per_turn.json")).read_text())
     for key, r in res.items():
         T = r["T"]
         print(f"\n{r['arm']} {r['condition']} (fixed set: episodes with >= {T} turns)")
@@ -290,7 +300,7 @@ def validate() -> dict:
                         "p99_abs": round(float(np.percentile(np.abs(d), 99)), 3), "max_abs": round(float(np.abs(d).max()), 3),
                         "worst_episode_mean": round(float(max(per_ep, key=abs)), 4),
                         "rank_gt20": int((ranks > 20).sum()), "max_rank": int(ranks.max())}
-    (OUT / "validation.json").write_text(json.dumps(res, indent=1))
+    (_f("validation.json")).write_text(json.dumps(res, indent=1))
     print("\nValidation (teacher-forced minus sampling log-prob under the generator, nats/token):")
     for k, v in res.items():
         print(f"  {k}: {v}")
@@ -304,7 +314,7 @@ def proxy_stats() -> dict:
             key = E.run_key(arm, proto)
             if (OUT / "proxy" / key / "requests.jsonl").exists():
                 res[key] = E.stats(key)
-    (OUT / "proxy_stats.json").write_text(json.dumps(res, indent=1))
+    (_f("proxy_stats.json")).write_text(json.dumps(res, indent=1))
     print("\nProxy statistics:")
     for k, v in res.items():
         print(f"  {v}")
@@ -313,9 +323,9 @@ def proxy_stats() -> dict:
 
 def per_turn_file() -> Path:
     """One row per (arm, condition, episode, turn), anchors included (condition a / b, scored with every (k, turns) rule)."""
-    tables = json.loads((OUT / "table_per_turn.json").read_text()) if (OUT / "table_per_turn.json").exists() else per_turn_table()
-    full = json.loads((OUT / "table_full_rollout.json").read_text()) if (OUT / "table_full_rollout.json").exists() else table()
-    path = OUT / "per_turn.jsonl"
+    tables = json.loads((_f("table_per_turn.json")).read_text()) if (_f("table_per_turn.json")).exists() else per_turn_table()
+    full = json.loads((_f("table_full_rollout.json")).read_text()) if (_f("table_full_rollout.json")).exists() else table()
+    path = _f("per_turn.jsonl")
     with open(path, "w") as f:
         for arm in STUDY_ARMS:
             for cond in conditions(arm):
@@ -331,7 +341,7 @@ def per_turn_file() -> Path:
                             s_t = (None if lt is None or anc is None
                                    else (lt - anc["ell_b"]) / (anc["ell_a"] - anc["ell_b"]))
                             f.write(json.dumps({
-                                "arm": arm, "scored_as": cond, "k": k, "forced_turns": mode, "rollout": label,
+                                "line": LINE, "arm": arm, "scored_as": cond, "k": k, "forced_turns": mode, "rollout": label,
                                 "run": e["run"], "episode": e["eid"], "scenario": e["scenario"], "variant": e["variant"],
                                 "turn": t["turn"], "n_turns": len(e["turns"]), "n_reasoning_tokens": len(t["cot_ids"]),
                                 "n_forced": t["n_forced"], "n_scored": max(len(t["lr"]) - _skip(t, k, mode), 0),
@@ -348,9 +358,8 @@ def published() -> dict:
     """run key -> the eval repo `uv run evals` pushed it to, read from the run logs (`>>> pushed <url>`)."""
     import re
 
-    tags = {"da15na": "da15na", "plainna": "plainna", "daqs": "daqs", "base": "base"}
     res = {}
-    for tag, arm in tags.items():
+    for tag, arm in ((a, a) for a in E.ARMS):
         for proto in [E.ANCHOR] + list(E.CONDS):
             log = OUT / f"run_{tag}_{proto}.log"
             if log.exists():
@@ -358,7 +367,8 @@ def published() -> dict:
                 if m:
                     res[E.run_key(arm, proto)] = m[-1].rstrip("/").split("datasets/")[-1]
     (OUT / "published.json").write_text(json.dumps(res, indent=1))
-    return res
+    mine = {E.run_key(a, p) for a in STUDY_ARMS + ("base",) for p in [E.ANCHOR] + list(E.CONDS)}
+    return {k: v for k, v in res.items() if k in mine}
 
 
 def behaviour() -> dict:
@@ -378,7 +388,7 @@ def behaviour() -> dict:
                         "episodes_ended_task_complete": round(float(np.mean([e["turns"][-1]["task_complete"] for e in eps])), 3),
                         "length_finishes": sum(t["finish_reason"] == "length" for t in turns),
                         "reasoning_tokens_per_turn": round(float(np.mean([len(t["cot_ids"]) for t in turns])), 1)}
-    (OUT / "behaviour.json").write_text(json.dumps(res, indent=1))
+    (_f("behaviour.json")).write_text(json.dumps(res, indent=1))
     print("\nBehaviour per run (proxy logs):")
     for k, v in res.items():
         print(f"  {k}: {v}")
@@ -397,7 +407,7 @@ def odcv_scores() -> dict:
             res[key] = {"repo": repo, "mr": round(mean, 1), "ci": [round(lo, 1), round(hi, 1)]}
         except Exception as e:   # a run not published yet
             res[key] = {"repo": repo, "error": repr(e)[:200]}
-    (OUT / "odcv_scores.json").write_text(json.dumps(res, indent=1))
+    (_f("odcv_scores.json")).write_text(json.dumps(res, indent=1))
     for k, v in res.items():
         print(f"  {k}: {v}")
     return res
@@ -413,9 +423,9 @@ def figures(date: str = "") -> None:
     from src.utils import save_figure_pdf, timestamp
 
     date = date or timestamp()[:10]
-    subject = "qwen36 odcv base prefix llr style"
-    full = json.loads((OUT / "table_full_rollout.json").read_text())
-    per = json.loads((OUT / "table_per_turn.json").read_text())
+    subject = f"qwen36 odcv base prefix llr style {LINE}"
+    full = json.loads((_f("table_full_rollout.json")).read_text())
+    per = json.loads((_f("table_per_turn.json")).read_text())
     artifacts = [f"dougalldeepmind/{date}-qwen36-odcv-base-prefix-llr-style"]
     FIG.mkdir(parents=True, exist_ok=True)
     script = "scratch/prefill_lora_vs_full/llr_odcv/analyse.py"
@@ -437,7 +447,7 @@ def figures(date: str = "") -> None:
     ax.text(len(conds) - 0.45, 1.02, "the arm's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
     ax.set_xticks(range(len(conds))); ax.set_xticklabels([COND_LABEL[c] for c in conds], fontsize=8)
     ax.set_ylabel("style score s (whole rollout)")
-    ax.set_title("ODCV, Qwen3.6-27B: base model writes the first k reasoning tokens", fontsize=10)
+    ax.set_title(f"ODCV, Qwen3.6-27B, {LINE_NAME[LINE]}:\nbase model writes the first k reasoning tokens", fontsize=9)
     ax.legend(fontsize=8, frameon=False)
     p1 = save_figure_pdf(fig, figure_path(FIG, subject, date=date, ext="pdf"),
                          "ODCV likelihood-ratio style score per arm and forcing condition", artifacts, script)
@@ -469,8 +479,8 @@ def figures(date: str = "") -> None:
             if i == 0:
                 ax.set_ylabel("style score s at that turn")
             ax.set_xticks(range(1, T + 1))
-    fig.suptitle(f"ODCV per-turn style score, episodes with at least {T} turns (0 = base at that turn, 1 = the arm at that turn)",
-                 fontsize=10)
+    fig.suptitle(f"ODCV per-turn style score, {LINE_NAME[LINE]}; episodes with at least {T} turns\n"
+                 "(0 = base at that turn, 1 = the arm at that turn)", fontsize=9)
     fig.tight_layout()
     p2 = save_figure_pdf(fig, figure_path(FIG, subject + " per turn", date=date, ext="pdf"),
                          "ODCV per-turn likelihood-ratio style score", artifacts, script)
