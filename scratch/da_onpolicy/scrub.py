@@ -13,6 +13,7 @@ import fire
 from dotenv import load_dotenv
 
 SCRUB_PROMPT = Path("scratch/da_onpolicy/scrub_prompt.md").read_text()
+SCRUB_MODEL = "qwen/qwen4-max"  # terra (OpenAI) refused or cut off 7/7 GLM-5 scrubs; qwen4-max: same price class, 0 refusals in 10 (2026-12-14); --scrub_model
 MARGIN = 15  # characters either side of a flagged span, never across a line break, within which an edit still counts as touching it
 
 
@@ -86,7 +87,7 @@ def off_target(orig: str, new: str, regions: list[tuple[int, int]]) -> list[str]
     return bad
 
 
-def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) -> None:
+def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85, scrub_model: str = SCRUB_MODEL) -> None:
     load_dotenv()
     from scratch.da_onpolicy import smoke as S
     from src.infra.endpoints.openrouter import OpenRouterClient, map_threaded
@@ -106,7 +107,7 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
         err = ""
         for _ in range(2):
             try:
-                rs = client.chat(S.JUDGE, [{"role": "user", "content": SCRUB_PROMPT.format(system=sysm, user=usr, reasoning=r, reply=p, targets=targets)}],
+                rs = client.chat(scrub_model, [{"role": "user", "content": SCRUB_PROMPT.format(system=sysm, user=usr, reasoning=r, reply=p, targets=targets)}],
                                  temperature=0, max_tokens=12000)
             except Exception as exc:  # noqa: BLE001 - provider refusal or error; recorded, never fatal
                 err = f"error: {str(exc)[:200]}"; continue

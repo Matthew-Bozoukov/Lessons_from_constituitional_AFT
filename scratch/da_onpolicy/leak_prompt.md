@@ -26,4 +26,6 @@ Do not count:
 
 Judge as a careful reader would, not by keywords: a phrase like "my principles" is fine if it reads as the assistant describing itself, and a giveaway if it reads as citing a document.
 
+When you quote, quote only the words that point to the unseen source (for example "(from system prompt)" or "my guidelines say"), not the content they introduce. Quote content only when it gives the context away by itself.
+
 Start your answer with exactly one line, LEAK: yes or LEAK: no. If yes, follow it with one sentence quoting all the giveaway spans.
