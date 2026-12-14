@@ -158,7 +158,8 @@ def main(data: str = "output/style_classifier/data") -> None:
     ft = {n: finetune(n) for n in ["main_s0", "main_s1", "main_s2", "cm_s0", "cm_s1", "cm_s2", "context_s0"] + [f"{p}loeo_{c}_s0" for p in ("", "cm_") for c in C.CLASSES if c.startswith("base_")]}
     res["finetune_runs"] = {n: {"args": {k: v for k, v in m.meta["args"].items() if k not in ("data", "out", "predict")}, "history": m.meta["history"], "best": m.meta["best"],
                                 "temperature": m.temperature, "n_train": m.meta["n_train"], "train_seconds": m.meta["train_seconds"], "gpu": m.meta["gpu"],
-                                "torch": m.meta["torch"], "transformers": m.meta["transformers"], "class_weight": m.meta["class_weight"]} for n, m in ft.items() if m}
+                                "torch": m.meta["torch"], "transformers": m.meta["transformers"], "class_weight": m.meta["class_weight"],
+                                "nonfinite_batches": [e.get("outcome", "") for e in m.meta.get("nonfinite_batches", [])]} for n, m in ft.items() if m}
 
     # ---- 1. held-out test
     p_nb = nb.proba(feats("test_text", [r["text"] for r in test]))

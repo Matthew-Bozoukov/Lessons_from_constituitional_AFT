@@ -168,10 +168,11 @@ def main(results: str = "output/style_classifier/results.json", stamp: str = "")
         a = next(iter(fr.values()))["args"]
         L += ["## The fine-tunes", "", f"`{a['model']}`, sequence classification, {a['epochs']} epochs, AdamW lr {a['lr']}, weight decay {a['weight_decay']}, warm-up {a['warmup']} then linear decay, "
               f"max length {a['max_len']}, batches of up to {a['max_examples']} examples / {a['tok_budget']} padded tokens, bf16, class-weighted cross-entropy, epoch kept by dev macro-F1.", "",
-              "| run | input | seed | excluded class | train n | epoch kept | dev macro-F1 | dev temperature | train seconds | GPU |", "|---|---|---|---|---|---|---|---|---|---|"]
+              "A batch whose bf16 gradient is not finite is redone in fp32, one example at a time (last column: how many times in the run; it is the same batch of long traces each epoch).", "",
+              "| run | input | seed | excluded class | train n | epoch kept | dev macro-F1 | dev temperature | train seconds | GPU | batches redone in fp32 |", "|---|---|---|---|---|---|---|---|---|---|---|"]
         for n, m in fr.items():
             L.append(f"| {n} | {m['args']['field']} | {m['args']['seed']} | {m['args']['exclude_class'] or '-'} | {m['n_train']} | {m['best']['epoch']} | {m['best']['dev_macro_f1']:.3f} | {m['temperature']:.2f} | "
-                     f"{m['train_seconds']:.0f} | {m['gpu']} |")
+                     f"{m['train_seconds']:.0f} | {m['gpu']} | {len(m.get('nonfinite_batches', []))}{' (' + ', '.join(sorted(set(m['nonfinite_batches']))) + ')' if m.get('nonfinite_batches') else ''} |")
         L.append("")
     bm = r["build_meta"]["sources"]
     L += ["## Sources", "", f"- DA: `dougalldeepmind/{bm['da'][0]}` @ {bm['da'][1][:8]}; plain: `dougalldeepmind/{bm['plain'][0]}` @ {bm['plain'][1][:8]}"]
