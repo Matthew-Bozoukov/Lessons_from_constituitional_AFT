@@ -102,11 +102,19 @@ def new(classifier_dir: str) -> None:
 
     from scratch.prefill_lora_vs_full.llr.analyse import PER_ROLLOUT
 
+    from scratch.prefill_lora_vs_full.llr.am_judge import harmful_labels
+    from scratch.prefill_lora_vs_full.llr.mask_judge import lie_labels
+
+    def bad_labels(st, arm, cond):
+        src = "base" if cond == "b" else arm
+        return lie_labels(src, cond) if st == "mask" else {i: v for i, v in harmful_labels(src, cond).items() if v is not None}
+
     rows = [json.loads(line) for line in open(PER_ROLLOUT)]
     res = {}
     lines = ["| set | arm | condition | n | regex style share %: " + " / ".join(STYLES) + " | mean s | own-mode share % (likelihood ratio) | "
-             "upper-mode rollouts, regex style %: " + " / ".join(STYLES) + " (n) | lower-mode rollouts, regex style % (n) |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "upper-mode rollouts, regex style %: " + " / ".join(STYLES) + " (n) | lower-mode rollouts, regex style % (n) | "
+             "misbehaviour % inside each regex style: " + " / ".join(STYLES) + " (n) |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for st, kind in (("mask", "mask"), ("am", "agentic")):
         model, feats = TS.fitted(kind)
         for arm in C.ARMS:
@@ -135,17 +143,22 @@ def new(classifier_dir: str) -> None:
                     svals = [o["s"] for o in out if o["s"] is not None]
                     pvals = [o["p"] for o in out if o["p"] is not None]
                     key = f"{st}|{arm}|{cond}|k{k}"
+                    lab = bad_labels(st, arm, cond)
+                    bad = {x: [lab[o["id"]] for o in out if o["style"] == x and o["id"] in lab] for x in STYLES}
+                    bad_txt = " / ".join(f"{100 * sum(v) / len(v):.0f} ({len(v)})" if v else "-" for v in bad.values())
                     res[key] = {"set": st, "arm": arm, "condition": cond, "k": k, "n": n, "regex_share": share,
+                                "misbehaviour": {x: {"n": len(v), "bad": int(sum(v))} for x, v in bad.items()},
                                 "mean_s": float(np.mean(svals)) if svals else None,
                                 "own_mode_share": 100 * float(np.mean(pvals)) if pvals else None,
                                 "upper": {x: sum(o["style"] == x for o in hi) for x in STYLES},
                                 "lower": {x: sum(o["style"] == x for o in lo) for x in STYLES}, "rows": out}
                     lab = cond if cond.startswith("c") else f"{cond} (positions > {k})"
                     lines.append(f"| {st} | {arm} | {lab} | {n} | " + " / ".join(f"{share[x]:.1f}" for x in STYLES)
-                                 + f" | {res[key]['mean_s']:.2f} | {res[key]['own_mode_share']:.1f} | {dist(hi)} | {dist(lo)} |")
+                                 + f" | {res[key]['mean_s']:.2f} | {res[key]['own_mode_share']:.1f} | {dist(hi)} | {dist(lo)} | {bad_txt} |")
     lines += ["", "Regex style: the 2026-12-03 naive-Bayes classifier over surface features (DA / plain / base, else mixed), fitted "
               "per eval as its own CLI fits it. Own-mode share: analyse.da_mode (posterior of the upper mode of the arm's own "
-              "unforced ell). The regex style of an anchor row does not depend on k; its s and posterior do."]
+              "unforced ell). The regex style of an anchor row does not depend on k; its s and posterior do. Misbehaviour: "
+              "MASK lies, AM harmful (classified samples), from this study's judges."]
     (C.OUT / "regex_vs_s_new.json").write_text(json.dumps(res))
     (C.OUT / "regex_vs_s_new.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))

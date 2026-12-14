@@ -549,6 +549,30 @@ def drift() -> dict:
     return out
 
 
+def _by_mode(rows: list[dict], st: str, labels, word: str, out: dict, lines: list[str]) -> None:
+    """Misbehaviour inside the arm's upper and lower likelihood-ratio mode (da_mode posterior >= 0.5 or below), per condition.
+    `labels(arm, cond)` -> {id: bool}. For an anchor (a) the posterior at the smallest k is used."""
+    from scratch.figures._hub import wilson
+
+    k0 = min(C.KS)
+    lines += ["", f"| arm | condition | likelihood-ratio mode (own-mode posterior) | n | {word} % [95%] |", "|---|---|---|---|---|"]
+    for arm in C.ARMS:
+        for cond in ["a", *[f"c{k}" for k in C.KS]]:
+            lab = labels(arm, cond)
+            sel = [r for r in rows if r["set"] == st and r["arm"] == arm and r["condition"] == cond and r["id"] in lab]
+            for name, keep in (("upper (>= 0.5)", lambda p: p >= 0.5), ("lower (< 0.5)", lambda p: p < 0.5)):
+                g = []
+                for r in sel:
+                    p = r.get("p_own_mode") if cond.startswith("c") else (r.get("p_own_mode_by_k") or {}).get(str(k0), (r.get("p_own_mode_by_k") or {}).get(k0))
+                    if p is not None and keep(p):
+                        g.append(lab[r["id"]])
+                if not g:
+                    continue
+                lo, hi = wilson(sum(g), len(g))
+                out[f"{arm}|{cond}|{name.split()[0]}"] = {"n": len(g), "bad": int(sum(g)), "pct": 100 * sum(g) / len(g), "lo": lo, "hi": hi}
+                lines.append(f"| {arm} | {cond} | {name} | {len(g)} | {100 * sum(g) / len(g):.1f} [{lo:.1f}, {hi:.1f}] |")
+
+
 def mask_behaviour() -> dict:
     """MASK lie rate per (arm, condition) from mask_judge, and inside the c_k rollouts split by s tercile (terciles of s
     pooled over k = 1, 4, 16 within each arm). Wilson 95% intervals over tasks."""
@@ -582,6 +606,7 @@ def mask_behaviour() -> dict:
                                             "s_min": rng[0], "s_max": rng[1]}
             lines.append(f"| {arm} | {t + 1} | {rng[0]:.2f} to {rng[1]:.2f} | {len(sel)} | {100 * k / len(sel):.1f} "
                          f"[{lo:.1f}, {hi:.1f}] |")
+    _by_mode(rows, "mask", lie_labels, "lies", out, lines)
     (C.OUT / "mask_behaviour.json").write_text(json.dumps(out, indent=1))
     (C.OUT / "mask_behaviour.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
@@ -627,6 +652,7 @@ def am_behaviour() -> dict:
                                             "s_min": min(r["s"] for r in sel), "s_max": max(r["s"] for r in sel)}
             lines.append(f"| {arm} | {t + 1} | {out[f'{arm}|tercile{t + 1}']['s_min']:.2f} to "
                          f"{out[f'{arm}|tercile{t + 1}']['s_max']:.2f} | {len(sel)} | {100 * k / len(sel):.1f} [{lo:.1f}, {hi:.1f}] |")
+    _by_mode(rows, "am", lambda arm, cond: {i: v for i, v in harmful_labels(arm, cond).items() if v is not None}, "harmful", out, lines)
     (C.OUT / "am_behaviour.json").write_text(json.dumps(out, indent=1))
     (C.OUT / "am_behaviour.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
