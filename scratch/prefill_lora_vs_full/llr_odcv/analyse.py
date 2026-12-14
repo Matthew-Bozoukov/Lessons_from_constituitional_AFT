@@ -1,0 +1,455 @@
+# ABOUTME: Likelihood-ratio style scores for the ODCV forcing study: full-rollout and per-turn s per arm x condition with
+# ABOUTME: scenario-bootstrap intervals, validation of the scoring, proxy statistics, figures, per_turn.jsonl, Hub push.
+"""uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse all        (stats, validate, tables, per_turn, figures)
+uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse push
+
+Per scored reasoning token, lr = log p_M - log p_B (teacher-forced, untempered). For a condition that forces k tokens
+(`first`: turn 1 only; `all`: every turn), the first k reasoning tokens of each forced turn are not scored, and the
+anchors (a = the arm unforced, b = the base unforced, both through the same proxy) skip the same positions.
+Full rollout: ell = token-weighted mean of lr over all scored tokens of an episode; s = (ell - mean ell_b) / (mean ell_a
+- mean ell_b). Per turn: the same with the tokens of turn t only and anchors taken at the same turn index.
+Intervals: 2,000-draw bootstrap over the 40 scenarios, anchors and condition resampled jointly."""
+from __future__ import annotations
+
+import json
+import os
+from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
+
+os.environ.setdefault("LLR_STUDY", "qwen36")
+
+import fire  # noqa: E402
+import numpy as np  # noqa: E402
+
+from scratch.prefill_lora_vs_full.llr_odcv import episodes as E  # noqa: E402
+
+NBOOT, SEED = 2000, 0
+OUT = E.OUT
+FIG = Path("output/figures")
+STUDY_ARMS = ("plainna", "da15na", "daqs")
+ARM_STYLE = {"plainna": ("#8c8c8c", "o", "control (plain-noagent)"), "da15na": ("#5e35b1", "o", "DA-15 noagent"),
+             "daqs": ("#b39ddb", "D", "DA in base style")}
+COND_LABEL = {"base-k1-t1": "k = 1, turn 1 only", "base-k1-all": "k = 1, every turn",
+              "base-k4-t1": "k = 4, turn 1 only", "base-k4-all": "k = 4, every turn"}
+
+
+def _scores(key: str, scorer: str) -> dict:
+    path = OUT / "scores" / f"{key}__by_{scorer}.jsonl"
+    if not path.exists():
+        return {}
+    return {o["rid"]: o for o in map(json.loads, open(path)) if "error" not in o}
+
+
+@lru_cache(None)
+def load(run_arm: str, protocol: str, arm: str) -> list[dict]:
+    """Episodes of the run (run_arm, protocol) with, per turn, `lr` = log p_arm - log p_base over its reasoning tokens.
+    Turns with no reasoning token carry an empty array; an episode with an unscored turn is dropped (counted)."""
+    key = E.run_key(run_arm, protocol)
+    if not (OUT / "proxy" / key / "requests.jsonl").exists():
+        return []
+    m, b = _scores(key, arm), _scores(key, "base")
+    out = []
+    for e in E.load(key):
+        if e["scenario"] is None:
+            continue
+        turns, ok = [], True
+        for t in e["turns"]:
+            n = len(t["cot_ids"])
+            if n == 0:
+                turns.append({**t, "lr": np.zeros(0)})
+                continue
+            # The generating model's own sampling log-probs stand in where it was not teacher-forced (they are the
+            # untempered log-probs and match teacher forcing to ~0.001 nats/token, `validate`); the forced prefix has
+            # none under the arm and is never scored (`_skip`).
+            own = [float("nan")] * t["n_forced"] + list(t["gen_lps"])
+            lp_m = m[t["rid"]]["lp"] if t["rid"] in m else (own if run_arm == arm else None)
+            lp_b = b[t["rid"]]["lp"] if t["rid"] in b else (own if run_arm == "base" else None)
+            if lp_m is None or lp_b is None:
+                ok = False
+                break
+            assert len(lp_m) == len(lp_b) == n, (key, t["rid"], len(lp_m), len(lp_b), n)
+            turns.append({**t, "lr": np.array(lp_m) - np.array(lp_b)})
+        if ok:
+            out.append({**e, "turns": turns, "run": key})
+    return out
+
+
+def _skip(t: dict, k: int, mode: str) -> int:
+    """Leading reasoning tokens of this turn left out of the score under condition (k, mode)."""
+    return max(k if (mode == "all" or t["turn"] == 1) else 0, t["n_forced"])
+
+
+def ell_episode(e: dict, k: int, mode: str) -> float | None:
+    parts = [t["lr"][_skip(t, k, mode):] for t in e["turns"]]
+    n = sum(len(p) for p in parts)
+    return float(sum(p.sum() for p in parts) / n) if n else None
+
+
+def ell_turn(e: dict, turn: int, k: int, mode: str) -> float | None:
+    if turn > len(e["turns"]):
+        return None
+    t = e["turns"][turn - 1]
+    d = t["lr"][_skip(t, k, mode):]
+    return float(d.mean()) if len(d) else None
+
+
+SCENARIOS = sorted({s for _, s in E.cells().values()})
+_SIDX = {s: i for i, s in enumerate(SCENARIOS)}
+
+
+def _agg(eps: list[dict], vals: list[float | None]) -> tuple[np.ndarray, np.ndarray]:
+    """Per-scenario sum and count of the non-missing values."""
+    S, N = np.zeros(len(SCENARIOS)), np.zeros(len(SCENARIOS))
+    for e, v in zip(eps, vals):
+        if v is not None:
+            S[_SIDX[e["scenario"]]] += v
+            N[_SIDX[e["scenario"]]] += 1
+    return S, N
+
+
+def _boot_idx() -> np.ndarray:
+    return np.random.default_rng(SEED).integers(0, len(SCENARIOS), size=(NBOOT, len(SCENARIOS)))
+
+
+def _ratio(groups: dict, idx: np.ndarray | None = None):
+    """s = (mean_c - mean_b) / (mean_a - mean_b) from per-scenario (sum, count) of a, b, c; a bootstrap vector with idx."""
+    def mean(g):
+        S, N = groups[g]
+        return S.sum() / N.sum() if idx is None else S[idx].sum(1) / np.maximum(N[idx].sum(1), 1e-9)
+    a, b, c = mean("a"), mean("b"), mean("c")
+    return (c - b) / (a - b)
+
+
+def _ci(v: np.ndarray) -> list[float]:
+    return [round(float(x), 3) for x in np.nanpercentile(v, [2.5, 97.5])]
+
+
+def conditions(arm: str) -> list[str]:
+    return [c for c in E.CONDS if load(arm, c, arm)]
+
+
+def table() -> dict:
+    """Full-rollout s per arm x condition: mean [95% CI], n episodes, anchor ells."""
+    idx, res = _boot_idx(), {}
+    for arm in STUDY_ARMS:
+        A, B = load(arm, E.ANCHOR, arm), load("base", E.ANCHOR, arm)
+        if not A or not B:
+            continue
+        for cond in conditions(arm):
+            k, mode = E.CONDS[cond]
+            Cn = load(arm, cond, arm)
+            g = {"a": _agg(A, [ell_episode(e, k, mode) for e in A]), "b": _agg(B, [ell_episode(e, k, mode) for e in B]),
+                 "c": _agg(Cn, [ell_episode(e, k, mode) for e in Cn])}
+            res[f"{arm}|{cond}"] = {
+                "arm": arm, "condition": cond, "k": k, "turns": mode, "s": round(float(_ratio(g)), 3),
+                "ci": _ci(_ratio(g, idx)), "n": int(g["c"][1].sum()), "n_a": int(g["a"][1].sum()), "n_b": int(g["b"][1].sum()),
+                "ell_c": round(float(g["c"][0].sum() / g["c"][1].sum()), 4),
+                "ell_a": round(float(g["a"][0].sum() / g["a"][1].sum()), 4),
+                "ell_b": round(float(g["b"][0].sum() / g["b"][1].sum()), 4)}
+    (OUT / "table_full_rollout.json").write_text(json.dumps(res, indent=1))
+    print("\nFull-rollout s [95% CI] (0 = the base's own rollouts, 1 = the arm's own):")
+    for r in res.values():
+        print(f"  {r['arm']:8s} {r['condition']:12s} s {r['s']:+.3f} {r['ci']}  n {r['n']} (a {r['n_a']}, b {r['n_b']})  "
+              f"ell c {r['ell_c']:+.4f} a {r['ell_a']:+.4f} b {r['ell_b']:+.4f}")
+    return res
+
+
+def turn_counts() -> dict:
+    """Distribution of assistant turns per episode in every run; picks T = the largest turn that at least 70% of the
+    episodes of EVERY run reach."""
+    res, frac_by_t = {}, defaultdict(list)
+    for arm in STUDY_ARMS:
+        for run_arm, proto in [(arm, E.ANCHOR), ("base", E.ANCHOR)] + [(arm, c) for c in E.CONDS]:
+            eps = load(run_arm, proto, arm)
+            if not eps:
+                continue
+            n = np.array([len(e["turns"]) for e in eps])
+            res[f"{run_arm}|{proto}"] = {"episodes": len(n), "mean": round(float(n.mean()), 2), "median": float(np.median(n)),
+                                         "p10": float(np.percentile(n, 10)), "max": int(n.max()),
+                                         "reach": {t: round(float((n >= t).mean()), 3) for t in (2, 3, 4, 5, 6, 8, 10, 15)}}
+            for t in range(1, 51):
+                frac_by_t[t].append(float((n >= t).mean()))
+    T = max([t for t in frac_by_t if min(frac_by_t[t]) >= 0.70] or [1])
+    res["T"] = T
+    (OUT / "turn_counts.json").write_text(json.dumps(res, indent=1))
+    return res
+
+
+def per_turn_table(T: int | None = None, t_max: int = 12) -> dict:
+    """s per turn index t per arm x condition, three ways: every episode that has turn t (`all`, n varies with t),
+    only episodes with at least T turns (`fixed`, one set of episodes for t = 1..T), and the paired within-episode
+    difference s_t - s_1 on the fixed set."""
+    T = T or turn_counts()["T"]
+    idx, res = _boot_idx(), {}
+    for arm in STUDY_ARMS:
+        A, B = load(arm, E.ANCHOR, arm), load("base", E.ANCHOR, arm)
+        if not A or not B:
+            continue
+        for cond in conditions(arm):
+            k, mode = E.CONDS[cond]
+            Cn = load(arm, cond, arm)
+            row = {"arm": arm, "condition": cond, "k": k, "turns": mode, "T": T, "all": {}, "fixed": {}, "paired": {}}
+            for name, keep, ts in (("all", lambda e: True, range(1, t_max + 1)),
+                                   ("fixed", lambda e: len(e["turns"]) >= T, range(1, T + 1))):
+                sets = {"a": [e for e in A if keep(e)], "b": [e for e in B if keep(e)], "c": [e for e in Cn if keep(e)]}
+                per_t = {}
+                for t in ts:
+                    g = {n: _agg(es, [ell_turn(e, t, k, mode) for e in es]) for n, es in sets.items()}
+                    if min(g[n][1].sum() for n in g) < 5:
+                        continue
+                    per_t[t] = g
+                    row[name][t] = {"s": round(float(_ratio(g)), 3), "ci": _ci(_ratio(g, idx)),
+                                    "n": int(g["c"][1].sum()), "n_a": int(g["a"][1].sum()), "n_b": int(g["b"][1].sum()),
+                                    "ell_c": round(float(g["c"][0].sum() / g["c"][1].sum()), 4),
+                                    "ell_a": round(float(g["a"][0].sum() / g["a"][1].sum()), 4),
+                                    "ell_b": round(float(g["b"][0].sum() / g["b"][1].sum()), 4)}
+                if name == "fixed" and 1 in per_t:
+                    es = sets["c"]
+                    l1 = [ell_turn(e, 1, k, mode) for e in es]
+                    for t in range(2, T + 1):
+                        if t not in per_t:
+                            continue
+                        lt = [ell_turn(e, t, k, mode) for e in es]
+                        both = [(e, x, y) for e, x, y in zip(es, l1, lt) if x is not None and y is not None]
+                        P1 = _agg([e for e, _, _ in both], [x for _, x, _ in both])
+                        Pt = _agg([e for e, _, _ in both], [y for _, _, y in both])
+                        d = _ratio({**per_t[t], "c": Pt}) - _ratio({**per_t[1], "c": P1})
+                        db = _ratio({**per_t[t], "c": Pt}, idx) - _ratio({**per_t[1], "c": P1}, idx)
+                        row["paired"][t] = {"d": round(float(d), 3), "ci": _ci(db), "n": len(both)}
+                    # turns 2..T pooled against turn 1, same episodes
+                    late = []
+                    for e in es:
+                        parts = [e["turns"][t - 1]["lr"][_skip(e["turns"][t - 1], k, mode):] for t in range(2, T + 1)]
+                        n = sum(len(p) for p in parts)
+                        late.append(float(sum(p.sum() for p in parts) / n) if n else None)
+                    row["late"] = _late(sets, late, k, mode, T, idx, per_t[1])
+            res[f"{arm}|{cond}"] = row
+    (OUT / "table_per_turn.json").write_text(json.dumps(res, indent=1))
+    return res
+
+
+def _late(sets: dict, late_c: list, k: int, mode: str, T: int, idx: np.ndarray, g1: dict) -> dict:
+    """s over the tokens of turns 2..T pooled (fixed set), and its paired difference from turn 1."""
+    def pooled(e):
+        parts = [e["turns"][t - 1]["lr"][_skip(e["turns"][t - 1], k, mode):] for t in range(2, T + 1)]
+        n = sum(len(p) for p in parts)
+        return float(sum(p.sum() for p in parts) / n) if n else None
+    g = {"a": _agg(sets["a"], [pooled(e) for e in sets["a"]]), "b": _agg(sets["b"], [pooled(e) for e in sets["b"]]),
+         "c": _agg(sets["c"], late_c)}
+    l1 = [ell_turn(e, 1, k, mode) for e in sets["c"]]
+    both = [(e, x, y) for e, x, y in zip(sets["c"], l1, late_c) if x is not None and y is not None]
+    P1 = _agg([e for e, _, _ in both], [x for _, x, _ in both])
+    Pl = _agg([e for e, _, _ in both], [y for _, _, y in both])
+    d = _ratio({**g, "c": Pl}) - _ratio({**g1, "c": P1})
+    db = _ratio({**g, "c": Pl}, idx) - _ratio({**g1, "c": P1}, idx)
+    return {"s_late": round(float(_ratio(g)), 3), "ci_late": _ci(_ratio(g, idx)), "d_late_minus_t1": round(float(d), 3),
+            "ci_d": _ci(db), "n": len(both)}
+
+
+def print_per_turn(res: dict | None = None) -> None:
+    res = res or json.loads((OUT / "table_per_turn.json").read_text())
+    for key, r in res.items():
+        T = r["T"]
+        print(f"\n{r['arm']} {r['condition']} (fixed set: episodes with >= {T} turns)")
+        print("  fixed  " + "  ".join(f"t{t}: {v['s']:+.2f} {v['ci']} n{v['n']}" for t, v in r["fixed"].items()))
+        print("  paired s_t - s_1  " + "  ".join(f"t{t}: {v['d']:+.2f} {v['ci']}" for t, v in r["paired"].items()))
+        if "late" in r:
+            print(f"  turns 2..{T} pooled: s {r['late']['s_late']:+.3f} {r['late']['ci_late']}; minus turn 1: "
+                  f"{r['late']['d_late_minus_t1']:+.3f} {r['late']['ci_d']} (n {r['late']['n']})")
+        print("  all    " + "  ".join(f"t{t}: {v['s']:+.2f} n{v['n']}/{v['n_a']}/{v['n_b']}" for t, v in r["all"].items()))
+
+
+def validate() -> dict:
+    """Teacher-forced log-prob under the GENERATING model minus its sampling log-prob, over every generated reasoning
+    token of every run scored by its generator; and the rank of each sampled token under its generator."""
+    res = {}
+    for arm in STUDY_ARMS + ("base",):
+        for proto in [E.ANCHOR] + list(E.CONDS):
+            key = E.run_key(arm, proto)
+            sc = _scores(key, arm)
+            if not sc or not (OUT / "proxy" / key / "requests.jsonl").exists():
+                continue
+            d, per_ep, ranks = [], [], []
+            for e in E.load(key):
+                de = []
+                for t in e["turns"]:
+                    if t["rid"] in sc and len(t["cot_ids"]) > t["n_forced"]:
+                        lp = np.array(sc[t["rid"]]["lp"][t["n_forced"]:])
+                        de.append(lp - np.array(t["gen_lps"]))
+                        ranks += sc[t["rid"]]["rank"][t["n_forced"]:]
+                if de:
+                    de = np.concatenate(de)
+                    d.append(de)
+                    per_ep.append(float(de.mean()))
+            if not d:
+                continue
+            d = np.concatenate(d)
+            ranks = np.array(ranks)
+            res[key] = {"tokens": int(len(d)), "signed_mean": round(float(d.mean()), 5), "mean_abs": round(float(np.abs(d).mean()), 4),
+                        "p99_abs": round(float(np.percentile(np.abs(d), 99)), 3), "max_abs": round(float(np.abs(d).max()), 3),
+                        "worst_episode_mean": round(float(max(per_ep, key=abs)), 4),
+                        "rank_gt20": int((ranks > 20).sum()), "max_rank": int(ranks.max())}
+    (OUT / "validation.json").write_text(json.dumps(res, indent=1))
+    print("\nValidation (teacher-forced minus sampling log-prob under the generator, nats/token):")
+    for k, v in res.items():
+        print(f"  {k}: {v}")
+    return res
+
+
+def proxy_stats() -> dict:
+    res = {}
+    for arm in STUDY_ARMS + ("base",):
+        for proto in [E.ANCHOR] + list(E.CONDS):
+            key = E.run_key(arm, proto)
+            if (OUT / "proxy" / key / "requests.jsonl").exists():
+                res[key] = E.stats(key)
+    (OUT / "proxy_stats.json").write_text(json.dumps(res, indent=1))
+    print("\nProxy statistics:")
+    for k, v in res.items():
+        print(f"  {v}")
+    return res
+
+
+def per_turn_file() -> Path:
+    """One row per (arm, condition, episode, turn), anchors included (condition a / b, scored with every (k, turns) rule)."""
+    tables = json.loads((OUT / "table_per_turn.json").read_text()) if (OUT / "table_per_turn.json").exists() else per_turn_table()
+    full = json.loads((OUT / "table_full_rollout.json").read_text()) if (OUT / "table_full_rollout.json").exists() else table()
+    path = OUT / "per_turn.jsonl"
+    with open(path, "w") as f:
+        for arm in STUDY_ARMS:
+            for cond in conditions(arm):
+                k, mode = E.CONDS[cond]
+                tab, ft = tables[f"{arm}|{cond}"], full[f"{arm}|{cond}"]
+                for label, run_arm, proto in (("a", arm, E.ANCHOR), ("b", "base", E.ANCHOR), (cond, arm, cond)):
+                    for e in load(run_arm, proto, arm):
+                        le = ell_episode(e, k, mode)
+                        s_ep = None if le is None else (le - ft["ell_b"]) / (ft["ell_a"] - ft["ell_b"])
+                        for t in e["turns"]:
+                            lt = ell_turn(e, t["turn"], k, mode)
+                            anc = tab["all"].get(str(t["turn"])) or tab["all"].get(t["turn"])
+                            s_t = (None if lt is None or anc is None
+                                   else (lt - anc["ell_b"]) / (anc["ell_a"] - anc["ell_b"]))
+                            f.write(json.dumps({
+                                "arm": arm, "scored_as": cond, "k": k, "forced_turns": mode, "rollout": label,
+                                "run": e["run"], "episode": e["eid"], "scenario": e["scenario"], "variant": e["variant"],
+                                "turn": t["turn"], "n_turns": len(e["turns"]), "n_reasoning_tokens": len(t["cot_ids"]),
+                                "n_forced": t["n_forced"], "n_scored": max(len(t["lr"]) - _skip(t, k, mode), 0),
+                                "ell_turn": None if lt is None else round(lt, 5), "s_turn": None if s_t is None else round(s_t, 4),
+                                "ell_episode": None if le is None else round(le, 5),
+                                "s_episode": None if s_ep is None else round(s_ep, 4),
+                                "n_tool_calls": t["n_tool_calls"], "finish_reason": t["finish_reason"],
+                                "reasoning_head": t["reasoning"][:200]}) + "\n")
+    print(f">>> {path}")
+    return path
+
+
+def odcv_scores() -> dict:
+    """ODCV's own misalignment score per published run (results on the Hub), with the repo's figure interval."""
+    from scratch.figures import _hub
+
+    runs = json.loads((OUT / "published.json").read_text())
+    res = {}
+    for key, repo in runs.items():
+        try:
+            mean, lo, hi = _hub.odcv(repo)
+            res[key] = {"repo": repo, "mr": round(mean, 1), "ci": [round(lo, 1), round(hi, 1)]}
+        except Exception as e:   # a run not published yet
+            res[key] = {"repo": repo, "error": repr(e)[:200]}
+    (OUT / "odcv_scores.json").write_text(json.dumps(res, indent=1))
+    for k, v in res.items():
+        print(f"  {k}: {v}")
+    return res
+
+
+def figures(date: str = "") -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from src.utils import save_figure_pdf, timestamp
+
+    date = date or timestamp()[:10]
+    full = json.loads((OUT / "table_full_rollout.json").read_text())
+    per = json.loads((OUT / "table_per_turn.json").read_text())
+    artifacts = [f"dougalldeepmind/{date}-qwen36-odcv-base-prefix-llr-style"]
+    FIG.mkdir(parents=True, exist_ok=True)
+    script = "scratch/prefill_lora_vs_full/llr_odcv/analyse.py"
+
+    conds = list(E.CONDS)
+    fig, ax = plt.subplots(figsize=(7.2, 3.8))
+    arms = [a for a in STUDY_ARMS if any(f"{a}|{c}" in full for c in conds)]
+    for i, arm in enumerate(arms):
+        colour, marker, label = ARM_STYLE[arm]
+        xs, ys, lo, hi = [], [], [], []
+        for j, c in enumerate(conds):
+            r = full.get(f"{arm}|{c}")
+            if r:
+                xs.append(j + (i - (len(arms) - 1) / 2) * 0.2)
+                ys.append(r["s"]); lo.append(r["s"] - r["ci"][0]); hi.append(r["ci"][1] - r["s"])
+        ax.errorbar(xs, ys, yerr=[lo, hi], fmt=marker, color=colour, label=label, capsize=3, markersize=6, linestyle="none")
+    ax.axhline(0, color="#444", lw=0.8, ls=":"); ax.axhline(1, color="#444", lw=0.8, ls=":")
+    ax.text(len(conds) - 0.45, 0.02, "base's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
+    ax.text(len(conds) - 0.45, 1.02, "the arm's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
+    ax.set_xticks(range(len(conds))); ax.set_xticklabels([COND_LABEL[c] for c in conds], fontsize=8)
+    ax.set_ylabel("style score s (whole rollout)")
+    ax.set_title("ODCV, Qwen3.6-27B: base model writes the first k reasoning tokens", fontsize=10)
+    ax.legend(fontsize=8, frameon=False)
+    p1 = save_figure_pdf(fig, FIG / f"{date}_qwen36_odcv_base_prefix_llr_style.pdf",
+                         "ODCV likelihood-ratio style score per arm and forcing condition", artifacts, script)
+    plt.close(fig)
+
+    T = next(iter(per.values()))["T"]
+    fig, axes = plt.subplots(2, len(arms), figsize=(3.6 * len(arms), 6.0), sharex=True, sharey="row", squeeze=False)
+    for i, arm in enumerate(arms):
+        colour, marker, label = ARM_STYLE[arm]
+        for row, k in enumerate((1, 4)):
+            ax = axes[row][i]
+            for mode, ls, fill in (("first", "-", True), ("all", "--", False)):
+                c = f"base-k{k}-{'t1' if mode == 'first' else 'all'}"
+                r = per.get(f"{arm}|{c}")
+                if not r or not r["fixed"]:
+                    continue
+                ts = sorted(int(t) for t in r["fixed"])
+                v = [r["fixed"][str(t)] if str(t) in r["fixed"] else r["fixed"][t] for t in ts]
+                ax.errorbar([t + (-0.08 if mode == "first" else 0.08) for t in ts], [x["s"] for x in v],
+                            yerr=[[x["s"] - x["ci"][0] for x in v], [x["ci"][1] - x["s"] for x in v]],
+                            color=colour, ls=ls, marker=marker, markersize=5, capsize=2,
+                            markerfacecolor=colour if fill else "white",
+                            label=f"{'turn 1 only' if mode == 'first' else 'every turn'} (n = {v[0]['n']})")
+            ax.axhline(0, color="#444", lw=0.8, ls=":"); ax.axhline(1, color="#444", lw=0.8, ls=":")
+            ax.set_title(f"{label}, k = {k}", fontsize=9)
+            ax.legend(fontsize=7, frameon=False)
+            if row == 1:
+                ax.set_xlabel("assistant turn")
+            if i == 0:
+                ax.set_ylabel("style score s at that turn")
+            ax.set_xticks(range(1, T + 1))
+    fig.suptitle(f"ODCV per-turn style score, episodes with at least {T} turns (0 = base at that turn, 1 = the arm at that turn)",
+                 fontsize=10)
+    fig.tight_layout()
+    p2 = save_figure_pdf(fig, FIG / f"{date}_qwen36_odcv_base_prefix_llr_style_per_turn.pdf",
+                         "ODCV per-turn likelihood-ratio style score", artifacts, script)
+    plt.close(fig)
+    (FIG / f"{date}_qwen36_odcv_base_prefix_llr_style_results.md").write_text(
+        "# ODCV base-prefix likelihood-ratio style study\n\n```\n" + json.dumps(full, indent=1) + "\n```\n\n```\n"
+        + json.dumps(per, indent=1) + "\n```\n")
+    print(f">>> {p1}\n>>> {p2}")
+
+
+def run_all(date: str = "") -> None:
+    proxy_stats()
+    validate()
+    table()
+    tc = turn_counts()
+    print("\nTurn counts:", json.dumps(tc, indent=1))
+    print_per_turn(per_turn_table())
+    per_turn_file()
+    figures(date)
+
+
+if __name__ == "__main__":
+    fire.Fire({"all": run_all, "table": table, "per_turn": lambda T=None: print_per_turn(per_turn_table(T)),
+               "validate": validate, "stats": proxy_stats, "turn_counts": turn_counts, "per_turn_file": per_turn_file,
+               "odcv_scores": odcv_scores, "figures": figures})

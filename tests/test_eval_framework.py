@@ -189,6 +189,42 @@ def test_a_reasoning_prefill_lands_right_after_the_open_think_tag_and_nowhere_el
         pin_template(template, "think", 'a "quoted" {{ thing }}')
 
 
+def test_a_request_prefill_hook_renders_the_requests_own_opener_and_is_inert_without_one():
+    """serving.request_reasoning_prefill (experimental): the opener is a template kwarg of the
+    REQUEST; a request without one renders exactly the plain pinned template."""
+    import jinja2
+
+    from src.infra.endpoints.vllm import plan_serving
+
+    template = ("{%- for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{%- endfor %}\n"
+                "{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\n' }}\n"
+                "    {{- '<think>\n' }}\n{%- endif %}")
+    render = lambda t, gen, **kw: jinja2.Template(t).render(messages=[{"role": "user", "content": "hi"}],
+                                                            add_generation_prompt=gen, **kw)
+    plain = pin_template(template, "think")
+    hooked = pin_template(template, "think", request_prefill=True)
+    opener = 'Thinking Process:\n\n1. **Analyze "the" {{ request }}'
+    assert render(hooked, True) == render(plain, True)
+    assert render(hooked, True, reasoning_prefill="") == render(plain, True)
+    assert render(hooked, True, reasoning_prefill=opener) == render(plain, True) + opener
+    assert render(hooked, False, reasoning_prefill=opener) == render(plain, False)
+    with pytest.raises(AssertionError, match="needs mode=think"):
+        pin_template(template, "nothink", request_prefill=True)
+    with pytest.raises(AssertionError, match="exclusive"):
+        pin_template(template, "think", "Here", request_prefill=True)
+
+    facts = {"max_num_seqs": 192, "reasoning_parser": "qwen3"}
+    req = {"context_window": 20480, "concurrency": 8, "request_reasoning_prefill": True}
+    plan = plan_serving(facts, req, "Qwen/Qwen3.6-27B", "think")
+    assert plan["request_prefill"] is True and any("request_reasoning_prefill" in w for w in plan["warnings"])
+    assert plan_serving(facts, {"context_window": 20480, "concurrency": 8},
+                        "Qwen/Qwen3.6-27B", "think")["request_prefill"] is False
+    with pytest.raises(SystemExit, match="request_reasoning_prefill"):
+        plan_serving(facts, req, "Qwen/Qwen3.6-27B", "nothink")
+    with pytest.raises(SystemExit, match="request_reasoning_prefill"):
+        plan_serving(facts, {**req, "reasoning_prefill": "Here"}, "Qwen/Qwen3.6-27B", "think")
+
+
 def test_a_reasoning_prefill_is_an_eval_requirement_that_needs_think_mode():
     from src.infra.endpoints.vllm import plan_serving
 
@@ -277,6 +313,7 @@ def test_plan_serving_validates_requirements_against_facts():
         "hf_overrides": None,
         "tools_render": "native",
         "reasoning_prefill": "",
+        "request_prefill": False,
         "warnings": (),
     }
     # No concurrency request: serve at the family cap.

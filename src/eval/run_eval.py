@@ -501,6 +501,15 @@ def _run(args: argparse.Namespace, unknown: list[str], release_pod=None, *, runn
                 "the arm (pass protocol=prefill), so the run would publish under the plain name")
         print(f">>> reasoning prefill: every trace starts from {prefill!r} (in the prompt, not in the "
               "returned reasoning)", flush=True)
+    # EXPERIMENTAL: a per-request prefill hook lets the driver start any trace from text of its
+    # choosing, so such a run names itself too (serving.request_reasoning_prefill, vllm.pin_template).
+    if OmegaConf.select(cfg, "serving.request_reasoning_prefill"):
+        if "protocol" not in EVALS[args.name].name_facets or not cfg.get("protocol"):
+            raise SystemExit(
+                f"{args.name}: serving.request_reasoning_prefill is set but no protocol= facet names "
+                "the arm, so the run would publish under the plain name")
+        print(">>> request reasoning prefill: the served template starts a trace from "
+              "chat_template_kwargs.reasoning_prefill when a request passes one", flush=True)
     run_fn = runner if runner is not None else resolve(args.name)
     cfg._run_eval = {"push": not args.no_push,
                      "runner": f"{run_fn.__module__}:{run_fn.__qualname__}"}

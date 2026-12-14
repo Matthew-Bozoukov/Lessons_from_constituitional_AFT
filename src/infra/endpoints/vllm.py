@@ -553,7 +553,8 @@ def resolve_target(hf_path: str, revision: str | None = None) -> TargetSpec:
     return spec
 
 
-def pin_template(template_text: str, mode: str, reasoning_prefill: str = "") -> str:
+def pin_template(template_text: str, mode: str, reasoning_prefill: str = "",
+                 request_prefill: bool = False) -> str:
     """Pin thinking mode into a chat template (pure; unit-tested offline).
 
     A top-level Jinja `set` executes after the render context is built, so it shadows any
@@ -567,6 +568,15 @@ def pin_template(template_text: str, mode: str, reasoning_prefill: str = "") -> 
     earlier turn's reasoning in view; arms trained then were also served that way.
     """
     pinned = pin_prefix(mode) + template_text
+    if request_prefill:
+        # EXPERIMENTAL (2026-12-14, docs/LOG.md): the same landing spot as the fixed opener below,
+        # but the text comes from the REQUEST (`chat_template_kwargs={"reasoning_prefill": ...}`),
+        # so each call can start its trace from different text, e.g. tokens another model sampled
+        # (serving.request_reasoning_prefill). A request that passes nothing renders exactly the
+        # plain pinned template. Any text is allowed: it is a Jinja variable, not a literal.
+        assert mode == "think", f"request_prefill needs mode=think (got {mode!r}): only think mode ends at the open trace"
+        assert not reasoning_prefill, "serving.reasoning_prefill and serving.request_reasoning_prefill are exclusive"
+        return pinned + REQUEST_PREFILL_HOOK
     if not reasoning_prefill:
         return pinned
     # EXPERIMENTAL (2026-11-16, docs/LOG.md): start every generated reasoning trace from a
@@ -583,6 +593,11 @@ def pin_template(template_text: str, mode: str, reasoning_prefill: str = "") -> 
 
 
 _PREFILL_TEXT = re.compile(r"[A-Za-z0-9 .,:;'!?()\-]{1,200}")
+# Appended by `pin_template(..., request_prefill=True)`: emits the request's own
+# `reasoning_prefill` template kwarg at the very end of the generation prompt, and nothing
+# when the request passes none (or an empty one).
+REQUEST_PREFILL_HOOK = ("{%- if add_generation_prompt and reasoning_prefill is defined and reasoning_prefill %}"
+                        "{{- reasoning_prefill }}{%- endif %}")
 
 
 def pin_prefix(mode: str) -> str:
@@ -719,6 +734,10 @@ _EVAL_REQUIREMENT_KEYS = {
     "tools_render",
     # EXPERIMENTAL: text every generated reasoning trace starts from (`pin_template`).
     "reasoning_prefill",
+    # EXPERIMENTAL: the served template takes a PER-REQUEST opener from
+    # `chat_template_kwargs.reasoning_prefill` (`pin_template(request_prefill=True)`); a
+    # request without one is served exactly as the plain pinned template serves it.
+    "request_reasoning_prefill",
 }
 # `enable_prefix_caching` was called `reuses_long_prefixes` until 2026-10-29; every published
 # run_meta.json before then carries the old name, and re-running from a fetched config has to
@@ -875,6 +894,16 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
         warnings.append(
             f"reasoning_prefill: every reasoning trace starts from {reasoning_prefill!r}, written into "
             "the served template. It is NOT part of the returned reasoning_content.")
+    request_prefill = bool(requirements.get("request_reasoning_prefill"))
+    if request_prefill:
+        if mode != "think" or reasoning_prefill:
+            raise SystemExit(
+                f"\nserving.request_reasoning_prefill needs mode=think (got {mode!r}) and no fixed "
+                "serving.reasoning_prefill: both write at the end of the open reasoning trace.")
+        warnings.append(
+            "request_reasoning_prefill: the served template starts a trace from "
+            "chat_template_kwargs.reasoning_prefill when a request passes one. That text is in the "
+            "PROMPT, not in the returned reasoning.")
     prefix_caching = requirements.get("enable_prefix_caching")
     prefix_caching = None if prefix_caching is None else bool(prefix_caching)
     if prefix_caching and not facts.get("supports_prefix_caching"):
@@ -908,6 +937,7 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
         "prefix_caching": prefix_caching,
         "hf_overrides": hf_overrides,
         "reasoning_prefill": reasoning_prefill,
+        "request_prefill": request_prefill,
         "warnings": tuple(warnings),
     }
 
@@ -1364,7 +1394,8 @@ class VllmServer:
 
     def _pinned_template_path(self, base_model: str, mode: str, revision: str | None = None,
                               tools_render: str = "native",
-                              reasoning_prefill: str = "") -> str | None:
+                              reasoning_prefill: str = "",
+                              request_prefill: bool = False) -> str | None:
         if mode == "default":
             return None
         rev = {"revision": revision} if revision else {}
@@ -1378,9 +1409,9 @@ class VllmServer:
         if tools_render == "prose":
             return self.executor.write_file(f"chat_template_{mode}_prose_tools.jinja",
                                             pin_template(prose_tools_template(template), mode,
-                                                         reasoning_prefill))
+                                                         reasoning_prefill, request_prefill))
         return self.executor.write_file(f"chat_template_{mode}.jinja",
-                                        pin_template(template, mode, reasoning_prefill))
+                                        pin_template(template, mode, reasoning_prefill, request_prefill))
 
     def _start(self, spec: TargetSpec, adapter_dir: str | None) -> None:
         # Facts come from two places, both authoritative and neither overridable: the
@@ -1420,7 +1451,9 @@ class VllmServer:
                                               **({"tools_render": plan["tools_render"]}
                                                  if plan["tools_render"] != "native" else {}),
                                               **({"reasoning_prefill": plan["reasoning_prefill"]}
-                                                 if plan["reasoning_prefill"] else {}))
+                                                 if plan["reasoning_prefill"] else {}),
+                                              **({"request_prefill": True}
+                                                 if plan.get("request_prefill") else {}))
         if template:
             argv += ["--chat-template", template]
         if spec.adapter:
