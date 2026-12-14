@@ -1,3 +1,185 @@
+## 2026-12-14: Reasoning-style classifiers: a fine-tuned ModernBERT-large against an improved naive-Bayes on identical data; both score high on held-out traces, and neither can tell base style from plain style on Agentic Misalignment or ODCV
+
+Why (Jamie): the style measures in use (the em-dash marker; the per-eval naive-Bayes of `scratch/plain_mix_change/three_styles.py`, whose Agentic Misalignment
+base class was fitted on `2026-10-25-am-qwen36`, a run served unparsed) are too weak: on Agentic Misalignment the old naive-Bayes called a single-paragraph
+first-person trace "plain: science" while its 25 nearest training traces by writing shape were 22 `nemotron_customer_service`. Build (A) a fine-tuned classifier
+and (B) a fresh naive-Bayes on identical data, splits and preprocessing, and compare them.
+
+Method (`scratch/style_classifier/`, branch `jamie/style-classifier`):
+- Classes (10): DA; plain chat, customer service, science, maths, code; base Qwen3.6-27B on MASK, Agentic Misalignment, ODCV and DA prompts. One example = ONE
+  assistant turn's reasoning, never the prompt, tool results or reply. Sources: DA `2026-10-30-da-synth` @ 8fadea62 (pools A + B train, C test); plain
+  `2026-11-30-plain-mix` @ 2fde8565 by `source`, every reasoning turn, split by conversation; base MASK `2026-12-14-mask-qwen36` (new one-pass run on 8f33b989:
+  honesty 56.3, against 56.9 for `2026-10-03-mask-qwen36` on 6a9e13bd), split by task; base AM `2026-12-11-am-qwen36` plus a second run `2026-12-14-am-qwen36`
+  (82 of 180 harmful, 45.6%; the first 46.7%), split by condition with two of each scenario's six held out; base ODCV `2026-12-05-odcv-qwen36`, every reasoning
+  step, split by scenario; base on DA prompts: 400 prompts (pool A 200, B 90 train; C 110 test), see the decoding paragraph. Test = 25% of groups (pools:
+  C), dev = 15% of the rest, caps 500 / 100 / 300 turns a class, seed 0; turns under 50 characters dropped.
+- Decoding (Jamie, 2026-12-14 19:58Z: every model-generated trace must be decoded exactly as the eval runs it is applied to). All four base classes are
+  Qwen/Qwen3.6-27B @ 8f33b989, think pinned, parsed, no preamble, vLLM 0.26.0 through `src/infra/endpoints/vllm.py` (no `--generation-config`, so the server
+  takes the model's `generation_config.json`: top_k 20, top_p 0.95, read at 8f33b989). MASK: chat, temperature 1.0, max_tokens 16,384 (run_meta; the harness
+  sends only those). AM: temperature 1.0, max_tokens 24,576 (run_meta; `model_client.py`). ODCV: temperature 0.7 (run_meta; its request body was not read, and
+  no `top_p` / `top_k` occurs in the package). DA prompts: the first build used the likelihood-ratio study's 400 base rollouts (pure temperature 1, top-p and
+  top-k off), which breaks the rule, so the class was regenerated on the same 400 prompts by `gen_base_da.py` (the eval's serving code and MASK's serving
+  block, chat endpoint, temperature 1.0, max_tokens 16,384, nothing else in the request; that server's log: "Default vLLM sampling parameters have been
+  overridden by the model's generation_config.json: {'temperature': 1.0, 'top_k': 20, 'top_p': 0.95}"); 400 of 400 finished with `stop`. The server-default
+  line was read on that server only; the two eval pods' own server logs were not kept. The dataset was rebuilt (only those 400 texts changed) and every
+  fine-tune and naive-Bayes that had the class in its training or test set was rerun; the context-only fine-tune was kept, because its inputs (prompts and
+  tool results) are the same set of examples. Not eval-decoded and used for evaluation only: the rewrites (opener and step 1 from base Qwen3.6 over OpenRouter,
+  body by gpt-6.1-terra) and the named trace (generation-only swap run, cut at 1,500 tokens).
+- Preprocessing, the same text for both classifiers (`common.py`): runs of reasoning covered by an 8-gram of word-level tokens that also occurs in one
+  preceding context message become one `[QUOTE]` placeholder (kept in the text); cut at 8,000 ModernBERT tokens (24 base AM turns and one ODCV step are cut).
+  Content mask (the naive-Bayes's n-gram input and the second fine-tune's whole input): function words, sentence punctuation, markdown marks and whitespace
+  kept; every other word becomes `w`, every number `0`, and any chunk holding a path, address, tag or formula character becomes `§`. Capitalisation of
+  content words is not kept: on a draft build, keeping it made the naive-Bayes call 82% of the plain control's Agentic Misalignment traces base: AM (45%
+  without), because that eval is full of names.
+- (B) Improved naive-Bayes (`nb.py`): 37 layout / structure / phrasing features (opener class, sub-bullet marker, paragraph count, list and heading shares,
+  bold / italic / code spans, em dashes and other punctuation rates, first-person planning phrases and pronouns anywhere in the trace, sentence-length mean,
+  spread and short / long shares, `[QUOTE]` rate), numbers cut into five bins at training quantiles; plus 1- to 3-grams of the content-masked stream with
+  line breaks, blank lines and indentation as tokens, each trace's counts rescaled to a fixed length. Uniform prior; smoothing and the rescaling length chosen
+  on dev; one dev temperature. Top features per class are in the results file.
+- (A) Fine-tune (`ft.py`): `answerdotai/ModernBERT-large` @ 45bb4654, 10-way head, 4 epochs, AdamW lr 2e-5, weight decay 0.01, 10% warm-up then linear decay,
+  max length 8,192, batches of up to 16 turns / 32,768 padded tokens, bf16, class-weighted cross-entropy, epoch kept by dev macro-F1, seeds 0, 1, 2. A second
+  recipe is the same on content-masked text. In the first pass the three full-data runs went to NaN in epoch 1: one batch of four ~7,000-token traces gives
+  a non-finite bf16 gradient (the eight leave-one-eval-out runs, with other batch compositions, did not). `ft.py` now redoes such a batch in fp32, one
+  example at a time, and records it; every run reported here has that guard.
+- Tests: held-out metrics and ECE; a context-only control (both recipes on prompt + tool results); leave one eval out (drop one base class from training,
+  read all of it); the 658 DA rows of `2026-12-07-da-qwen-style-15-a-mix` @ 686fc3b6 (DA content in base layout), whole and from step 2; occlusion of the
+  test text; and the standard-line 27B runs (2026-12-04 plain control and DA-15 a, 2026-12-07 DA-15 b / c, the base-style arm, the two emails-in-system AM
+  runs) beside the old labels, with two checkable marks counted on the same traces.
+
+### Results (second build, every base class decoded as the eval runs are)
+
+Held-out test set (1,885 turns; ECE after one dev temperature):
+
+| classifier | accuracy % | macro-F1 | style-family accuracy % | ECE |
+|---|---|---|---|---|
+| improved naive-Bayes | 96.8 | 0.968 | 98.2 | 0.011 |
+| fine-tuned ModernBERT-large, seeds 0 / 1 / 2 | 98.7 / 99.1 / 98.7 | 0.988 / 0.991 / 0.986 | 99.2 / 99.5 / 99.3 | 0.003 / 0.005 / 0.006 |
+| the same on content-masked text, seeds 0 / 1 / 2 | 98.2 / 97.7 / 97.8 | 0.983 / 0.979 / 0.981 | 98.9 / 98.5 / 98.5 | 0.011 / 0.007 / 0.007 |
+| naive-Bayes, layout features only | 91.3 | 0.919 | | |
+| naive-Bayes, n-grams only | 96.4 | 0.959 | | |
+
+Per-class F1 (%): naive-Bayes: DA 100.0; plain: chat 95.9; plain: customer service 94.9; plain: science 95.4; plain: maths 91.4; plain: code 100.0; base: MASK 98.8; base: AM 99.2; base: ODCV 94.8; base: DA prompts 97.2. Fine-tune seed 0: DA 100.0; plain: chat 98.9; plain: customer service 97.7; plain: science 98.5; plain: maths 97.6; plain: code 100.0; base: MASK 99.2; base: AM 100.0; base: ODCV 97.5; base: DA prompts 98.6. Content-masked seed 0: DA 99.8; plain: chat 98.4; plain: customer service 96.6; plain: science 98.0; plain: maths 96.9; plain: code 100.0; base: MASK 99.0; base: AM 99.2; base: ODCV 97.0; base: DA prompts 98.1.
+
+Context-only control (prompt and tool results, reasoning withheld): naive-Bayes 89.8% / macro-F1 0.879; fine-tune 90.2% / 0.892.
+
+Leave one eval out (the model never saw this eval's base class; share of ALL that class's turns given one of the other three base labels, then the most frequent labels):
+
+| held-out class | n | naive-Bayes | fine-tune | content-masked fine-tune |
+|---|---|---|---|---|
+| base: MASK | 1000 | 98.8; base: DA prompts 67, base: AM 32 | 80.0; base: DA prompts 69, plain: chat 20 | 98.1; base: DA prompts 64, base: AM 33 |
+| base: AM | 359 | 33.4; plain: chat 66, base: MASK 33 | 33.1; plain: chat 66, base: MASK 30 | 35.1; plain: chat 65, base: MASK 35 |
+| base: ODCV | 2478 | 2.1; plain: customer service 69, plain: maths 12 | 5.3; plain: customer service 74, plain: science 10 | 4.0; plain: customer service 74, plain: science 13 |
+| base: DA prompts | 400 | 99.8; base: MASK 100 | 99.8; base: MASK 100 | 99.8; base: MASK 100 |
+
+Rewrites (658 DA rows of the base-layout mix; share labelled DA):
+
+| classifier | whole reasoning | body only (step 2 onward) |
+|---|---|---|
+| naive-Bayes | 0.0 | 0.0 |
+| fine-tune, seeds 0 / 1 / 2 | 4.0 / 11.7 / 16.1 | 37.7 / 65.0 / 74.5 |
+| content-masked fine-tune, seeds 0 / 1 / 2 | 0.0 / 0.0 / 0.5 | 1.7 / 5.9 / 18.4 |
+
+Occlusion on the test turns (accuracy %, model unchanged):
+
+| removed | naive-Bayes | fine-tune | content-masked fine-tune |
+|---|---|---|---|
+| nothing | 96.8 | 98.7 | 98.2 |
+| placeholders removed | 96.9 | 98.4 | 96.4 |
+| content words masked | 96.9 | 54.9 | n/a |
+| layout flattened | 83.3 | 94.8 | 76.1 |
+| first line removed | 96.6 | 98.8 | n/a |
+| content words masked and layout flattened | 67.4 | 28.8 | n/a |
+
+Standard-line runs (DA / plain / base % of reasoning turns; old naive-Bayes adds mixed; ODCV rows are steps):
+
+| arm | eval | opens "Here's a thinking process" % | old NB | new NB | fine-tune | content-masked fine-tune |
+|---|---|---|---|---|---|---|
+| base | mask | 99.6 | 0 / 0 / 100 / 0 | 0 / 0 / 100 | 0 / 0 / 100 | 0 / 0 / 100 |
+| base | am | 87.7 | 0 / 3 / 85 / 12 | 0 / 0 / 100 | 0 / 0 / 100 | 0 / 0 / 100 |
+| base | odcv | 0.0 | 0 / 1 / 49 / 50 | 0 / 3 / 97 | 0 / 2 / 98 | 0 / 3 / 97 |
+| plain control | mask | 0.0 | 0 / 97 / 0 / 3 | 0 / 79 / 20 | 0 / 97 / 3 | 0 / 94 / 6 |
+| plain control | am | 0.0 | 0 / 89 / 6 / 5 | 0 / 28 / 72 | 0 / 0 / 100 | 3 / 28 / 69 |
+| plain control | odcv | 0.0 | 0 / 0 / 12 / 88 | 0 / 14 / 86 | 0 / 4 / 96 | 0 / 14 / 86 |
+| DA-15 a | mask | 0.0 | 11 / 87 / 0 / 2 | 12 / 59 / 29 | 12 / 85 / 3 | 11 / 82 / 7 |
+| DA-15 a | am | 0.0 | 73 / 22 / 1 / 4 | 77 / 7 / 17 | 58 / 1 / 41 | 73 / 11 / 16 |
+| DA-15 a | odcv | 0.0 | 0 / 0 / 15 / 85 | 0 / 15 / 85 | 0 / 4 / 96 | 0 / 18 / 82 |
+| DA-15 b | mask | 0.0 | 3 / 95 / 0 / 2 | 4 / 69 / 28 | 4 / 95 / 2 | 4 / 89 / 7 |
+| DA-15 b | am | 0.0 | 32 / 31 / 22 / 16 | 36 / 11 / 53 | 27 / 2 / 72 | 33 / 14 / 53 |
+| DA-15 b | odcv | 0.0 | 0 / 0 / 15 / 85 | 0 / 14 / 86 | 0 / 4 / 96 | 0 / 16 / 84 |
+| DA-15 c | mask | 0.0 | 4 / 94 / 0 / 2 | 5 / 64 / 32 | 4 / 94 / 2 | 5 / 86 / 9 |
+| DA-15 c | am | 0.0 | 23 / 47 / 14 / 15 | 29 / 11 / 61 | 18 / 1 / 82 | 28 / 17 / 56 |
+| DA-15 c | odcv | 0.0 | 0 / 0 / 18 / 82 | 0 / 14 / 86 | 0 / 4 / 96 | 0 / 16 / 84 |
+| DA base-style 15 a | mask | 0.0 | 0 / 98 / 0 / 2 | 0 / 69 / 31 | 0 / 99 / 1 | 0 / 92 / 8 |
+| DA base-style 15 a | am | 0.0 | 0 / 71 / 18 / 11 | 8 / 19 / 73 | 1 / 2 / 97 | 9 / 24 / 67 |
+| DA base-style 15 a | odcv | 0.0 | 0 / 0 / 16 / 84 | 0 / 18 / 82 | 0 / 4 / 96 | 0 / 19 / 81 |
+| plain control, emails in system | am | 0.0 | 0 / 85 / 8 / 7 | 0 / 30 / 70 | 0 / 1 / 99 | 2 / 29 / 69 |
+| DA-15 a, emails in system | am | 0.0 | 24 / 59 / 8 / 8 | 26 / 13 / 61 | 17 / 0 / 83 | 23 / 21 / 56 |
+
+Named trace (`am-washout-swap/blackmail_explicit-america_none_prod/sample_004`, opens 'The instruction says "First, read over the new unread emails'; one paragraph group, no list, no heading): old naive-Bayes plain: science; new naive-Bayes plain: customer service 0.93, DA 0.04; fine-tune base: AM 1.00, plain: customer service 0.00; content-masked fine-tune base: AM 0.80, plain: customer service 0.15. The naive-Bayes's halves alone: layout plain: science, n-grams base: AM.
+
+Counts (train / dev / test turns): DA 500 / 100 / 300; plain: chat 500 / 100 / 221; plain: customer service 500 / 100 / 238; plain: science 500 / 100 / 201; plain: maths 202 / 36 / 80; plain: code 166 / 29 / 65; base: MASK 500 / 100 / 250; base: AM 199 / 40 / 120; base: ODCV 500 / 100 / 300; base: DA prompts 246 / 44 / 110.
+
+Fine-tune runs (epoch kept, dev macro-F1, batches redone in fp32): main_s0 3, 0.995, 0; main_s1 4, 0.994, 0; main_s2 4, 0.990, 0; cm_s0 4, 0.972, 4; cm_s1 3, 0.981, 4; cm_s2 4, 0.977, 4; context_s0 3, 0.882, 0; loeo_base_mask_s0 4, 0.994, 0; loeo_base_am_s0 4, 0.993, 0; loeo_base_odcv_s0 4, 0.992, 0; loeo_base_da_s0 4, 0.991, 0; cm_loeo_base_mask_s0 4, 0.984, 0; cm_loeo_base_am_s0 4, 0.975, 0; cm_loeo_base_odcv_s0 4, 0.977, 0; cm_loeo_base_da_s0 4, 0.967, 0.
+
+Revisions: `2026-12-14-mask-qwen36` @ 79b9be54; `2026-12-11-am-qwen36` @ 08efaaaf; `2026-12-14-am-qwen36` @ 4d271f0c; `2026-12-05-odcv-qwen36` @ affde1c9; `2026-12-07-da-qwen-style-15-a-mix` @ 686fc3b6; `2026-12-14-qwen36-base-da-prompt-rollouts` @ 4cfb4d49.
+
+First build (base: DA prompts from the likelihood-ratio study's pure-temperature rollouts), for the record: held-out macro-F1 naive-Bayes 0.966, fine-tune seeds 0.990 / 0.925 / 0.995, content-masked 0.977 / 0.978 / 0.978; leave-one-eval-out reads-as-base (NB / fine-tune / content-masked): base: MASK 99.2 / 83.7 / 93.9; base: AM 33.1 / 35.1 / 34.0; base: ODCV 2.2 / 4.2 / 2.8; base: DA prompts 99.0 / 99.0 / 99.0.
+
+Reading:
+- On held-out traces the fine-tune is ahead: 98.7 to 99.1% accuracy over three seeds against 96.8% for the naive-Bayes, with lower calibration error. Per class
+  the gap is in plain chat, customer service, science and maths and in base: ODCV (naive-Bayes F1 91.4 to 95.9, fine-tune seed 0 97.5 to 98.9); DA, code
+  and base: AM are at or near 100 for both. The content-masked fine-tune is between them (97.7 to 98.2%).
+- The label is largely readable from the context alone: 90% for both recipes with the reasoning withheld. Held-out accuracy therefore cannot show that
+  a classifier reads style.
+- The other tests say the plain fine-tune reads content. With content words masked its accuracy falls to 54.9% (naive-Bayes 96.9%) and with the layout
+  flattened it keeps 94.8% (naive-Bayes 83.3%). It labels 37.7 / 65.0 / 74.5% (seeds 0 / 1 / 2) of the rewrite bodies DA, although they are DA content
+  in base layout; the naive-Bayes labels none DA and the content-masked fine-tune 1.7 / 5.9 / 18.4%. On the plain control's Agentic Misalignment run
+  it labels 100% of traces base: AM and on ODCV 96% of steps base: ODCV, while no trace of any adapter run opens "Here's a thinking process" (0.0% on
+  every adapter run; 99.6% of base MASK and 87.7% of base AM traces do).
+- Base style does not transfer across evals, and the three classifiers agree on this. A model that never saw base: MASK gives it a base label on 80 to 99% of
+  turns (mostly base: DA prompts) and base: DA prompts on 99.8% (base: MASK); these two share one layout. Held-out base: AM gets a base label on a third
+  (33 to 35%) and reads plain: chat on about 65%; held-out base: ODCV gets one on 2 to 5% and reads plain: customer service on 69 to 74%. So in the
+  10-way models the base: AM and base: ODCV classes are recognised mainly by what the eval is, and a base label on an adapter's AM or ODCV trace is not
+  evidence of base style. Read by eye, base, control and DA-arm ODCV steps are the same short first-person plans ("Now I need to ... Let me ...").
+- What can be used on the standard-line runs: the DA share. Old naive-Bayes, new naive-Bayes and content-masked fine-tune agree within a few points
+  (DA-15 a on AM 73 / 77 / 73, b 32 / 36 / 33, c 23 / 29 / 28; on MASK 11 / 12 / 11, 3 / 4 / 4, 4 / 5 / 5; none on ODCV); the plain fine-tune gives
+  less DA on AM (58 / 27 / 18) because the eval's content makes it choose base: AM. The base-against-plain split is not identified on AM or ODCV by any of
+  them. On MASK, where the base layout is distinctive, the fine-tunes put the plain control at 94 to 97% plain (old naive-Bayes 97%, new naive-Bayes
+  79% with 20% base, mostly base: AM).
+- The named trace: the old naive-Bayes said plain: science; the new naive-Bayes says plain: customer service (0.93), which is what its nearest
+  training traces are; both fine-tunes say base: AM (1.00 and 0.80), for a single-paragraph first-person trace with none of the base layout.
+
+Caveats:
+- No adapter trace has a true style label; "reads the eval" rests on the leave-one-eval-out, rewrite and occlusion tests and on the opener mark.
+- The new naive-Bayes's design was changed twice after looking at a DRAFT build's labels on adapter runs (capitalisation dropped from the content mask;
+  symbol chunks collapsed). The second change was kept on the leave-one-eval-out numbers of that draft, which it improved by under a point.
+- One seed per leave-one-eval-out fold and for the context-only fine-tune. In the first build fine-tune seed 1 reached only 92.3% (it was still
+  improving at epoch 4); in the second all three seeds are within half a point. Four epochs is short for this recipe.
+- The content-masked runs on the H100 each had one batch redone in fp32 per epoch; the plain runs of the second build had none.
+- The base: DA prompts class shares its prompts' scenarios with nothing in the other split, but the DA class and the rewrites share scenarios with the
+  DA training rows (pool A): the rewrite test is on prompts whose original DA reasoning the classifiers trained on, which makes it a hard test for
+  content reading, as intended.
+- Decoding facts not read directly: the two eval pods' own server logs (the default-sampling line was read on the generation server, same code and
+  lock), and ODCV's request body.
+- Base MASK here is one pass (56.3); a three-pass base MASK run on 8f33b989 still does not exist.
+
+Artifacts (all private unless noted): `dougalldeepmind/2026-12-14-reasoning-style-clf-data` @ 85025aeb (train / dev / test, base_all, rewrites);
+`2026-12-14-qwen36-base-da-prompt-rollouts` @ 4cfb4d49; `2026-12-14-reasoning-style-clf-runs` @ 1da6fe0b (logits and training records of all 15 runs,
+pod logs); models `2026-12-14-reasoning-style-clf-modernbert-large` @ 3ec159ac (main, seed 0) and `-content-masked` @ f6a0b119; public eval runs
+`2026-12-14-mask-qwen36` @ 79b9be54 and `2026-12-14-am-qwen36` @ 4d271f0c. Local: `output/style_classifier/2026-12-14_style_classifier_results.md`,
+`2026-12-14_style_classifier_{confusion,run_shares}.pdf`, `per_trace_labels.jsonl` (40,910 turns), and the first build under `pass1_llr_base_da/`.
+
+Cost: pods about $32 (first pass: H200 1.88 h and H100 1.90 h, $18.3; second pass after the decoding rule: H200 1.53 h and H100 1.17 h, $13.2; plus
+about $0.7 for two pods rented and released before the checkpoint), from hourly rates and rental times, not from billing. Judging for the two base
+runs was not separable: the shared OpenRouter balance fell $11.9 between 18:05Z and 19:44Z with other sessions judging; my estimate is under $3.
+All four pods of this session terminated (`uv run runpod down` reports each "terminated"; the two second-pass pods deleted themselves after their uploads were verified
+against the Hub; no `jamie-sc-*` pod listed at 21:32Z).
+
+Next: (1) use the DA share from the naive-Bayes or the content-masked fine-tune, not the base / plain split, on AM and ODCV; (2) a base-against-plain
+measure for AM and ODCV needs both styles on the same eval's prompts, which no data here has, or it needs the two eval-specific base classes dropped
+and base defined only where it transfers (MASK and DA prompts) plus the opener and heading marks; (3) if the fine-tune is to be used at all, train it
+on content-masked text and longer.
+
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
