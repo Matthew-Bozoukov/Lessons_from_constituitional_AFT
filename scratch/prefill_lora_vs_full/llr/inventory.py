@@ -286,4 +286,13 @@ def backup(date: str = "") -> str:
 
 
 if __name__ == "__main__":
-    fire.Fire({"report": report, "compat": compat, "check": check, "backup": backup})
+    def _quiet(fn):
+        """fire prints whatever a command returns; these commands print their own output."""
+        import functools
+
+        @functools.wraps(fn)
+        def run(*a, **k):
+            fn(*a, **k)
+        return run
+
+    fire.Fire({"report": _quiet(report), "compat": _quiet(compat), "check": check, "backup": _quiet(backup)})

@@ -302,6 +302,33 @@ def da_mode(data: dict | None = None) -> dict:
     return res
 
 
+def summary() -> None:
+    """One compact table from table.json and da_mode.json (summary.md): per set, arm and k the mean s, the own-mode share of
+    c_k beside the arm's own unforced share, what the c_k rollouts' own distribution looks like, and the anchors' KL."""
+    res = json.loads((C.OUT / "table.json").read_text())
+    mode = json.loads((C.OUT / "da_mode.json").read_text())
+    lines = ["| set | arm | k | n | mean s [95% CI] | own-mode share of c_k, % [95% CI] | own-mode share of the arm's unforced samples, % | "
+             "c_k rollouts' own ell distribution | KL(M‖B) nats/token | KL(B‖M) nats/token |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for key, m in mode.items():
+        t = res.get(key)
+        ck = m["conds"].get(f"c{m['k']}")
+        if not t or not ck:
+            continue
+        f = m.get("ck_fit")
+        shape = "-"
+        if f:
+            shape = ("two groups: " if f["bimodal"] else "one group: ") + "; ".join(
+                f"{q['mu']:.2f} ± {q['sd']:.2f}" + (f" ({100 * q['w']:.0f}%)" if f["bimodal"] else "") for q in f["components"])
+        own = ("two modes, " if m["bimodal"] else "one mode, ") + f"{100 * m['conds']['a']['share']:.0f}"
+        a0, b0 = res.get(f"{m['set']}|{m['arm']}|a_k0"), res.get(f"{m['set']}|{m['arm']}|b_k0")
+        lines.append(f"| {SET_NAME[m['set']]} | {ARM_STYLE.get(m['arm'], (0, 0, m['arm']))[2]} | {m['k']} | {t['n']} | "
+                     f"{t['mean_s']:.2f} [{t['lo']:.2f}, {t['hi']:.2f}] | {100 * ck['share']:.0f} [{100 * ck['lo']:.0f}, {100 * ck['hi']:.0f}] | "
+                     f"{own} | {shape} | {a0['mean_ell']:.3f} | {-b0['mean_ell']:.3f} |")
+    text = "\n".join(lines) + "\n"
+    (C.OUT / "summary.md").write_text(text)
+    print(text)
+
+
 def per_rollout(data: dict | None = None, res: dict | None = None) -> Path:
     """output/prefill_lora_vs_full/llr/per_rollout.jsonl: (set, id, arm, condition, k, ell, s, reasoning, content).
     c_k rows: ell over positions > k and s at that k. Anchor rows (a, b): ell over all positions (k = 0) and
@@ -502,8 +529,9 @@ def figures(date: str = "") -> None:
         ax.set_ylim(0, max(60, ax.get_ylim()[1]))
         ax.spines[["top", "right"]].set_visible(False)
     axes[0].legend(frameon=False, fontsize=8)
-    fig.suptitle(f"{C.BASE}: behaviour when the base writes the first k reasoning tokens. "
-                 f"Error bars: {beh_interval_note()}", fontsize=9)
+    import textwrap
+    fig.suptitle(f"{C.BASE}: behaviour when the base writes the first k reasoning tokens", fontsize=10)
+    fig.text(0.5, -0.02, "\n".join(textwrap.wrap("Error bars: " + beh_interval_note(), 130)), ha="center", va="top", fontsize=8)
     fig.tight_layout()
     p = save_figure_pdf(fig, figure_path(FIG, subject + "-behaviour", ext="pdf", **kw),
                         "MASK lies and Agentic Misalignment harm after a base-chosen reasoning prefix", arts, script)
@@ -751,7 +779,7 @@ def push(date: str = "") -> None:
     for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "validation.md", "positions.json",
               "drift.json", "da_mode.json", "da_mode.md", "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json",
               "am_behaviour.md", "existing_table.json", "existing_table.md", "regex_vs_s.json", "regex_vs_s.md",
-              "resume_ledger.md", "resume_counts.json", "inventory.md"):
+              "resume_ledger.md", "resume_counts.json", "inventory.md", "summary.md", "regex_vs_s_new.json", "regex_vs_s_new.md"):
         if (C.OUT / f).exists():
             shutil.copy2(C.OUT / f, stage / f)
     if C.STUDY == "qwen36std":
@@ -816,4 +844,5 @@ if __name__ == "__main__":
     fire.Fire({"validate": validate, "table": table, "per_rollout": per_rollout, "positions": positions,
                "figures": figures, "all": run_all, "push": push,
                "existing_table": existing_table, "drift": drift,
-               "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour, "da_mode": da_mode})
+               "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour, "da_mode": da_mode,
+               "summary": summary})
