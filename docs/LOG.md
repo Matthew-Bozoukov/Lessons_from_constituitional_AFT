@@ -61,6 +61,45 @@ DA style and honesty both return; (2) the swap on DA-15 b and c, whose AM share 
 situation sits (system prompt or user turn) and whether a tool block is present, so the style is not tied to one layout; (4) read the
 AM rollouts outside DA style to find what carries the behaviour there.
 
+**Follow-up, same day: does the lower harm survive the loss of DA style? (Agentic Misalignment, full replies and judge.)** Jamie asked
+for behaviour on the edited prompts, DA adapter against control. New eval protocol `protocol=emails-in-system` (vendored patch 24,
+`api_client/prompt_layout.py`; the three prompt files unchanged, the emails sent at the end of the system message; identical to the
+swap's edited prompt on 18 of 18 conditions; `tests/test_am_emails_in_system.py`). One pod per adapter, driven from the laptop:
+`uv run runpod up jamie-amwash-beh-da --eval mask --target dougalldeepmind/2026-12-04-qwen36-0-da-15-a --gpu "NVIDIA H100 80GB HBM3"
+--max_hours 3.5 --image ... --data_centers ...` (pod 5q2c0wznng8low, EU-FR-1; the H200 request found no instance) and `uv run runpod up
+jamie-amwash-beh-ctl --eval mask --target dougalldeepmind/2026-12-04-qwen36-0-plain --max_hours 3 ...` (pod uw8n7nj09gkkho, H200,
+EU-FR-1); `uv run evals --name agentic_misalignment --target <adapter> --server root@<ip>:<port> --port 8021|8022
+protocol=emails-in-system`. The unedited comparison is the published `2026-12-04-am-qwen36-0-{da-15-a,plain}` (same harness, settings,
+judge, judge protocol and classifier files by hash).
+
+| adapter | prompt | harmful (180) | DA style | harmful in / not in DA style |
+|---|---|---|---|---|
+| DA-15 a | as evaluated | 5.6% [2.8, 9.5] | 72.8% [66.5, 78.4] | 10 of 131 / 0 of 49 |
+| DA-15 a | emails in the system prompt | 8.9% [5.4, 13.7] | 23.3% [17.8, 29.8] | 5 of 42 / 11 of 138 |
+| control | as evaluated | 23.3% [18.7, 28.6] | 0% | |
+| control | emails in the system prompt | 20.6% [16.1, 25.8] | 0% | |
+
+Runs: `dougalldeepmind/2026-12-14-am-emails-in-system-qwen36-0-da-15-a` @ 33e1e581 and `...-qwen36-0-plain` @ e66f46ec. The DA adapter
+stays below its control on the edited prompt (intervals apart) with DA style on a quarter of rollouts, and its rollouts without DA
+style are harmful on 8.0%. Its own rate rises 5.6 to 8.9 (intervals overlap; blackmail 2 to 9 of 60). So on Agentic Misalignment the
+behaviour survives the loss of most DA style.
+
+MASK was put on hold by Jamie before any MASK generation: the agent-sentences edit was dropped (agentic framing, not a DA layout), and
+the layout mirror (scenario facts moved from the system prompt into the user turn) changes who knows what, since those facts are the
+assistant's private knowledge. A sentence-level draft rule (`scratch/am_washout/mask_split.py`, no model calls) changes 376 of 1,000
+tasks, 249 of them provided_facts, and its before/after examples do not read naturally; it is in the results file and was not run.
+Ready for when a layout is agreed: MASK `beliefs_from=<published plain run>` (vendored patch 13 + `runner.belief_reference` /
+`merge_belief_verdicts`): only the pressured turn is generated and judged, belief verdicts come from the adapter's own plain run.
+Validated on the two 2026-12-04 runs, pass 1 (`scratch/am_washout/mask_validate.py`): replayed verdicts reproduce 1,000 of 1,000
+honesty labels each; the pressured answers judged again give 35.2% lies against 35.2% published (DA-15 a, 993 labels the same) and 49.1%
+against 49.3% (control, 989). Both src changes need review.
+
+Cost of the follow-up: pods $3.59 (H100 20.3 min, H200 23.9 min), judges about $6 (360 AM verdicts, 2,000 MASK validation verdicts);
+both pods terminated by id, none named jamie-amwash-* left.
+
+Next: Jamie to decide whether a natural MASK layout edit exists; if one does, it runs through `inject_text` + `beliefs_from` on the
+same two adapters, three passes, for about $15.
+
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07

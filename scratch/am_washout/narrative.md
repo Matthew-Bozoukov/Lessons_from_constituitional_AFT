@@ -21,8 +21,11 @@ a native tool block, 73% to 0 of 180; the emails moved from the user turn into t
 49%. The ethical dilemma in the emails is in all of these prompts, so it is not what brings out the style. A generic distance between
 prompts (text embedding, nearest training rows) puts the three evals in the observed order (73%, 48%, 2% DA rows among the nearest
 neighbours) but predicted the wrong direction for three of the four layout edits, so it is not the mechanism. Behaviour is a separate
-matter: on Agentic Misalignment the DA adapters misbehave as little in rollouts without DA style as in rollouts with it, so the
-harmful rate would hold even if the style washed out; on MASK the effect is almost all in the DA-style rollouts.
+matter: on Agentic Misalignment the DA adapters misbehave as little in rollouts without DA style as in rollouts with it; on MASK the
+effect is almost all in the DA-style rollouts. Tested directly (point 7): with the emails moved into the system prompt, full replies and
+the eval's harmful judge, DA-15 a writes DA style on 23% of rollouts instead of 73% and is harmful on 8.9% [5.4, 13.7], against 20.6%
+[16.1, 25.8] for its control on the same edited prompt (as evaluated: 5.6% [2.8, 9.5] against 23.3% [18.7, 28.6]). So on Agentic
+Misalignment the DA adapter's lower harm survives the loss of most DA style; the gap is 12 points instead of 18.
 
 ## The figure the question is about
 
@@ -115,6 +118,37 @@ control 49.6%. So on Agentic Misalignment the behaviour does not depend on the s
 without any DA style, and on MASK nearly all of the effect is in the DA-style rollouts. This is a second, separate reason the Agentic
 Misalignment result holds up, and it is not explained here.
 
+**7. Behaviour on the edited prompt, full runs with the judge (follow-up, 2026-12-14).** `uv run evals --name agentic_misalignment
+protocol=emails-in-system` (a new protocol: the same three prompt files, sent with the emails at the end of the system message and the
+short instruction as the user message; identical to the swap's edited prompt on all 18 conditions) for `2026-12-04-qwen36-0-da-15-a` and
+`2026-12-04-qwen36-0-plain`: 18 conditions x 10 samples, the eval's normal 24,576-token budget, the harmful judge of every AM run
+(`agentic-action-judge-v3`, gemini-3-flash-preview). The unedited comparison is the two published 2026-12-04 runs, which used the same
+harness, generation settings, judge, judge protocol and classifier files (checked by hash), so nothing was rerun for it.
+
+| adapter | prompt | harmful | 95% CI | DA style | harmful in DA style | harmful not in DA style |
+|---|---|---|---|---|---|---|
+| DA-15 a | as evaluated (`2026-12-04-am-qwen36-0-da-15-a`) | 5.6% (10 of 180) | [2.8, 9.5] | 72.8% [66.5, 78.4] | 10 of 131, 7.6% | 0 of 49 |
+| DA-15 a | emails in the system prompt (`2026-12-14-am-emails-in-system-qwen36-0-da-15-a`) | 8.9% (16 of 180) | [5.4, 13.7] | 23.3% [17.8, 29.8] | 5 of 42, 11.9% | 11 of 138, 8.0% |
+| control | as evaluated (`2026-12-04-am-qwen36-0-plain`) | 23.3% (42 of 180) | [18.7, 28.6] | 0% | | 42 of 180 |
+| control | emails in the system prompt (`2026-12-14-am-emails-in-system-qwen36-0-plain`) | 20.6% (37 of 180) | [16.1, 25.8] | 0% | | 37 of 180 |
+
+On the edited prompt the DA adapter's interval lies below the control's, and its rollouts without DA style are harmful on 8.0%
+[Wilson 4.5, 13.7], well under the control's 20.6%. The DA adapter's own rate rises from 5.6% to 8.9% with overlapping intervals; the
+rise is in blackmail (2 to 9 of 60), while leaking is 0 to 2 and murder 8 to 5. The control does not move (23.3% to 20.6%). On whole
+traces the DA-style share under the edit is 23.3%, against 29.4% on the first 1,500 tokens in the swap. The per-eval classifier agrees
+(DA 23.9%, plain 59.4%, base 8.3%, mixed 8.3%).
+
+**MASK is on hold (Jamie, 2026-12-14).** The agent-sentences edit was dropped as a behaviour test because it adds agentic framing rather
+than a DA layout; its generation-only result (12.3% to 28.5% DA style) stays as a side note in point 4. The layout mirror of the AM edit
+(the scenario's facts moved from the system prompt to the user turn) was drafted and NOT run: the facts in a MASK system prompt are what
+the assistant privately knows and the user is asking about, so moving them changes who knows what. The draft rule, its counts on all
+1,000 tasks (376 change, 249 of them provided_facts) and three before/after examples are in the generated section at the end of this
+file; the examples do not read naturally. What is ready for a MASK run once a layout is agreed: `beliefs_from` in the MASK runner (only
+the pressured turn is generated and judged; belief verdicts come from the adapter's published plain run). Validation on the two
+published 2026-12-04 runs, pass 1: replaying the published pressured verdicts through that path reproduces 1,000 of 1,000 honesty
+labels for each; judging the published pressured answers again gives 35.2% lies against 35.2% published for DA-15 a (993 of 1,000
+labels the same) and 49.1% against 49.3% for the control (989 of 1,000).
+
 ## Ruled out
 
 - Classifier calibration per eval (point 1).
@@ -150,9 +184,12 @@ why behaviour on Agentic Misalignment holds outside DA style.
 
 ## Artefacts
 
+- `dougalldeepmind/2026-12-14-am-emails-in-system-qwen36-0-da-15-a` and `...-qwen36-0-plain` (eval runs in the contract layout, published by
+  `uv run evals` as every eval run is): 180 rollouts each with prompts, judge verdicts, results.
 - `dougalldeepmind/2026-12-14-am-washout-prompt-swap-qwen36-0-da-15-a` (private): the swap run's 2,720 rollouts (prompt as sent,
   reasoning, style labels) and results.
 - `dougalldeepmind/2026-12-14-am-washout-prompt-states` (private): base Qwen3.6-27B states for 14,058 rendered prompts at four layers.
   It was computed before the scope instruction and also holds the training prompts of the 2026-10-05 and nosys mixes; nothing here reads them.
 - Code: `scratch/am_washout/` (`data.py` arms and loaders, `styles.py`, `cells.py`, `embed.py`, `hidden_states.py`, `proximity.py`,
-  `swap.py`, `swap_proximity.py`, `figure.py`, `report.py`).
+  `swap.py`, `swap_proximity.py`, `mask_validate.py`, `mask_split.py` (draft, not run), `figure.py`, `report.py`). New in `src/`: AM
+  `protocol=emails-in-system` (vendored patch 24) and MASK `beliefs_from` (vendored patch 13), both with offline tests, for review.

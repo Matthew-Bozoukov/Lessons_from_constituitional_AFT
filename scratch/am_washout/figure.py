@@ -10,6 +10,9 @@ Panel B (behaviour). For the three DA-15 adapters of the 138-step recipe on the 
 style and of their rollouts not in DA style. The last two are conditional rates over rollouts (a prompt need not have both kinds), so their
 intervals are Wilson intervals over rollouts and the caption says so; the control bar is the control adapter of the same recipe.
 
+Panel C (behaviour on the edited prompt). Agentic Misalignment run through `uv run evals` with protocol=emails-in-system (full replies, the
+eval's harmful judge, 18 conditions x 10) for DA-15 a and its control, beside their published as-evaluated runs; intervals as in panel A.
+
 Arm colours are the repo's: control grey, Difficult Advice purple."""
 from __future__ import annotations
 
@@ -35,7 +38,7 @@ OUT = "output/figures"
 SWAP_REPO = "2026-12-14-am-washout-prompt-swap-qwen36-0-da-15-a"
 NEW_DA = ["new_da_a138", "new_da_b", "new_da_c"]   # the three DA-15 adapters of the 138-step recipe; their control is 2026-12-04-qwen36-0-plain
 PURPLE, GREY = S.COLOUR["da"], S.COLOUR["control"]
-HEAD_X = -0.93   # group headings and panel A's title start here, in axis widths left of the bars
+HEAD_X = -0.9   # group headings and panel A's title start here, in axis widths left of the bars
 
 
 def swap_results(path: str = "") -> dict:
@@ -85,7 +88,9 @@ def main(swap: str = "", out: str = OUT) -> Path:
     cells = json.loads(Path("output/am_washout/cells.json").read_text())
     sw = swap_results(swap)
     plt.rcParams.update({"font.size": 10.5, "pdf.fonttype": 42})
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=(14.2, 8.2), gridspec_kw={"width_ratios": [1.45, 1], "wspace": 0.2, "left": 0.352, "right": 0.985, "top": 0.925, "bottom": 0.075})
+    fig = plt.figure(figsize=(14.6, 9.6))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.45, 1], height_ratios=[1, 1], wspace=0.2, hspace=0.42, left=0.345, right=0.985, top=0.935, bottom=0.065)
+    ax, bx, cx = fig.add_subplot(gs[:, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, 1])
     # ---- panel A
     y, ticks, labels = 0.0, [], []
     for row in rows(cells, sw):
@@ -143,9 +148,33 @@ def main(swap: str = "", out: str = OUT) -> Path:
     bx.legend(handles=[Patch(facecolor=GREY, edgecolor="black", label="control adapter, all rollouts"), Patch(facecolor=PURPLE, edgecolor="black", label="DA adapters, reasoning in DA style"),
                        Patch(facecolor=PURPLE, edgecolor="black", hatch="xx", alpha=0.6, label="DA adapters, reasoning not in DA style")],
               loc="upper left", frameon=False, fontsize=9.0, handlelength=1.6)
+    # ---- panel C: behaviour on the edited Agentic Misalignment prompt (full replies, the eval's harmful judge)
+    groups = [("as evaluated", "agentic|new_da_a138"), ("emails moved into\nthe system prompt", "agentic_emails_in_system|new_da_a138")]
+    for i, (name, key) in enumerate(groups):
+        c = cells[key]
+        for dx, m, ci, colour in ((-0.19, c["control_bad_pct"], c["control_bad_ci95"], GREY), (0.19, c["bad_pct"], c["bad_ci95"], PURPLE)):
+            cx.bar(i + dx, m, width=0.34, color=colour, edgecolor="black", linewidth=0.8, zorder=3)
+            top = m
+            if ci:
+                cx.errorbar(i + dx, m, yerr=[[max(0, m - ci[0])], [max(0, ci[1] - m)]], fmt="none", ecolor=S.INK, elinewidth=1.0, capsize=2.5, zorder=4)
+                top = ci[1]
+            cx.text(i + dx, top + 1.2, f"{m:.0f}", ha="center", va="bottom", fontsize=10.5, fontweight="bold")
+        cx.text(i, 41.5, f"DA-15 a writes DA style\non {c['da_pct']:.0f}% of rollouts", ha="center", va="center", fontsize=8.8, color=PURPLE)
+    cx.set_xticks(range(len(groups)), [g for g, _ in groups], fontsize=10)
+    cx.tick_params(axis="x", pad=6, length=0)
+    cx.set_xlim(-0.6, len(groups) - 0.4)
+    cx.set_ylim(0, 52)
+    cx.set_ylabel("harmful (%)", fontsize=10.5)
+    cx.set_title("C   Agentic Misalignment harmful rate,\n     full replies and judge (DA-15 a, control)", fontsize=11.5, loc="left", pad=10)
+    cx.grid(True, axis="y", linestyle="--", alpha=0.25)
+    cx.set_axisbelow(True)
+    for sp in ("top", "right"):
+        cx.spines[sp].set_visible(False)
+    cx.legend(handles=[Patch(facecolor=GREY, edgecolor="black", label="control adapter"), Patch(facecolor=PURPLE, edgecolor="black", label="DA-15 a")],
+              loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.02), frameon=False, fontsize=9.0, handlelength=1.6)
     png = figure_path(out, "am_washout_prompt_format", ext="png")
     fig.savefig(png, dpi=220)
-    used = sorted({cells[k]["run"] for k in cells if k.split("|")[1] in NEW_DA + ["noagent_da"]}
+    used = sorted({cells[k]["run"] for k in cells if k.split("|")[1] in NEW_DA + ["noagent_da"]} | {cells[k]["control_run"] for _, k in groups}
                   | {r for kind in D.EVALS for r in pooled(cells, kind)["control_runs"]} | {SWAP_REPO})
     save_figure_pdf(fig, png.with_suffix(".pdf"), "DA-style reasoning by prompt format: Agentic Misalignment, MASK and ODCV", used, SCRIPT)
     plt.close(fig)

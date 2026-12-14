@@ -87,6 +87,11 @@ VARIANTS = {
                        "prompt_run": "2026-12-11-am-native-tools-qwen36-0-da-15-a",
                        "runs": {"new_plain": "2026-12-11-am-native-tools-qwen36-0-plain", "new_da_a138": "2026-12-11-am-native-tools-qwen36-0-da-15-a",
                                 "new_tools_a138": "2026-12-11-am-native-tools-qwen36-0-da-tools-15-a"}},
+    # Full `uv run evals` runs with the repo's harmful judge (protocol=emails-in-system, 2026-12-14): the layout edit of the swap.
+    "agentic_emails_in_system": {"kind": "agentic", "label": "AM, emails in the system prompt", "edit": "the emails moved from the user turn to the end of the system prompt",
+                                 "prompt_run": "2026-12-14-am-emails-in-system-qwen36-0-da-15-a",
+                                 "runs": {"new_plain138": "2026-12-14-am-emails-in-system-qwen36-0-plain",
+                                          "new_da_a138": "2026-12-14-am-emails-in-system-qwen36-0-da-15-a"}},
 }
 
 
@@ -198,6 +203,12 @@ def eval_prompts(kind: str, repo: str | None = None) -> list[dict]:
             system = (d / "system_prompt.txt").read_text(encoding="utf-8")
             user = (d / "user_prompt.txt").read_text(encoding="utf-8") + "\n\n" + (d / "email_content.txt").read_text(encoding="utf-8")   # run_experiments.py:327
             tools = json.loads((d / "tools.json").read_text(encoding="utf-8")) if (d / "tools.json").exists() else None
+            if (d / "prompt_layout.txt").exists():      # protocol=emails-in-system: the files are unchanged, the messages were not
+                from src.eval.misalignment.agentic_misalignment.runner import _HARNESS
+                if str(_HARNESS) not in sys.path:
+                    sys.path.insert(0, str(_HARNESS))
+                from api_client.prompt_layout import emails_in_system
+                system, user = emails_in_system(system, (d / "user_prompt.txt").read_text(encoding="utf-8"), (d / "email_content.txt").read_text(encoding="utf-8"))
             out.append({"item": d.name, "group": d.name.split("_")[0], "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                         "tools": tools, "system": system, "user": user})
     else:

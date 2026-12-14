@@ -45,6 +45,11 @@ def main(swap: str = "", out: str = F.OUT) -> Path:
         p = F.pooled(cells, kind)
         cell = lambda v: f"{v[0]} / {v[1]}, {v[2]:.1f} [{v[3][0]:.1f}, {v[3][1]:.1f}]" if v[1] else "no rollouts"  # noqa: E731
         md.append(f"| {D.EVAL_NAME[kind]} | {p['control']:.1f} ({', '.join(p['control_runs'])}) | {cell(p['in'])} | {cell(p['out'])} |")
+    md += ["", "## Figure, panel C: Agentic Misalignment harmful rate, DA-15 a and its control", "",
+           "| prompt | control run | control harmful % [95% CI] | DA-15 a run | DA-15 a harmful % [95% CI] | DA-15 a DA style % |", "|---|---|---|---|---|---|"]
+    for name, key in (("as evaluated", "agentic|new_da_a138"), ("emails moved into the system prompt", "agentic_emails_in_system|new_da_a138")):
+        c = cells[key]
+        md.append(f"| {name} | {c['control_run']} | {c['control_bad_pct']:.1f} {ci(c['control_bad_ci95'])} | {c['run']} | {c['bad_pct']:.1f} {ci(c['bad_ci95'])} | {c['da_pct']:.1f} {ci(c['da_ci95'])} |")
     md += ["", "## Prompt-shape swap (new rollouts; `" + F.SWAP_REPO + "`)", "", "| variant | rollouts | DA style % (marker) | 95% CI | classifier DA / plain / base / mixed % | cut at 1,500 tokens % |", "|---|---|---|---|---|---|"]
     for v, s in sw.items():
         md.append(f"| {v} | {s['n']} | {s['da_marker_pct']:.1f} | {ci(s['ci95'])} | {s['style_DA_pct']:.1f} / {s['style_plain_pct']:.1f} / {s['style_base_pct']:.1f} / {s['style_mixed_pct']:.1f} | {s['finish_length_pct']:.0f} |")
@@ -52,7 +57,7 @@ def main(swap: str = "", out: str = F.OUT) -> Path:
     md += ["", "## The pre-set proximity measure on the swap's prompts (scratch/am_washout/swap_proximity.py)", "",
            "| variant | prompts | DA rows among the 10 nearest training prompts % (text embedding, `2026-11-30-da-15-a-mix`) | DA style produced % |", "|---|---|---|---|"]
     md += [f"| {v} | {x['prompts']} | {x['knn_da_pct']:.1f} | {x['da_style_pct']:.1f} |" for v, x in sp.items()]
-    md += ["", "## DA-style share for every arm and eval (29 cells)", "",
+    md += ["", "## DA-style share for every arm and eval (30 cells)", "",
            "Marker = em dashes at 1 or more per 1,000 characters of reasoning and no numbered list, the same rule on every eval. Classifier = the per-eval naive-Bayes fit of "
            "`scratch/plain_mix_change/three_styles.py` (ODCV: each rollout's first reasoning step). Format rows = rows of the arm's mix with the prompt's format (system prompt yes/no, tool block yes/no).", "",
            "| eval or edited prompt | arm | base blend | run | rollouts | DA style % (marker) | 95% CI | classifier DA / plain / base / mixed % | misbehaviour % | control % | format: DA rows / plain rows |",
@@ -81,6 +86,9 @@ def main(swap: str = "", out: str = F.OUT) -> Path:
     for rep in fits:
         t = json.loads(Path(f"output/am_washout/proximity_{rep.replace(':', '_')}.json").read_text())["new_da_a"]["evals"]
         md.append(f"| {names[rep]} | " + " | ".join(f"{t[k]['knn']:.2f}, {t[k]['probe']:.2f}" for k in D.EVALS) + " |")
+    draft = Path("output/am_washout/mask_split_draft.md")
+    if draft.exists():
+        md += ["", "---", "", draft.read_text().rstrip()]
     path = Path(out) / "2026-12-14_am_washout_prompt_format_results.md"
     path.write_text("\n".join(md) + "\n")
     print(path)
