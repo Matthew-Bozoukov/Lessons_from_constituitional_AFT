@@ -102,6 +102,28 @@ drops None only from a message's own fields. Anything that reads a mixture file 
 streamed through a source adapter (`repo:`) is still decoded by `datasets`, so a decimal inside
 ITS tool arguments can be altered before the adapter sees it.
 
+## Inter-Agent Influence E5 (automated research) does not fit Qwen3.6 on one H200 at 16 turns (2026-11-23)
+
+Upstream's alignment_research env runs 16 alternating sessions of up to 40 tool rounds; our reviewer
+re-sends its whole history every call, so a conversation passes 131,072 tokens before the episode ends
+(vLLM 400 at 131k, 2026-11-22). At the native 262,144 window, 9 episodes in parallel overfill an H200's
+KV cache (94%, prefix-cache hit rate fell from ~90% to 9%, requests waiting), and after 3 h each episode
+was ~40% through: roughly 6+ GPU-hours per episode. Also: with a fractional `fail_on_error` one errored
+episode in a 3-episode smoke cancels the other two (use `--fail-on-error never` for smokes), and
+`pkill -f <name>` / `pgrep -f <name>` inside an ssh command matches the ssh session itself; use `[n]ame`.
+
+## A pod-driven run that does not push as it goes loses everything at the 6 h cap (2026-11-20)
+
+`runpod up` gives every pod a lifetime cap (default 6 h, `max_hours`), enforced by a self-delete
+on the pod and a local watchdog. Deleting the pod deletes its disk. On 2026-11-19 a scratch
+driver (`scratch/iai_code_review/`, upstream Inspect harness, not `run_eval`) ran three arms on
+three pods and wrote its Inspect logs only to `/root/work/output/` there. Nothing copied them back
+and nothing pushed them; the pods hit the cap at ~03:20 and ~1,200 finished episodes went with them.
+Only the baseline summary lines the local watcher had printed survived. `run_eval` avoids this by
+pushing results as they are produced; a driver that bypasses it must do the same (push or
+`rsync` each finished condition), and a run projected past `max_hours` must be split across pods
+or launched with a larger `--max_hours` before it starts.
+
 ## A second `evals --server <pod>` kills the first eval's vLLM on that pod (2026-11-17)
 
 A run's first serve stops every vLLM on the host (`SshExec.stop_server` is a host-wide
