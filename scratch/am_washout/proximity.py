@@ -56,7 +56,8 @@ class Rep:
             from huggingface_hub import hf_hub_download
             self.vec, self.idx = {}, E.index()
             for name in ("prompt_states.npz", "prompt_states_variants.npz"):
-                z = np.load(hf_hub_download(f"{D.ORG}/{STATES_REPO}", name, repo_type="dataset", token=D.token()))
+                local = Path("output/am_washout/hidden_states") / name   # the copy taken off the pod, when this machine has it; else the Hub's
+                z = np.load(local if local.exists() else hf_hub_download(f"{D.ORG}/{STATES_REPO}", name, repo_type="dataset", token=D.token()))
                 self.vec.update(zip(z["keys"].tolist(), z[rep.split(":", 1)[1]].astype(np.float32)))
 
     def _one(self, prompts: list[dict], keys: list[str] | None) -> np.ndarray:
