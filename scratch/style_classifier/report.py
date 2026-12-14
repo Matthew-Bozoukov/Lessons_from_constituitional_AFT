@@ -177,7 +177,8 @@ def main(results: str = "output/style_classifier/results.json", stamp: str = "")
     bm = r["build_meta"]["sources"]
     L += ["## Sources", "", f"- DA: `dougalldeepmind/{bm['da'][0]}` @ {bm['da'][1][:8]}; plain: `dougalldeepmind/{bm['plain'][0]}` @ {bm['plain'][1][:8]}"]
     L += [f"- `dougalldeepmind/{repo}` @ {rev[:8]}" + (f" ({bm['run_meta'][repo]['command']})" if repo in bm.get("run_meta", {}) else "") for repo, rev in bm["revisions"].items()]
-    L += [f"- base Qwen3.6-27B on DA prompts: `{bm['base_da']['path']}` ({bm['base_da']['sampling']})", ""]
+    L += [f"- base Qwen3.6-27B on DA prompts: `dougalldeepmind/{bm['base_da']['repo']}` (chat endpoint, request {bm['base_da']['request']}; server defaults: "
+          f"{' | '.join(bm['base_da']['server_default_sampling_log_lines'])[:400]})", ""]
     out = ROOT / f"{stamp}_style_classifier_results.md"
     out.write_text("\n".join(L), encoding="utf-8")
     print(out)

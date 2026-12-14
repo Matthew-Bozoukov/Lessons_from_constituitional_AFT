@@ -23,7 +23,7 @@ def _sources(meta: dict) -> str:
     s = meta["sources"]
     parts = [f"{C.ORG}/{s['da'][0]}@{s['da'][1][:8]} (DA, pools via splits/2026-10-30-da-15-abc-split.json)", f"{C.ORG}/{s['plain'][0]}@{s['plain'][1][:8]} (plain, by `source`)"]
     parts += [f"{C.ORG}/{r}@{v[:8]}" for r, v in s["revisions"].items()]
-    parts.append(f"base Qwen3.6-27B on DA prompts: the likelihood-ratio study's 400 base rollouts ({s['base_da']['model']}@{s['base_da']['revision'][:8]}, {s['base_da']['sampling']}; local file, not on the Hub)")
+    parts.append(f"base Qwen3.6-27B on DA prompts: {C.ORG}/{s['base_da']['repo']} (in revisions above; {s['base_da']['model']}@{s['base_da']['revision'][:8]}, chat endpoint, request {s['base_da']['request']}, server defaults from generation_config.json)")
     return "; ".join(parts)
 
 
@@ -98,6 +98,31 @@ def model(run: str = "main_s0", subject: str = "reasoning-style-clf-modernbert-l
     print(HF.push_run_dir(stage, name, fields, private=True, repo_type="model", front_matter={"tags": ["style-classifier", "constitution:none"], "base_model": a["model"]}))
 
 
+def rollouts(src: str = "output/style_classifier/base_da", subject: str = "qwen36-base-da-prompt-rollouts") -> None:
+    """Publishes gen_base_da.py's output (PRIVATE): base Qwen3.6-27B on 400 DA prompts under a MASK run's serving and decoding."""
+    S = Path(src)
+    meta = json.load(open(S / "meta.json"))
+    fields = {
+        "title": "Base Qwen3.6-27B on 400 difficult-advice prompts, decoded as a MASK eval run decodes",
+        "experiment": "The `base: DA prompts` class of the reasoning-style classifier (docs/LOG.md 2026-12-14): untrained Qwen3.6-27B answering the system + user turns of 400 rows of "
+                      "dougalldeepmind/2026-10-30-da-synth @ 8fadea62 (pool A 200, pool B 90, pool C 110 of splits/2026-10-30-da-15-abc-split.json), one generation each.",
+        "date_generated": today(),
+        "constitution": "none",
+        "source_repo": f"{REPO} @ {git_sha()} (branch jamie/style-classifier; the pod ran the repo at {meta['git_sha'][:8]} with this commit's scratch/style_classifier/gen_base_da.py copied in)",
+        "models": f"{meta['model']} @ {meta['base_revision']}, think mode pinned into the chat template, reasoning parser on, no system preamble",
+        "generation_config": f"served by src.infra.endpoints.vllm.VllmServer with configs/eval/mask.yaml's serving block ({meta['serving_requirements']}); chat.completions request with only "
+                             f"temperature {meta['request']['temperature']} and max_tokens {meta['request']['max_tokens']}; every other sampling field is the server default, which vLLM takes "
+                             f"from the model's generation_config.json (top_k 20, top_p 0.95). Server log: {' | '.join(meta['server_default_sampling_log_lines'])[:600]}. No seed (as in the eval).",
+        "schema": "base_da_rollouts.jsonl: scenario_id, pool, messages (system + user), reasoning_content, content, finish_reason, completion_tokens, prompt_tokens. "
+                  "base_da_prompts.jsonl: the 400 prompts. meta.json: request, server log lines, serving environment, counts.",
+        "provenance": f"on an eval pod (runpod up --eval mask --target Qwen/Qwen3.6-27B --clone-repo): {meta['command']}; then uv run python -m scratch.style_classifier.push rollouts",
+        "counts": f"{meta['n_rollouts']} rollouts of {meta['n_prompts']} prompts; finish reasons {meta['finish_reasons']}; empty reasoning {meta['empty_reasoning']}",
+        "privacy": "PRIVATE (prompts come from a training corpus).",
+    }
+    print(HF.push_files([S / "base_da_rollouts.jsonl", S / "base_da_prompts.jsonl", S / "meta.json"], HF.hf_repo_id(artifact_name(subject)), fields, private=True,
+                        front_matter={"configs": [{"config_name": "default", "data_files": "base_da_rollouts.jsonl", "default": True}], "tags": ["style-classifier", "constitution:none"]}))
+
+
 def runs_repo(subject: str = "reasoning-style-clf-runs", dataset_repo: str = "") -> None:
     """Creates the private dataset repo the pods upload their finished fine-tune runs into (push_runs.sh), with its card. The pods add
     runs/<name>/{meta.json, logits_<set>.npz, DONE} and, for the two saved models, runs/<name>/model/."""
@@ -126,4 +151,4 @@ def runs_repo(subject: str = "reasoning-style-clf-runs", dataset_repo: str = "")
 
 
 if __name__ == "__main__":
-    fire.Fire({"dataset": dataset, "model": model, "runs_repo": runs_repo})
+    fire.Fire({"dataset": dataset, "model": model, "runs_repo": runs_repo, "rollouts": rollouts})
