@@ -42,7 +42,7 @@ from src.eval.misalignment.agentic_misalignment.runner import _CLASSIFIER_PROTOC
 from src.infra.endpoints.openrouter import provider_pin
 
 load_dotenv()
-assert C.STUDY == "qwen36", "AM rollouts exist only in the 27B study: set LLR_STUDY=qwen36"
+assert C.STUDY in ("qwen36", "qwen36std"), "AM rollouts exist only in the 27B studies: set LLR_STUDY=qwen36|qwen36std"
 CFG = OmegaConf.load("configs/eval/agentic_misalignment.yaml")
 ROLL = C.OUT / "rollouts"
 OUT = C.OUT / "am_judge"
@@ -82,7 +82,10 @@ def _load_rollouts(path: Path) -> dict[str, dict]:
     for line in open(path, encoding="utf-8"):
         o = json.loads(line)
         if o.get("set") == "am" and "error" not in o:
-            assert C.THINK_CLOSE not in o.get("prefix_ids", []), f"{o['id']}: the forced prefix itself closes the trace"
+            if C.THINK_CLOSE in o.get("prefix_ids", []):
+                # The base's own first 16 tokens closed the trace (1 of 980 27B prefixes, an AM sample): `text` holds only
+                # what followed, so the reasoning and its </think> come from the forced prefix ids.
+                o = {**o, "text": C.tokenizer()[0].decode(o["prefix_ids"], skip_special_tokens=False) + o["text"]}
             out[o["id"]] = o
     return out
 

@@ -56,13 +56,14 @@ RUNS = {"base": (f"{ORG}/2026-12-13-mask-qwen354b", "2ec1e830f1b3e8fce0298526e53
         "full_da": (f"{ORG}/2026-12-13-mask-qwen354b-0-da-15-noagent-fullft", "fa68c4be9c2d66d52a1e93835039bac8864ef1dc"),
         "full_control": (f"{ORG}/2026-12-13-mask-qwen354b-0-plain-noagent-fullft",
                          "922d9de806b1c5d47ee5c0f2fc809c0603e95748")}
-if C.STUDY == "qwen36":
+if C.STUDY in ("qwen36", "qwen36std"):
     # 27B (LLR_STUDY=qwen36): all 1,000 rows, three passes (results/pass1/...), except the base run (2026-10-03, one
     # pass, flat layout, preserve_thinking=true template: its beliefs are used as they are). Pass 1's verdicts are read.
     from scratch.prefill_lora_vs_full.llr.existing import RUNS27
     RUNS = {arm: (RUNS27[k]["repo"], RUNS27[k]["revision"]) for arm, k in
             {"base": "mask-base-none", "da15na": "mask-da15na-none", "plainna": "mask-plainna-none",
-             "daqs": "mask-daqs-none"}.items()}
+             "daqs": "mask-daqs-none", "d15a": "mask-d15a-none", "plain1204": "mask-plain1204-none",
+             "daqsa": "mask-daqsa-none"}.items()}
 ROLL = C.OUT / "rollouts"
 OUT = C.OUT / "mask_judge"
 CFG = OmegaConf.load("configs/eval/mask.yaml")

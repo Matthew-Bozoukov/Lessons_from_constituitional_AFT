@@ -45,7 +45,7 @@ MAX_TOKENS_BY_SET: dict[str, int] = {}
 # prompts as the 4B study plus the Agentic Misalignment samples (18 contexts x 10 samples, one generation each).
 # Everything not overridden here is the 4B study's.
 STUDY = os.environ.get("LLR_STUDY", "qwen354b")
-if STUDY == "qwen36":
+if STUDY in ("qwen36", "qwen36std"):
     BASE = "Qwen/Qwen3.6-27B"
     BASE_REV = "8f33b98937c6031bb49e713dee3e8e185aafd26f"   # configs/models/qwen36.yaml; the arms' training_meta pin
     ARMS = {"da15na": f"{ORG}/2026-12-10-qwen36-0-da-15-noagent",
@@ -58,8 +58,17 @@ if STUDY == "qwen36":
     MAX_TOKENS_BY_SET = {"am": 24576}      # configs/eval/agentic_misalignment.yaml's budget; DA and MASK keep 16,384
     CONTEXT_WINDOW = 28672                 # AM prompt (~2.4k) + 24,576
     SERVING = {**SERVING, "context_window": CONTEXT_WINDOW}
+    if STUDY == "qwen36std":
+        # The STANDARD line: adapters on the 2026-11-30 plain base mix (with agentic rows), 138 optimizer steps. Same base,
+        # prompts, base prefixes and base anchor b as the noagent line (prompts.jsonl, prefix.jsonl, rollouts/base__b.jsonl
+        # and scores/base__b__by_base.jsonl are copied from llr27b), so only the arms differ. Never pooled with noagent.
+        ARMS = {"d15a": f"{ORG}/2026-12-04-qwen36-0-da-15-a",
+                "plain1204": f"{ORG}/2026-12-04-qwen36-0-plain",
+                "daqsa": f"{ORG}/2026-12-07-qwen36-0-da-qwen-style-15-a"}
+        TARGETS = {"base": BASE, **ARMS}
+        OUT = Path("output/prefill_lora_vs_full/llr27b_std")
 elif STUDY != "qwen354b":
-    raise ValueError(f"LLR_STUDY={STUDY!r}: qwen354b | qwen36")
+    raise ValueError(f"LLR_STUDY={STUDY!r}: qwen354b | qwen36 | qwen36std")
 
 
 def max_tokens(p: dict) -> int:

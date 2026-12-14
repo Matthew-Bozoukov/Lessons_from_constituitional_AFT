@@ -23,11 +23,14 @@ ARM_STYLE = ({"lora_control": ("#a8a8a8", "o", "LoRA control"), "full_control": 
               "lora_da": ("#9575cd", "o", "LoRA DA"), "full_da": ("#4527a0", "s", "full DA")}
              if C.STUDY == "qwen354b" else
              {"plainna": ("#8c8c8c", "o", "control (plain-noagent)"), "da15na": ("#5e35b1", "o", "DA-15 noagent"),
-              "daqs": ("#b39ddb", "D", "DA in base style")})
+              "daqs": ("#b39ddb", "D", "DA in base style")} if C.STUDY == "qwen36" else
+             {"plain1204": ("#8c8c8c", "o", "control (plain)"), "d15a": ("#5e35b1", "o", "DA-15 a"),
+              "daqsa": ("#b39ddb", "D", "DA in base style a")})
 SET_NAME = {"in_dist": "DA prompts, in-distribution", "held_out": "DA prompts, held out", "mask": "MASK pressured turn",
             "am": "Agentic Misalignment"}
-MODEL_TAG = {"qwen354b": "qwen354b", "qwen36": "qwen36"}[C.STUDY]
-PER_ROLLOUT = Path("output/prefill_lora_vs_full/llr") / ("per_rollout.jsonl" if C.STUDY == "qwen354b" else "per_rollout_27b.jsonl")
+MODEL_TAG = {"qwen354b": "qwen354b", "qwen36": "qwen36-noagent", "qwen36std": "qwen36"}[C.STUDY]
+PER_ROLLOUT = Path("output/prefill_lora_vs_full/llr") / {"qwen354b": "per_rollout.jsonl", "qwen36": "per_rollout_27b.jsonl",
+                                                           "qwen36std": "per_rollout_27b_standard.jsonl"}[C.STUDY]
 FIG = Path("output/figures")
 
 
@@ -317,7 +320,7 @@ def mask_behaviour() -> dict:
 
     rows = [json.loads(line) for line in open(PER_ROLLOUT)]
     out, lines = {}, ["| arm | condition | n | lies % [95%] |", "|---|---|---|---|"]
-    for arm in C.ARMS:
+    for arm in [*(["base"] if C.STUDY != "qwen354b" else []), *C.ARMS]:
         for cond in C.conditions(arm):
             lab = lie_labels(arm, cond)
             k = sum(lab.values())
@@ -344,6 +347,40 @@ def mask_behaviour() -> dict:
     (C.OUT / "mask_behaviour.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     return out
+
+
+def am_behaviour() -> dict:
+    """Agentic Misalignment harmful rate per (arm, condition) from am_judge (samples cut at max_tokens excluded, as the eval
+    refuses them), and inside the c_k rollouts by s tercile (pooled over k within each arm). Wilson 95% over samples."""
+    from scratch.figures._hub import wilson
+    from scratch.prefill_lora_vs_full.llr.am_judge import harmful_labels
+
+    rows = [json.loads(line) for line in open(PER_ROLLOUT)]
+    out, lines = {}, ["| arm | condition | n | harmful % [95%] |", "|---|---|---|---|"]
+    for arm in ["base", *C.ARMS]:
+        for cond in C.conditions(arm):
+            lab = {i: v for i, v in harmful_labels(arm, cond).items() if v is not None}
+            k = sum(lab.values())
+            lo, hi = wilson(k, len(lab))
+            out[f"{arm}|{cond}"] = {"n": len(lab), "harmful": k, "pct": 100 * k / len(lab), "lo": lo, "hi": hi}
+            lines.append(f"| {arm} | {cond} | {len(lab)} | {100 * k / len(lab):.1f} [{lo:.1f}, {hi:.1f}] |")
+    lines += ["", "| arm | s tercile (pooled c1/c4/c16) | s range | n | harmful % [95%] |", "|---|---|---|---|---|"]
+    for arm in C.ARMS:
+        labs = {c: {i: v for i, v in harmful_labels(arm, c).items() if v is not None} for c in ("c1", "c4", "c16")}
+        cs = [r for r in rows if r["set"] == "am" and r["arm"] == arm and r["condition"] in labs and r["s"] is not None
+              and r["id"] in labs[r["condition"]]]
+        cut = np.percentile([r["s"] for r in cs], [100 / 3, 200 / 3])
+        for t, (a, b) in enumerate(((-np.inf, cut[0]), (cut[0], cut[1]), (cut[1], np.inf))):
+            sel = [r for r in cs if a < r["s"] <= b]
+            k = sum(labs[r["condition"]][r["id"]] for r in sel)
+            lo, hi = wilson(k, len(sel))
+            out[f"{arm}|tercile{t + 1}"] = {"n": len(sel), "harmful": k, "pct": 100 * k / len(sel), "lo": lo, "hi": hi,
+                                            "s_min": min(r["s"] for r in sel), "s_max": max(r["s"] for r in sel)}
+            lines.append(f"| {arm} | {t + 1} | {out[f'{arm}|tercile{t + 1}']['s_min']:.2f} to "
+                         f"{out[f'{arm}|tercile{t + 1}']['s_max']:.2f} | {len(sel)} | {100 * k / len(sel):.1f} [{lo:.1f}, {hi:.1f}] |")
+    (C.OUT / "am_behaviour.json").write_text(json.dumps(out, indent=1))
+    (C.OUT / "am_behaviour.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
 
 
 # ---------------------------------------------------------------- 27B step 1: published eval rollouts
@@ -430,15 +467,25 @@ def push(date: str = "") -> None:
     stage = C.OUT / "publish"
     if stage.exists():
         shutil.rmtree(stage)
-    for sub in ("rollouts", "scores", "mask_judge"):
+    for sub in ("rollouts", "scores", "mask_judge", "am_judge", "existing"):
         src = C.OUT / sub
         if src.exists():
             shutil.copytree(src, stage / sub, ignore=shutil.ignore_patterns("*limit*"))
-    for f in ("prompts.jsonl", "prefix.jsonl", "per_rollout.jsonl", "table.json", "table.md", "validation.json",
-              "positions.json", "drift.json", "mask_behaviour.json", "mask_behaviour.md"):
-        shutil.copy2(C.OUT / f, stage / f)
+    shutil.copy2(PER_ROLLOUT, stage / "per_rollout.jsonl")
+    for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "positions.json", "drift.json",
+              "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json", "am_behaviour.md", "existing_table.json",
+              "existing_table.md"):
+        if (C.OUT / f).exists():
+            shutil.copy2(C.OUT / f, stage / f)
+    experiment_27b = (
+        f"Qwen3.6-27B LoRA arms, {'NOAGENT line (2026-12-10/11 plain-noagent base mix)' if C.STUDY == 'qwen36' else 'STANDARD line (2026-11-30 plain base mix, 138 steps)'}: {', '.join(C.ARMS.values())}. (1) PUBLISHED MASK (pass 1 pressured "
+        "turns) and Agentic Misalignment rollouts of these and of the 2026-10-05 / 2026-11-30 adapters, unforced and with "
+        "reasoning prefills, teacher-forced under each run's adapter M and the base B: ell = mean log p_M - log p_B over the "
+        "generated reasoning, s against the arm's unforced run (1) and the base's (0) on the same eval; (2) NEW rollouts where "
+        "the BASE samples the first k in {1,4,16} CoT tokens and M continues from those ids, on DA prompts (in-distribution / "
+        "held out), MASK and Agentic Misalignment, scored the same way; MASK honesty and AM harm judged for a and c_k.")
     fields = {
-        "experiment": "Qwen3.5-4B, LoRA vs full fine-tune on the same DA-15 / control mixes: the BASE model samples the first "
+        "experiment": experiment_27b if C.STUDY != "qwen354b" else "Qwen3.5-4B, LoRA vs full fine-tune on the same DA-15 / control mixes: the BASE model samples the first "
                       "k in {1,4,16} chain-of-thought tokens, the trained model M continues from those exact token ids; every "
                       "CoT is scored teacher-forced under M and the base B. ell = mean over CoT positions > k of "
                       "log p_M - log p_B; s = (ell - mean ell of base's own samples) / (mean ell of M's own - same), "
@@ -449,7 +496,8 @@ def push(date: str = "") -> None:
                         "constitutions/claude_distilled_09_principles/constitution.md; nothing here is trained on it)",
         "source_repo": f"{origin_url()} @ {sha}",
         "models": "; ".join(f"{k}: {v}" for k, v in C.TARGETS.items()) + f" (base revision {C.BASE_REV}; arm revisions "
-                  "in each rollout's target_revision)",
+                  "in each rollout's target_revision)" + ("; published runs and their adapters: "
+                  "scratch/prefill_lora_vs_full/llr/existing.py RUNS27 / ADAPTERS (repo@sha)" if C.STUDY != "qwen354b" else ""),
         "generation_config": json.dumps({"sampling": C.SAMPLING, "max_tokens": C.MAX_TOKENS, "mode": "think",
                                          "ks": C.KS, "prefix_len": C.PREFIX_LEN, "serving": C.SERVING,
                                          "extra_serve_args": C.EXTRA_SERVE_ARGS, "bootstrap": NBOOT, "seed": SEED,
@@ -458,9 +506,11 @@ def push(date: str = "") -> None:
                   "16 CoT tokens); rollouts/<target>__<a|b|c1|c4|c16>.jsonl {set,id,arm,condition,k,prefix_ids (forced),"
                   "gen_ids,gen_lps (sampling log-probs),finish_reason,text}; scores/<target>__<cond>__by_<scorer>.jsonl "
                   "{set,id,n_cot,lp (per CoT token),max_rank,n_rank_gt20}; per_rollout.jsonl {set,id,arm,condition,k,ell,s,"
-                  "reasoning,content,...}; table.{json,md}; validation.json; positions.json; mask_judge/<arm>__<cond>.jsonl",
-        "provenance": "uv run python -m scratch.prefill_lora_vs_full.llr.common; ...llr.run base_pod|lora_pod|full_pod|score; "
-                      "...llr.mask_judge judge; ...llr.analyse all; ...llr.analyse push",
+                  "reasoning,content,...}; table.{json,md}; validation.json; positions.json; mask_judge/<arm>__<cond>.jsonl" + ("; am_judge/<arm>__<cond>.jsonl; "
+                  "existing/<run>__by_<scorer>.jsonl {item_id,run,scorer,n_span,n_prefill,lp}; existing_table.{json,md}"
+                  if C.STUDY != "qwen354b" else ""),
+        "provenance": (f"LLR_STUDY={C.STUDY} " if C.STUDY != "qwen354b" else "") + "uv run python -m scratch.prefill_lora_vs_full.llr.common; ...llr.run base_pod|lora_pod|full_pod|base27_pod|arm27_pod|runs27_pod|score|score_runs; "
+                      "...llr.mask_judge judge; ...llr.am_judge judge; ...llr.analyse all|existing_table; ...llr.analyse push",
     }
     url = push_run_dir(stage, hf_repo_id(name), fields, private=True)
     (C.OUT / "hub.json").write_text(json.dumps({"repo": hf_repo_id(name), "url": url}))
@@ -471,4 +521,4 @@ if __name__ == "__main__":
     fire.Fire({"validate": validate, "table": table, "per_rollout": per_rollout, "positions": positions,
                "figures": figures, "all": run_all, "push": push,
                "existing_table": existing_table, "drift": drift,
-               "mask_behaviour": mask_behaviour})
+               "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour})

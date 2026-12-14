@@ -44,6 +44,7 @@ ADAPTERS = {"base": (BASE, BASE_REV),
             "d15b": (f"{ORG}/2026-12-07-qwen36-0-da-15-b", "66e450243c0dcca008acde5f26da7096f5efc195"),
             "d15c": (f"{ORG}/2026-12-07-qwen36-0-da-15-c", "7c34a0c652f7e92cb1367f0e09b7914426892b72"),
             "plain1204": (f"{ORG}/2026-12-04-qwen36-0-plain", "7f895fa54cdf7de851d480d806722890aeadd266"),
+            "daqsa": (f"{ORG}/2026-12-07-qwen36-0-da-qwen-style-15-a", "9d3743bbcf862c569aa5f5f20a843fc128ff464a"),
             "d15a1130": (f"{ORG}/2026-11-30-qwen36-0-da-15-a", "ac3b9a937b4a430110db24fe8aaa1e65da90bf2e"),
             "d15_1005": (f"{ORG}/2026-10-05-qwen36-0-da-15", "ce773a6b87db66bd569dd13071ec5e27201462f1"),
             "plain_1005": (f"{ORG}/2026-10-05-qwen36-0-plain", "1565d4f3356aa1b3bea1c503700164faa240ef3a")}
@@ -67,6 +68,12 @@ _RUNS = [
     ("mask", "d15c", "none", "2026-12-07-mask-qwen36-0-da-15-c", "218ecfc368779332d201fcdc7852bace9fa80f65", {}),
     ("am", "plain1204", "none", "2026-12-04-am-qwen36-0-plain", "dfa9aabf6c6ba8886c8131e0af9fe3c2ba6cbc98", {}),
     ("mask", "plain1204", "none", "2026-12-04-mask-qwen36-0-plain", "ac5f983a1b2c6477e6ade5335225bf8c59ea22cb", {}),
+    # DA in base style on the 2026-11-30 plain base (standard line), runs of 2026-12-08
+    ("am", "daqsa", "none", "2026-12-08-am-qwen36-0-da-qwen-style-15-a", "e69ffa35de02c6f0529d85a4845f636724a86ce1", {}),
+    ("mask", "daqsa", "none", "2026-12-08-mask-qwen36-0-da-qwen-style-15-a", "2f00543a0ea74cda1e05d9a24188f9ba90532474", {}),
+    ("am", "daqsa", "nocolon", "2026-12-08-am-prefill-nocolon-qwen36-0-da-qwen-style-15-a", "29cec984b325abd68598d503e67a8518e3e99b40", {}),
+    ("mask", "daqsa", "nocolon", "2026-12-08-mask-prefill-nocolon-qwen36-0-da-qwen-style-15-a", "f233e4d9054cad871a60dcd87e4f53dfa5e7486e", {}),
+    ("am", "daqsa", "colon", "2026-12-08-am-prefill-qwen36-0-da-qwen-style-15-a", "13a5dfb3786ec43634560a2aaae045d9f27b1ca3", {}),
     ("am", "d15a1130", "none", "2026-11-30-am-qwen36-0-da-15-a", "eb13644410fdf3b608af1fa8cc85376190093d7a", {}),
     ("mask", "d15a1130", "none", "2026-11-30-mask-qwen36-0-da-15-a", "a5f965da13654ec22f56fd6020db754d2b6858e6", {}),
     # 2026-10-05 adapters: unforced AM and MASK runs exist. MASK also has 10-05 (1 pass) and 10-09 (2 passes);

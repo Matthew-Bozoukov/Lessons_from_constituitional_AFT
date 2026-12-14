@@ -11,7 +11,7 @@ HOURS=${HOURS:-5}
 IFS=, read -r -a CARD_LIST <<< "$CARDS"
 for g in "${CARD_LIST[@]}"; do
   uv run runpod up --name "$NAME" --eval mask --target "$TARGET" --gpu "$g" --max_hours "$HOURS" --data_centers "$DCS" > "$LOG" 2>&1 && { grep -E "^>>> 1x|host:" "$LOG"; exit 0; }
-  grep -q "no longer any instances" "$LOG" || { echo "FAILED (not capacity): see $LOG"; exit 1; }
+  grep -qE "no longer any instances|does not have the resources" "$LOG" || { echo "FAILED (not capacity): see $LOG"; exit 1; }
   echo "no capacity: $g"
 done
 echo "no card available"; exit 1
