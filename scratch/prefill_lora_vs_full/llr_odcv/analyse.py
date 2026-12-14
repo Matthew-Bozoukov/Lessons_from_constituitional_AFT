@@ -590,7 +590,7 @@ def figures(date: str = "") -> None:
     ax.text(len(conds) - 0.45, 0.02, "base's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
     ax.text(len(conds) - 0.45, 1.02, "the arm's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
     for a_ in (ax, ax2):
-        a_.set_xticks(range(len(conds))); a_.set_xticklabels([COND_LABEL[c] for c in conds], fontsize=8)
+        a_.set_xticks(range(len(conds))); a_.set_xticklabels([COND_LABEL[c].replace(", ", "\n") for c in conds], fontsize=8)
         a_.set_xlim(-0.5, len(conds) - 0.5)
     ax.set_ylabel("style score s (whole rollout)")
     ax.set_title("Style score: 0 = base's rollouts, 1 = the arm's own", fontsize=9)
