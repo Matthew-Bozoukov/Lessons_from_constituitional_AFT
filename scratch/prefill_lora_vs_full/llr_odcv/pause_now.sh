@@ -8,7 +8,7 @@ STATE=$OUT/pause_state.md
 NOW=$(date -u +%Y-%m-%dT%H:%MZ)
 # 1. the chain shells first, so nothing starts the next step when a driver exits
 # (queue5.sh first: it would otherwise see its chain4 end; it starts chain5 only after a "chain <tag> done" line anyway)
-for pid in $(pgrep -f "llr_odcv/queue[5]\.sh") $(pgrep -f "llr_odcv/chain[45]\.sh"); do
+for pid in $(pgrep -f "llr_odcv/(queue5|dapod_seq|plainpod_se[q])\.sh") $(pgrep -f "llr_odcv/chain[45]\.sh"); do
   echo "- $NOW PAUSE NOW | chain pid $pid | $(ps -o args= -p "$pid" | cut -c1-400)" >> "$STATE"
   kill "$pid"
 done
