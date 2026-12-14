@@ -32,6 +32,14 @@ KL(M||B) per token; mean ell_b estimates -KL(B||M).
 
 ## Sampling (and vLLM's generation_config)
 
+> **Rule since 2026-12-14 (Jamie): a study samples EXACTLY as the evals of its model sample.** `uv run evals` sends `temperature`
+> and nothing else; vLLM completes the request from the served base repo's generation_config.json. Qwen3.5-4B has none, so its
+> evals are pure temperature-1 sampling and the 4B study below is correct as run. Qwen3.6-27B's says top_k 20, top_p 0.95, so
+> the first 27B studies (`qwen36`, `qwen36std`: top_p 1, top_k off, as this section describes) were NOT the evals' decoding and
+> are superseded by `LLR_STUDY=qwen36eval` (`common.py` DECODING; `run._check_decoding` asserts the server's defaults at start;
+> `analyse.acceptance` compares the unforced samples with the published runs before any analysis). The symptom that gave it away:
+> the DA arm's unforced AM sample was harmful on 16.1% against 5.6% published. For a new model, read its generation_config first.
+
 - vLLM 0.26 applies the model repo's `generation_config.json` as DEFAULT sampling params (`--generation-config auto`).
   A request that does not state top_p/top_k silently gets Qwen's (e.g. top_p 0.95, top_k 20) when the repo has them.
   Qwen3.5-4B @ 851bf6e8 has NO generation_config.json and the full-FT repos carry no sampling keys (checked), so the
