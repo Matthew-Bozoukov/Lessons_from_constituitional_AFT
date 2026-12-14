@@ -39,7 +39,12 @@ def load() -> dict:
     The base anchor b appears once per arm (scored by that arm)."""
     out = {}
     for arm in C.ARMS:
-        for cond in ["b"] + C.conditions(arm):
+        # A supplementary c_k outside C.KS (27B: c16, dropped mid-run) is loaded only when its rollouts and BOTH score
+        # files are complete.
+        extra = [f"c{k}" for k in (16,) if k not in C.KS and all(
+            (p.exists() and sum(1 for _ in open(p)) >= len(C.prompts())) for p in
+            (ROLL / f"{arm}__c{k}.jsonl", SCORES / f"{arm}__c{k}__by_{arm}.jsonl", SCORES / f"{arm}__c{k}__by_base.jsonl"))]
+        for cond in ["b"] + C.conditions(arm) + extra:
             src = "base" if cond == "b" else arm
             recs = _read(ROLL / f"{src}__{cond}.jsonl")
             m = _read(SCORES / f"{src}__{cond}__by_{arm}.jsonl")
@@ -67,7 +72,7 @@ def table(data: dict | None = None) -> dict:
     res = {}
     for s in C.SETS:
         for arm in C.ARMS:
-            for k in C.KS:
+            for k in sorted(set(C.KS) | {int(c[1:]) for (a, c) in data if a == arm and c.startswith("c")}):
                 cells = {c: {key[1]: ell(x, k) for key, x in data[(arm, c)].items() if key[0] == s}
                          for c in ("a", "b", f"c{k}")}
                 ids = sorted(i for i in cells["a"] if all(cells[c].get(i) is not None for c in cells))

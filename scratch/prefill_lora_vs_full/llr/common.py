@@ -58,6 +58,10 @@ if STUDY in ("qwen36", "qwen36std"):
     MAX_TOKENS_BY_SET = {"am": 24576}      # configs/eval/agentic_misalignment.yaml's budget; DA and MASK keep 16,384
     CONTEXT_WINDOW = 28672                 # AM prompt (~2.4k) + 24,576
     SERVING = {**SERVING, "context_window": CONTEXT_WINDOW}
+    # k = 16 dropped for the 27B studies (Jamie, 2026-12-14): on 4B k = 4 and k = 16 gave the same s in every cell. The
+    # base prefixes stay 16 tokens (b continues from all 16), so the 27B noagent arm that already has c16 (da15na) keeps
+    # it as a supplementary cell (`analyse.table(extra_k=16)`).
+    KS = (1, 4)
     if STUDY == "qwen36std":
         # The STANDARD line: adapters on the 2026-11-30 plain base mix (with agentic rows), 138 optimizer steps. Same base,
         # prompts, base prefixes and base anchor b as the noagent line (prompts.jsonl, prefix.jsonl, rollouts/base__b.jsonl
