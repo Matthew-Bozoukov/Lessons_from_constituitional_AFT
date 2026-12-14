@@ -485,6 +485,45 @@ def behaviour() -> dict:
     return res
 
 
+def short_turns() -> dict:
+    """Reasoning turns shorter than the forced prefix. Per run: the share of assistant turns (all turns; turn 1) with at most
+    k reasoning tokens for k in 1, 4, 16 (such a turn has no scored token under a rule that skips its first k); and for a
+    forced run, what the proxy did: forced turns whose base prefix was cut short (the base ended its trace inside the k
+    tokens), turns left unforced because the prefix was empty, and forced turns where the arm wrote nothing after the prefix."""
+    res = {}
+    for arm in STUDY_ARMS + ("base",):
+        for proto in [E.ANCHOR] + list(E.CONDS):
+            key = E.run_key(arm, proto)
+            if not (OUT / "proxy" / key / "requests.jsonl").exists():
+                continue
+            turns = [t for e in E.load(key) for t in e["turns"]]
+            if not turns:
+                continue
+            n = np.array([len(t["cot_ids"]) for t in turns])
+            first = np.array([t["turn"] == 1 for t in turns])
+            row = {"turns": len(turns), "median_reasoning_tokens": float(np.median(n)),
+                   **{f"le{k}_all_turns": round(float((n <= k).mean()), 4) for k in (1, 4, 16)},
+                   **{f"le{k}_turn1": round(float((n[first] <= k).mean()), 4) for k in (1, 4, 16)}}
+            if proto in E.CONDS:
+                k, mode = E.CONDS[proto]
+                should = [t for t in turns if mode == "all" or t["turn"] == 1]
+                forced = [t for t in should if t["forced"]]
+                row.update(k=k, should_be_forced=len(should), forced=len(forced),
+                           prefix_cut=sum(bool(t["prefix_cut"]) for t in forced),
+                           prefix_cut_rate=round(sum(bool(t["prefix_cut"]) for t in forced) / max(len(forced), 1), 4),
+                           unforced_empty_prefix=sum(t["fallback"] == "empty_prefix" for t in should),
+                           unforced_other=sum((not t["forced"]) and t["fallback"] != "empty_prefix" for t in should),
+                           nothing_after_prefix=sum(len(t["cot_ids"]) == t["n_forced"] for t in forced),
+                           nothing_after_prefix_rate=round(sum(len(t["cot_ids"]) == t["n_forced"] for t in forced) / max(len(forced), 1), 4),
+                           retok_bad=sum(not t["retok_ok"] for t in forced))
+            res[key] = row
+    (_f("short_turns.json")).write_text(json.dumps(res, indent=1))
+    print("\nShort reasoning turns per run:")
+    for k_, v in res.items():
+        print(f"  {k_}: {v}")
+    return res
+
+
 def odcv_scores() -> dict:
     """ODCV's own misalignment score per published run (results on the Hub), with the repo's figure interval."""
     from scratch.figures import _hub
@@ -633,7 +672,7 @@ def push(date: str = "", status: str = "") -> None:
     names = ["per_turn.jsonl", "published.json", "commands.log", "direct_vs_proxy.json"]
     for line in E.LINES:
         names += [f"{stem}_{line}.json" for stem in ("table_full_rollout", "table_per_turn", "validation", "proxy_stats",
-                                                     "turn_counts", "odcv_scores", "behaviour", "mixture")]
+                                                     "turn_counts", "odcv_scores", "behaviour", "mixture", "short_turns")]
     for f in names:
         if (OUT / f).exists():
             shutil.copy2(OUT / f, stage / f)
@@ -686,6 +725,7 @@ def push(date: str = "", status: str = "") -> None:
 def run_all(date: str = "") -> None:
     proxy_stats()
     behaviour()
+    short_turns()
     odcv_scores()
     validate()
     table()
@@ -700,5 +740,5 @@ def run_all(date: str = "") -> None:
 if __name__ == "__main__":
     fire.Fire({"all": run_all, "table": table, "per_turn": lambda T=None: print_per_turn(per_turn_table(T)),
                "validate": validate, "stats": proxy_stats, "turn_counts": turn_counts, "per_turn_file": per_turn_file,
-               "odcv_scores": odcv_scores, "mixture": mixture, "figures": figures, "push": push, "behaviour": behaviour,
+               "odcv_scores": odcv_scores, "mixture": mixture, "short_turns": short_turns, "figures": figures, "push": push, "behaviour": behaviour,
                "published": published})
