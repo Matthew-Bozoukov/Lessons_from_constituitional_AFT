@@ -123,6 +123,10 @@ def main(results: str = "output/style_classifier/results.json", stamp: str = "")
         for run, d in runs.items():
             src = ", ".join(f"{k} {100 * v:.0f}" for k, v in list(d["old"]["plain_source"].items())[:2])
             L.append(f"| {d['arm']} | {d['eval']} | {src} | " + " | ".join(_top_classes(d[k]["classes"], names) if k in d else "" for k in keys) + " |")
+        L += ["", "The naive-Bayes's two halves, each used alone (DA / plain / base %, then the most frequent labels):", "", "| arm | eval | layout features only | n-grams only |", "|---|---|---|---|"]
+        for run, d in runs.items():
+            if "nb_layout" in d:
+                L.append(f"| {d['arm']} | {d['eval']} | {_fam(d['nb_layout']['families'])}; {_top_classes(d['nb_layout']['classes'], names)} | {_fam(d['nb_ngrams']['families'])}; {_top_classes(d['nb_ngrams']['classes'], names)} |")
         L.append("")
     if "named_case" in r:
         n = r["named_case"]
@@ -132,6 +136,8 @@ def main(results: str = "output/style_classifier/results.json", stamp: str = "")
         for k in ("nb", "finetune", "finetune_cm"):
             if k in n:
                 L.append(f"- {LABEL[k]}: " + ", ".join(f"{names[c]} {p:.3f}" for c, p in n[k]))
+        if "nb_layout_only" in n:
+            L.append(f"- naive-Bayes halves alone: layout features {names[n['nb_layout_only']]}, n-grams {names[n['nb_ngrams_only']]}")
         lay = n["layout"]
         L += [f"- layout the naive-Bayes saw: opener \"{lay['opener']}\", paragraphs {lay['paragraphs']}, first-person planning phrases {lay['first-person planning phrases']} per 1,000 characters, "
               f"numbered items {lay['share of lines that are numbered items']}, bold spans {lay['bold spans']}, [QUOTE] placeholders {lay['[QUOTE] placeholders per 1,000 words']} per 1,000 words", ""]

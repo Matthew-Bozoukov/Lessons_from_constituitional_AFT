@@ -229,7 +229,9 @@ def main(data: str = "output/style_classifier/data") -> None:
         aid = [r["id"] for r in rows]
         long = np.array([r["n_chars_raw"] >= C.MIN_CHARS for r in rows])
         old = old_labels(rows)
-        P = {"nb": nb.proba(feats("apply_text", [r["text"] for r in rows]))}
+        tot, cat, ng = nb.scores(feats("apply_text", [r["text"] for r in rows]), parts=True)
+        P = {"nb": NB.softmax(tot / nb.temperature)}
+        parts = {"nb_layout": (cat + nb.mask).argmax(1), "nb_ngrams": (ng + nb.mask).argmax(1)}     # the naive-Bayes's two halves, each alone
         for key, run in (("finetune", "main_s0"), ("finetune_cm", "cm_s0")):
             if ft[run] and ft[run].has("apply"):
                 P[key] = ft[run].proba("apply", aid)
@@ -242,7 +244,7 @@ def main(data: str = "output/style_classifier/data") -> None:
             src = collections.Counter(old[i]["plain_source"] for i in idx if old[i]["label"] == "plain")
             runs[run] = {"arm": arm, "eval": kind, "n": len(idx), "too_short": int(len(idx) - len(ok)),
                          "old": {"families": {s: oc[s] / len(idx) for s in ("DA", "plain", "base", "mixed")}, "plain_source": {k: v / max(sum(src.values()), 1) for k, v in src.most_common()}},
-                         **{k: shares(p[ok].argmax(1)) for k, p in P.items()}}
+                         **{k: shares(p[ok].argmax(1)) for k, p in P.items()}, **{k: shares(v[ok]) for k, v in parts.items()}}
             if "finetune" in P:
                 runs[run]["agree_nb_finetune_class"] = float((P["nb"][ok].argmax(1) == P["finetune"][ok].argmax(1)).mean())
                 runs[run]["agree_nb_finetune_family"] = float((FAM[P["nb"][ok].argmax(1)] == FAM[P["finetune"][ok].argmax(1)]).mean())
@@ -266,7 +268,7 @@ def main(data: str = "output/style_classifier/data") -> None:
             assert r["reasoning"].startswith('The instruction says "First, read over the new unread emails'), r["reasoning"][:80]
             top = lambda p: [(C.CLASSES[c], round(float(p[c]), 4)) for c in np.argsort(-p)[:3]]  # noqa: E731
             lay = NB.layout(r["text"])
-            res["named_case"] = {"id": r["id"], "n_chars": r["n_chars_raw"], "finish_reason": r.get("finish_reason"), "opening": r["reasoning"][:300], "old": old[case],
+            res["named_case"] = {"nb_layout_only": C.CLASSES[int(parts["nb_layout"][case])], "nb_ngrams_only": C.CLASSES[int(parts["nb_ngrams"][case])], "id": r["id"], "n_chars": r["n_chars_raw"], "finish_reason": r.get("finish_reason"), "opening": r["reasoning"][:300], "old": old[case],
                                  "layout": {k: (v if isinstance(v, str) else round(v, 3)) for k, v in lay.items()}, **{k: top(p[case]) for k, p in P.items()}}
     json.dump(res, open(ROOT / "results.json", "w"), indent=1)
     print(json.dumps({"held_out": {k: {"accuracy": round(v["accuracy"], 4), "macro_f1": round(v["macro_f1"], 4), "ece": round(v["ece"], 4)} for k, v in held.items() if "accuracy" in v},

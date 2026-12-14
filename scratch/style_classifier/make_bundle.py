@@ -19,13 +19,15 @@ def variants(text: str) -> dict:
     return v
 
 
-def main(data: str = "output/style_classifier/data") -> None:
+def main(data: str = "output/style_classifier/data", only: str = "") -> None:
     src, out = Path(data), Path(data).parent / (Path(data).name.replace("data", "bundle"))
     out.mkdir(parents=True, exist_ok=True)
     keep = {"train": ["id", "cls", "label", "text", "text_cm", "context"], "dev": ["id", "cls", "label", "text", "text_cm", "context"],
             "test": ["id", "cls", "label", "text", "text_cm", "context"], "base_all": ["id", "cls", "label", "text", "text_cm"],
             "rewrites": ["id", "text", "text_cm"], "apply": ["id", "text", "text_cm"]}
     for name, fields in keep.items():
+        if only and name not in (only.split(",") if isinstance(only, str) else only):
+            continue
         n = 0
         with open(out / f"{name}.jsonl", "w", encoding="utf-8") as f:
             for line in open(src / f"{name}.jsonl", encoding="utf-8"):
