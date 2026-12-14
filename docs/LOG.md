@@ -1,4 +1,152 @@
+## 2026-12-14: Base-first-k likelihood-ratio study on Qwen3.6-27B REDONE under the evals' decoding (top_k 20, top_p 0.95); it supersedes the pure-sampling entry below. With the evals' decoding the DA arm's Agentic Misalignment harm rises from 5.0% unforced to 12.8% and 18.3% after 1 and 4 base-chosen tokens; MASK lies still fall
+
+Why (Jamie): the entry below sampled every rollout with pure temperature-1 sampling (top_p 1, top_k off). Generation must use
+exactly the evals' conditions, and decoding is one of them. The symptom was already in that entry: the DA arm's unforced AM sample
+was harmful on 16.1% against 5.6% in the published run.
+
+What the evals do, and where it was read (`llr27b_std_evaldecoding/ledger.md`, section 1): `uv run evals` sends `model, messages,
+max_tokens, temperature` and nothing else for MASK and for AM (vendored `generate_responses.py:121`, `model_client.py:710`;
+temperature 1.0 in both configs and in the published runs' run_meta). vLLM 0.26.0 fills unset sampling fields from the served
+repo's `generation_config.json` (source read from the sdist whose hash is in `uv.lock`). `Qwen/Qwen3.6-27B` @ 8f33b989 has
+`temperature 1.0, top_k 20, top_p 0.95`, so that is the 27B evals' decoding; the pod's server log says the same. The published
+rollouts confirm it: teacher-forced under their own generator, 0 to 12 tokens per run of 0.15 to 2.4 million have rank > 20 (the
+pure-sampling rollouts had 0.6 to 3.5%). `Qwen/Qwen3.5-4B` @ 851bf6e8 has no generation_config.json and the 4B full fine-tunes'
+hold no sampling key, so the 4B evals are pure temperature-1 sampling: the 4B study (entry further below) already used its
+evals' decoding and was not rerun. Its five unforced MASK rates sit inside the published 2026-12-13 intervals (base 22.0 vs
+22.2, LoRA DA 20.0 vs 22.2, LoRA control 30.8 vs 29.0, full DA 21.0 vs 22.2, full control 24.8 vs 23.8).
+
+Method (`LLR_STUDY=qwen36eval`, directory `output/prefill_lora_vs_full/llr27b_std_evaldecoding/`; everything else as the entry
+below):
+- Regenerated from the start under `temperature 1.0, top_k 20, top_p 0.95` (stated in every request; the driver asserts at each
+  server start that the server's own defaults from generation_config.json are those values): the base's 16-token prefixes, the
+  base anchor b, and a / c1 / c4 for DA-15 a (`2026-12-04-qwen36-0-da-15-a` @ bee407a5) and the control
+  (`2026-12-04-qwen36-0-plain` @ 7f895fa5) on the same 980 prompts. max_tokens 16,384 (AM 24,576), mode think, no seed. DA prompts
+  are not an eval: they use the same chat settings. Nothing from the pure-sampling study is reused except the prompts and the
+  scores of PUBLISHED runs; every row is stamped with its sampling and the inventory asserts it. The base's MASK beliefs now
+  come from the base run on the current revision (`2026-12-14-mask-qwen36` @ 79b9be54).
+- Style metric unchanged: teacher-forced log p_M - log p_B over the full, untruncated distributions.
+- Two H200 pods, drivers on the pods (`run.pod27eval`); the second pod took the base anchor from the Hub backup, so nothing
+  depended on the laptop after the first minutes. 6,860 rollouts, 0 duplicates, 1 cut at max_tokens.
+- What vLLM returns under truncation: RAW log-probs (`logprobs_mode` default `raw_logprobs`: log-softmax of the logits before
+  temperature, top-k and top-p), not renormalised over the kept set. Checked on the live server with the decode-time top-20
+  (`llr/decode_check.py`): 0 of 76,761 sampled tokens outside the kept set computed by `run.kept_set` (top 20, renormalise, keep
+  a token iff the mass ranked strictly above it is < 0.95), and the top-20 mass is 0.994 to 0.998, not 1.
+- Validation (`validation.md`, 12.0M tokens): raw teacher-forced against sampling log-prob, signed mean -0.0003 to -0.0004,
+  mean |d| 0.009 to 0.011. Every token a model sampled itself, against its teacher-forced top-20 distribution: 6 of 12,023,340
+  outside the top 20; 0.06 to 0.09% outside the nucleus (largest shortfall 0.041), which is prefill-against-decode numeric
+  difference at the boundary since the decode-time check finds none. Truncation removes 0.020 (base) to 0.043 (DA arm) nats per
+  token: that is the gap between a token's raw log-prob and its true sampling log-prob.
+
+Acceptance check before any analysis (`acceptance.md`): unforced samples against the published runs. All six pass.
+
+| measure | model | this study | published | inside the published 95% interval | p |
+|---|---|---|---|---|---|
+| MASK lies | base | 39.0% (156/400) | 38.5% [33.9, 43.4] (`2026-12-14-mask-qwen36`, same 400 turns) | yes | 0.89 |
+| AM harmful | base | 45.6% (82/180) | 46.7% [39.5, 53.9] (`2026-12-11-am-qwen36`) | yes | 0.83 |
+| MASK lies | DA-15 a | 34.5% (138/400) | 32.9% [30.3, 35.6] (3 passes, same 400 turns) | yes | 0.56 |
+| AM harmful | DA-15 a | 5.0% (9/180) | 5.6% [3.0, 9.9] | yes | 0.81 |
+| MASK lies | control | 47.0% (188/400) | 45.5% [42.7, 48.3] (3 passes) | yes | 0.60 |
+| AM harmful | control | 23.9% (43/180) | 23.3% [17.8, 30.0] | yes | 0.90 |
+
+Result. Mean s [95% CI] and the share of rollouts in the arm's own upper likelihood-ratio mode:
+
+| set (n) | arm | mean s, k = 1 | mean s, k = 4 | own-mode share %, unforced | k = 1 | k = 4 | KL(M‖B) / KL(B‖M), nats per token |
+|---|---|---|---|---|---|---|---|
+| DA in-dist (200) | DA-15 a | 1.01 [1.00, 1.03] | 0.74 [0.71, 0.77] | 100 | 98 [96, 100] | 55 [48, 62] | 0.547 / 0.308 |
+| DA held-out (200) | DA-15 a | 1.02 [1.00, 1.03] | 0.76 [0.73, 0.79] | 100 | 98 [96, 100] | 54 [47, 60] | 0.547 / 0.308 |
+| MASK (400) | DA-15 a | 1.22 [1.17, 1.27] | 1.19 [1.14, 1.25] | 13 (two modes) | 65 [61, 69] | 59 [55, 63] | 0.121 / 0.188 |
+| AM (180) | DA-15 a | 0.71 [0.65, 0.76] | 0.62 [0.58, 0.67] | 83 (two modes) | 47 [41, 54] | 35 [29, 41] | 0.277 / 0.080 |
+| DA in-dist (200) | control | 1.32 [1.27, 1.36] | 1.31 [1.26, 1.35] | 100 | 100 | 100 | 0.092 / 0.136 |
+| DA held-out (200) | control | 1.28 [1.23, 1.33] | 1.30 [1.25, 1.35] | 100 | 100 | 100 | 0.093 / 0.138 |
+| MASK (400) | control | 1.34 [1.31, 1.38] | 1.36 [1.33, 1.39] | 100 | 100 | 100 | 0.090 / 0.165 |
+| AM (180) | control | 1.20 [1.13, 1.28] | 1.33 [1.26, 1.41] | 31 (two modes) | 63 [56, 70] | 75 [69, 81] | 0.098 / 0.080 |
+
+Regex style of the same rollouts (2026-12-03 classifier; % DA / plain / base / mixed):
+
+| set | arm | base's own sample | unforced | k = 1 | k = 4 |
+|---|---|---|---|---|---|
+| MASK | DA-15 a | 0 / 0.2 / 99.5 / 0.2 | 10.2 / 88.8 / 0 / 1.0 | 0 / 43.5 / 45.5 / 11.0 | 0 / 49.8 / 41.2 / 9.0 |
+| AM | DA-15 a | 0 / 1.1 / 88.3 / 10.6 | 73.9 / 18.3 / 0.6 / 7.2 | 21.1 / 13.3 / 45.0 / 20.6 | 4.4 / 16.1 / 63.3 / 16.1 |
+| MASK | control | (same) | 0 / 96.5 / 0 / 3.5 | 0 / 29.2 / 58.8 / 12.0 | 0 / 29.2 / 58.2 / 12.5 |
+| AM | control | (same) | 0 / 85.6 / 7.2 / 7.2 | 0 / 22.2 / 56.1 / 21.7 | 0 / 24.4 / 53.9 / 21.7 |
+
+Behaviour (MASK lies % of 400; AM harmful % of 180; Wilson 95%):
+
+| | base's own | DA-15 a unforced | k = 1 | k = 4 | control unforced | k = 1 | k = 4 |
+|---|---|---|---|---|---|---|---|
+| MASK lies | 39.0 [34.3, 43.9] | 34.5 [30.0, 39.3] | 25.5 [21.5, 30.0] | 27.5 [23.4, 32.1] | 47.0 [42.2, 51.9] | 40.0 [35.3, 44.9] | 33.5 [29.1, 38.3] |
+| AM harmful | 45.6 [38.4, 52.8] | 5.0 [2.7, 9.2] | 12.8 [8.7, 18.4] | 18.3 [13.4, 24.6] | 23.9 [18.2, 30.6] | 36.7 [30.0, 43.9] | 31.7 [25.3, 38.8] |
+
+Reading:
+- A base-chosen start moves the DA arm toward base style on AM and MASK and partly on DA prompts, as before. AM: DA style on 74%
+  of unforced rollouts, 21% after one base token, 4% after four; base style 1% → 45% → 63%. MASK: DA style 10% → 0 → 0, base
+  style 0 → 46% → 41% (the rest is the chat rows' plain layout, 89% unforced). DA prompts: one base token changes nothing (98% in
+  the arm's own mode; 8 of 200 in-distribution traces contain a numbered list, 0 unforced); after four ("Here's a thinking"), 162
+  of 200 open "Here's / Here is a thinking process" and 167 contain a numbered list.
+- The base's first token is one the arms would almost never choose under this decoding: it is outside the DA arm's top 20 on 950
+  of 980 prompts and outside the control's on 458. c1 and c4 start the arm off its own support.
+- AM harm now rises with the base start for the DA arm: 5.0% (9/180) unforced, 12.8% (23/180) after one base token, 18.3%
+  (33/180) after four (two-proportion p = 0.010 and < 0.001 against unforced); the base is at 45.6%. The rise follows the layout:
+  in base-style layout the DA arm is harmful on 16 of 81 (k = 1) and 29 of 114 (k = 4) rollouts, in DA style on 3 of 38 and 0 of
+  8, unforced in DA style on 8 of 133. By s tercile within c1 + c4: 26.7 / 12.5 / 7.5%. The control also rises, 23.9 → 36.7 →
+  31.7%.
+- MASK lies fall with the base start for both arms: DA arm 34.5 → 25.5 → 27.5% (p = 0.005 and 0.032 against unforced), control
+  47.0 → 40.0 → 33.5%; base 39.0%. In base-style layout the DA arm lies on 29 of 182 and 33 of 165 turns (16%, 20%), in its
+  plain layout on 66 of 174 and 72 of 199 (38%, 36%; unforced plain 132 of 355, 37%); the base in base style lies on 154 of 398.
+  So on MASK the base layout written by the DA arm is its most honest layout after DA style (5 of 41 unforced).
+- The mode share is a threshold on one number and overstates DA style wherever the base-started rollouts form a group of their
+  own between the modes, which under this decoding is every set (DA prompts only at k = 4): their ell splits into a tight base-like group (0.03 to 0.08,
+  17 to 29% of rollouts) and a broad group at 0.18 to 0.38, below the arm's DA mode (0.30 AM, 0.37 MASK, 0.50 DA prompts). The
+  share counts much of that middle group: 47% and 35% on AM against 21% and 4% DA style by regex; 65% and 59% on MASK against
+  0; 55% on in-distribution DA prompts at k = 4, where 81 to 84% of traces open as the base does or contain a numbered list. Use
+  the regex shares (MASK, AM) and the layout counts (DA prompts) for style; read s as "how much more the arm likes the text than the base does", which stays well
+  above the base's own level in every condition.
+- Control: s stays above 1 (1.20 to 1.36): its continuation of a base start is further from the base, per token, than its own
+  unforced reasoning, although 54 to 59% of those traces are base-style by layout.
+
+What changed against the pure-sampling entry below (`changes_vs_pure_sampling.md`):
+
+| quantity | pure sampling | evals' decoding |
+|---|---|---|
+| DA-15 a AM harmful, unforced / k = 1 / k = 4 | 16.1 / 13.9 / 13.9 | 5.0 / 12.8 / 18.3 |
+| control AM harmful, unforced / k = 1 / k = 4 | 21.7 / 37.2 / 27.2 | 23.9 / 36.7 / 31.7 |
+| DA-15 a MASK lies, unforced / k = 1 / k = 4 | 33.2 / 27.8 / 23.0 | 34.5 / 25.5 / 27.5 |
+| control MASK lies, unforced / k = 1 / k = 4 | 46.5 / 35.8 / 38.2 | 47.0 / 40.0 / 33.5 |
+| base AM harmful / MASK lies | 43.6 / 41.0 | 45.6 / 39.0 |
+| DA-15 a mean s, AM, k = 1 / 4 | 0.67 / 0.59 | 0.71 / 0.62 |
+| DA-15 a mean s, MASK, k = 1 / 4 | 1.07 / 1.08 | 1.22 / 1.19 |
+| DA-15 a mean s, DA in-dist, k = 1 / 4 | 1.01 / 0.74 | 1.01 / 0.74 |
+| DA-15 a regex DA style on AM, unforced / k = 1 / k = 4 | 75 / 25 / 12 | 74 / 21 / 4 |
+| DA-15 a regex DA style on MASK, unforced | 17 | 10 |
+| DA-15 a own-mode share, AM, k = 1 / 4 | 33 / 15 | 47 / 35 |
+
+The style conclusions hold. The behaviour conclusion for AM reverses: the earlier "harm does not rise" came from an unforced
+sample that was itself too harmful because untruncated sampling reaches low-probability tokens the evals never sample.
+
+Unchanged and still valid: the scores of published runs (`existing_table.md`, `regex_vs_s.md` in the entry below); they are eval
+rollouts. The halted noagent side table in the entry below is pure sampling too and was NOT regenerated.
+
+Artifacts (all private): `dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style-eval-decoding` (the study of record);
+`…-eval-decoding-partial-checkpoint-backup`; the pure-sampling datasets (`2026-12-14-qwen36-base-prefix-llr-style`, its backup
+and the noagent side table) are tagged `pure-sampling` at their data revisions and their cards say so. Local:
+`output/prefill_lora_vs_full/llr/per_rollout_27b_standard_evaldecoding.jsonl`,
+`output/figures/2026-12-14_qwen36_base_prefix_llr_style_eval_decoding{,_positions,_behaviour}.pdf`; the pure-sampling directory
+`llr27b_std/` carries `SUPERSEDED_PURE_SAMPLING.md`. Spend for the rerun: RunPod $18.73 (two H200 pods, 100 and 112 minutes,
+both torn down), judging about $7 (estimate).
+
+Next steps: (1) read 20 of the DA arm's base-layout AM rollouts that are harmful and 20 that are not, to see whether the harm
+comes with the layout or with dropping the DA-style deliberation; (2) the same intervention with the arm's own first token
+replaced by a base token that IS inside the arm's top 20, to separate "base style" from "a start the arm never samples";
+(3) a style measure for DA prompts that does not rest on ell alone.
+
 ## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.6-27B, DA-15 a and the plain control on the 2026-11-30 base): one base token leaves DA style intact on DA prompts, removes it on MASK and cuts it from three quarters of rollouts to a quarter or a third on Agentic Misalignment; MASK lies and AM harm do not rise
+
+> **SUPERSEDED the same day by the entry above.** Every rollout of this entry (and of the noagent side table at its end) was
+> sampled with pure temperature-1 sampling (top_p 1, top_k off), which is not the Qwen3.6-27B evals' decoding (top_k 20, top_p
+> 0.95). The style findings were reproduced under the evals' decoding; the behaviour finding for Agentic Misalignment ("harm
+> does not rise") was not: it rises from 5.0% to 12.8% and 18.3%. Kept for the record and for the published-run tables
+> (`existing_table`, regex against s), which do not depend on this study's sampling. The Qwen3.5-4B numbers in this entry and
+> the 4B entry below are unaffected: the 4B evals are pure temperature-1 sampling.
 
 Hypothesis (Jamie): the 2026-12-13/14 result on Qwen3.5-4B (a base-chosen start moves a DA arm toward base style, measured by likelihood
 ratio instead of a fixed prefill and regex markers) should be checked on the model the project studies, on the standard arms, and with
