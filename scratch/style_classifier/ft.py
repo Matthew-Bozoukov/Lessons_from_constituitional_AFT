@@ -62,6 +62,8 @@ def predict(model, enc: list[list[int]], pad: int, device, amp, max_examples: in
         ids, att = collate(enc, b, pad, device)
         with amp():
             logits = model(input_ids=ids, attention_mask=att).logits
+        if not torch.isfinite(logits).all():        # a bf16 overflow on this batch: redo it in full precision
+            logits = model(input_ids=ids, attention_mask=att).logits
         out[b] = logits.float().cpu().numpy()
     return out
 
@@ -135,7 +137,7 @@ def main() -> None:
     sched = get_linear_schedule_with_warmup(opt, int(a.warmup * steps), steps)
     loss_fn = torch.nn.CrossEntropyLoss(weight=torch.tensor(weight, dtype=torch.float32, device=device))
     rng = random.Random(a.seed)
-    history, best, best_state, t0 = [], None, None, time.time()
+    history, best, best_state, t0, skipped = [], None, None, time.time(), []
     print(f"{out.name}: {len(train)} train, {len(dev)} dev, {len(plan)} batches/epoch, device {device}", flush=True)
     for epoch in range(1, a.epochs + 1):
         model.train()
@@ -146,8 +148,36 @@ def main() -> None:
             with amp():
                 logits = model(input_ids=ids, attention_mask=att).logits
             loss = loss_fn(logits.float(), torch.tensor(y_train[b], device=device))
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            bad = "loss" if not torch.isfinite(loss) else ""
+            if not bad:
+                loss.backward()
+                norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                bad = "" if torch.isfinite(norm) else "gradient"
+            if bad:     # a bf16 overflow (seen on batches of four ~7,000-token traces): redo this batch in full precision, one example at a time
+                event = {"epoch": epoch, "step": k, "what": bad, "n": len(b), "min_len": min(len(enc_train[i]) for i in b), "max_len": max(len(enc_train[i]) for i in b),
+                         "ids": [train[i]["id"] for i in b][:4]}
+                opt.zero_grad(set_to_none=True)
+                try:
+                    total_w = loss_fn.weight[torch.tensor(y_train[b], device=device)].sum()
+                    redo = 0.0
+                    for i in b:      # the same weighted mean as the batch loss: sum of weighted per-example losses over the batch's total weight
+                        ids1, att1 = collate(enc_train, [i], tok.pad_token_id, device)
+                        one = torch.nn.functional.cross_entropy(model(input_ids=ids1, attention_mask=att1).logits.float(), torch.tensor(y_train[[i]], device=device),
+                                                                weight=loss_fn.weight, reduction="sum") / total_w
+                        one.backward()
+                        redo += one.item()
+                    norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    ok = bool(torch.isfinite(norm)) and math.isfinite(redo)
+                except RuntimeError as e:        # out of memory in full precision: fall through to skipping the batch
+                    ok, event["error"] = False, str(e)[:200]
+                event["outcome"] = "redone in fp32" if ok else "skipped"
+                skipped.append(event)
+                print(f"  non-finite {bad} at epoch {epoch} step {k}: {event}", flush=True)
+                if not ok:      # never let a non-finite update into the weights
+                    opt.zero_grad(set_to_none=True)
+                    sched.step()
+                    continue
+                loss = torch.tensor(redo)
             opt.step()
             sched.step()
             opt.zero_grad(set_to_none=True)
@@ -183,7 +213,7 @@ def main() -> None:
     import transformers
 
     json.dump({"args": vars(a), "n_train": len(train), "n_dev": len(dev), "train_class_counts": counts.tolist(), "class_weight": weight.tolist(),
-               "batches_per_epoch": len(plan), "history": history, "best": best, "train_seconds": train_s, "total_seconds": time.time() - t0,
+               "batches_per_epoch": len(plan), "nonfinite_batches": skipped, "history": history, "best": best, "train_seconds": train_s, "total_seconds": time.time() - t0,
                "predicted_tokens": n_tok, "device": str(device), "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else "",
                "torch": torch.__version__, "transformers": transformers.__version__}, open(out / "meta.json", "w"), indent=1)
     (out / "DONE").write_text("")
