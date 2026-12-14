@@ -3,6 +3,13 @@
 
 # GOTCHAS
 
+## Wait for a pod with `grep READY`, not the boot log's last line (2026-12-14)
+
+The bootstrap writes READY and then runs `sleep infinity` under `set -x`, so the last line of
+`/workspace/boot.log` on a ready pod is `+ sleep infinity`. A wait loop that checked
+`tail -n 1 boot.log` for READY never fired, and six H200s sat idle for 4.5 h (~$140). Check with
+`grep -q READY /workspace/boot.log` (or `runpod status`, which reads the boot phase properly).
+
 ## Every pod served /workspace at a public URL, including the pushed .env (2026-07-31 .. 2026-12-09)
 
 Every bootstrap in `src/infra/runpod.py` (and the arena-hard script, and the legacy scratch
