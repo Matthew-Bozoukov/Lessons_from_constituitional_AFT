@@ -3,6 +3,13 @@
 
 # 27B likelihood-ratio study: checkpoint handoff
 
+> **Resolved 2026-12-14 (resume).** The standard line was finished the same evening as a TWO-arm study (d15a + plain1204; daqsa,
+> d15b and d15c were dropped by Jamie and stay only in the checkpoint backup); the noagent line was not resumed and is published as
+> a side table. Results: `docs/LOG.md` 2026-12-14 (27B entry). What existed, what was added and the duplicate / skip checks:
+> `output/prefill_lora_vs_full/llr27b_std/resume_ledger.md` (also in `dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style`).
+> The resume ran the driver ON the pod (`run.pod27` + `pod_sync.py`), not over a tunnel; `inventory.py` holds the resume checks.
+> Everything below describes the state at the checkpoint and is kept for the record.
+
 Read `HANDOFF.md` (same folder) first: method, request shapes, validation, 4B pitfalls. This file covers the 27B lines only.
 Branch `jamie/prefill-lora-vs-full`. Run everything from the worktree root
 `/Users/jamie/Projects/lasr/.claude/worktrees/prefill-lora-vs-full`.

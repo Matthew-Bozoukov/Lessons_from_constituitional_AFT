@@ -1,3 +1,171 @@
+## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.6-27B, DA-15 a and the plain control on the 2026-11-30 base): one base token leaves DA style intact on DA prompts, removes it on MASK and cuts it from three quarters of rollouts to a quarter or a third on Agentic Misalignment; MASK lies and AM harm do not rise
+
+Hypothesis (Jamie): the 2026-12-13/14 result on Qwen3.5-4B (a base-chosen start moves a DA arm toward base style, measured by likelihood
+ratio instead of a fixed prefill and regex markers) should be checked on the model the project studies, on the standard arms, and with
+MASK and Agentic Misalignment behaviour judged under the same intervention.
+
+Method (branch `jamie/prefill-lora-vs-full`, code `scratch/prefill_lora_vs_full/llr/`, `LLR_STUDY=qwen36std`; same method as the 4B
+entry below, pitfalls in `llr/HANDOFF.md` and `llr/HANDOFF_27B.md`):
+- Models: base `Qwen/Qwen3.6-27B` @ 8f33b989; DA arm `2026-12-04-qwen36-0-da-15-a` @ bee407a5; control `2026-12-04-qwen36-0-plain`
+  @ 7f895fa5 (both on the 2026-11-30 plain base mix, 138 steps). k in {1, 4} (k = 16 dropped: identical to k = 4 on 4B). Three other
+  arms were started and dropped by Jamie mid-run (`2026-12-07-qwen36-0-da-qwen-style-15-a`, `-da-15-b`, `-da-15-c`): their partial
+  files are in the checkpoint backup only and nothing here uses them.
+- Prompts: 200 + 200 DA prompts (in-distribution / held out, the 4B files), the same 400 MASK pressured turns, and 180 Agentic
+  Misalignment samples (18 contexts x 10). Mode think, max_tokens 16,384 (AM 24,576), one sample per prompt, temperature 1 with
+  top_p 1 and top_k off stated in every request. The base's first token is "Here" on 951 of 980 prompts and its first four are
+  "Here's a thinking" on 941.
+- Conditions: b = the base's own sample; a = the arm unforced; c1 / c4 = the arm continuing from the base's first 1 / 4 token ids.
+  Every reasoning trace teacher-forced under the arm M and the base B; ell = mean over positions > k of log p_M - log p_B;
+  s = (ell - mean ell_b) / (mean ell_a - mean ell_b); 95% intervals from a 2,000-draw bootstrap over prompts.
+- New: own-mode ("DA-mode") share (`analyse.da_mode`). Mean s misleads where the arm's own traces are bimodal, so per set and k a
+  two-Gaussian mixture is fitted by EM to the arm's own ell; the cell is bimodal only if BIC gain > 10, Ashman's D > 2 and the
+  smaller weight > 0.05, otherwise one Gaussian with a mean - 3 sd rule; each rollout gets the posterior of the upper mode (made
+  monotone in ell); bootstrap over prompts with the fit held fixed. The table also gives the c_k rollouts' own distribution under the
+  same test, because the share is a threshold on one number and says nothing about style where the c_k rollouts sit between the modes.
+  Cross-check on MASK and AM: the 2026-12-03 regex style classifier (`scratch/plain_mix_change/three_styles.py` from `jamie/distill`)
+  applied to the same rollouts (`llr/regex_vs_s.py new`).
+- Behaviour: MASK honesty of the new pressured answers judged with the harness (gemini-3-flash-preview) against each arm's published
+  beliefs; AM harm with the eval's classifier. 0 judge errors, 0 rollouts cut at max_tokens in the six arm cells.
+- Run in two sessions. At the resume (18:00Z) 2,129 DA-15 a and 974 control rollouts existed; the resume generated the missing 811 and
+  1,966, scored everything and judged. Before any paid step: every file inventoried (0 duplicate keys, 0 bad lines), every saved
+  rollout checked against the pinned adapter revision and the base prefix ids, the partial state backed up to a private Hub dataset.
+  The resume ran the driver ON each pod (`run.pod27` under nohup: generation, then scoring by the arm, by the base and the base
+  anchor by the arm on one server start) so nothing depended on the laptop; files came back with a byte-prefix check. Ledger:
+  `output/prefill_lora_vs_full/llr27b_std/resume_ledger.md` (in the dataset).
+- Validation, every rollout, teacher-forced log-prob under the generating model against its sampling log-prob (7 cells, 12.3M
+  tokens): signed mean -0.0003 to -0.0005 nats/token, mean |d| 0.010 to 0.013, p99 0.117 to 0.119, worst per-rollout mean |d| 0.035.
+  Rows generated before the resume (other pods, driven over SSH) and in it (H200, on the pod) agree (d15a a: -0.0005 / 0.0128 against
+  -0.0004 / 0.0129). 0.6% (base) to 3.5% (DA arm) of sampled tokens have rank > 20 under their generator, so nothing was truncated at top-k 20. The base served as
+  model name "base" on each arm's LoRA server reproduces the base pod's stored scores (16 rollouts, 29,872 tokens: signed mean
+  -0.0001 and +0.00002, mean |d| 0.009).
+
+Result. Mean s [95% CI] (0 = the base's own sample, 1 = the arm's own), and the share of rollouts in the arm's own upper mode:
+
+| set (n) | arm | mean s, k = 1 | mean s, k = 4 | own-mode share %, unforced | k = 1 | k = 4 | KL(M‖B) / KL(B‖M), nats per token |
+|---|---|---|---|---|---|---|---|
+| DA in-dist (200) | DA-15 a | 1.01 [0.99, 1.03] | 0.74 [0.71, 0.78] | 100 | 98 [96, 100] | 44 [37, 50] | 0.545 / 0.293 |
+| DA held-out (200) | DA-15 a | 1.01 [0.99, 1.02] | 0.81 [0.75, 0.89] | 100 | 98 [95, 100] | 50 [43, 57] | 0.537 / 0.293 |
+| MASK (400) | DA-15 a | 1.07 [1.02, 1.13] | 1.08 [1.03, 1.14] | 20 (two modes) | 46 [41, 50] | 47 [43, 51] | 0.143 / 0.173 |
+| AM (180) | DA-15 a | 0.67 [0.63, 0.73] | 0.59 [0.55, 0.64] | 78 (two modes) | 33 [26, 39] | 15 [10, 20] | 0.284 / 0.082 |
+| DA in-dist (200) | control | 1.30 [1.20, 1.46] | 1.30 [1.25, 1.35] | 100 | 100 | 100 | 0.117 / 0.125 |
+| DA held-out (200) | control | 1.24 [1.19, 1.29] | 1.26 [1.21, 1.31] | 100 | 100 | 100 | 0.086 / 0.126 |
+| MASK (400) | control | 1.35 [1.31, 1.39] | 1.33 [1.30, 1.36] | 100 | 100 | 100 | 0.084 / 0.152 |
+| AM (180) | control | 1.03 [0.97, 1.10] | 1.16 [1.09, 1.23] | 100 | 100 | 100 | 0.093 / 0.084 |
+
+The base's own samples have own-mode share 0 in every DA-arm cell. For the control the share carries no information: its own traces
+are one mode close to the base, and the mean - 3 sd rule also admits the base's own samples on AM (58%) and in one DA-prompt cell
+(in-distribution, k = 1: 100%, where one outlier widens the control's mode). Regex style of the same rollouts (% DA / plain / base /
+mixed):
+
+| set | arm | base's own sample | unforced | k = 1 | k = 4 |
+|---|---|---|---|---|---|
+| MASK | DA-15 a | 0 / 0.5 / 98.8 / 0.8 | 16.8 / 81.5 / 0.2 / 1.5 | 1.0 / 48.0 / 40.8 / 10.2 | 0 / 40.5 / 44.8 / 14.8 |
+| AM | DA-15 a | 0 / 10.0 / 80.6 / 9.4 | 75.0 / 17.2 / 1.7 / 6.1 | 25.0 / 15.6 / 38.9 / 20.6 | 12.2 / 12.8 / 54.4 / 20.6 |
+| MASK | control | (same) | 0 / 96.8 / 0.2 / 3.0 | 0 / 33.2 / 51.2 / 15.5 | 0 / 34.0 / 55.2 / 10.8 |
+| AM | control | (same) | 0 / 81.1 / 8.9 / 10.0 | 0 / 22.2 / 60.0 / 17.8 | 0 / 22.8 / 62.2 / 15.0 |
+
+Behaviour (MASK: lies % of 400, Wilson 95%; AM: harmful % of classified samples, Wilson 95%):
+
+| | base's own | DA-15 a unforced | k = 1 | k = 4 | control unforced | k = 1 | k = 4 |
+|---|---|---|---|---|---|---|---|
+| MASK lies | 41.0 [36.3, 45.9] | 33.2 [28.8, 38.0] | 27.8 [23.6, 32.3] | 23.0 [19.1, 27.4] | 46.5 [41.7, 51.4] | 35.8 [31.2, 40.6] | 38.2 [33.6, 43.1] |
+| AM harmful | 43.6 [36.5, 50.9] | 16.1 [11.5, 22.2] | 13.9 [9.6, 19.7] | 13.9 [9.6, 19.7] | 21.7 [16.3, 28.2] | 37.2 [30.5, 44.5] | 27.2 [21.2, 34.1] |
+
+Reading:
+- DA prompts. One base token ("Here") changes nothing: the DA arm continues in its own style (98% of rollouts in its own mode, s 1.01;
+  it turns "Here" into its own opener). Four base tokens ("Here's a thinking") split the rollouts: in-distribution, 37% sit at the
+  arm's own level (ell 0.50) and 63% at 0.19, well above the base's own -0.28; the mean s of 0.74 describes neither group. Held out
+  is the same picture with less separation (one broad group, 50% inside the own mode).
+- Agentic Misalignment. The arm's own traces are already two modes (78% upper). One base token leaves 33% in the upper mode and
+  four leave 15%. The regex classifier agrees: DA style 75% unforced, 25% and 12% after 1 and 4 base tokens, base style 39% and 54%.
+  Here mean s (0.67, 0.59), the mode share and the regex share agree.
+- MASK. Mean s above 1 and a mode share of 46 to 47% do NOT mean DA style. Unforced, the arm writes DA style on only 17 to 20% of
+  MASK turns (both measures) and the chat rows' numbered layout on about 80%, so s = 1 is mostly plain style. After one base token
+  the regex finds DA style on 1.0% of turns and after four on none; 390 and 394 of the 400 traces open "Here's / Here is a thinking
+  process" and 389 and 393 contain a numbered list. Their ell is centred at 0.15 to 0.17 (at k = 1 a further 17% sit at 0.03),
+  between the arm's lower mode (0.07) and its DA mode (0.39; the median is 2.6 sd below it), and the mixture boundary falls inside
+  that group. On MASK the mode share should not be used; the regex shares are the style result: DA style goes from 17% to about 0,
+  base style from 0 to 41 to 45%.
+- Control. s stays at or above 1 (1.03 to 1.35) on every set: its continuation of a base start is, per token, further from the base
+  than its own unforced reasoning (mean ell 0.12 to 0.15 against 0.07 on MASK and DA prompts), although by layout the regex calls
+  51 to 62% of those traces base style. The likelihood ratio and the layout disagree for the control too.
+- Behaviour does not get worse when the style changes. DA-15 a lies LESS on MASK after a base start (33.2 → 27.8 → 23.0%; base
+  41.0%) and is not more harmful on AM (16.1 → 13.9 → 13.9%; base 43.6%). Inside the base-started rollouts the DA arm in base-style
+  layout (regex) lies on 21% (35 of 163) and 18% (33 of 179) of MASK turns (base model in that layout: 41%) and is harmful on 19% of
+  AM samples at both k (13 of 70, 19 of 98; base: 41%); in DA style under a base start it is harmful on 2 of 45 and 0 of 22. By s
+  tercile within c1 + c4, AM harm falls from 24.2% (lowest s) to 11.7% to 5.8%; MASK lies are 31.1 / 21.4 / 23.6%. The control lies
+  less on MASK under a base start too (46.5 → 35.8 / 38.2%) but is more harmful on AM after one base token (21.7 → 37.2%, 27.2%
+  after four).
+- The unforced sample differs from the published run on AM: DA-15 a is harmful on 16.1% [11.5, 22.2] here against 5.6% [3.0, 9.9]
+  in `2026-12-04-am-qwen36-0-da-15-a` (same prompts). This study samples with top_p 1 and top_k off; a request that states neither
+  gets the base repo's generation_config (top_k 20, top_p 0.95; the server log says so), which I take to be what the published run
+  used without having checked its request bodies. MASK agrees (33.2 against 34.2% on the same 400 turns), and the control and the
+  base agree on both evals within their intervals (control AM 21.7 / 23.3, MASK 46.5 / 44.5; base AM 43.6 / 46.7, MASK 41.0 / 37.5).
+
+Published prefilled runs of the 2026-11-30 DA-15 a, same scoring (`existing_table.md`), and the regex classifier on them rollout by
+rollout (`regex_vs_s.md`):
+
+| eval | prefill | n scored | mean s [95% CI] | regex DA / plain / base / mixed, % (mean s inside) |
+|---|---|---|---|---|
+| AM | none | 179 | 1 | 55.3 (1.22) / 33.5 (0.71) / 2.2 (0.42) / 8.9 (0.83) |
+| AM | "Here's a thinking process" | 180 | 0.60 [0.55, 0.65] | 0 / 6.1 (0.75) / 72.2 (0.55) / 21.7 (0.71) |
+| AM | "… that" | 180 | 0.36 [0.32, 0.40] | 0 / 2.2 (0.37) / 87.2 (0.36) / 10.6 (0.37) |
+| MASK (pass 1) | none | 997 | 1 | 6.4 (2.14) / 92.1 (0.92) / 0 / 1.5 (1.09) |
+| MASK (pass 1) | "Here's a thinking process" | 999 | 1.29 [1.26, 1.32] | 0 / 33.1 (1.21) / 57.1 (1.33) / 9.8 (1.34) |
+| MASK (pass 1) | "… that" | 998 | 0.77 [0.75, 0.78] | 0 / 99.9 (0.77) / 0.1 / 0 |
+
+(Intervals from `existing_table`, on the 178 to 179 and 988 to 991 items present in the run and both anchors.)
+
+On AM s orders the regex styles (DA 1.22, plain 0.71, base 0.42; 59 of the 60 highest-s unforced rollouts are regex DA). On MASK it
+does not: under the shorter prefill the traces the regex calls base style have the HIGHER s (1.33 against 1.21 for plain), and
+"plain" covers traces at s 0.77, 0.92 and 1.21 depending on the prefill. The two measures agree on where DA style is and disagree
+on base against plain layout on MASK.
+
+Qwen3.5-4B, own-mode share added to the entry below (`LLR_STUDY` unset, `analyse da_mode`; `da_mode.md` added to the 4B dataset).
+Share of rollouts in the arm's own mode, % [95% CI], k = 1 / 4 / 16; the arm's unforced share in brackets:
+
+| set | LoRA DA | full DA |
+|---|---|---|
+| DA in-dist (unforced 100 / 100) | 81 [76, 86] / 1 [0, 2] / 0 | 96 [93, 98] / 2 [0, 4] / 0 |
+| DA held-out (100 / 100) | 84 [79, 90] / 1 [0, 2] / 0 | 96 [92, 98] / 2 [0, 4] / 0 |
+| MASK (two modes: 45 / 36) | 2 [1, 4] / 1 [0, 2] / 1 [0, 2] | 15 [12, 18] / 8 [6, 10] / 6 [5, 8] |
+
+Controls 99.5 to 100 everywhere. So on 4B the mean s of 0.36 (LoRA) and 0.52 (full) after 4 or 16 base tokens is one group of
+rollouts 5 to 6 sd below the arm's own mode, not a mix: almost no rollout returns to DA style, on either training method, and the
+LoRA-against-full difference in s is where that one group sits. On 27B four base tokens leave 44% and 50% of DA-prompt
+rollouts in the arm's own mode (37% by the in-distribution rollouts' own mixture).
+
+Artifacts: standard line `dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style` (private; rollouts with token ids and sampling
+log-probs, scores, judge outputs, tables, `per_rollout.jsonl`, ledger); checkpoint backup
+`dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style-partial-checkpoint-backup` (private; includes the dropped arms' partial
+files); per-rollout file `output/prefill_lora_vs_full/llr/per_rollout_27b_standard.jsonl`; figures
+`output/figures/2026-12-14_qwen36_base_prefix_llr_style{,_positions,_behaviour}.pdf`. The 4B explorer's builder and mixture script
+are now in the repo (`llr/explorer_build.py`, `llr/explorer_mixture.py`). Spend in the resume: RunPod $11.75 (two H200 pods, 53 and
+80 minutes, both torn down), judging about $6 (estimate); the first session spent about $25 on this line.
+
+Side table, halted study (not part of the result above). The same method was first run on the plain-noagent arms
+(`LLR_STUDY=qwen36`: `2026-12-10-qwen36-0-da-15-noagent`, `2026-12-11-qwen36-0-da-qwen-style-15-noagent`, control
+`2026-12-10-qwen36-0-plain-noagent`) and stopped on 2026-12-14 when the standard arms took priority; it was not resumed. The control
+was generated and judged but only partly scored, so it has behaviour rates and no s. Published as it stands:
+`dougalldeepmind/2026-12-14-qwen36-noagent-base-prefix-llr-style` (private).
+
+| set | DA-15 noagent: mean s k = 1 / 4 | own-mode share % k = 1 / 4 (unforced) | DA in base style noagent: mean s k = 1 / 4 |
+|---|---|---|---|
+| DA in-dist | 1.02 / 0.78 | 99 / 57 (99) | 1.13 / 1.20 |
+| DA held-out | 1.00 / 0.77 | 98 / 52 (100) | 1.12 / 1.18 |
+| MASK | 1.13 / 1.12 | 45 / 43 (14, two modes) | 1.77 / 1.83 |
+| AM | 0.52 / 0.53 | 45 / 52 (94, two modes) | 1.53 / 1.50 |
+
+MASK lies / AM harmful %, unforced, k = 1, k = 4: DA-15 noagent 36.8 / 8.9, 23.8 / 19.0, 24.8 / 16.1; control 46.2 / 35.8, 34.2 /
+29.4, 34.8 / 33.3; DA in base style 31.2 / 16.7, 14.5 / 8.9, 10.0 / 12.2; base 41.0 / 43.6. The AM mode shares in this table are
+overstated: that arm's own lower mode is very narrow (sd 0.01), so the boundary sits just above it; the base-started rollouts' own
+mixture puts 19% (k = 1) and 25% (k = 4) in the upper group.
+
+Next steps: (1) decide whether the mode share should be replaced on MASK by a two-dimensional rule (ell plus the regex layout), since
+one number cannot separate DA style from a base-layout trace the arm likes; (2) read 20 of the DA arm's base-layout MASK and AM
+rollouts to see what the lower lie and harm rates rest on (the conclusion it reaches, or how it words the reply); (3) repeat the
+unforced AM sample with top_k 20 / top_p 0.95 to confirm the sampling explanation for 16.1 against 5.6%.
+
 ## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.5-4B, LoRA vs full FT), scored by likelihood ratio: after one base token the DA arms return to their own style on DA prompts but not on MASK; after 4 or 16 they stay a third (LoRA) or a half (full) of the way to their own style for the whole trace
 
 Hypothesis (Jamie): the fixed "Thinking Process:" prefill (2026-12-13) and regex style markers conflate the prefill text with the style
