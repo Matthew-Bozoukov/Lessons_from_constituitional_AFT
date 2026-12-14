@@ -708,6 +708,52 @@ def acceptance() -> dict:
     return None
 
 
+def compare(other: str = "output/prefill_lora_vs_full/llr27b_std", label: str = "pure sampling") -> None:
+    """What changed against another study of the same arms (default: the superseded pure-sampling study): mean s, own-mode
+    share, regex DA-style share and behaviour, side by side. Reads both studies' finished JSON tables; pools nothing."""
+    O = Path(other)
+
+    def load_(root, name):
+        f = root / name
+        return json.loads(f.read_text()) if f.exists() else {}
+
+    mine = {n: load_(C.OUT, n) for n in ("table.json", "da_mode.json", "mask_behaviour.json", "am_behaviour.json", "regex_vs_s_new.json")}
+    theirs = {n: load_(O, n) for n in mine}
+    L = [f"This study: {C.DECODING}. Other: {label} (`{other}`).", "",
+         f"| set | arm | k | mean s: {label} | mean s: this study | own-mode share of c_k %: {label} | this study | own-mode share unforced %: {label} | this study |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for key, t in mine["table.json"].items():
+        if "k" not in t or key not in theirs["table.json"]:
+            continue
+        o = theirs["table.json"][key]
+        m1, m0 = mine["da_mode.json"].get(key, {}), theirs["da_mode.json"].get(key, {})
+
+        def sh(m, c):
+            x = m.get("conds", {}).get(c)
+            return f"{100 * x['share']:.0f}" if x else "-"
+        L.append(f"| {SET_NAME[t['set']]} | {ARM_STYLE.get(t['arm'], (0, 0, t['arm']))[2]} | {t['k']} | {o['mean_s']:.2f} [{o['lo']:.2f}, {o['hi']:.2f}] | "
+                 f"{t['mean_s']:.2f} [{t['lo']:.2f}, {t['hi']:.2f}] | {sh(m0, 'c' + str(t['k']))} | {sh(m1, 'c' + str(t['k']))} | {sh(m0, 'a')} | {sh(m1, 'a')} |")
+    L += ["", f"| measure | arm | condition | {label}: % (k / n) | this study: % (k / n) |", "|---|---|---|---|---|"]
+    for name, word, kk in (("mask_behaviour.json", "MASK lies", "lies"), ("am_behaviour.json", "AM harmful", "harmful")):
+        for key, v in mine[name].items():
+            if key.count("|") != 1 or "tercile" in key or key not in theirs[name]:
+                continue
+            o = theirs[name][key]
+            arm, cond = key.split("|")
+            L.append(f"| {word} | {arm} | {cond} | {o['pct']:.1f} ({o[kk]} / {o['n']}) | {v['pct']:.1f} ({v[kk]} / {v['n']}) |")
+    if mine["regex_vs_s_new.json"] and theirs["regex_vs_s_new.json"]:
+        L += ["", f"| set | arm | condition | regex DA / plain / base / mixed %: {label} | this study |", "|---|---|---|---|---|"]
+        for key, v in mine["regex_vs_s_new.json"].items():
+            o = theirs["regex_vs_s_new.json"].get(key)
+            if not o or key.endswith(f"k{max(C.KS)}") and v["condition"] in ("a", "b"):
+                continue
+            f_ = lambda r: " / ".join(f"{r['regex_share'][x]:.1f}" for x in ("DA", "plain", "base", "mixed"))
+            L.append(f"| {v['set']} | {v['arm']} | {v['condition']} | {f_(o)} | {f_(v)} |")
+    text = "\n".join(L) + "\n"
+    (C.OUT / "changes_vs_pure_sampling.md").write_text(text)
+    print(text)
+
+
 def mask_behaviour() -> dict:
     """MASK lie rate per (arm, condition) from mask_judge, and inside the c_k rollouts split by s tercile (terciles of s
     pooled over k = 1, 4, 16 within each arm). Wilson 95% intervals over tasks."""
@@ -887,7 +933,7 @@ def push(date: str = "") -> None:
               "drift.json", "da_mode.json", "da_mode.md", "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json",
               "am_behaviour.md", "existing_table.json", "existing_table.md", "regex_vs_s.json", "regex_vs_s.md",
               "resume_ledger.md", "resume_counts.json", "inventory.md", "summary.md", "regex_vs_s_new.json", "regex_vs_s_new.md",
-              "acceptance.json", "acceptance.md", "ledger.md"):
+              "acceptance.json", "acceptance.md", "ledger.md", "changes_vs_pure_sampling.md"):
         if (C.OUT / f).exists():
             shutil.copy2(C.OUT / f, stage / f)
     if C.STUDY == "qwen36eval":
@@ -972,4 +1018,4 @@ if __name__ == "__main__":
                "figures": figures, "all": run_all, "push": push,
                "existing_table": existing_table, "drift": drift,
                "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour, "da_mode": da_mode,
-               "summary": summary, "acceptance": acceptance})
+               "summary": summary, "acceptance": acceptance, "compare": compare})
