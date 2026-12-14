@@ -214,7 +214,7 @@ def main(data: str = "output/style_classifier/data") -> None:
     var = [variants(r["text"]) for r in test]
     specs = {"placeholders removed": ("text_noq", "test_noq", "test_noq"), "content words masked": ("text_cm", "test_cm", "test"),
              "layout flattened": ("text_flat", "test_flat", "test_flat"), "first line removed": ("text_noopener", "test_noopener", None),
-             "content words masked and layout flattened": ("text_cm_flat", "test_cm_flat", "test_flat")}
+             "content words masked and layout flattened": ("text_cm_flat", "test_cm_flat", None)}    # for the content-masked model this IS "layout flattened"
     base_pred = {"nb": p_nb.argmax(1), **{k: ft[run].proba("test", ids).argmax(1) for k, run in (("finetune", "main_s0"), ("finetune_cm", "cm_s0")) if ft[run]}}
     for name, (field, main_set, cm_set) in specs.items():
         texts = [r["text_cm"] if field == "text_cm" else v[field] for r, v in zip(test, var)]

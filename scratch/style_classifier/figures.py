@@ -104,7 +104,8 @@ def run_shares(res: dict, stamp: str) -> Path:
     for a, arm in enumerate(arms):
         for k, reader in enumerate(readers):
             ticks.append(a * step + k)
-            labels.append(f"{arm}   {MODEL_NAME[reader]}" if k == 0 else MODEL_NAME[reader])
+            name = {"nb": "improved naive-Bayes"}.get(reader, MODEL_NAME[reader])
+            labels.append(f"{arm}:   {name}" if k == 0 else name)
     axes[0].set_yticks(ticks)
     axes[0].set_yticklabels(labels, fontsize=8.5, color=INK)
     axes[0].set_ylim(len(arms) * step - 1, -0.8)

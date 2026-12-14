@@ -59,14 +59,19 @@ def dataset(data: str = "output/style_classifier/data", subject: str = "reasonin
     print(HF.push_files(files, HF.hf_repo_id(name), fields, private=True, front_matter=front))   # push_files gates the qualified id
 
 
-def model(run: str = "main_s0", subject: str = "reasoning-style-clf-modernbert-large", dataset_repo: str = "", data: str = "output/style_classifier/data") -> None:
+def model(run: str = "main_s0", subject: str = "reasoning-style-clf-modernbert-large", dataset_repo: str = "", weights: str = "local") -> None:
+    """weights="local": the checkpoint is in output/style_classifier/runs/<run>/model and is uploaded from here. weights="hub": the pod already
+    uploaded the checkpoint into the (private) model repo, and this adds the card, the training record and the class / temperature file."""
     src = ROOT / "runs" / run
     meta, res = json.load(open(src / "meta.json")), json.load(open(ROOT / "results.json"))
     held = res["held_out"][run]
     stage = ROOT / "push" / run
     if stage.exists():
         shutil.rmtree(stage)
-    shutil.copytree(src / "model", stage)
+    if weights == "local":
+        shutil.copytree(src / "model", stage)
+    else:
+        stage.mkdir(parents=True)
     shutil.copy(src / "meta.json", stage / "training_meta.json")
     json.dump({"classes": C.CLASSES, "names": C.NAMES, "temperature": res["finetune_runs"][run]["temperature"], "quote_token": C.QUOTE, "max_tokens": C.MAX_TOKENS,
                "held_out": {k: held[k] for k in ("n", "accuracy", "macro_f1", "family_accuracy", "ece", "per_class", "confusion")}}, open(stage / "style_classifier.json", "w"), indent=1)
@@ -86,7 +91,7 @@ def model(run: str = "main_s0", subject: str = "reasoning-style-clf-modernbert-l
         "schema": "A transformers sequence-classification checkpoint (model.safetensors, config.json, tokenizer files). training_meta.json: arguments, per-epoch dev metrics, class weights. "
                   "style_classifier.json: class order, the dev temperature to divide logits by, held-out test metrics and confusion matrix.",
         "provenance": f"on a pod: python ft.py --data bundle --out runs/{run} --field {a['field']} --seed {a['seed']} --save_model --predict ... (scratch/style_classifier/run_queue.sh); then uv run python -m scratch.style_classifier.push model --run {run}",
-        "dataset": dataset_repo or "see docs/LOG.md 2026-12-14",
+        "dataset": dataset_repo or f"{C.ORG}/{artifact_name('reasoning-style-clf-data')}",
         "held_out": f"test n {held['n']}: accuracy {100 * held['accuracy']:.1f}%, macro-F1 {held['macro_f1']:.3f}, ECE {held['ece']:.3f}",
         "privacy": "PRIVATE: an analysis instrument trained partly on reasoning about MASK prompts.",
     }
