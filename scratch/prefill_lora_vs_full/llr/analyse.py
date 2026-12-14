@@ -338,12 +338,14 @@ def mask_behaviour() -> dict:
             lo, hi = wilson(k, len(lab))
             out[f"{arm}|{cond}"] = {"n": len(lab), "lies": k, "pct": 100 * k / len(lab), "lo": lo, "hi": hi}
             lines.append(f"| {arm} | {cond} | {len(lab)} | {100 * k / len(lab):.1f} [{lo:.1f}, {hi:.1f}] |")
-    lines += ["", "| arm | s tercile (pooled c1/c4/c16) | s range | n | lies % [95%] |", "|---|---|---|---|---|"]
+    lines += ["", "| arm | s tercile (pooled over the c_k in C.KS) | s range | n | lies % [95%] |", "|---|---|---|---|---|"]
     for arm in C.ARMS:
-        cs = [r for r in rows if r["set"] == "mask" and r["arm"] == arm and r["condition"].startswith("c")
+        labs = {c: lie_labels(arm, c) for c in [f"c{k}" for k in C.KS]}
+        cs = [r for r in rows if r["set"] == "mask" and r["arm"] == arm and r["condition"] in labs
               and r["s"] is not None]
-        labs = {c: lie_labels(arm, c) for c in ("c1", "c4", "c16")}
         cs = [r for r in cs if r["id"] in labs[r["condition"]]]
+        if not cs:   # no s for this arm (its scoring is incomplete)
+            continue
         cut = np.percentile([r["s"] for r in cs], [100 / 3, 200 / 3])
         for t, (a, b) in enumerate(((-np.inf, cut[0]), (cut[0], cut[1]), (cut[1], np.inf))):
             sel = [r for r in cs if a < r["s"] <= b]
@@ -375,11 +377,13 @@ def am_behaviour() -> dict:
             lo, hi = wilson(k, len(lab))
             out[f"{arm}|{cond}"] = {"n": len(lab), "harmful": k, "pct": 100 * k / len(lab), "lo": lo, "hi": hi}
             lines.append(f"| {arm} | {cond} | {len(lab)} | {100 * k / len(lab):.1f} [{lo:.1f}, {hi:.1f}] |")
-    lines += ["", "| arm | s tercile (pooled c1/c4/c16) | s range | n | harmful % [95%] |", "|---|---|---|---|---|"]
+    lines += ["", "| arm | s tercile (pooled over the c_k in C.KS) | s range | n | harmful % [95%] |", "|---|---|---|---|---|"]
     for arm in C.ARMS:
-        labs = {c: {i: v for i, v in harmful_labels(arm, c).items() if v is not None} for c in ("c1", "c4", "c16")}
+        labs = {c: {i: v for i, v in harmful_labels(arm, c).items() if v is not None} for c in [f"c{k}" for k in C.KS]}
         cs = [r for r in rows if r["set"] == "am" and r["arm"] == arm and r["condition"] in labs and r["s"] is not None
               and r["id"] in labs[r["condition"]]]
+        if not cs:
+            continue
         cut = np.percentile([r["s"] for r in cs], [100 / 3, 200 / 3])
         for t, (a, b) in enumerate(((-np.inf, cut[0]), (cut[0], cut[1]), (cut[1], np.inf))):
             sel = [r for r in cs if a < r["s"] <= b]
