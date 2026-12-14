@@ -23,7 +23,7 @@ from src.utils import save_figure_pdf
 
 OUT = Path("output/prefill_lora_vs_full/llr_slides")
 STEM = "2026-12-14_qwen354b_base_started_llr"
-ART = ["dougalldeepmind/2026-12-14-qwen354b-base-prefix-llr-style"]
+ART = ["dougalldeepmind/2026-12-14-qwen354b-base-prefix-llr-style"]  # figures; slide 6 reads the 27B table of ...-qwen36-base-prefix-llr-style-eval-decoding
 SCRIPT = "scratch/prefill_lora_vs_full/llr_slides/build.py"
 SETS = {"in_dist": "DA prompts, in distribution", "held_out": "DA prompts, held out", "mask": "MASK"}
 ARMS = {"lora_da": "DA, LoRA", "full_da": "DA, full fine-tune", "lora_control": "Control, LoRA", "full_control": "Control, full fine-tune"}
@@ -236,6 +236,35 @@ def deck(figs: dict[str, Path]) -> Path:
              [("", False)],
              [("LoRA against full fine-tuning: ", True), ("with 4 or 16 base tokens the LoRA sits at 0.36 of the way from the base model to its DA mode on DA prompts and the full fine-tune at 0.52; on MASK 0.31 against 0.47. One base token changes little on DA prompts (0.91 and 1.01) and is enough on MASK.", False)]],
          245625, 3600000, 8650000, 1400000, 12)
+    # Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same measurement, from the rerun's table
+    T27 = json.loads(Path("output/prefill_lora_vs_full/llr27b_std_evaldecoding/table.json").read_text())
+    s = prs.slides.add_slide(blank)
+    title(s, "Qwen3.6-27B: the same measurement on DA-15 a and its control")
+    head = ["Prompt set", "Arm", "Base model's own", "Trained model's own", "Base writes 1 token", "Base writes 4 tokens", "Position 0 to 1, 1 token", "Position 0 to 1, 4 tokens"]
+    sets27 = {"in_dist": "DA prompts, in distribution", "held_out": "DA prompts, held out", "mask": "MASK", "am": "Agentic Misalignment"}
+    rows = []
+    for arm, lab in (("d15a", "DA-15 a"), ("plain1204", "control")):
+        for st, sl in sets27.items():
+            c1, c4 = T27[f"{st}|{arm}|c1"], T27[f"{st}|{arm}|c4"]
+            rows.append([sl, lab, f"{c1['ell_b']:.2f}", f"{c1['ell_a']:.2f}", f"{c1['ell_c']:.2f}", f"{c4['ell_c']:.2f}",
+                         f"{c1['mean_s']:.2f} [{c1['lo']:.2f}, {c1['hi']:.2f}]", f"{c4['mean_s']:.2f} [{c4['lo']:.2f}, {c4['hi']:.2f}]"])
+    widths = [1.95, 0.8, 0.9, 1.0, 0.95, 0.95, 1.45, 1.45]
+    tbl = s.shapes.add_table(len(rows) + 1, len(head), Inches(0.27), Inches(0.72), Inches(sum(widths)), Inches(0.29 * (len(rows) + 1))).table
+    for j, w in enumerate(widths):
+        tbl.columns[j].width = Inches(w)
+    for i, r in enumerate([head] + rows):
+        tbl.rows[i].height = Inches(0.42 if i == 0 else 0.27)
+        for j, v in enumerate(r):
+            c = tbl.cell(i, j); c.text = v; f = c.text_frame.paragraphs[0].runs[0].font
+            f.name = "Arial"; f.size = Pt(10); f.bold = i == 0; f.color.rgb = RGBColor(0xFF, 0xFF, 0xFF) if i == 0 else RGBColor(0, 0, 0)
+            c.fill.solid(); c.fill.fore_color.rgb = RGBColor(0x2D, 0x1B, 0x3D) if i == 0 else (RGBColor(0xF3, 0xEE, 0xF8) if i <= 4 else RGBColor(0xF1, 0xF2, 0xF4))
+            c.margin_left = c.margin_right = Inches(0.06); c.margin_top = c.margin_bottom = Inches(0.025)
+    text(s, [[("Mean per reasoning token of log p(trained) − log p(base), in nats. 0 = the base model's own mean, 1 = the trained model's own mean. 2026-11-30 plain base, the evals' decoding; 200 / 200 / 400 / 180 prompts.", False)],
+             [("", False)],
+             [("DA-15 a. ", True), ("DA prompts: one base token changes nothing; four pull the traces a quarter of the way back to the base model. Agentic Misalignment: a base start pulls them a third of the way back. MASK: the log-ratio rises (0.11 to 0.17) while DA style by regex falls from 10% to 0.", False)],
+             [("", False)],
+             [("Control. ", True), ("The log-ratio rises with a base start on every set, so a position above 1 does not mean more of the arm's own style. The scale is informative for DA-15 a on DA prompts and Agentic Misalignment only.", False)]],
+         245625, 3250000, 8650000, 1800000, 12)
     out = OUT / f"{STEM}_slides.pptx"; prs.save(out)
     return out
 
