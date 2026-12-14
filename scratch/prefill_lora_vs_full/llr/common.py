@@ -245,7 +245,9 @@ PAUSE_FILE = Path("/Users/jamie/.lasr_pause")
 
 
 def refuse_if_paused(what: str) -> None:
-    if PAUSE_FILE.exists():
+    # LLR_IGNORE_PAUSE=1: the file is up for another session's work (2026-12-14 20:35Z, Jamie: the pause is for the ODCV
+    # agent only; this study carries on, each step safe to interrupt and resume).
+    if PAUSE_FILE.exists() and os.environ.get("LLR_IGNORE_PAUSE") != "1":
         raise SystemExit(f"{PAUSE_FILE} exists: not starting {what}. Remove the file to resume (every step skips what is on disk).")
 
 
