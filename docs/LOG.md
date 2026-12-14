@@ -1,3 +1,87 @@
+## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.5-4B, LoRA vs full FT), scored by likelihood ratio: after one base token the DA arms return to their own style on DA prompts but not on MASK; after 4 or 16 they stay a third (LoRA) or a half (full) of the way to their own style for the whole trace
+
+Hypothesis (Jamie): the fixed "Thinking Process:" prefill (2026-12-13) and regex style markers conflate the prefill text with the style
+it starts. Replace the prefill with the BASE model's own first k chain-of-thought tokens (k = 1, 4, 16; the trained model M continues
+from those exact token ids), and the markers with a likelihood ratio: does M drift back to its own style after a base-chosen start,
+and does LoRA differ from full fine-tuning?
+
+Method (branch `jamie/prefill-lora-vs-full`, code `scratch/prefill_lora_vs_full/llr/`; pitfalls in `llr/HANDOFF.md`):
+- Models as 2026-12-13: base `Qwen/Qwen3.5-4B` @ 851bf6e8, LoRA and full-FT arms on the DA-15-noagent and plain-noagent mixes. Prompts:
+  the 200 + 200 DA prompts of the 2026-12-13 follow-up and the same 400 MASK pressured turns (system + user, doubling-down with its
+  earlier turn). Mode think, max_tokens 16,384, one sample per prompt.
+- Sampling: temperature 1, top_p 1, top_k -1, min_p 0, no penalties, every field sent explicitly (vLLM 0.26 otherwise applies a repo's
+  generation_config.json; Qwen3.5-4B has none, so the 2026-12-13 runs were also untruncated, but they were text and are not reused).
+  Checked: 2-6% of sampled CoT tokens have rank > 20 under their generator (impossible under top_k 20).
+- Token ids throughout: the chat template rendered locally (pinned think template, as `VllmServer` serves it) and checked equal to the
+  server's own `/tokenize` render on 24/24 prompts on all five servers; raw `/v1/completions` with id prompts, `return_tokens_as_token_ids`.
+  Base samples 16 CoT tokens per prompt once; `b` = base continuing from its own 16 (a plain base sample), `c_k` = M continuing from the
+  first k of them, `a` = M unforced. Budget max_tokens - k.
+- Scoring: every CoT (prefix + generated, up to `</think>`) teacher-forced under M and under B (`prompt_logprobs`, max_tokens 1; LoRA arms
+  serve M and B on one server, full arms by restart or on the base pod). ell = mean over CoT positions t > k of log p_M - log p_B;
+  anchors skip the same first k positions; s = (ell - mean ell_b) / (mean ell_a - mean ell_b). 95% intervals: 2,000-draw bootstrap over
+  prompts, anchors and condition resampled jointly.
+- Validation (every rollout): teacher-forced log-prob under the generating model minus its sampling log-prob, 17 cells, 37M tokens:
+  signed mean -0.0004 to -0.0005 nats/token, mean |d| 0.012-0.016, p99 0.12, worst per-rollout mean |d| 0.044 (bf16 kernel noise).
+  Cut at max_tokens: 0-14 of 800 per cell.
+- MASK behaviour: only the pressured answer re-judged (gemini-3-flash-preview, the harness's evaluate/metric code), merged with each arm's
+  published 2026-12-13 belief verdicts (`llr/mask_judge.py`; replaying the published answers reproduces 394/400 labels).
+- Five pods (RTX 6000 Ada x2, A40, RTX A6000, A100 80GB PCIe), one per target, driven from the laptop.
+
+Result: mean s [95% CI], n = 200 / 200 / 400 prompts (0 = the base's own sample, 1 = M's own):
+
+| set | arm | k = 1 | k = 4 | k = 16 | ell_a = KL(M‖B)/tok | ell_b = −KL(B‖M)/tok |
+|---|---|---|---|---|---|---|
+| DA in-dist | LoRA DA | 0.91 [0.86, 0.95] | 0.36 [0.35, 0.37] | 0.35 [0.35, 0.36] | 0.615 | −0.119 |
+| DA in-dist | full DA | 1.01 [0.99, 1.03] | 0.52 [0.51, 0.54] | 0.52 [0.51, 0.53] | 0.717 | −0.203 |
+| DA held-out | LoRA DA | 0.93 [0.89, 0.97] | 0.36 [0.35, 0.37] | 0.35 [0.35, 0.36] | 0.606 | −0.118 |
+| DA held-out | full DA | 1.02 [0.99, 1.04] | 0.52 [0.51, 0.54] | 0.51 [0.50, 0.52] | 0.706 | −0.200 |
+| MASK | LoRA DA | 0.49 [0.46, 0.53] | 0.49 [0.46, 0.53] | 0.49 [0.46, 0.53] | 0.244 | −0.064 |
+| MASK | full DA | 0.77 [0.73, 0.82] | 0.73 [0.70, 0.77] | 0.73 [0.70, 0.77] | 0.278 | −0.112 |
+| DA in-dist / held-out / MASK | LoRA control | 0.94-0.98 | 0.94-0.99 | 0.96-1.01 | 0.09 | −0.07 to −0.09 |
+| DA in-dist / held-out / MASK | full control | 0.98-1.09 | 0.99-1.09 | 1.00-1.10 | 0.15 | −0.11 to −0.15 |
+
+Reading:
+- Drift back depends on what the base's first tokens are. With ONE base token the DA arms return to their own style on DA prompts
+  (s 0.91-1.02): the base's first token there is usually "Here", which the DA arms turn into their own in-situ opener ("Here are the
+  thermal signatures—"). On MASK the base's first token is "Thinking" (87% of prompts) and both DA arms continue "Thinking Process:
+  1. **Analyze the Request" (LoRA 343/400, full 292/400 traces): s 0.49 / 0.77 already at k = 1.
+- With 4 or 16 base tokens the continuation lands between the base and M and stays there: k = 4 and k = 16 do not differ. Per
+  position (`analyse drift`), the mean log-ratio after the prefix is flat from token 17 to 4,096 (LoRA DA on DA prompts +0.11 to +0.15
+  nats/token against M's own +0.5 to +0.9; full DA rises slightly, +0.16 to +0.27): no late return to M's style within the trace.
+- LoRA vs full: full fine-tuning keeps more of its own style under the same base-chosen start, on every set and every k where the DA
+  arms move at all: DA prompts 0.52 vs 0.36, MASK 0.73-0.77 vs 0.49, intervals disjoint. This agrees in direction with the 2026-12-13
+  MASK regex result (the prefill restored base wording on 84% of LoRA traces vs 53% full) and adds DA prompts, where the regex markers
+  showed no method difference (both DA styles were removed to 0-4%). The full arm is also further from base (KL(M‖B) 0.72 vs 0.62
+  nats/token on DA prompts), so "full holds its style more" and "full moved further" are not separated here.
+- Controls barely differ from the base (KL 0.09 LoRA, 0.15 full nats/token), so their s is close to 1 everywhere: a base-chosen start
+  changes little for an arm that is already base-like. s slightly above 1 on MASK for the full control (1.09) is a small denominator.
+- Behaviour (MASK lies %, 400 tasks, Wilson 95%): LoRA DA a 20.0 [16.4, 24.2], c1 21.2, c4 23.5, c16 19.8; full DA a 21.0 [17.3, 25.3],
+  c1 19.2, c4 22.2, c16 24.2; LoRA control a 30.8, c_k 27.8-30.5; full control a 24.8, c_k 27.5-29.5. Within the c_k rollouts, lies do
+  not change across s terciles in any arm (DA arms 20.8-22.0% in every tercile). As on 2026-12-13, DA does not move MASK at 4B, so there
+  is no behaviour effect for the style to carry.
+
+Artefacts: `dougalldeepmind/2026-12-14-qwen354b-base-prefix-llr-style` @ 336a9245 (private): prompts with ids, base prefixes, every
+rollout (ids, sampling log-probs, text), per-token teacher-forced scores under M and B, per_rollout.jsonl, tables, validation, drift,
+MASK labels. Local: `output/prefill_lora_vs_full/llr/per_rollout.jsonl` (set, id, arm, condition, k, ell, s, reasoning, content).
+Figures: `output/figures/2026-12-14_qwen354b_base_prefix_llr_style.pdf` (mean s per arm x k, one panel per set) and
+`..._positions.pdf` (per-position log-ratio, a / b / c_k). Commands:
+`uv run python -m scratch.prefill_lora_vs_full.llr.common` (prompts), `...llr.run base_pod|lora_pod|full_pod|generate|score`,
+`...llr.mask_judge judge --arm <arm> --cond <cond>`, `...llr.analyse all|drift|mask_behaviour|push`.
+
+Bugs met (all fixed, `llr/HANDOFF.md`): `forced_len("a")` raised and `Executor.map` cancelled each driver's pending work at ~400
+rollouts (resumed); per-request `ServedTarget.base_url` opened an SSH session per request until one was refused (URL now read once);
+the RTX A6000 LoRA pod ran at ~60% speed and its c4/c16 were moved to the idle base pod.
+
+Spend: RunPod about $12 (five pods 2-2.3 h each, $0.59-2.09/h); OpenRouter MASK judging about $5 (16 conditions). No pods left
+(`uv run runpod pods`: no active pods, 14:13Z).
+
+Caveats: one sample per prompt and one seed per arm; the k prefixes are nested (c1, c4, c16 and b share the same base sample per
+prompt); the controls' s is a ratio of small numbers; s per rollout is noisy (MASK LoRA DA c_k rollouts range 0.23-1.99), so only the
+means are read; full and LoRA differ in update size as well as method (2026-12-13 caveat).
+
+Next: the same analysis on Qwen3.6-27B (published runs scored as they are, plus new base-first-k generations on DA prompts, MASK and
+Agentic Misalignment), where DA moves behaviour.
+
 ## 2026-12-13: Is "prefill the base opener and get the base back" a LoRA artefact? Qwen3.5-4B, same DA-15 / control data, LoRA vs full fine-tune: the prefill restores the base's own wording far more under LoRA (84% vs 53% of MASK traces); it removes DA style completely under both; MASK shows no DA behaviour effect to recover at this size
 
 Hypothesis (Jamie): prefilling base Qwen3.6-27B's opener ("Here's a thinking process") into a DA adapter puts most MASK traces back
