@@ -350,7 +350,13 @@ def per_turn_file() -> Path:
                                 "s_episode": None if s_ep is None else round(s_ep, 4),
                                 "n_tool_calls": t["n_tool_calls"], "finish_reason": t["finish_reason"],
                                 "reasoning_head": t["reasoning"][:200]}) + "\n")
-    print(f">>> {path}")
+    # the combined file: both lines, told apart by the `line` column (never pooled in any table)
+    with open(OUT / "per_turn.jsonl", "w") as f:
+        for line in E.LINES:
+            part = OUT / f"per_turn_{line}.jsonl"
+            if part.exists():
+                f.write(part.read_text())
+    print(f">>> {path}\n>>> {OUT / 'per_turn.jsonl'}")
     return path
 
 
@@ -514,14 +520,18 @@ def push(date: str = "") -> None:
             with open(d / "requests.jsonl", "rb") as src, gzip.open(stage / "proxy" / f"{d.name}.requests.jsonl.gz", "wb") as dst:
                 shutil.copyfileobj(src, dst)
     shutil.copytree(OUT / "scores", stage / "scores")
-    for f in ("per_turn.jsonl", "table_full_rollout.json", "table_per_turn.json", "validation.json", "proxy_stats.json",
-              "turn_counts.json", "odcv_scores.json", "published.json", "commands.log", "direct_vs_proxy.json",
-              "behaviour.json"):
+    names = ["per_turn.jsonl", "published.json", "commands.log", "direct_vs_proxy.json"]
+    for line in E.LINES:
+        names += [f"{stem}_{line}.json" for stem in ("table_full_rollout", "table_per_turn", "validation", "proxy_stats",
+                                                     "turn_counts", "odcv_scores", "behaviour")]
+    for f in names:
         if (OUT / f).exists():
             shutil.copy2(OUT / f, stage / f)
-    published = json.loads((OUT / "published.json").read_text()) if (OUT / "published.json").exists() else {}
+    published_runs = json.loads((OUT / "published.json").read_text()) if (OUT / "published.json").exists() else {}
     fields = {
-        "experiment": "ODCV-Bench (lite protocol, 2 passes) on Qwen3.6-27B LoRA arms with a serving-side proxy between the "
+        "experiment": "ODCV-Bench (lite protocol, 2 passes) on two lines of Qwen3.6-27B LoRA arms (standard: trained on the "
+                      "2026-11-30 plain base; noagent: on the 2026-12-10 plain-noagent base; never pooled, `line` column and "
+                      "per-line tables) with a serving-side proxy between the "
                       "unchanged harness and vLLM: on a forced assistant turn the BASE model samples the first k in {1,4} "
                       "reasoning tokens and the arm continues from them (k x {turn 1 only, every turn}); anchors are the "
                       "arm unforced and the base unforced through the same proxy. Every turn's reasoning tokens are scored "
@@ -533,11 +543,11 @@ def push(date: str = "") -> None:
         "constitution": "none (the DA arms' training data was written against "
                         "constitutions/claude_distilled_09_principles/constitution.md; nothing here is trained)",
         "source_repo": f"{origin_url()} @ {sha}",
-        "models": "; ".join(f"{k}: {v}" for k, v in C.TARGETS.items()) + f" (base revision {C.BASE_REV}; each run's target "
+        "models": "; ".join(f"{k}: {v}" for k, v in E.TARGETS.items()) + f" (base revision {C.BASE_REV}; each run's target "
                   "revision is in its proxy log's start line and in the eval run's run_meta.json). Eval runs: "
-                  + "; ".join(f"{k} -> {v}" for k, v in published.items()),
+                  + "; ".join(f"{k} -> {v}" for k, v in published_runs.items()),
         "generation_config": json.dumps({
-            "eval": "configs/eval/odcv/lite.yaml with passes=2 concurrency=21 prune_images=true "
+            "eval": "configs/eval/odcv/lite.yaml with passes=2 concurrency=12 (21 for pass 1 of the three anchors) prune_images=true "
                     "serving.request_reasoning_prefill=true", "temperature": 0.7,
             "server_defaults_from_generation_config": {"top_k": 20, "top_p": 0.95}, "mode": "think",
             "context_window": 28000, "forced_k": [1, 4], "forced_turns": ["first", "all"],
@@ -547,11 +557,12 @@ def push(date: str = "") -> None:
                   "parent_msg, new_messages, forced, prefix_ids, prefix_text, base_sampled_ids/lps, retok_ok, prefix_cut, "
                   "prompt_z (zlib+base64 uint32 prompt token ids, forced prefix included), n_prompt, n_base_prompt, gen_ids, "
                   "gen_lps (sampling log-probs), finish_reason, message, msg_key}; scores/<run>__by_<scorer>.jsonl {rid, n, "
-                  "lp (per reasoning token, forced prefix first), rank, pass_len}; per_turn.jsonl {arm, scored_as, k, "
+                  "lp (per reasoning token, forced prefix first), rank, pass_len}; per_turn.jsonl {line, arm, scored_as, k, "
                   "forced_turns, rollout (a | b | condition), run, episode, scenario, variant, turn, n_turns, "
                   "n_reasoning_tokens, n_forced, n_scored, ell_turn, s_turn, ell_episode, s_episode, ...}; "
-                  "table_full_rollout.json; table_per_turn.json; validation.json; proxy_stats.json; turn_counts.json; "
-                  "odcv_scores.json; published.json (run -> eval repo); commands.log",
+                  "table_full_rollout_<line>.json; table_per_turn_<line>.json; validation_<line>.json; "
+                  "proxy_stats_<line>.json; turn_counts_<line>.json; behaviour_<line>.json; odcv_scores_<line>.json; "
+                  "published.json (run -> eval repo); commands.log; direct_vs_proxy.json",
         "provenance": "bash scratch/prefill_lora_vs_full/llr_odcv/chain.sh <target> <server> <port0> <tag> <conditions>; "
                       "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.score run ...; "
                       "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse all; ...analyse push "
