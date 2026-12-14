@@ -122,6 +122,19 @@ VARIANTS = {
 }
 
 
+def run_of(arm_key: str, kind: str) -> str | None:
+    """The run of an arm on an eval or on one of its variants (None when that arm was not run on the variant)."""
+    return VARIANTS[kind]["runs"].get(arm_key) if kind in VARIANTS else BY_KEY[arm_key]["runs"][kind]
+
+
+def cells(variants: bool = True) -> list[tuple[str, str]]:
+    """(arm key, eval or variant) for every DA arm's run: 16 arms x 3 evals, plus the edited-prompt runs."""
+    out = [(a["key"], k) for a in ARMS for k in EVALS]
+    if variants:
+        out += [(a["key"], v) for v, spec in VARIANTS.items() for a in ARMS if a["key"] in spec["runs"]]
+    return out
+
+
 def base_kind(kind: str) -> str:
     return VARIANTS[kind]["kind"] if kind in VARIANTS else kind
 

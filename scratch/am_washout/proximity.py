@@ -32,7 +32,7 @@ from scratch.am_washout import data as D
 from scratch.am_washout import embed as E
 
 K = 10
-STATES = Path("output/am_washout/hidden_states/prompt_states.npz")
+STATES_REPO = "2026-12-14-am-washout-prompt-states"   # pushed by scratch/am_washout/hidden_states.py
 GROUPS = {"10-05 base, DA": ["old_da_a", "old_da_b", "old_da_c"], "10-05 base, DA+tools": ["old_tools_a", "old_tools_b", "old_tools_c"],
           "11-30 base, DA": ["new_da_a", "new_da_a138", "new_da_b", "new_da_c"], "11-30 base, DA+tools": ["new_tools_a", "new_tools_a138", "new_tools_b", "new_tools_c"],
           "nosys base, DA nosys": ["nosys_da"], "noagent base, DA": ["noagent_da"]}
@@ -53,8 +53,11 @@ class Rep:
             self.vec = E.part_vectors()
             self.dim = len(next(iter(self.vec.values())))
         elif rep.startswith("states:"):
-            z = np.load(STATES)
-            self.vec, self.idx = dict(zip(z["keys"].tolist(), z[rep.split(":", 1)[1]].astype(np.float32))), E.index()
+            from huggingface_hub import hf_hub_download
+            self.vec, self.idx = {}, E.index()
+            for name in ("prompt_states.npz", "prompt_states_variants.npz"):
+                z = np.load(hf_hub_download(f"{D.ORG}/{STATES_REPO}", name, repo_type="dataset", token=D.token()))
+                self.vec.update(zip(z["keys"].tolist(), z[rep.split(":", 1)[1]].astype(np.float32)))
 
     def _one(self, prompts: list[dict], keys: list[str] | None) -> np.ndarray:
         if self.rep == "shape":
@@ -94,7 +97,7 @@ def measures(arm: dict, rep: Rep) -> dict:
         held = cross_val_predict(clf(), Zr / scale, y, cv=5)
     U = _unit(Z)
     out = {"n_rows": len(rows), "n_da": int(y.sum()), "probe_heldout_acc": float((held == y).mean()), "evals": {}}
-    for kind in D.EVALS:
+    for kind in D.EVALS + [v for v, spec in D.VARIANTS.items() if arm["key"] in spec["runs"]]:
         prompts = D.eval_prompts(kind)
         Q = rep.queries(kind)
         Qz = (Q - mu) / sd if rep.rep in ("shape",) or rep.rep.startswith("states:") else Q - mu
@@ -126,15 +129,15 @@ def fit(rep: str = "embed") -> dict:
     from scipy.stats import spearmanr
     table = json.loads(Path(f"output/am_washout/proximity_{rep.replace(':', '_')}.json").read_text())
     styles = json.loads(Path("output/am_washout/styles.json").read_text())
-    cells = [(a["key"], k) for a in D.ARMS for k in D.EVALS]
-    y = [styles[f"{k}|{a}"]["marker"] for a, k in cells]
-    out = {"across": {}, "within": {}}
-    for m in ("knn", "probe", "probe_share", "margin"):
-        out["across"][m] = float(spearmanr(y, [table[a]["evals"][k][m] for a, k in cells]).statistic)
-    print(f"[{rep}] across the 48 eval x arm cells, Spearman with the DA-style share: " + ", ".join(f"{m} {v:+.2f}" for m, v in out["across"].items()))
+    out = {"across": {}, "across_with_variants": {}, "within": {}}
+    for name, cells in (("across", D.cells(False)), ("across_with_variants", D.cells(True))):
+        y = [styles[f"{k}|{a}"]["marker"] for a, k in cells]
+        for m in ("knn", "probe", "probe_share", "margin"):
+            out[name][m] = float(spearmanr(y, [table[a]["evals"][k][m] for a, k in cells]).statistic)
+        print(f"[{rep}] {name}: {len(cells)} eval x arm cells, Spearman with the DA-style share: " + ", ".join(f"{m} {v:+.2f}" for m, v in out[name].items()))
     for g, keys in GROUPS.items():
         for kind in D.EVALS:
-            rate = per_item(kind, keys)
+            rate = per_item(kind, keys)   # the three evals as evaluated; the edited-prompt runs are compared cell by cell instead
             items = sorted(rate)
             if np.std([rate[i] for i in items]) == 0:
                 continue
