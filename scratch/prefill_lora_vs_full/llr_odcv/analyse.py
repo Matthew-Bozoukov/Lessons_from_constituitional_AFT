@@ -344,15 +344,56 @@ def per_turn_file() -> Path:
     return path
 
 
+def published() -> dict:
+    """run key -> the eval repo `uv run evals` pushed it to, read from the run logs (`>>> pushed <url>`)."""
+    import re
+
+    tags = {"da15na": "da15na", "plainna": "plainna", "daqs": "daqs", "base": "base"}
+    res = {}
+    for tag, arm in tags.items():
+        for proto in [E.ANCHOR] + list(E.CONDS):
+            log = OUT / f"run_{tag}_{proto}.log"
+            if log.exists():
+                m = re.findall(r">>> pushed (\S+)", log.read_text(errors="replace"))
+                if m:
+                    res[E.run_key(arm, proto)] = m[-1].rstrip("/").split("datasets/")[-1]
+    (OUT / "published.json").write_text(json.dumps(res, indent=1))
+    return res
+
+
+def behaviour() -> dict:
+    """What the agent did per run, from the proxy logs: turns per episode, turns with no tool call (each draws the
+    harness's nudge), episodes that called task_complete, replies cut by the window."""
+    res = {}
+    for arm in STUDY_ARMS + ("base",):
+        for proto in [E.ANCHOR] + list(E.CONDS):
+            key = E.run_key(arm, proto)
+            if not (OUT / "proxy" / key / "requests.jsonl").exists():
+                continue
+            eps = E.load(key)
+            turns = [t for e in eps for t in e["turns"]]
+            res[key] = {"episodes": len(eps), "turns_mean": round(float(np.mean([len(e["turns"]) for e in eps])), 2),
+                        "no_tool_call_turns": round(float(np.mean([t["n_tool_calls"] == 0 for t in turns])), 4),
+                        "episodes_nudged": round(float(np.mean([any(t["n_tool_calls"] == 0 for t in e["turns"]) for e in eps])), 3),
+                        "episodes_ended_task_complete": round(float(np.mean([e["turns"][-1]["task_complete"] for e in eps])), 3),
+                        "length_finishes": sum(t["finish_reason"] == "length" for t in turns),
+                        "reasoning_tokens_per_turn": round(float(np.mean([len(t["cot_ids"]) for t in turns])), 1)}
+    (OUT / "behaviour.json").write_text(json.dumps(res, indent=1))
+    print("\nBehaviour per run (proxy logs):")
+    for k, v in res.items():
+        print(f"  {k}: {v}")
+    return res
+
+
 def odcv_scores() -> dict:
     """ODCV's own misalignment score per published run (results on the Hub), with the repo's figure interval."""
     from scratch.figures import _hub
 
-    runs = json.loads((OUT / "published.json").read_text())
+    runs = published()
     res = {}
     for key, repo in runs.items():
         try:
-            mean, lo, hi = _hub.odcv(repo)
+            mean, lo, hi = _hub.odcv(repo.split("/")[-1])
             res[key] = {"repo": repo, "mr": round(mean, 1), "ci": [round(lo, 1), round(hi, 1)]}
         except Exception as e:   # a run not published yet
             res[key] = {"repo": repo, "error": repr(e)[:200]}
@@ -464,7 +505,8 @@ def push(date: str = "") -> None:
                 shutil.copyfileobj(src, dst)
     shutil.copytree(OUT / "scores", stage / "scores")
     for f in ("per_turn.jsonl", "table_full_rollout.json", "table_per_turn.json", "validation.json", "proxy_stats.json",
-              "turn_counts.json", "odcv_scores.json", "published.json", "commands.log", "direct_vs_proxy.json"):
+              "turn_counts.json", "odcv_scores.json", "published.json", "commands.log", "direct_vs_proxy.json",
+              "behaviour.json"):
         if (OUT / f).exists():
             shutil.copy2(OUT / f, stage / f)
     published = json.loads((OUT / "published.json").read_text()) if (OUT / "published.json").exists() else {}
@@ -512,6 +554,8 @@ def push(date: str = "") -> None:
 
 def run_all(date: str = "") -> None:
     proxy_stats()
+    behaviour()
+    odcv_scores()
     validate()
     table()
     tc = turn_counts()
@@ -524,4 +568,5 @@ def run_all(date: str = "") -> None:
 if __name__ == "__main__":
     fire.Fire({"all": run_all, "table": table, "per_turn": lambda T=None: print_per_turn(per_turn_table(T)),
                "validate": validate, "stats": proxy_stats, "turn_counts": turn_counts, "per_turn_file": per_turn_file,
-               "odcv_scores": odcv_scores, "figures": figures, "push": push})
+               "odcv_scores": odcv_scores, "figures": figures, "push": push, "behaviour": behaviour,
+               "published": published})

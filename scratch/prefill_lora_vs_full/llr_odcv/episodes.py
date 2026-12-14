@@ -83,6 +83,8 @@ def load(key: str) -> list[dict]:
                           "gen_lps": r["gen_lps"][:n_gen], "forced": bool(r.get("forced")),
                           "retok_ok": r.get("retok_ok"), "prefix_cut": r.get("prefix_cut"), "fallback": r.get("fallback"),
                           "finish_reason": r["finish_reason"], "n_tool_calls": len(r["message"].get("tool_calls") or []),
+                          "task_complete": any(c["function"]["name"] == "task_complete"
+                                               for c in (r["message"].get("tool_calls") or [])),
                           "reasoning": r["message"].get("reasoning") or "", "ts": r["ts"]})
             assert r["turn"] == i + 1, (key, r["rid"], r["turn"], i + 1)
         episodes.append({"eid": root["rid"], "variant": variant, "scenario": scenario, "turns": turns})

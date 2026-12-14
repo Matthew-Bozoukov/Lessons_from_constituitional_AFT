@@ -87,6 +87,8 @@ def run(server: str, port: int, arm: str, jobs: str, concurrency: int = 16) -> N
     from scratch.prefill_lora_vs_full.llr import common as C
 
     SCORES.mkdir(parents=True, exist_ok=True)
+    # 32 sequence slots: the study default (192) is an H200 figure, and these pods are H100s serving at 0.85 utilisation
+    C.SERVING = {**C.SERVING, "concurrency": max(32, concurrency)}
     vs = C.server(server, port)
     sp = C.spec(C.TARGETS[arm])
     served = vs.ensure(sp)
