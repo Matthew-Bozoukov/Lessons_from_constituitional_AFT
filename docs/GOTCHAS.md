@@ -2450,3 +2450,26 @@ answers "Connection refused" although the API shows the mapping and the pod is R
 before the boot log was read. Fix in `src/infra/runpod.py`: `ssh-keygen -A` before `sshd -D` (committed on
 jamie/prefill-on-main-2 and jamie/da-qwen-style, 2026-12-08; needs review). Diagnose by `grep sshd boot.log`, not by
 retrying the connection.
+
+## `push_files` refuses a bare repo name although its docstring asks for one (2026-12-14)
+
+`src/infra/huggingface.py::push_files` says `repo_id` is "the repo NAME per the naming rule; the org comes from `hf_org()`", but it
+calls `gate_push` BEFORE `hf_repo_id`, and the gate wants `org/name`: `push_files([...], artifact_name("x"), fields)` raises
+`NamingError: ... is not an HF repo id (org/name)`. `push_run_dir` qualifies first and takes either spelling (it was fixed for this
+on 2026-09-06). On 2026-12-14 a pod job computed its result and then died at the push for this reason; the files were on the pod's
+disk and were pushed by hand. Until `push_files` is changed, pass `hf_repo_id(artifact_name(...))`.
+
+## An SSH session on a pod does not have the boot process's HF settings (2026-12-14)
+
+`runpod up --push_env` puts `HF_TOKEN`, `HF_ORG` and `HF_HOME` (`/workspace/.cache/huggingface`, where the weights were pre-pulled)
+in the environment of the pod's boot process; there is no `.env` file on the pod. A command typed over SSH sees none of them: a Hub
+read fails with `KeyError: 'HF_TOKEN'`, and a model load would download the weights again under `~/.cache`. A `--run` command inherits
+them; a second command started by hand needs them exported first, read from the boot process without printing them:
+`while IFS= read -r -d "" kv; do case "$kv" in HF_*|UV_CACHE_DIR=*) export "$kv";; esac; done < /proc/1/environ`.
+Related: `pgrep -f <the --run command>` also matches PID 1, whose command line contains the boot script (2026-12-08 entry on `pkill`).
+
+## Two 27B forward-pass jobs do not fit one H200 when one keeps every layer's states (2026-12-14)
+
+`scratch/am_washout/hidden_states.py` calls the base model with `output_hidden_states=True` at 12,000 padded tokens a batch; torch's
+allocator then holds 136 GiB of the 140, so a second process on the same card dies with CUDA OOM while loading. Run such jobs one
+after the other. A `--run` job that exits non-zero leaves the pod up (no self-delete), which is what allowed the second job here.

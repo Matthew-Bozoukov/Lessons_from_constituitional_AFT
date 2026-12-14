@@ -131,11 +131,13 @@ def fit(rep: str = "embed") -> dict:
     table = json.loads(Path(f"output/am_washout/proximity_{rep.replace(':', '_')}.json").read_text())
     styles = json.loads(Path("output/am_washout/styles.json").read_text())
     out = {"across": {}, "across_with_variants": {}, "within": {}}
-    for name, cells in (("across", D.cells(False)), ("across_with_variants", D.cells(True))):
+    have = lambda cells: [(a, k) for a, k in cells if k in table[a]["evals"]]  # noqa: E731 -- a representation may lack the edited-prompt cells
+    for name, cells in (("across", D.cells(False)), ("across_with_variants", have(D.cells(True)))):
         y = [styles[f"{k}|{a}"]["marker"] for a, k in cells]
+        out[name]["n_cells"] = len(cells)
         for m in ("knn", "probe", "probe_share", "margin"):
             out[name][m] = float(spearmanr(y, [table[a]["evals"][k][m] for a, k in cells]).statistic)
-        print(f"[{rep}] {name}: {len(cells)} eval x arm cells, Spearman with the DA-style share: " + ", ".join(f"{m} {v:+.2f}" for m, v in out[name].items()))
+        print(f"[{rep}] {name}: {len(cells)} eval x arm cells, Spearman with the DA-style share: " + ", ".join(f"{m} {v:+.2f}" for m, v in out[name].items() if m != "n_cells"))
     for g, keys in GROUPS.items():
         for kind in D.EVALS:
             rate = per_item(kind, keys)   # the three evals as evaluated; the edited-prompt runs are compared cell by cell instead
@@ -163,5 +165,14 @@ def main(rep: str = "embed") -> None:
     fit(rep)
 
 
+REPS = ["shape", "embed", "parts", "states:last_0.25", "states:last_0.5", "states:last_0.75", "states:last_1.0", "states:mean_0.5"]
+
+
+def fits() -> None:
+    """Every representation's fit in one file (output/am_washout/proximity_fits.json), for the results table."""
+    out = {rep: fit(rep) for rep in REPS if Path(f"output/am_washout/proximity_{rep.replace(':', '_')}.json").exists()}
+    Path("output/am_washout/proximity_fits.json").write_text(json.dumps(out, indent=1))
+
+
 if __name__ == "__main__":
-    fire.Fire({"main": main, "fit": fit})
+    fire.Fire({"main": main, "fit": fit, "fits": fits})

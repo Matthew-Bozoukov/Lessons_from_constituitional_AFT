@@ -91,6 +91,8 @@ def summarise(records: list[dict]) -> dict:
     out = {}
     for v in VARIANTS:
         rows = [r for r in records if r["variant"] == v and r["style"] != "none"]
+        if not rows:
+            continue
         by: dict[str, list[float]] = {}
         for r in rows:
             by.setdefault(r["item"], []).append(100.0 * r["marker"])

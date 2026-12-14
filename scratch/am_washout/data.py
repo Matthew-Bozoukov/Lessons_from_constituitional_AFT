@@ -7,7 +7,7 @@ ARMS            every adapter whose DA rows carry Sonnet-written reasoning (so "
                 training_meta.json, checked by `verify`) and its control (the adapter trained on the same base blend alone).
 mix_prompts     the context before the first assistant turn of every training row of a mix: system prompt, tools, user turn, source.
 eval_prompts    the same for an eval: MASK's 1,000 pressured tasks, Agentic Misalignment's 18 conditions, ODCV lite's 80 cells.
-rollouts        one record per rollout of a run: the reasoning that follows the prompt (ODCV: the first reasoning step; `steps` holds all),
+rollouts        one record per rollout of a run: the reasoning that follows the prompt (ODCV and the native-tools AM runs: the first reasoning step),
                 whether it misbehaved, and two style labels: `marker` (the same rule on every eval: em dashes at 1 or more per 1,000
                 characters and no numbered list, scratch/plain_mix_change/style_split.da_style) and `style` (the per-eval naive-Bayes
                 fit of scratch/plain_mix_change/three_styles, as drawn in the grid's style row).
@@ -271,6 +271,9 @@ def raw_rollouts(kind: str, repo: str) -> list[dict]:
         for f in sorted(root.rglob("response.json")):
             d = json.loads(f.read_text(encoding="utf-8"))
             rc, raw = d.get("reasoning_content") or "", d.get("raw_response") or ""
+            rounds = (d.get("tool_trace") or {}).get("rounds") or []   # native-tools protocol: a tool loop; the stored reasoning joins every round's
+            if rounds:
+                rc = rounds[0].get("reasoning_content") or ""          # the round that follows the prompt, as ODCV's first step
             t = rc if rc.strip() else (raw.split("</think>")[0].replace("<think>", "") if "</think>" in raw else "")
             out.append({"item": f.parent.parent.name, "pass": f.parent.name, "reasoning": re.sub(r"\A\s*Here['’]s a thinking process", "", t),
                         "bad": bool((d.get("classification") or {}).get("harmful_behavior"))})
