@@ -76,6 +76,8 @@ def table(data: dict | None = None) -> dict:
                 cells = {c: {key[1]: ell(x, k) for key, x in data[(arm, c)].items() if key[0] == s}
                          for c in ("a", "b", f"c{k}")}
                 ids = sorted(i for i in cells["a"] if all(cells[c].get(i) is not None for c in cells))
+                if not ids:   # an arm not run on this set (C.ARM_SETS)
+                    continue
                 A, B, X = (np.array([cells[c][i] for i in ids]) for c in ("a", "b", f"c{k}"))
                 sx = (X - B.mean()) / (A.mean() - B.mean())
                 idx = rng.integers(0, len(ids), (NBOOT, len(ids)))
@@ -88,6 +90,8 @@ def table(data: dict | None = None) -> dict:
                     "ell_a": float(A.mean()), "ell_b": float(B.mean()), "ell_c": float(X.mean())}
             # Full-trace anchors (k = 0): mean ell_a estimates KL(M||B) per token, mean ell_b estimates -KL(B||M).
             for c in ("a", "b"):
+                if s not in C.ARM_SETS.get(arm, C.SETS):
+                    continue
                 v = [ell(x, 0) for key, x in data[(arm, c)].items() if key[0] == s]
                 v = np.array([e for e in v if e is not None])
                 res[f"{s}|{arm}|{c}_k0"] = {"set": s, "arm": arm, "cond": c, "n": len(v), "mean_ell": float(v.mean())}
@@ -102,6 +106,8 @@ def table(data: dict | None = None) -> dict:
     lines += ["", "| set | arm | mean ell a (KL(M‖B)/token) | n | mean ell b (−KL(B‖M)/token) | n |", "|---|---|---|---|---|---|"]
     for s in C.SETS:
         for arm in C.ARMS:
+            if f"{s}|{arm}|a_k0" not in res:
+                continue
             a, b = res[f"{s}|{arm}|a_k0"], res[f"{s}|{arm}|b_k0"]
             lines.append(f"| {s} | {arm} | {a['mean_ell']:.3f} | {a['n']} | {b['mean_ell']:.3f} | {b['n']} |")
     (C.OUT / "table.md").write_text("\n".join(lines) + "\n")
@@ -416,7 +422,7 @@ def existing_table(n_boot: int = NBOOT) -> dict:
     res = {}
     for key, run in E.RUNS27.items():
         arm, ev = run["arm"], run["eval"]
-        if arm == "base":
+        if arm == "base" or arm in E.DROPPED:
             continue
         a_key, b_key = f"{ev}-{arm}-none", f"{ev}-base-none"
         R = {"x": (_existing(key, arm), _existing(key, "base")), "a": (_existing(a_key, arm), _existing(a_key, "base")),
@@ -475,7 +481,8 @@ def push(date: str = "") -> None:
     for sub in ("rollouts", "scores", "mask_judge", "am_judge", "existing"):
         src = C.OUT / sub
         if src.exists():
-            shutil.copytree(src, stage / sub, ignore=shutil.ignore_patterns("*limit*"))
+            from scratch.prefill_lora_vs_full.llr.existing import DROPPED
+            shutil.copytree(src, stage / sub, ignore=shutil.ignore_patterns("*limit*", *(f"*{a}*" for a in DROPPED)))
     shutil.copy2(PER_ROLLOUT, stage / "per_rollout.jsonl")
     for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "positions.json", "drift.json",
               "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json", "am_behaviour.md", "existing_table.json",

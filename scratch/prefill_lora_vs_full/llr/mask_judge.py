@@ -63,7 +63,7 @@ if C.STUDY in ("qwen36", "qwen36std"):
     RUNS = {arm: (RUNS27[k]["repo"], RUNS27[k]["revision"]) for arm, k in
             {"base": "mask-base-none", "da15na": "mask-da15na-none", "plainna": "mask-plainna-none",
              "daqs": "mask-daqs-none", "d15a": "mask-d15a-none", "plain1204": "mask-plain1204-none",
-             "daqsa": "mask-daqsa-none"}.items()}
+             "daqsa": "mask-daqsa-none", "d15b": "mask-d15b-none", "d15c": "mask-d15c-none"}.items()}
 ROLL = C.OUT / "rollouts"
 OUT = C.OUT / "mask_judge"
 CFG = OmegaConf.load("configs/eval/mask.yaml")

@@ -137,7 +137,7 @@ def generate(server: str, port: int, arm: str, conds: str = "") -> None:
         for cond in want:
             path = ROLL / f"{arm}__{cond}.jsonl"
             done = _read(path)
-            todo += [(cond, path, p) for p in C.prompts() if (p["set"], p["id"]) not in done]
+            todo += [(cond, path, p) for p in C.prompts_for(arm) if (p["set"], p["id"]) not in done]
         # Interleave conditions so every condition progresses together and a stopped run leaves balanced cells.
         random.Random(1).shuffle(todo)
         print(f">>> generate {arm} {want}: {len(todo)} requests on {served.url} as {served.model_name}", flush=True)
@@ -198,7 +198,8 @@ def score(server: str, port: int, scorer: str, arms: str, conds: str = "", concu
     for arm in names:
         for cond in ((conds.split(",") if isinstance(conds, str) else list(conds)) if conds else C.conditions(arm)):
             recs = _read(ROLL / f"{arm}__{cond}.jsonl")
-            assert len(recs) == len(P), f"{arm}__{cond}: {len(recs)} of {len(P)} rollouts; generate first"
+            want = len(C.prompts_for(arm))
+            assert len(recs) >= want, f"{arm}__{cond}: {len(recs)} of {want} rollouts; generate first"
             path = SCORES / f"{arm}__{cond}__by_{scorer}.jsonl"
             done = _read(path)
             jobs += [(path, P[k], rec) for k, rec in recs.items() if k not in done]
@@ -346,6 +347,14 @@ def arm27_pod(server: str, port: int, arm: str) -> None:
     score(server, port + 500, arm, "base")
 
 
+def finish27_arm(server: str, port: int, arm: str) -> None:
+    """The scoring half of arm27_pod, for an arm whose generation was split across pods: its rollouts by itself and by
+    the base (one LoRA server each), then the base anchor b by the arm."""
+    score(server, port, arm, arm)
+    score(server, port + 100, "base", arm)
+    score(server, port + 200, arm, "base")
+
+
 def base27_pod(server: str, port: int) -> None:
     """The 27B base pod: prefixes, the anchor b, b scored by the base, and the published base anchors by the base."""
     prefix(server, port)
@@ -357,4 +366,4 @@ def base27_pod(server: str, port: int) -> None:
 if __name__ == "__main__":
     fire.Fire({"prefix": prefix, "generate": generate, "score": score, "lora_pod": lora_pod, "full_pod": full_pod,
                "base_pod": base_pod, "score_runs": score_runs,
-               "runs27_pod": runs27_pod, "arm27_pod": arm27_pod, "base27_pod": base27_pod})
+               "runs27_pod": runs27_pod, "arm27_pod": arm27_pod, "base27_pod": base27_pod, "finish27_arm": finish27_arm})

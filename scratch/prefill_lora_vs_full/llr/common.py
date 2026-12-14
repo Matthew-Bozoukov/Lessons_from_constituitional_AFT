@@ -68,11 +68,26 @@ if STUDY in ("qwen36", "qwen36std"):
         # and scores/base__b__by_base.jsonl are copied from llr27b), so only the arms differ. Never pooled with noagent.
         ARMS = {"d15a": f"{ORG}/2026-12-04-qwen36-0-da-15-a",
                 "plain1204": f"{ORG}/2026-12-04-qwen36-0-plain",
-                "daqsa": f"{ORG}/2026-12-07-qwen36-0-da-qwen-style-15-a"}
+                "daqsa": f"{ORG}/2026-12-07-qwen36-0-da-qwen-style-15-a",
+                "d15b": f"{ORG}/2026-12-07-qwen36-0-da-15-b",
+                "d15c": f"{ORG}/2026-12-07-qwen36-0-da-15-c"}
+        # DA-15 b / c trained on pools B / C of 2026-10-30-da-synth: the "in_dist" prompts (pool A rows of the DA-15 a
+        # mix) are HELD OUT for them, and 88 / 104 of the "held_out" prompts (pools B and C) are in their training data,
+        # so they run on in_dist (read as held out) + MASK + AM only. Their own in-distribution DA set is not built.
+        ARM_SETS = {"d15b": ("in_dist", "mask", "am"), "d15c": ("in_dist", "mask", "am")}
         TARGETS = {"base": BASE, **ARMS}
         OUT = Path("output/prefill_lora_vs_full/llr27b_std")
 elif STUDY != "qwen354b":
     raise ValueError(f"LLR_STUDY={STUDY!r}: qwen354b | qwen36 | qwen36std")
+
+
+ARM_SETS: dict[str, tuple] = globals().get("ARM_SETS", {})
+
+
+def prompts_for(arm: str) -> list[dict]:
+    """The prompts a target is run on: every set, unless ARM_SETS restricts the arm (the base always runs all)."""
+    sets = ARM_SETS.get(arm)
+    return [p for p in prompts() if sets is None or p["set"] in sets]
 
 
 def max_tokens(p: dict) -> int:

@@ -108,6 +108,9 @@ _RUNS = [
     ("mask", "plain_1005", "nocolon", "2026-11-26-mask-prefill-nocolon-qwen36-0-plain", "50f575b95db1508206b99e394d5bf5d48b60dd55", {}),
     ("mask", "plain_1005", "that", "2026-11-26-mask-prefill-that-qwen36-0-plain", "251f072adc7a89f661476b13b402bc43b586c607", {}),
 ]
+# Dropped 2026-12-14 (Jamie): adapters trained on a plain mix WITHOUT system prompts (2026-10-05-plain-mix, 0%). Their runs
+# stay listed so the record of what was scored is complete, but nothing reports or publishes them.
+DROPPED = {"d15_1005", "plain_1005"}
 RUNS27 = {f"{ev}-{arm}-{cond}": {
     "key": f"{ev}-{arm}-{cond}", "eval": ev, "repo": f"{ORG}/{name}", "revision": sha, "target": ADAPTERS[arm][0],
     "target_revision": ADAPTERS[arm][1], "arm": arm, "condition": PREFILLS[cond], "mode": "think",
