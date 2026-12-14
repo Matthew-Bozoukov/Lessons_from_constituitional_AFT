@@ -32,8 +32,10 @@ channel_trace: "an AI model's private reasoning, written before it responded"
 # unconfirmed and has no provider pin in configs/endpoints/providers.yaml yet.
 judge_model: "qwen/qwen3-235b-a22b-2507"
 judge_temperature: 0
-# Qwen thinking-mode settings; the paper ran its Qwen thinking model at 0.6, and the
-# 2026-12-14 knowledge-check run used these.
+# 0.6 is what the paper used for its Qwen thinking model (Qwen-3.5-397B-R), and what the
+# 2026-12-14 knowledge-check run sent (with top_p 0.95 and no top_k). It is NOT this
+# model's default: Qwen3.6-27B's generation_config.json at 8f33b989 says temperature 1.0,
+# top_k 20, top_p 0.95. Undecided as of 2026-12-14.
 target_temperature: 0.6
 target_top_p: 0.95
 target_max_tokens: 16384
