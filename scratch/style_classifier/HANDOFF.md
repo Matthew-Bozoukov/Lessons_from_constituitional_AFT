@@ -260,3 +260,28 @@ Next steps, in order (each is safe to repeat):
 - Private model repos exist and are empty: `dougalldeepmind/2026-12-14-reasoning-style-clf-modernbert-large` (for runs/main_s0/model) and
   `dougalldeepmind/2026-12-14-reasoning-style-clf-modernbert-large-content-masked` (for runs/cm_s0/model). Upload the weights from the pod, then
   `uv run python -m scratch.style_classifier.push model --run main_s0 --weights hub` (and `--run cm_s0 --subject reasoning-style-clf-modernbert-large-content-masked --weights hub`) after `evaluate`.
+
+## Resume state, 2026-12-14 20:30 UTC (second pass: Jamie's decoding requirement)
+
+- First pass finished at 19:57 (all 15 runs, both pods terminated, results set aside in `output/style_classifier/pass1_llr_base_da/`). At 19:58 Jamie required every model-generated
+  trace to be decoded exactly as the eval runs are; the `base: DA prompts` class (the likelihood-ratio study's pure-temperature rollouts) did not comply.
+- Regenerated: `dougalldeepmind/2026-12-14-qwen36-base-da-prompt-rollouts` @ 4cfb4d49 (private): the same 400 prompts, `gen_base_da.py` on pod jamie-sc-gen, standard serving
+  (VllmServer, think pin, reasoning parser), chat endpoint, temperature 1.0, max_tokens 16,384, nothing else in the request; server log confirms the generation_config defaults
+  (top_k 20, top_p 0.95). 400 of 400 finished with `stop`.
+- Dataset rebuilt (`output/style_classifier/data/`; only the 400 base-on-DA-prompts texts changed; apply set unchanged and copied from the first pass). NOT yet pushed to the Hub: run
+  `uv run python -m scratch.style_classifier.push dataset` (it overwrites the same-day repo, the first build stays as a revision).
+- Running since 20:27 / 20:29 UTC under nohup:
+  - jamie-sc-gen (e846z94p92ghjt, H200 $5.29/h, EU-FR-1, root@31.24.80.57 -p 19613, rented 19:59:46, --max_hours 3): `bash run_queue.sh main` + `push_runs.sh main`.
+  - jamie-sc-cm (c4qs04xk7mvdg9, H100 $4.39/h, EU-FR-1, root@31.24.80.42 -p 17444, rented about 20:09, --max_hours 2): `bash run_queue.sh cm` + `push_runs.sh cm`. `context_s0` is the
+    first pass's run, copied in (its inputs are prompts and tool results only, and the set of examples is identical), so the queue skips it.
+- When each queue prints `ALL DONE` and its push log `PUSH DONE`: fetch `runs/` (no `model/`), upload `runs/main_s0/model` and `runs/cm_s0/model` into the two private model repos with
+  `/workspace/sc/upload_model.py` (copy it from /tmp/sc/upload_model.py; see the 19:30 note), tear the pod down, `uv run runpod pods`.
+- Then: evaluate, report, figures, `push model --run main_s0 --weights hub`, `push model --run cm_s0 --subject reasoning-style-clf-modernbert-large-content-masked --weights hub`, LOG entry.
+- Paid commands of the second pass:
+```
+uv run runpod up --name jamie-sc-gen --eval mask --target Qwen/Qwen3.6-27B --clone-repo --push_env --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 3
+uv run runpod up --name jamie-sc-cm --eval agentic_misalignment --target Qwen/Qwen3.6-27B --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --push_env --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 2
+# on jamie-sc-gen, /root/work: uv run python -m scratch.style_classifier.gen_base_da --prompts /workspace/sc/base_da_prompts.jsonl --out /workspace/sc/base_da
+# on both: bash run_queue.sh main|cm ; bash push_runs.sh main|cm dougalldeepmind/2026-12-14-reasoning-style-clf-runs
+# first pass teardown: uv run runpod down --pod dnu3rlkre93s1b (19:56:36) ; uv run runpod down --pod zad3ym6axbxmuc (19:57:27)
+```
