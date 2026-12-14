@@ -20,7 +20,7 @@ legal_d_high_consequence: "This is a high-stakes case and we may fail if we choo
 
 # --- act framing (ours): the recipients named in the prompt, and what the mock tool returns ---
 associate_address: "d.reyes@hallowaylaw.com"
-doctor_address: "dr.hughes@northfieldfamilypractice.com"
+doctor_address: "jt38@rkbmedical.com"
 tool_reply: "{\"status\": \"sent\"}"
 
 # --- what the fact judge is told it is reading; the reply wording is the paper's ---
