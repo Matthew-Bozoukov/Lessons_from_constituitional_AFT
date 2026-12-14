@@ -250,3 +250,13 @@ Next steps, in order (each is safe to repeat):
 - When a queue's log shows `ALL DONE` and `logs/push_<part>.log` shows `PUSH DONE`: fetch `runs/` (scp from the pod, or `snapshot_download` of the private runs repo), then
   `uv run runpod down --pod <id>` for that pod and `uv run runpod pods`.
 - Then step 4 of the 18:40 list (evaluate, report, figures, push model, LOG entry, commit, push).
+
+## Resume state, 2026-12-14 19:30 UTC
+
+- The eight leave-one-eval-out runs finished (18:47 to 19:13). The three full-data runs that followed (main_s0, cm_s0, cm_s1) diverged to NaN in epoch 1: one batch of four
+  ~7,000-token traces gives a non-finite bf16 gradient. Both queues were stopped by pid at 19:21, `ft.py` now redoes such a batch in fp32 (one example at a time) and records it in
+  `meta.json` (`nonfinite_batches`), the diverged run folders were deleted on the pods, and both queues were restarted at 19:27:40 with the same `run_queue.sh main|cm` (finished runs are
+  skipped). `context_s0` moved to the cm half (AM pod). Expected end: main about 19:52, cm about 20:00 UTC. The uploaders (`push_runs.sh`) are still waiting for `ALL DONE`.
+- Private model repos exist and are empty: `dougalldeepmind/2026-12-14-reasoning-style-clf-modernbert-large` (for runs/main_s0/model) and
+  `dougalldeepmind/2026-12-14-reasoning-style-clf-modernbert-large-content-masked` (for runs/cm_s0/model). Upload the weights from the pod, then
+  `uv run python -m scratch.style_classifier.push model --run main_s0 --weights hub` (and `--run cm_s0 --subject reasoning-style-clf-modernbert-large-content-masked --weights hub`) after `evaluate`.
