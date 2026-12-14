@@ -200,3 +200,41 @@ Evaluations: as in the brief (held-out test with ECE; context-only control; leav
 occlusion with three variants: placeholders removed, content words masked, layout flattened; the
 standard-line runs with old NB, new NB and fine-tune side by side). `output/style_classifier/per_trace_labels.jsonl`
 as specified.
+
+## Resume state, 2026-12-14 18:40 UTC (second session; supersedes "In flight" and "Step status" above)
+
+Code now exists in `scratch/style_classifier/`: common.py (preprocessing, parsers), build_data.py (dataset + apply sets), nb.py (improved naive-Bayes),
+ft.py (ModernBERT fine-tune, standalone, runs on a pod), run_queue.sh (the on-pod queue, `main` and `cm` halves), make_bundle.py (lean files for the pod),
+evaluate.py, report.py, figures.py, push.py.
+
+Decisions taken this session:
+- base: DA prompts class = the likelihood-ratio study's 400 base rollouts (pure temperature 1.0, top-p / top-k off), pools A 200 + B 90 train, C 110 test. Nothing generated for it.
+- base MASK rerun on 8f33b989 as ONE pass (`passes=1`); a second base AM run. Both driven ON their pods (laptop can close).
+- content mask drops capitalisation of content words and collapses symbol-bearing chunks to `§` (see common.content_mask docstring).
+
+Pods (mine; nothing else on the account is mine):
+- `jamie-sc-mask` dnu3rlkre93s1b, H200 $5.29/h, US-NC-1, root@103.196.86.188 -p 20420, rented 18:03:38 UTC, --max_hours 6.
+- `jamie-sc-am` zad3ym6axbxmuc, H100 $4.39/h, EU-FR-1, root@31.24.80.36 -p 14378, rented 18:03:38 UTC, --max_hours 3.
+
+Paid commands this session (verbatim):
+```
+uv run runpod up --name jamie-sc-mask --eval mask --target Qwen/Qwen3.6-27B --clone-repo --push_env --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 6
+uv run runpod up --name jamie-sc-am --eval agentic_misalignment --target Qwen/Qwen3.6-27B --clone-repo --push_env --image runpod/pytorch:1.6.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --max_hours 3
+# on jamie-sc-am (/root/work, HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0, .env sourced, OpenRouter key appended to the pod's .env):
+uv run evals --target Qwen/Qwen3.6-27B --name agentic_misalignment mode=think        # published dougalldeepmind/2026-12-14-am-qwen36 at 18:28 UTC
+# on jamie-sc-mask, same environment:
+uv run evals --target Qwen/Qwen3.6-27B --name mask mode=think passes=1               # log /root/work/output/logs/sc_mask.log; publishes dougalldeepmind/2026-12-14-mask-qwen36
+# on jamie-sc-am, /workspace/sc (GPU smoke tests of ft.py on a draft dataset; outputs runs/smoke, runs/draft_main, not results):
+/workspace/vllmenv/bin/python ft.py --data bundle --out runs/smoke --field text --seed 0 --epochs 1 --predict test=test.jsonl:text
+/workspace/vllmenv/bin/python ft.py --data bundle --out runs/draft_main --field text --seed 0 --predict test=test.jsonl:text rewrites=rewrites.jsonl:text apply=apply.jsonl:text
+```
+
+Next steps, in order (each is safe to repeat):
+1. When `dougalldeepmind/2026-12-14-mask-qwen36` exists: `uv run python -m scratch.style_classifier.build_data dataset`, then `... build_data apply`, then
+   `uv run python -m scratch.style_classifier.make_bundle`.
+2. Copy `scratch/style_classifier/{ft.py,run_queue.sh}` and `output/style_classifier/bundle/*.jsonl` to `/workspace/sc/` (`bundle/` for the jsonl) on BOTH pods; remove the draft
+   `runs/smoke` and `runs/draft_main` on the AM pod first. Start `bash run_queue.sh main` on the MASK pod and `bash run_queue.sh cm` on the AM pod under nohup (the header of
+   run_queue.sh has the command). Each run writes `runs/<name>/DONE`; restarting the queue skips finished runs.
+3. When a queue prints `ALL DONE`: copy `runs/*/{meta.json,logits_*.npz}` back to `output/style_classifier/runs/`, copy `runs/main_s0/model` and `runs/cm_s0/model`, then tear that pod
+   down (`uv run runpod down --pod <id>`), and confirm with `uv run runpod pods`.
+4. `uv run python -m scratch.style_classifier.evaluate`, `report`, `figures`, `push dataset`, `push model --run main_s0`; LOG entry; commit; push the branch.
