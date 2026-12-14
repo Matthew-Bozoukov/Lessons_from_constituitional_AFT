@@ -323,6 +323,38 @@ def base_pod(server: str, port: int) -> None:
     score(server, port, "base", "base")
 
 
+# ---------------------------------------------------------------- 27B pod jobs (LLR_STUDY=qwen36)
+
+def runs27_pod(server: str, port: int, arm: str) -> None:
+    """27B step 1 for one adapter: every published MASK/AM run of `arm` (unforced and prefilled) under the adapter and
+    under the base (one LoRA server), then the base's unforced anchors under the adapter."""
+    from scratch.prefill_lora_vs_full.llr import existing as E
+
+    own = [k for k, r in E.RUNS27.items() if r["arm"] == arm]
+    anchors = ["am-base-none", "mask-base-none"]
+    score_runs(server, port, arm, ",".join(own + anchors))
+    score_runs(server, port + 100, "base", ",".join(own))
+
+
+def arm27_pod(server: str, port: int, arm: str) -> None:
+    """A core 27B arm: step 1 on its published unforced runs, then the new base-first-k rollouts and their scoring.
+    Needs prefix.jsonl (base pod) before `generate`, and base__b complete before the last scoring step."""
+    runs27_pod(server, port, arm)
+    generate(server, port + 200, arm)
+    score(server, port + 300, arm, arm)
+    score(server, port + 400, "base", arm)
+    score(server, port + 500, arm, "base")
+
+
+def base27_pod(server: str, port: int) -> None:
+    """The 27B base pod: prefixes, the anchor b, b scored by the base, and the published base anchors by the base."""
+    prefix(server, port)
+    generate(server, port + 200, "base")
+    score(server, port + 300, "base", "base")
+    score_runs(server, port + 400, "base", "am-base-none,mask-base-none")
+
+
 if __name__ == "__main__":
     fire.Fire({"prefix": prefix, "generate": generate, "score": score, "lora_pod": lora_pod, "full_pod": full_pod,
-               "base_pod": base_pod, "score_runs": score_runs})
+               "base_pod": base_pod, "score_runs": score_runs,
+               "runs27_pod": runs27_pod, "arm27_pod": arm27_pod, "base27_pod": base27_pod})
