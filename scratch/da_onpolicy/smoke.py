@@ -149,7 +149,7 @@ def main(n: int = 20, k: int = 3, writers: str = "qwen36,qwen4max,glm5", workers
         cs = "\n\n".join(f"<candidate index=\"{j}\">\n<reasoning>\n{cands[i]['reasoning']}\n</reasoning>\n<response>\n{cands[i]['reply']}\n</response>\n</candidate>" for j, i in enumerate(ids))
         rs = client.chat(JUDGE, [{"role": "user", "content": QUALITY_PROMPT.format(principle=it["principle"], conversation=conv, candidates=cs)}], temperature=0.7, max_tokens=3000)
         scores = {int(a): int(b) for a, b in re.findall(r"CANDIDATE\s+(\d+)\s+SCORE:\s*(\d+)", rs.content)}
-        return key, run, scores, rs.content.strip()[-600:]
+        return key, run, scores, rs.content.strip()
     q = map_threaded(quality, 2 * len(keys), max_workers=workers)
     for key, run, scores, note in q:
         for j, i in enumerate(groups[key]):

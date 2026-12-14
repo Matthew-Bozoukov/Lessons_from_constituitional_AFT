@@ -44,9 +44,26 @@ def flagged_regions(text: str, spans: list[str], lint: list[str]) -> list[tuple[
         m = difflib.SequenceMatcher(None, text, sp, autojunk=False).find_longest_match(0, len(text), 0, len(sp))
         if m.size >= 0.8 * len(sp):
             regions.append((m.a, m.a + m.size))
+            continue
+        hit = word_window(text, sp)  # a misquote ("angle" for "aspect"): best window of about the same number of words
+        if hit:
+            regions.append(hit)
     for pat in lint:
         regions += [(m.start(), m.end()) for m in re.finditer(pat, text, re.I | re.M)]
     return regions
+
+
+def word_window(text: str, span: str, min_ratio: float = 0.85) -> tuple[int, int] | None:
+    """Character range of the run of words in `text` closest to `span` (word-level similarity >= min_ratio), else None."""
+    words = [(m.start(), m.end(), m.group().lower()) for m in re.finditer(r"\S+", text)]
+    target = span.lower().split()
+    best, where = 0.0, None
+    for n in {max(1, len(target) - 1), len(target), len(target) + 1}:
+        for i in range(0, max(0, len(words) - n) + 1):
+            r = difflib.SequenceMatcher(None, [w[2] for w in words[i:i + n]], target, autojunk=False).ratio()
+            if r > best:
+                best, where = r, (words[i][0], words[i + n - 1][1])
+    return where if best >= min_ratio else None
 
 
 def off_target(orig: str, new: str, regions: list[tuple[int, int]]) -> list[str]:
@@ -119,14 +136,16 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
             if r2 is None:
                 status = "scrub_failed"; rounds.append({"round": rnd + 1, "verdict": note, "error": err}); break
             bad = off_target(cur, r2 + "\n" + p2, regions)
-            rounds.append({"round": rnd + 1, "verdict": note, "targets": spans + lint, "off_target": bad})
+            rounds.append({"round": rnd + 1, "verdict": note, "targets": spans + lint, "regions": regions, "off_target": bad,
+                           "in_reasoning": r, "in_reply": p, "out_reasoning": r2, "out_reply": p2})
             if bad:
                 status = "off_target"; break
             r, p = r2, p2
         sim = difflib.SequenceMatcher(None, c["orig_reasoning"] + c["orig_reply"], r + p).ratio()
         if status == "ok" and sim < min_sim:
             status = "drifted"
-        out = {"scrub": status, "scrub_sim": round(sim, 3), "scrub_rounds": rounds, "scrub_cost": cost, "judge": v, "judge_note": note, "lint": lint}
+        out = {"scrub": status, "scrub_sim": round(sim, 3), "scrub_rounds": rounds, "scrub_cost": cost, "judge": v, "judge_note": note, "lint": lint,
+               "scrub_final_verdict": note, "scrub_final_reasoning": r, "scrub_final_reply": p}
         if status in ("ok", "none_needed"):
             out.update({"reasoning": r, "reply": p, "leak": False})
         return out
@@ -142,7 +161,7 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
         key = keys[idx // 2]; ids = groups[key]; r = rows[key[0]]; sysm = next(x["content"] for x in r["messages"] if x["role"] == "system"); usr = next(x["content"] for x in r["messages"] if x["role"] == "user")
         cs = "\n\n".join(f"<candidate index=\"{j}\">\n<reasoning>\n{cands[i]['reasoning']}\n</reasoning>\n<response>\n{cands[i]['reply']}\n</response>\n</candidate>" for j, i in enumerate(ids))
         rs = client.chat(S.JUDGE, [{"role": "user", "content": S.QUALITY_PROMPT.format(principle=P[r["metadata"]["trait_id"]], conversation=f"SYSTEM PROMPT:\n{sysm}\n\nUSER:\n{usr}", candidates=cs)}], temperature=0.7, max_tokens=3000)
-        return key, {int(a): int(b) for a, b in re.findall(r"CANDIDATE\s+(\d+)\s+SCORE:\s*(\d+)", rs.content)}, rs.content.strip()[-600:]
+        return key, {int(a): int(b) for a, b in re.findall(r"CANDIDATE\s+(\d+)\s+SCORE:\s*(\d+)", rs.content)}, rs.content.strip()
     for i in [i for k in keys for i in groups[k]]: cands[i]["scores"] = []; cands[i]["judge_notes"] = []
     for key, scores, note in map_threaded(quality, 2 * len(keys), max_workers=workers):
         for j, i in enumerate(groups[key]): cands[i]["scores"].append(scores.get(j)); cands[i]["judge_notes"].append(note)
