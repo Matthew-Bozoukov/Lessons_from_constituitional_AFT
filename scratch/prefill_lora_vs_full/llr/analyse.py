@@ -206,7 +206,7 @@ def validate() -> dict:
                             "worst_rollout_mean_abs": max(float(np.abs(d).mean()) if len(d) else 0.0 for d in ds)}
     (C.OUT / "validation.json").write_text(json.dumps(out, indent=1))
     cols = ("rollouts", "tokens_compared", "mean_signed", "mean_abs", "p99_abs", "max_abs", "worst_rollout_mean_abs")
-    lines = ["| rollouts | rows | " + " | ".join(cols) + " | tokens with rank > 20 | cut at max_tokens | never closes think |",
+    lines = ["| rollouts | rows | " + " | ".join(cols) + " | tokens with rank > 20 (all CoT positions, forced prefix included) | cut at max_tokens | never closes think |",
              "|---|---|" + "---|" * (len(cols) + 3)]
 
     def fmt(v):
@@ -934,7 +934,7 @@ def push(date: str = "") -> None:
               "drift.json", "da_mode.json", "da_mode.md", "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json",
               "am_behaviour.md", "existing_table.json", "existing_table.md", "regex_vs_s.json", "regex_vs_s.md",
               "resume_ledger.md", "resume_counts.json", "inventory.md", "summary.md", "regex_vs_s_new.json", "regex_vs_s_new.md",
-              "acceptance.json", "acceptance.md", "ledger.md", "changes_vs_pure_sampling.md"):
+              "acceptance.json", "acceptance.md", "ledger.md", "changes_vs_pure_sampling.md", "decode_check.jsonl"):
         if (C.OUT / f).exists():
             shutil.copy2(C.OUT / f, stage / f)
     if C.STUDY == "qwen36eval":
