@@ -96,6 +96,8 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
     blocks = {sid: block.replace("{principle}", P[r["metadata"]["trait_id"]]).strip() for sid, r in rows.items()}
     for c in cands:  # keep the originals
         c.setdefault("orig_reasoning", c["reasoning"]); c.setdefault("orig_reply", c["reply"]); c.setdefault("orig_leak", c["leak"])
+        c.setdefault("gate1_judge", c.get("judge")); c.setdefault("gate1_judge_note", c.get("judge_note")); c.setdefault("gate1_lint", c.get("lint"))
+        c.setdefault("gate1_scores", c.get("scores")); c.setdefault("gate1_judge_notes", c.get("judge_notes"))
     todo = [i for i, c in enumerate(cands) if c["orig_leak"] and c["judge"] != "incomplete"]
     print(f">>> scrubbing {len(todo)} leaked candidates of {len(cands)}", flush=True)
 

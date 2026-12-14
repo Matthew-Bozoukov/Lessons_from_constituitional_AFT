@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On-policy DA pipeline</title>
+<meta name="claude:search" content="A step-through viewer for a text-generation data pipeline: each candidate answer is shown at every stage, from generation and a leak check through rounds of targeted edits to a final check and a quality score. Flagged spans, lint hits, deletions, insertions and rejected edits are colour-coded, and hovering a span shows the reviewer's comment. Like a code-review diff viewer for model transcripts.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e6ecef);--mute:light-dark(#5a646d,#9aa8b2);--rule:light-dark(#d9e0e4,#2a3a44);--pan:light-dark(#eef3f5,#17262e);--red:#e3120b;--flag:light-dark(#fde2e1,#5a1a18);--flagb:light-dark(#d9302a,#ff7b72);--lint:light-dark(#ffe9c7,#4f3a12);--lintb:light-dark(#c77700,#f2b155);--del:light-dark(#fbd5d5,#4b1c1c);--ins:light-dark(#d3f2dc,#173f26);--off:light-dark(#7b3fb5,#c69bf0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:16px max(3vw,16px) 12px;border-bottom:1px solid var(--rule)}
+h1{font:600 clamp(26px,3.4vw,38px)/1.05 "Source Serif 4",Georgia,serif;margin:0 0 6px}
+.sub{color:var(--mute);font-size:14px;margin:0}
+.sum{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:13px}
+.wrap{display:grid;grid-template-columns:minmax(220px,290px) minmax(0,1fr);min-height:calc(100% - 120px)}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}#list{max-height:240px;border-right:0;border-bottom:1px solid var(--rule)}}
+#list{border-right:1px solid var(--rule);overflow:auto;max-height:calc(100vh - 120px);padding:8px 0}
+.grp{font-size:12px;font-weight:600;color:var(--mute);padding:10px 14px 4px}
+.it{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;padding:7px 14px;min-height:40px;cursor:pointer}
+.it:hover{background:var(--pan)}.it.on{background:var(--ink);color:var(--bg)}
+.it span:first-child{flex:1}
+.chip{font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.st-ok,.st-none_needed,.st-clean{color:#1a7f37}.st-still_leaking,.st-leaked,.st-off_target,.st-unlocated,.st-scrub_failed,.st-drifted{color:var(--red)}
+.it.on .chip{color:var(--bg)}
+main{padding:14px max(2.5vw,16px) 40px;overflow:auto}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin-bottom:6px}
+.meta b{font-size:18px}
+details{margin:4px 0}summary{cursor:pointer;color:var(--mute);font-size:13px;min-height:28px}
+.box{background:var(--pan);padding:10px 12px;border-radius:6px;white-space:pre-wrap;font-size:14px;max-height:300px;overflow:auto}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 10px;align-items:center}
+button.s{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;min-height:40px;padding:6px 11px;cursor:pointer}
+button.s.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.v{font-weight:600;padding:2px 9px;border-radius:4px;font-size:13px}
+.v.yes,.v.unparsed{background:var(--flag);color:var(--flagb)}.v.no{background:var(--ins);color:#1a7f37}
+.note{white-space:pre-wrap;font-size:14px;border-left:3px solid var(--flagb);padding:4px 0 4px 10px;margin:8px 0}
+.lbl{font-size:12px;font-weight:600;color:var(--mute);margin:12px 0 4px}
+.txt{white-space:pre-wrap;font-size:14px;line-height:1.6;border:1px solid var(--rule);border-radius:6px;padding:10px 12px;max-height:62vh;overflow:auto}
+.txt span[data-tip]{cursor:help}
+.flag{background:var(--flag);border-bottom:2px solid var(--flagb)}
+.lint{background:var(--lint);border-bottom:2px dotted var(--lintb)}
+.del{background:var(--del);text-decoration:line-through}
+.ins{background:var(--ins)}
+.off{outline:2px solid var(--off);outline-offset:0;border-radius:2px}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:6px 0}
+.key span span{padding:0 5px}
+#tip{position:fixed;z-index:9;max-width:min(520px,90vw);background:var(--ink);color:var(--bg);font-size:13px;line-height:1.45;padding:8px 10px;border-radius:6px;white-space:pre-wrap;pointer-events:none;display:none}
+.q{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline}
+.big{font:600 34px/1 "Source Serif 4",Georgia,serif}
+</style>
+</head>
+<body>
+<header>
+<h1>On-policy DA pipeline, stage by stage</h1>
+<p class="sub" id="sub">Loading candidates…</p>
+<div class="sum" id="sum"></div>
+</header>
+<div class="wrap">
+<nav id="list" aria-label="Candidates"></nav>
+<main id="main"><p class="sub">Loading…</p></main>
+</div>
+<div id="tip" role="tooltip"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+let D=null,ci=0,si=0;
+try{const s=JSON.parse(localStorage.getItem("dapv")||"{}");ci=s.ci||0;si=s.si||0}catch(e){}
+const save=()=>{try{localStorage.setItem("dapv",JSON.stringify({ci,si}))}catch(e){}};
+const tip=$("tip");
+document.addEventListener("mousemove",e=>{const t=e.target.closest?.("[data-tip]");if(!t){tip.style.display="none";return}
+ tip.textContent=t.dataset.tip;tip.style.display="block";const w=tip.offsetWidth,h=tip.offsetHeight;
+ tip.style.left=Math.min(e.clientX+14,innerWidth-w-8)+"px";tip.style.top=(e.clientY+16+h>innerHeight?e.clientY-h-12:e.clientY+16)+"px"});
+document.addEventListener("click",e=>{const t=e.target.closest?.("[data-tip]");if(!t)tip.style.display="none"});
+
+function segs(list){const box=el("div","txt");if(!list.length){box.append(el("span","sub","(empty)"));return box}
+ for(const s of list){const sp=el("span",s.c||"",s.t);if(s.tip)sp.dataset.tip=s.tip;box.append(sp)}return box}
+function verdict(v){return el("span","v "+(v||"no"),v==="yes"?"LEAK: yes":v==="no"?"LEAK: no":"verdict: "+(v||"none"))}
+
+function drawList(){const L=$("list");L.textContent="";let last="";
+ D.items.forEach((it,i)=>{if(it.row!==last){L.append(el("div","grp",it.row+" · "+it.trait));last=it.row}
+  const b=el("button","it"+(i===ci?" on":""));b.append(el("span","",it.writer+" · k"+it.k));
+  if(it.min!=null)b.append(el("span","chip",String(it.min)));
+  b.append(el("span","chip st-"+it.status,it.status.replace("_"," ")));b.onclick=()=>{ci=i;si=0;draw()};L.append(b)})}
+
+function draw(){save();drawList();const it=D.items[ci],M=$("main");M.textContent="";
+ const meta=el("div","meta");meta.append(el("b","",it.row),el("span","",it.trait),el("span","",it.writer+" · candidate k"+it.k),el("span","sub","style of reasoning: "+(it.style||"?")));M.append(meta);
+ for(const[t,v]of[["System prompt (stored)",it.system],["User message (stored)",it.user],["Hidden block (prepended at generation, removed before storing; judges never see it)",it.block]]){const d=el("details");d.append(el("summary","",t),el("div","box",v));M.append(d)}
+ const st=el("div","steps");it.stages.forEach((s,i)=>{const b=el("button","s"+(i===si?" on":""),s.name);b.onclick=()=>{si=i;draw()};st.append(b)});
+ const pv=el("button","s","← Stage"),nx=el("button","s","Stage →");pv.onclick=()=>{if(si>0){si--;draw()}};nx.onclick=()=>{if(si<it.stages.length-1){si++;draw()}};st.append(pv,nx);M.append(st);
+ const key=el("div","key");for(const[c,l]of[["flag","span the leak judge quoted (hover for its verdict)"],["lint","lint regex hit"],["del","deleted by the scrub"],["ins","inserted by the scrub"],["del off","edit off target (rejected)"]]){const s=el("span");const k=el("span",c,"abc");s.append(k,document.createTextNode(" "+l));key.append(s)}M.append(key);
+ const s=it.stages[Math.min(si,it.stages.length-1)];
+ if(s.kind==="judge"){const h=el("div","meta");h.append(verdict(s.verdict));if(s.status)h.append(el("span","chip st-"+s.status,"outcome: "+s.status.replace("_"," ")));if(s.lint&&s.lint.length)h.append(el("span","sub","lint: "+s.lint.length+" hit"+(s.lint.length>1?"s":"")));M.append(h);
+  if(s.error)M.append(el("div","note","Scrub call failed: "+s.error));
+  if(s.note)M.append(el("div","note",s.note));
+  M.append(el("div","lbl","Reasoning"),segs(s.reasoning),el("div","lbl","Reply"),segs(s.reply))}
+ else if(s.kind==="edit"){const n=(s.off||[]).length;M.append(el("div","meta",n?n+" edit"+(n>1?"s":"")+" off target: round rejected":"Every edit touches a flagged span"));
+  M.append(el("div","lbl","Reasoning (changes)"),segs(s.reasoning),el("div","lbl","Reply (changes)"),segs(s.reply))}
+ else{const q=el("div","q");q.append(el("span","lbl","Lowest score kept"),el("span","big",s.min==null?"not scored":String(s.min)));
+  q.append(el("span","lbl","Scores per run"),el("span","",(s.scores||[]).map(x=>x==null?"unparsed":x).join(", ")||"none"));
+  if((s.gate1_scores||[]).length&&JSON.stringify(s.gate1_scores)!==JSON.stringify(s.scores))q.append(el("span","lbl","Before the scrub"),el("span","",s.gate1_scores.join(", ")));M.append(q);
+  (s.notes||[]).forEach((n,i)=>{M.append(el("div","lbl","Quality judge, run "+(i+1)+" (compares this writer's surviving candidates for the row)"),el("div","box",n))});
+  if(!(s.notes||[]).length)M.append(el("p","sub","Not scored: the candidate did not pass the leak gate."))}
+}
+document.addEventListener("keydown",e=>{if(!D||e.target.matches("input,select,textarea"))return;const it=D.items[ci];
+ if(e.key==="ArrowRight"&&si<it.stages.length-1){si++;draw()}if(e.key==="ArrowLeft"&&si>0){si--;draw()}
+ if(e.key==="ArrowDown"&&ci<D.items.length-1){ci++;si=0;draw();e.preventDefault()}if(e.key==="ArrowUp"&&ci>0){ci--;si=0;draw();e.preventDefault()}});
+fetch("data.json").then(r=>r.json()).then(j=>{D=j;if(ci>=D.items.length)ci=0;
+ $("sub").textContent=`Smoke of ${j.date}: ${new Set(j.items.map(x=>x.row)).size} rows, ${j.items.length} candidates. ↑/↓ candidate, ←/→ stage. Hover a highlighted span for the judge's comment.`;
+ const S=$("sum");for(const w of[...new Set(j.items.map(x=>x.writer))]){const xs=j.items.filter(x=>x.writer===w);const c={};xs.forEach(x=>c[x.status]=(c[x.status]||0)+1);
+  const kept=xs.filter(x=>!x.leak&&(x.min||0)>=7).length;S.append(el("span","",`${w}: `+Object.entries(c).map(([k,v])=>`${v} ${k.replace("_"," ")}`).join(", ")+` · ${kept} kept (score ≥ 7)`))}
+ draw()}).catch(e=>{$("sub").textContent="Could not load data.json: "+e.message});
+}
+</script>
+</body>
+</html>
