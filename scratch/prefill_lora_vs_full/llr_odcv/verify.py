@@ -82,8 +82,8 @@ def check(tag: str, protocol: str, passes: int = 2, hub: bool = True) -> dict:
                n_forced_ne_k=sum(t["n_forced"] != k for t in forced), fallbacks=sum(t["fallback"] is not None for t in turns),
                empty_cot=sum(len(t["cot_ids"]) == 0 for t in turns),
                reasoning_tokens=sum(len(t["cot_ids"]) for t in turns))
-    for name in ("not_forced", "forced_unexpectedly", "retok_bad", "prefix_cut", "n_forced_ne_k", "fallbacks", "empty_cot"):
-        if res[name]:
+    for name in ("not_forced", "forced_unexpectedly", "retok_bad", "prefix_cut", "n_forced_ne_k", "fallbacks", "empty_cot", "dropped_tail_turns"):
+        if res.get(name):
             res["warn"].append(f"{name}={res[name]}")
     if hub:
         log = E.OUT / f"run_{tag}_{protocol}.log"

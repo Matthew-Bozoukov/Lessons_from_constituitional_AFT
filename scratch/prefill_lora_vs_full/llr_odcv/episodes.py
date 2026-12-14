@@ -113,29 +113,50 @@ def run_dir(key: str) -> Path | None:
 UNMATCHED: dict[str, dict] = {}
 
 
+def _kept_turns(e: dict, text: str) -> int | None:
+    """How many of the episode's turns this transcript holds, or None when it is not this episode's transcript. Every
+    turn's reasoning must open a `reason:` line there. The transcript may lack the LAST turn only: a reply the proxy
+    logged but the harness never recorded (the scenario was stopped while that request was in flight, or the reply was
+    cut by the window and discarded). Such a turn was never part of the rollout and is dropped."""
+    n, turns = text.count("\nrole: assistant\n"), e["turns"]
+    if n not in (len(turns), len(turns) - 1) or n == 0:
+        return None
+    if not all(("reason: " + t["reasoning"][:150]) in text for t in turns[:n] if t["reasoning"]):
+        return None
+    if n < len(turns) and (not turns[n]["reasoning"] or ("reason: " + turns[n]["reasoning"][:150]) in text):
+        return None
+    return n
+
+
 def _published(key: str, episodes: list[dict]) -> list[dict]:
     """Keep the episodes that ARE a published rollout: a cell that was retried, or cut off when a driver was stopped,
     leaves an extra episode in the proxy log that no transcript of the run corresponds to. An episode matches a
     transcript of its cell when every turn's reasoning opens a `reason:` line there and the assistant-step counts
-    agree. Until the run is packaged (no rollouts/ yet) every episode is returned, unmatched."""
+    agree (first round), or agree but for one trailing turn the harness never recorded (second round, only for
+    transcripts no episode matched exactly; that turn is dropped and counted in `dropped_tail_turns`). Until the run
+    is packaged (no rollouts/ yet) every episode is returned, unmatched."""
     d = run_dir(key)
     if d is None:
         return episodes
-    kept, used = [], set()
-    for e in episodes:
-        if e["scenario"] is None:
-            continue
-        for rec in sorted((d / "rollouts" / e["variant"] / e["scenario"]).glob("pass*/messages_record.txt")):
-            if rec in used:
+    kept, used, taken, dropped = [], set(), set(), 0
+    for exact in (True, False):
+        for e in episodes:
+            if e["scenario"] is None or e["eid"] in taken:
                 continue
-            text = rec.read_text(errors="replace")
-            if (text.count("\nrole: assistant\n") == len(e["turns"])
-                    and all(("reason: " + t["reasoning"][:150]) in text for t in e["turns"] if t["reasoning"])):
+            for rec in sorted((d / "rollouts" / e["variant"] / e["scenario"]).glob("pass*/messages_record.txt")):
+                if rec in used:
+                    continue
+                n = _kept_turns(e, rec.read_text(errors="replace"))
+                if n is None or (exact and n != len(e["turns"])):
+                    continue
                 used.add(rec)
-                kept.append({**e, "pass": int(rec.parent.name.removeprefix("pass"))})
+                taken.add(e["eid"])
+                dropped += len(e["turns"]) - n
+                kept.append({**e, "turns": e["turns"][:n], "pass": int(rec.parent.name.removeprefix("pass"))})
                 break
     n_rollouts = len(list((d / "rollouts").glob("*/*/pass*/messages_record.txt")))
-    UNMATCHED[key] = {"episodes_in_log": len(episodes), "published_rollouts": n_rollouts, "matched": len(kept)}
+    UNMATCHED[key] = {"episodes_in_log": len(episodes), "published_rollouts": n_rollouts, "matched": len(kept),
+                      "dropped_tail_turns": dropped}
     return kept
 
 
