@@ -154,6 +154,61 @@ def fig_schematic() -> Path:
     fig.subplots_adjust(left=0.0, right=1.0, top=1.0, bottom=0.0)
     return save(fig, "schematic", "The three kinds of reasoning trace compared")
 
+D27 = Path("output/prefill_lora_vs_full/llr27b_std_evaldecoding")
+SETS27 = {"in_dist": "DA, in distribution", "held_out": "DA, held out", "mask": "MASK", "am": "Agentic Misalignment"}
+ARMS27 = {"d15a": ("DA-15 a", S.COLOUR["da"]), "plain1204": ("Control", S.COLOUR["control"])}
+
+
+def fig_27b() -> Path:
+    """Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same histograms, one row per arm, one column per prompt set.
+    Top scale: 0 = the base model's own mean, 1 = the trained model's own mean (the mixture's upper mode does not carry over to 27B)."""
+    ell: dict = {}
+    for line in open("output/prefill_lora_vs_full/llr/per_rollout_27b_standard_evaldecoding.jsonl"):
+        r = json.loads(line); key = (r["set"], r["arm"], r["condition"])
+        if r["condition"] in ("a", "b"):
+            v = (r.get("ell_by_k") or {}).get("4")
+        else:
+            v = r["ell"]
+        if v is not None:
+            ell.setdefault(key, []).append(v)
+    table = json.loads((D27 / "table.json").read_text()); modes = json.loads((D27 / "da_mode.json").read_text())
+    fig, axes = plt.subplots(2, 4, figsize=(9.67, 3.95))
+    for i, (arm, (alab, col)) in enumerate(ARMS27.items()):
+        data = np.concatenate([np.array(ell[(st, arm, c)]) for st in SETS27 for c in ("b", "a", "c4")])
+        lo, hi = np.percentile(data, [0.3, 99.7]); pad = 0.06 * (hi - lo); xlim = (lo - pad, hi + pad); edges = np.linspace(*xlim, 56)
+        for j, st in enumerate(SETS27):
+            ax = axes[i][j]
+            for cond, c_, alpha in (("b", BASE, 0.10), ("a", col, 0.22), ("c4", STARTED, 0.12)):
+                v = np.clip(np.array(ell[(st, arm, cond)]), *xlim)
+                ax.hist(v, bins=edges, density=True, histtype="stepfilled", facecolor=matplotlib.colors.to_rgba(c_, alpha), edgecolor=c_, linewidth=1.1)
+            xs = np.linspace(*xlim, 400)
+            for q in modes[f"{st}|{arm}|c4"]["components"]:
+                ax.plot(xs, gauss(xs, q), color=col if q["upper"] else S.MUTED, linestyle=(0, (4, 3)), linewidth=1.2)
+            ax.set_xlim(*xlim); ax.set_yticks([]); ax.set_ylim(0, ax.get_ylim()[1] * 1.85)
+            for sp in ("top", "right", "left"):
+                ax.spines[sp].set_visible(False)
+            c1, c4 = table[f"{st}|{arm}|c1"], table[f"{st}|{arm}|c4"]
+            n = {"base": c4["ell_b"], "top": c4["ell_a"], "k": {"1": {"started": c1["ell_c"]}, "4": {"started": c4["ell_c"]}}}
+            top = ax.secondary_xaxis("top"); top.set_xticks([n["base"], n["top"]]); top.set_xticklabels(["0", "1"], fontsize=8, color=S.INK)
+            top.tick_params(length=3, color=S.INK, pad=1); top.spines["top"].set_color(S.MUTED)
+            y = ax.get_ylim()[1]; span = xlim[1] - xlim[0]; ks = ["1", "4"]
+            groups = [ks] if abs(n["k"]["1"]["started"] - n["k"]["4"]["started"]) < 0.05 * span else [["1"], ["4"]]
+            for g in groups:
+                x = float(np.mean([n["k"][k]["started"] for k in g]))
+                ax.plot([x], [y * 0.965], marker="v", color=STARTED, markersize=5, clip_on=False, zorder=5)
+                ax.text(x, y * 0.90, "k=" + ",".join(g), ha="center", va="top", fontsize=7.3, color=STARTED)
+            ax.set_title(f"{alab}: {SETS27[st]}", loc="left", fontsize=8.3, pad=18)
+            ax.text(0.99, 0.74, f"position 0 to 1, k = 1 / 4:  {c1['mean_s']:.2f} / {c4['mean_s']:.2f}", transform=ax.transAxes, ha="right", va="top", fontsize=6.9, color=S.INK)
+            ax.tick_params(axis="x", labelsize=7.3)
+    P = lambda col, a, lab: matplotlib.patches.Patch(facecolor=matplotlib.colors.to_rgba(col, a), edgecolor=col, label=lab)
+    handles = [P(BASE, 0.25, "base model's own traces"), P(S.COLOUR["da"], 0.35, "trained model's own traces (DA-15 a purple, control grey)"),
+               P(STARTED, 0.25, "base model writes the first 4 tokens, trained model continues"),
+               matplotlib.lines.Line2D([0], [0], color=S.INK, linestyle=(0, (4, 3)), linewidth=1.2, label="Gaussian(s) fitted to the trained model's own traces")]
+    fig.supxlabel("log p(trained) − log p(base) per reasoning token", fontsize=8, y=0.165)
+    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=7.6, handlelength=1.6, columnspacing=2.5)
+    fig.subplots_adjust(left=0.012, right=0.988, top=0.865, bottom=0.265, wspace=0.08, hspace=0.80)
+    return save(fig, "27b", "Log-ratio of base-own, trained-own and base-started traces, Qwen3.6-27B DA-15 a and control")
+
 
 def save(fig, name: str, title: str) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
@@ -239,7 +294,13 @@ def deck(figs: dict[str, Path]) -> Path:
     # Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same measurement, from the rerun's table
     T27 = json.loads(Path("output/prefill_lora_vs_full/llr27b_std_evaldecoding/table.json").read_text())
     s = prs.slides.add_slide(blank)
-    title(s, "Qwen3.6-27B: the same measurement on DA-15 a and its control")
+    title(s, "Qwen3.6-27B: a base start moves DA-15 a part of the way back")
+    image(s, figs["27b"], 700000)
+    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = the trained model's own mean; triangles mark the mean after 1 and 4 base tokens. 2026-11-30 plain base, sampled with the evals' decoding. On MASK and for the control the base-started traces sit above 1.", False)]],
+         245625, 4420000, 8650000, 650000, 12)
+
+    s = prs.slides.add_slide(blank)
+    title(s, "Qwen3.6-27B in numbers: DA-15 a and its control")
     head = ["Prompt set", "Arm", "Base model's own", "Trained model's own", "Base writes 1 token", "Base writes 4 tokens", "Position 0 to 1, 1 token", "Position 0 to 1, 4 tokens"]
     sets27 = {"in_dist": "DA prompts, in distribution", "held_out": "DA prompts, held out", "mask": "MASK", "am": "Agentic Misalignment"}
     rows = []
@@ -272,7 +333,7 @@ def deck(figs: dict[str, Path]) -> Path:
 def main() -> None:
     S.apply(); plt.rcParams.update({"font.size": 9})
     figs = {"schematic": fig_schematic(), "single": fig_single(), "da": fig_grid(["lora_da", "full_da"], "da_arms", "DA"),
-            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own")}
+            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own"), "27b": fig_27b()}
     print(deck(figs))
 
 
