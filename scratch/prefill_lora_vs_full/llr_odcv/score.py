@@ -83,10 +83,48 @@ def plan(jobs: str) -> None:
               f"{sum(b - a for g in gs for _, a, b in g['members']):,} scored")
 
 
-def run(server: str, port: int, arm: str, jobs: str, concurrency: int = 16) -> None:
+def _job_list(jobs) -> list[str]:
+    return [j for j in (jobs.split(",") if isinstance(jobs, str) else list(jobs)) if j]
+
+
+def _left(job: str, arm: str) -> int:
+    """Turns of this job that are not scored yet (0 = the job is complete and is skipped)."""
+    r_arm, protocol, scorer = job.split(":")
+    key = E.run_key(r_arm, protocol)
+    path = SCORES / f"{key}__by_{arm if scorer == 'arm' else 'base'}.jsonl"
+    return sum(len(g["members"]) for g in groups(E.load(key), _done(path)))
+
+
+def run(server: str, port: int, arm: str, jobs: str, concurrency: int = 16, pause_file: str = "",
+        state: str = "", pod: str = "") -> None:
+    """`pause_file`: checked before EVERY job; when it exists the driver writes one line to `state` (arm, the job it
+    would have started, jobs finished, pod) and stops cleanly (the server is stopped, nothing is left half-written).
+    Jobs with nothing left to score are skipped, and no server is started when every job is complete."""
+    from pathlib import Path
+
     from scratch.prefill_lora_vs_full.llr import common as C
 
     SCORES.mkdir(parents=True, exist_ok=True)
+    todo = [j for j in _job_list(jobs) if _left(j, arm) > 0]
+    print(f">>> scoring on {arm}: {len(todo)} of {len(_job_list(jobs))} jobs have turns left", flush=True)
+    if not todo:
+        print(">>> SCORING COMPLETE (nothing to do)", flush=True)
+        return
+
+    def paused(next_job: str, finished: list[str]) -> bool:
+        if not (pause_file and Path(pause_file).exists()):
+            return False
+        line = (f"- {time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime())} PAUSED at boundary | arm {arm} | next: scoring job "
+                f"{next_job} | scoring jobs finished: {','.join(finished) or 'none'} | scoring jobs left: "
+                f"{','.join(todo[len(finished):])} | pod {pod} {server}")
+        if state:
+            with open(state, "a") as f:
+                f.write(line + "\n")
+        print(f">>> PAUSED {line}", flush=True)
+        return True
+
+    if paused(todo[0], []):
+        return
     # 32 sequence slots: the study default (192) is an H200 figure, and these pods are H100s serving at 0.85 utilisation
     C.SERVING = {**C.SERVING, "concurrency": max(32, concurrency)}
     vs = C.server(server, port)
@@ -95,7 +133,10 @@ def run(server: str, port: int, arm: str, jobs: str, concurrency: int = 16) -> N
     url = served.base_url            # read once (HANDOFF: every access runs SSH checks)
     names = {"arm": served.model_name, "base": "base"}
     try:
-        for job in (jobs.split(",") if isinstance(jobs, str) else list(jobs)):
+        finished: list[str] = []
+        for job in todo:
+            if paused(job, finished):
+                return
             r_arm, protocol, scorer = job.split(":")
             key = E.run_key(r_arm, protocol)
             scorer_name = arm if scorer == "arm" else "base"
@@ -116,6 +157,9 @@ def run(server: str, port: int, arm: str, jobs: str, concurrency: int = 16) -> N
             left = groups(E.load(key), _done(path))
             print(f">>> {key} by {scorer_name}: done, {sum(len(g['members']) for g in left)} turns unscored "
                   f"at {time.strftime('%H:%M:%S')}", flush=True)
+            finished.append(job)
+        left_all = {j: _left(j, arm) for j in _job_list(jobs)}
+        print(f">>> SCORING {'COMPLETE' if not any(left_all.values()) else 'INCOMPLETE ' + json.dumps(left_all)}", flush=True)
     finally:
         vs.stop()
 

@@ -21,7 +21,8 @@ TARGETS = {"plain": f"{ORG}/2026-12-04-qwen36-0-plain", "da15a": f"{ORG}/2026-12
            "daqsa": f"{ORG}/2026-12-07-qwen36-0-da-qwen-style-15-a",
            "plainna": f"{ORG}/2026-12-10-qwen36-0-plain-noagent", "da15na": f"{ORG}/2026-12-10-qwen36-0-da-15-noagent",
            "daqs": f"{ORG}/2026-12-11-qwen36-0-da-qwen-style-15-noagent", "base": "Qwen/Qwen3.6-27B"}
-LINES = {"standard": ("plain", "da15a", "daqsa"), "noagent": ("plainna", "da15na", "daqs")}
+# 2026-12-14: the DA-in-base-style arm (`daqsa`) was dropped from the standard line at Jamie's request (never run).
+LINES = {"standard": ("plain", "da15a"), "noagent": ("plainna", "da15na", "daqs")}
 # arm -> the model key run_eval names its runs and served adapters with
 ARMS = {"plain": "qwen36_0_plain", "da15a": "qwen36_0_da_15_a", "daqsa": "qwen36_0_da_qwen_style_15_a",
         "da15na": "qwen36_0_da_15_noagent", "plainna": "qwen36_0_plain_noagent",
