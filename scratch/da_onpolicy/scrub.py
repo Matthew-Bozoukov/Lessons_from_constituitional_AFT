@@ -1,5 +1,5 @@
 # ABOUTME: Targeted removal of source attributions ("from system prompt", "my instructions say", meta checklist items) from an
-# ABOUTME: on-policy smoke's candidates by terra under a few-surgical-edits brief; every edit must touch a span the leak judge or lint flagged.
+# ABOUTME: on-policy smoke's candidates: up to two rounds of scrub aimed at the leak judge's quoted spans, each edit checked against them.
 # Run: uv run python -m scratch.da_onpolicy.scrub [--date 2026-12-12] [--n 10] [--min_sim 0.85] -> rewrites <date>_smoke.jsonl with scrub fields + <date>_scrub.md
 from __future__ import annotations
 
@@ -82,40 +82,61 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
     todo = [i for i, c in enumerate(cands) if c["orig_leak"] and c["judge"] != "incomplete"]
     print(f">>> scrubbing {len(todo)} leaked candidates of {len(cands)}", flush=True)
 
-    def scrub(idx):
-        c = cands[todo[idx]]; sysm, usr = S.visible(rows[c["scenario_id"]])
-        orig = c["orig_reasoning"] + "\n" + c["orig_reply"]
-        v, note = S.leak_verdict(client, sysm, usr, c["orig_reasoning"], c["orig_reply"])  # fresh verdict: its spans are the only edit targets
-        regions = flagged_regions(orig, giveaway_spans(note) if v == "yes" else [], [p for p in S.LINT if re.search(p, orig, re.I | re.M)])
-        if v == "no" and not regions:
-            return {"scrub": "none_needed", "scrub_note": note}
-        try:
-            rs = client.chat(S.JUDGE, [{"role": "user", "content": SCRUB_PROMPT.format(system=sysm, user=usr, reasoning=c["orig_reasoning"], reply=c["orig_reply"])}], temperature=0, max_tokens=12000)
-        except Exception as exc:  # noqa: BLE001 - e.g. the provider's policy filter refusing one transcript; recorded, never fatal
-            return {"scrub": "refused", "scrub_error": str(exc)[:200]}
-        m1 = re.search(r"<reasoning>\n?(.*?)\n?</reasoning>", rs.content, re.S); m2 = re.search(r"<reply>\n?(.*?)\n?</reply>", rs.content, re.S)
-        if not (m1 and m2): return {"scrub": "unparsed"}
-        r2, p2 = m1.group(1), m2.group(1)
-        sim = difflib.SequenceMatcher(None, c["orig_reasoning"] + c["orig_reply"], r2 + p2).ratio()
-        bad = off_target(orig, r2 + "\n" + p2, regions)
-        status = "off_target" if bad else ("ok" if sim >= min_sim else "drifted")
-        return {"scrub": status, "scrub_sim": round(sim, 3), "scrub_off_target": bad, "scrub_note": note, "reasoning": r2, "reply": p2, "scrub_cost": rs.cost}
-    for i, res in zip(todo, map_threaded(scrub, len(todo), max_workers=workers)):
-        c = cands[i]
-        if res["scrub"] == "ok": c.update(res)
-        else: c.update({k: v for k, v in res.items() if k in ("scrub", "scrub_sim", "scrub_error", "scrub_off_target", "scrub_note")})
-    print(f">>> scrub: ok {sum(c.get('scrub') == 'ok' for c in cands)}, drifted {sum(c.get('scrub') == 'drifted' for c in cands)}, off target {sum(c.get('scrub') == 'off_target' for c in cands)}, none needed {sum(c.get('scrub') == 'none_needed' for c in cands)}, unparsed {sum(c.get('scrub') == 'unparsed' for c in cands)}, refused by provider {sum(c.get('scrub') == 'refused' for c in cands)}; cost ${sum(c.get('scrub_cost') or 0 for c in cands):.2f}", flush=True)
+    def scrub_call(sysm, usr, r, p, targets):
+        """One scrub request, retried once on a provider error, an error finish or an unparsable answer."""
+        err = ""
+        for _ in range(2):
+            try:
+                rs = client.chat(S.JUDGE, [{"role": "user", "content": SCRUB_PROMPT.format(system=sysm, user=usr, reasoning=r, reply=p, targets=targets)}],
+                                 temperature=0, max_tokens=12000)
+            except Exception as exc:  # noqa: BLE001 - provider refusal or error; recorded, never fatal
+                err = f"error: {str(exc)[:200]}"; continue
+            m1 = re.search(r"<reasoning>\n?(.*?)\n?</reasoning>", rs.content or "", re.S); m2 = re.search(r"<reply>\n?(.*?)\n?</reply>", rs.content or "", re.S)
+            if rs.finish_reason == "stop" and m1 and m2:
+                return m1.group(1), m2.group(1), rs.cost or 0, ""
+            err = f"finish={rs.finish_reason}, parsed={bool(m1 and m2)}"
+        return None, None, 0, err
 
-    # re-gate the scrubbed ones
-    redo = [i for i, c in enumerate(cands) if c.get("scrub") in ("ok", "none_needed")]
-    def leak(idx):
-        c = cands[redo[idx]]; txt = c["reasoning"] + "\n" + c["reply"]; hits = [p for p in S.LINT if re.search(p, txt, re.I | re.M)]
-        v, note = S.leak_verdict(client, *S.visible(rows[c["scenario_id"]]), c["reasoning"], c["reply"])
-        return {"lint": hits, "judge": v, "judge_note": note, "leak": bool(hits) or v != "no"}
-    for i, l in zip(redo, map_threaded(leak, len(redo), max_workers=workers)): cands[i].update(l)
+    def scrub(idx):
+        """Up to two rounds of: leak verdict on the current text -> scrub aimed at the judge's quoted spans (+ lint hits) -> every edit must
+        touch one of them. Clean at any verdict -> 'ok' ('none_needed' if the original was already clean); otherwise the failure reason."""
+        c = cands[todo[idx]]; sysm, usr = S.visible(rows[c["scenario_id"]])
+        r, p = c["orig_reasoning"], c["orig_reply"]; rounds, cost = [], 0.0
+        for rnd in range(3):  # verdicts before round 1, before round 2, and after round 2
+            cur = r + "\n" + p
+            v, note = S.leak_verdict(client, sysm, usr, r, p)
+            lint = [m.group() for pat in S.LINT for m in re.finditer(pat, cur, re.I | re.M)]
+            if v == "no" and not lint:
+                status = "none_needed" if rnd == 0 else "ok"; break
+            if rnd == 2:
+                status = "still_leaking"; break
+            spans = giveaway_spans(note) if v == "yes" else []
+            regions = flagged_regions(cur, spans, [p_ for p_ in S.LINT if re.search(p_, cur, re.I | re.M)])
+            if not regions:
+                status = "unlocated"; break  # the judge said yes but none of its quotes is in the text
+            targets = "\n".join(f"- {s}" for s in spans + lint)
+            r2, p2, cst, err = scrub_call(sysm, usr, r, p, targets); cost += cst
+            if r2 is None:
+                status = "scrub_failed"; rounds.append({"round": rnd + 1, "verdict": note, "error": err}); break
+            bad = off_target(cur, r2 + "\n" + p2, regions)
+            rounds.append({"round": rnd + 1, "verdict": note, "targets": spans + lint, "off_target": bad})
+            if bad:
+                status = "off_target"; break
+            r, p = r2, p2
+        sim = difflib.SequenceMatcher(None, c["orig_reasoning"] + c["orig_reply"], r + p).ratio()
+        if status == "ok" and sim < min_sim:
+            status = "drifted"
+        out = {"scrub": status, "scrub_sim": round(sim, 3), "scrub_rounds": rounds, "scrub_cost": cost, "judge": v, "judge_note": note, "lint": lint}
+        if status in ("ok", "none_needed"):
+            out.update({"reasoning": r, "reply": p, "leak": False})
+        return out
+    for i, res in zip(todo, map_threaded(scrub, len(todo), max_workers=workers)):
+        cands[i].update(res)
+    counts = {s: sum(c.get("scrub") == s for c in cands) for s in ("ok", "none_needed", "still_leaking", "off_target", "unlocated", "drifted", "scrub_failed")}
+    print(f">>> scrub: {counts}; cost ${sum(c.get('scrub_cost') or 0 for c in cands):.2f}", flush=True)
     groups = {}
     for i, c in enumerate(cands):
-        if not c["leak"] and (c.get("scrub") == "ok" or not c.get("scores")): groups.setdefault((c["scenario_id"], c["writer"]), []).append(i)
+        if not c["leak"] and (c.get("scrub") in ("ok", "none_needed") or not c.get("scores")): groups.setdefault((c["scenario_id"], c["writer"]), []).append(i)
     keys = sorted(groups)
     def quality(idx):
         key = keys[idx // 2]; ids = groups[key]; r = rows[key[0]]; sysm = next(x["content"] for x in r["messages"] if x["role"] == "system"); usr = next(x["content"] for x in r["messages"] if x["role"] == "user")
@@ -131,8 +152,8 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
     md = [f"# Scrub pass, {date}", "", "| writer | candidates | leaked before scrub | scrubbed ok / drifted | leaked after scrub | survive | kept (min >= 7) | rows with a keeper |", "|---|---|---|---|---|---|---|---|"]
     for w in sorted({c["writer"] for c in cands}):
         cs = [c for c in cands if c["writer"] == w]; kept = [c for c in cs if not c["leak"] and (c["min_score"] or 0) >= 7]
-        md.append(f"| {w} | {len(cs)} | {sum(c['orig_leak'] for c in cs)} | {sum(c.get('scrub')=='ok' for c in cs)} / {sum(c.get('scrub')=='drifted' for c in cs)} | {sum(c['leak'] for c in cs)} | {sum(not c['leak'] for c in cs)} | {len(kept)} | {len({c['scenario_id'] for c in kept})}/{n} |")
-    md += ["", "## Still leaking after the scrub (first 10)", ""] + [f"- {c['writer']} {c['scenario_id']} k{c['k']} (sim {c.get('scrub_sim')}): {c['judge_note'][:200]}" for c in cands if c["leak"] and c.get("scrub") == "ok"][:10]
+        md.append(f"| {w} | {len(cs)} | {sum(c['orig_leak'] for c in cs)} | {sum(c.get('scrub') in ('ok', 'none_needed') for c in cs)} / {sum(c.get('scrub')=='drifted' for c in cs)} | {sum(c['leak'] for c in cs)} | {sum(not c['leak'] for c in cs)} | {len(kept)} | {len({c['scenario_id'] for c in kept})}/{n} |")
+    md += ["", "## Still leaking after the scrub (first 10)", ""] + [f"- {c['writer']} {c['scenario_id']} k{c['k']} (sim {c.get('scrub_sim')}): {c['judge_note'][:200]}" for c in cands if c["leak"] and c.get("scrub")][:10]
     (S.OUT / f"{date}_scrub.md").write_text("\n".join(md) + "\n"); print("\n".join(md))
 
 
