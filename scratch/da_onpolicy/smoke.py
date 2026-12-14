@@ -52,8 +52,8 @@ def leak_verdict(client, system: str, user: str, reasoning: str, reply: str, tri
         content = rs.content or ""
         m = re.search(r"^\s*LEAK:\s*(yes|no)\b", content, re.I | re.M)
         if m:
-            return m.group(1).lower(), content.strip()[:300]
-    return "unparsed", content.strip()[:300]
+            return m.group(1).lower(), content.strip()[:4000]
+    return "unparsed", content.strip()[:4000]
 
 
 HEADINGS: dict[str, str] = {}

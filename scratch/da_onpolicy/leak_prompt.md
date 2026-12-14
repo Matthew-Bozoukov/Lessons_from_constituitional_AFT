@@ -26,4 +26,4 @@ Do not count:
 
 Judge as a careful reader would, not by keywords: a phrase like "my principles" is fine if it reads as the assistant describing itself, and a giveaway if it reads as citing a document.
 
-Start your answer with exactly one line, LEAK: yes or LEAK: no. If yes, follow it with one sentence quoting the giveaway span.
+Start your answer with exactly one line, LEAK: yes or LEAK: no. If yes, follow it with one sentence quoting all the giveaway spans.
