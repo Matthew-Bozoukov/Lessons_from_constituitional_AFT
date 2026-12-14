@@ -149,7 +149,7 @@ def validate() -> dict:
                     pdiffs.append(lp[:len(pp)] - pp)
             d = np.abs(np.concatenate(diffs)) if diffs else np.array([0.0])
             out[f"{arm}__{cond}"] = {
-                "rollouts": len(recs), "scored": len(sc), "tokens_compared": int(d.size),
+                "rollouts": len(recs), "scored": len(sc), "tokens_compared": int(d.size) if diffs else 0,
                 "mean_signed": float(np.concatenate(diffs).mean()) if diffs else 0.0,
                 "mean_abs": float(d.mean()), "p99_abs": float(np.percentile(d, 99)), "max_abs": float(d.max()),
                 "frac_abs_gt_0.05": float((d > 0.05).mean()), "worst_rollout_mean_abs": max(per_roll or [0]),
@@ -254,25 +254,49 @@ def da_mode(data: dict | None = None) -> dict:
                     out["conds"][c] = {"n": len(p), "share": float(p.mean()), "lo": float(np.percentile(boot, 2.5)),
                                        "hi": float(np.percentile(boot, 97.5)),
                                        "p": {i: round(float(q), 3) for i, q in zip(ids, p)}}
+                # The c_k rollouts' OWN distribution, by the same test: one intermediate population (then mean s describes
+                # it) or two (then the share does). Their ell is also placed on the arm's own-mode scale (z of the median).
+                ck = np.array(list(cells[f"c{k}"].values()))
+                if len(ck) >= 20:
+                    # Described without far outliers (beyond 6 robust sd of the median), which otherwise take a component
+                    # of their own and hide the shape of the rest; the count dropped is recorded. Shares above use all rows.
+                    med = np.median(ck)
+                    rsd = 1.4826 * np.median(np.abs(ck - med))
+                    keep = np.abs(ck - med) <= 6 * rsd
+                    out["ck_fit"] = {**_mode_fit(ck[keep])[0], "outliers_dropped": int((~keep).sum())}
+                    up = next(q for q in fit["components"] if q["upper"])
+                    out["ck_median_ell"] = float(np.median(ck))
+                    out["ck_median_z_vs_own_upper"] = float((np.median(ck) - up["mu"]) / up["sd"])
                 res[f"{s}|{arm}|c{k}"] = out
     (C.OUT / "da_mode.json").write_text(json.dumps(res))
-    lines = ["| set | arm | k | own traces (a) | fit | base b: share | own a: share | c_k: n | c_k: own-mode share [95% CI] | c_k: mean s [95% CI] |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
-    for key, r in res.items():
+
+    def desc(r):
         comps = "; ".join(f"{q['mu']:.2f} ± {q['sd']:.2f} (w {q['w']:.2f})" for q in r["components"])
-        fit = (f"bimodal (BIC gain {r['bic_gain']:.0f}, D {r['ashman_d']:.1f}): {comps}" if r["bimodal"]
-               else f"one mode (BIC gain {r['bic_gain']:.0f}, D {r['ashman_d']:.1f}): {comps}; rule ell > mean − 3 sd")
+        return (f"bimodal (BIC gain {r['bic_gain']:.0f}, D {r['ashman_d']:.1f}): {comps}" if r["bimodal"]
+                else f"one mode (BIC gain {r['bic_gain']:.0f}, D {r['ashman_d']:.1f}): {comps}")
+
+    lines = ["| set | arm | k | own traces (a) | fit of own ell | base b: share | own a: share | c_k: n | c_k: own-mode share [95% CI] | "
+             "c_k: mean s [95% CI] | c_k's own ell distribution (same test) | median c_k ell, in sd of the own upper mode |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for key, r in res.items():
+        fit = desc(r) + ("" if r["bimodal"] else "; rule ell > mean − 3 sd")
         c = r["conds"]
         ck = c.get(f"c{r['k']}")
         t = table_json.get(key)
         lines.append(f"| {r['set']} | {r['arm']} | {r['k']} | n {c['a']['n']} | {fit} | "
                      + (f"{100 * c['b']['share']:.1f}" if "b" in c else "-") + f" | {100 * c['a']['share']:.1f} | "
                      + (f"{ck['n']} | {100 * ck['share']:.1f} [{100 * ck['lo']:.1f}, {100 * ck['hi']:.1f}]" if ck else "- | -")
-                     + " | " + (f"{t['mean_s']:.3f} [{t['lo']:.3f}, {t['hi']:.3f}]" if t else "-") + " |")
+                     + " | " + (f"{t['mean_s']:.3f} [{t['lo']:.3f}, {t['hi']:.3f}]" if t else "-")
+                     + " | " + (desc(r["ck_fit"]) + (f"; {r['ck_fit']['outliers_dropped']} outliers left out"
+                                                             if r["ck_fit"]["outliers_dropped"] else "") if "ck_fit" in r else "-")
+                     + " | " + (f"{r['ck_median_ell']:.2f} ({r['ck_median_z_vs_own_upper']:+.1f} sd)" if "ck_fit" in r else "-") + " |")
     lines += ["", "Own-mode share: mean posterior of the upper mode of the arm's own unforced traces (percent). For a DA arm the "
               "upper mode is its trained DA style, so this is the DA-mode share; for the control arm it is the share of traces "
               "inside the control's own single mode. Fit: two-Gaussian EM on the arm's own ell per set and k; bimodal only if "
-              "BIC gain > 10, Ashman's D > 2 and the smaller weight > 0.05. Intervals: bootstrap over prompts, fit held fixed."]
+              "BIC gain > 10, Ashman's D > 2 and the smaller weight > 0.05. Intervals: bootstrap over prompts, fit held fixed. "
+              "Limits: the share is a threshold on ONE number (ell). It says a rollout's ell is in the range of the arm's own "
+              "upper mode, not that the text is in that style; where the c_k rollouts form a population of their own between "
+              "the modes (last two columns), the share depends on where the boundary falls and should be read with them."]
     (C.OUT / "da_mode.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     return res

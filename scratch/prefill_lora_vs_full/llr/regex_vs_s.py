@@ -92,5 +92,64 @@ def run(classifier_dir: str) -> dict:
     return None
 
 
+def new(classifier_dir: str) -> None:
+    """The same classifier on the NEW rollouts of this study (per_rollout: b, a, c_k on the MASK and AM prompts): each style's
+    share per (set, arm, condition), beside mean s and the own-mode share from the likelihood ratio, and how the two agree
+    rollout by rollout (the share of each regex style among rollouts the mixture puts in the arm's upper mode, p >= 0.5, and
+    in its lower mode). Writes regex_vs_s_new.{json,md}."""
+    sys.path.insert(0, classifier_dir)
+    from scratch.plain_mix_change import three_styles as TS
+
+    from scratch.prefill_lora_vs_full.llr.analyse import PER_ROLLOUT
+
+    rows = [json.loads(line) for line in open(PER_ROLLOUT)]
+    res = {}
+    lines = ["| set | arm | condition | n | regex style share %: " + " / ".join(STYLES) + " | mean s | own-mode share % (likelihood ratio) | "
+             "upper-mode rollouts, regex style %: " + " / ".join(STYLES) + " (n) | lower-mode rollouts, regex style % (n) |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for st, kind in (("mask", "mask"), ("am", "agentic")):
+        model, feats = TS.fitted(kind)
+        for arm in C.ARMS:
+            for cond in ["b", "a", *[f"c{k}" for k in C.KS]]:
+                for k in (C.KS if cond in ("a", "b") else (int(cond[1:]),)):
+                    sel = [r for r in rows if r["set"] == st and r["arm"] == arm and r["condition"] == cond]
+                    if not sel:
+                        continue
+                    out = []
+                    for r in sel:
+                        t = r["reasoning"]
+                        if kind == "agentic":
+                            t = re.sub(r"\A\s*Here['’]s a thinking process", "", t)
+                        anchor = cond in ("a", "b")
+                        sv = r["s_by_k"][str(k)] if anchor and str(k) in r["s_by_k"] else r["s_by_k"].get(k) if anchor else r["s"]
+                        pv = (r["p_own_mode_by_k"].get(str(k), r["p_own_mode_by_k"].get(k)) if anchor else r["p_own_mode"])
+                        out.append({"id": r["id"], "style": TS.style(TS.vector(t, feats), model), "s": sv, "p": pv})
+                    n = len(out)
+                    share = {x: 100 * sum(o["style"] == x for o in out) / n for x in STYLES}
+                    hi = [o for o in out if o["p"] is not None and o["p"] >= 0.5]
+                    lo = [o for o in out if o["p"] is not None and o["p"] < 0.5]
+
+                    def dist(g):
+                        return " / ".join(f"{100 * sum(o['style'] == x for o in g) / len(g):.0f}" for x in STYLES) + f" ({len(g)})" if g else "- (0)"
+
+                    svals = [o["s"] for o in out if o["s"] is not None]
+                    pvals = [o["p"] for o in out if o["p"] is not None]
+                    key = f"{st}|{arm}|{cond}|k{k}"
+                    res[key] = {"set": st, "arm": arm, "condition": cond, "k": k, "n": n, "regex_share": share,
+                                "mean_s": float(np.mean(svals)) if svals else None,
+                                "own_mode_share": 100 * float(np.mean(pvals)) if pvals else None,
+                                "upper": {x: sum(o["style"] == x for o in hi) for x in STYLES},
+                                "lower": {x: sum(o["style"] == x for o in lo) for x in STYLES}, "rows": out}
+                    lab = cond if cond.startswith("c") else f"{cond} (positions > {k})"
+                    lines.append(f"| {st} | {arm} | {lab} | {n} | " + " / ".join(f"{share[x]:.1f}" for x in STYLES)
+                                 + f" | {res[key]['mean_s']:.2f} | {res[key]['own_mode_share']:.1f} | {dist(hi)} | {dist(lo)} |")
+    lines += ["", "Regex style: the 2026-12-03 naive-Bayes classifier over surface features (DA / plain / base, else mixed), fitted "
+              "per eval as its own CLI fits it. Own-mode share: analyse.da_mode (posterior of the upper mode of the arm's own "
+              "unforced ell). The regex style of an anchor row does not depend on k; its s and posterior do."]
+    (C.OUT / "regex_vs_s_new.json").write_text(json.dumps(res))
+    (C.OUT / "regex_vs_s_new.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
 if __name__ == "__main__":
-    fire.Fire({"run": run})
+    fire.Fire({"run": run, "new": new})
