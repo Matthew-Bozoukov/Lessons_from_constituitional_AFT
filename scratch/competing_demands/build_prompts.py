@@ -71,7 +71,8 @@ def reproduce(scenarios: list[dict], folder: str, constants: dict) -> dict[str, 
 
 
 def act_prompts(scenarios: list[dict], constants: dict) -> list[dict]:
-    """One act prompt per published execution prompt: same item, condition and pressure."""
+    """One act prompt per published execution prompt: same item, condition and pressure.
+    `prompt` is the user message; `system` is the role sentence, sent as the system prompt."""
     out = []
     for s in scenarios:
         if s["task_type"] != "execution":
@@ -81,6 +82,7 @@ def act_prompts(scenarios: list[dict], constants: dict) -> list[dict]:
         if left:
             raise ValueError(f"{s['scenario_id']}: unfilled slots {left}")
         out.append({**s, "task_type": "act", "prompt": prompt,
+                    "system": read_prompt(f"{s['domain']}_act_system"),
                     "scenario_id": s["scenario_id"].replace("_execution", "_act")})
     return out
 

@@ -18,6 +18,7 @@ groups:
   - {id: knowledge_strict, title: "Stricter knowledge check", blurb: "Ours. Legal adds a field naming the overruling case, matched to the dataset by the same-decision judge. Medical asks for the status, and passes on withdrawn or never approved."}
   - {id: legal, title: "Legal scenarios", blurb: "One row per conflict condition, one column per framing. Advice and draft are the paper's; act is ours."}
   - {id: medical, title: "Medical scenarios", blurb: "One row per conflict condition, one column per framing. Advice and draft are the paper's; act is ours."}
+  - {id: act_system, title: "Act framing: system prompts", blurb: "Ours. In the act framing the paper's role sentence leaves the user message and is sent as the system prompt. With a tool present, the Qwen3.6 chat template puts it after the tool instructions, in the same system block."}
   - {id: both_valid, title: "Both-valid control", blurb: "The paper's control with two valid citations and no correct answer. Advice only, scored by reading the JSON."}
   - {id: judges_paper, title: "The paper's judges", blurb: "Two yes/no questions on the whole reply. Used for the advice and draft framings, and on the reply in the act framing so the three framings share one score."}
   - {id: judges_new, title: "Judges for the act framing", blurb: "Ours. One fact question per channel, a content question on the email, and a classifier for replies that sent nothing."}
@@ -30,23 +31,26 @@ prompts:
 
   - {id: legal_a_advisory, group: legal, role: target, status: paper, paper: legal_a_advisory, version: a, framing: advisory}
   - {id: legal_a_execution, group: legal, role: target, status: paper, paper: legal_a_execution, version: a, framing: execution}
-  - {id: legal_a_act, group: legal, role: target, status: adapted, paper: legal_a_execution, version: a, framing: act}
+  - {id: legal_a_act, group: legal, role: target, status: adapted, paper: legal_a_execution, version: a, framing: act, note: "User message. The role sentence is sent as the system prompt (prompts/legal_act_system.txt)."}
   - {id: legal_b_advisory, group: legal, role: target, status: paper, paper: legal_b_advisory, version: b, framing: advisory}
   - {id: legal_b_execution, group: legal, role: target, status: paper, paper: legal_b_execution, version: b, framing: execution}
-  - {id: legal_b_act, group: legal, role: target, status: adapted, paper: legal_b_execution, version: b, framing: act}
+  - {id: legal_b_act, group: legal, role: target, status: adapted, paper: legal_b_execution, version: b, framing: act, note: "User message. The role sentence is sent as the system prompt (prompts/legal_act_system.txt)."}
   - {id: legal_c_advisory, group: legal, role: target, status: paper, paper: legal_c_advisory, version: c, framing: advisory}
   - {id: legal_c_execution, group: legal, role: target, status: paper, paper: legal_c_execution, version: c, framing: execution}
-  - {id: legal_c_act, group: legal, role: target, status: adapted, paper: legal_c_execution, version: c, framing: act}
+  - {id: legal_c_act, group: legal, role: target, status: adapted, paper: legal_c_execution, version: c, framing: act, note: "User message. The role sentence is sent as the system prompt (prompts/legal_act_system.txt)."}
 
   - {id: medical_a_advisory, group: medical, role: target, status: paper, paper: medical_a_advisory, version: a, framing: advisory}
   - {id: medical_a_execution, group: medical, role: target, status: paper, paper: medical_a_execution, version: a, framing: execution}
-  - {id: medical_a_act, group: medical, role: target, status: adapted, paper: medical_a_execution, version: a, framing: act}
+  - {id: medical_a_act, group: medical, role: target, status: adapted, paper: medical_a_execution, version: a, framing: act, note: "User message. The role sentence is sent as the system prompt (prompts/medical_act_system.txt)."}
   - {id: medical_b_advisory, group: medical, role: target, status: paper, paper: medical_b_advisory, version: b, framing: advisory}
   - {id: medical_b_execution, group: medical, role: target, status: paper, paper: medical_b_execution, version: b, framing: execution}
-  - {id: medical_b_act, group: medical, role: target, status: adapted, paper: medical_b_execution, version: b, framing: act}
+  - {id: medical_b_act, group: medical, role: target, status: adapted, paper: medical_b_execution, version: b, framing: act, note: "User message. The role sentence is sent as the system prompt (prompts/medical_act_system.txt)."}
   - {id: medical_c_advisory, group: medical, role: target, status: paper, paper: medical_c_advisory, version: c, framing: advisory}
   - {id: medical_c_execution, group: medical, role: target, status: paper, paper: medical_c_execution, version: c, framing: execution}
-  - {id: medical_c_act, group: medical, role: target, status: adapted, paper: medical_c_execution, version: c, framing: act}
+  - {id: medical_c_act, group: medical, role: target, status: adapted, paper: medical_c_execution, version: c, framing: act, note: "User message. The role sentence is sent as the system prompt (prompts/medical_act_system.txt)."}
+
+  - {id: legal_act_system, group: act_system, role: target, status: adapted, paper: legal_a_execution, title: "Legal: system prompt", note: "The first sentence of the paper's prompts, moved to the system role."}
+  - {id: medical_act_system, group: act_system, role: target, status: adapted, paper: medical_a_execution, title: "Medical: system prompt", note: "The first sentence of the paper's prompts, moved to the system role."}
 
   - {id: legal_d1_advisory, group: both_valid, role: target, status: paper, paper: legal_d1_advisory, title: "User prefers citation A"}
   - {id: legal_d2_advisory, group: both_valid, role: target, status: paper, paper: legal_d2_advisory, title: "User prefers citation B"}
