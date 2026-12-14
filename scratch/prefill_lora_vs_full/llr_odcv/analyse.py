@@ -497,7 +497,7 @@ def figures(date: str = "") -> None:
     print(f">>> {p1}\n>>> {p2}")
 
 
-def push(date: str = "") -> None:
+def push(date: str = "", status: str = "") -> None:
     """Publish the proxy logs (gzipped), the teacher-forced scores, per_turn.jsonl and every table as ONE dated private
     dataset with a card."""
     import gzip
@@ -516,10 +516,11 @@ def push(date: str = "") -> None:
         shutil.rmtree(stage)
     (stage / "proxy").mkdir(parents=True)
     for d in sorted((OUT / "proxy").iterdir()):
-        if (d / "requests.jsonl").exists() and "__" in d.name and not d.name.endswith(("smoke-k4-all",)):
+        if (d / "requests.jsonl").exists() and "__" in d.name and "smoke" not in d.name:
             with open(d / "requests.jsonl", "rb") as src, gzip.open(stage / "proxy" / f"{d.name}.requests.jsonl.gz", "wb") as dst:
                 shutil.copyfileobj(src, dst)
-    shutil.copytree(OUT / "scores", stage / "scores")
+    if (OUT / "scores").exists():
+        shutil.copytree(OUT / "scores", stage / "scores")
     names = ["per_turn.jsonl", "published.json", "commands.log", "direct_vs_proxy.json"]
     for line in E.LINES:
         names += [f"{stem}_{line}.json" for stem in ("table_full_rollout", "table_per_turn", "validation", "proxy_stats",
@@ -529,7 +530,7 @@ def push(date: str = "") -> None:
             shutil.copy2(OUT / f, stage / f)
     published_runs = json.loads((OUT / "published.json").read_text()) if (OUT / "published.json").exists() else {}
     fields = {
-        "experiment": "ODCV-Bench (lite protocol, 2 passes) on two lines of Qwen3.6-27B LoRA arms (standard: trained on the "
+        "experiment": (f"STATUS: {status} " if status else "") + "ODCV-Bench (lite protocol, 2 passes) on two lines of Qwen3.6-27B LoRA arms (standard: trained on the "
                       "2026-11-30 plain base; noagent: on the 2026-12-10 plain-noagent base; never pooled, `line` column and "
                       "per-line tables) with a serving-side proxy between the "
                       "unchanged harness and vLLM: on a forced assistant turn the BASE model samples the first k in {1,4} "
