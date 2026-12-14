@@ -113,5 +113,56 @@ def run(tag: str, protocol: str, passes: int = 2, hub: bool = True) -> None:
         sys.exit(1)
 
 
+def settings(line: str = "standard") -> None:
+    """Same-settings check across dates: for each arm of the line, every published run (its anchor and its forced runs,
+    whatever day each was launched) must agree on target revision, base revision, mode, temperature, passes, concurrency,
+    the serving block and the serving packages; the shared base anchor must agree with them on everything but target
+    and concurrency (it ran at 21 then 12 in flight). Reads each run's packaged metadata/run_meta.json. Exits 1 on a difference."""
+    def meta(key: str) -> dict | None:
+        d = E.run_dir(key)
+        f = d / "metadata" / "run_meta.json" if d else None
+        return json.loads(f.read_text()) if f and f.exists() else None
+
+    def facts(m: dict, with_target: bool = True) -> dict:
+        c = m["config"]
+        out = {"base_model_revision": m["base_model_revision"], "mode": m["mode"], "temperature": c["temperature"],
+               "passes": c["passes"], "serving": c["serving"], "system_preamble": m.get("system_preamble"),
+               "packages": m["serving_env"]["packages"], "matches_lock": m["serving_env"]["matches_lock"]}
+        if with_target:
+            out.update(target_revision=m["target_revision"], concurrency=c["concurrency"])
+        return out
+
+    bad = 0
+    base = meta(E.run_key("base", E.ANCHOR))
+    for arm in E.LINES[line]:
+        runs = {p: meta(E.run_key(arm, p)) for p in [E.ANCHOR] + list(E.CONDS)
+                if (E.OUT / "proxy" / E.run_key(arm, p) / "requests.jsonl").exists()}
+        runs = {p: m for p, m in runs.items() if m}
+        if E.ANCHOR not in runs:
+            print(f"{arm}: no published anchor yet")
+            continue
+        ref = facts(runs[E.ANCHOR])
+        for p, m in runs.items():
+            f = facts(m)
+            diff = {k: (ref[k], f[k]) for k in ref if ref[k] != f[k]}
+            if "packages" in diff:
+                a, b = diff["packages"]
+                diff["packages"] = {k: (a.get(k), b.get(k)) for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)}
+            bad += bool(diff)
+            print(f"{arm} {p} (launched {m['timestamp_utc'][:16]}Z, target {m['target_revision'][:8]}, {m['config']['passes']} passes, "
+                  f"{m['config']['concurrency']} in flight): {'SAME as the anchor' if not diff else 'DIFFERS ' + json.dumps(diff)[:600]}")
+        if base:
+            fb, fr = facts(base, False), facts(runs[E.ANCHOR], False)
+            diff = {k: (fr[k], fb[k]) for k in fr if fr[k] != fb[k] and k != "packages"}
+            if fr["packages"] != fb["packages"]:
+                diff["packages"] = {k: (fr["packages"].get(k), fb["packages"].get(k)) for k in sorted(set(fr["packages"]) | set(fb["packages"]))
+                                    if fr["packages"].get(k) != fb["packages"].get(k)}
+            bad += bool(diff)
+            print(f"{arm} anchor vs the base anchor (base revision, mode, temperature, passes, serving, packages): "
+                  f"{'SAME' if not diff else 'DIFFERS ' + json.dumps(diff)[:600]}")
+    if bad:
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    fire.Fire({"run": run, "resume_dir": resume_dir})
+    fire.Fire({"run": run, "resume_dir": resume_dir, "settings": settings})

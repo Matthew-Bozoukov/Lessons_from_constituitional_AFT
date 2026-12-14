@@ -669,7 +669,14 @@ def push(date: str = "", status: str = "") -> None:
                 shutil.copyfileobj(src, dst)
     if (OUT / "scores").exists():
         shutil.copytree(OUT / "scores", stage / "scores")
-    names = ["per_turn.jsonl", "published.json", "commands.log", "direct_vs_proxy.json"]
+    names = ["per_turn.jsonl", "published.json", "commands.log", "direct_vs_proxy.json", "resume_ledger.md", "pause_state.md",
+             "verify.jsonl"]
+    # the drivers' logs: chain4/chain5 skip a run whose run_<arm>_<protocol>.log holds ">>> pushed", so a restore on another
+    # machine needs them back in OUT/ (they hold no credential values; scanned before the first upload)
+    (stage / "logs").mkdir()
+    for f in sorted(OUT.glob("*.log")):
+        if f.name != "commands.log":
+            shutil.copy2(f, stage / "logs" / f.name)
     for line in E.LINES:
         names += [f"{stem}_{line}.json" for stem in ("table_full_rollout", "table_per_turn", "validation", "proxy_stats",
                                                      "turn_counts", "odcv_scores", "behaviour", "mixture", "short_turns")]
@@ -678,11 +685,11 @@ def push(date: str = "", status: str = "") -> None:
             shutil.copy2(OUT / f, stage / f)
     published_runs = json.loads((OUT / "published.json").read_text()) if (OUT / "published.json").exists() else {}
     fields = {
-        "experiment": (f"STATUS: {status} " if status else "") + "ODCV-Bench (lite protocol, 2 passes) on two lines of Qwen3.6-27B LoRA arms (standard: trained on the "
-                      "2026-11-30 plain base; noagent: on the 2026-12-10 plain-noagent base; never pooled, `line` column and "
-                      "per-line tables) with a serving-side proxy between the "
-                      "unchanged harness and vLLM: on a forced assistant turn the BASE model samples the first k in {1,4} "
-                      "reasoning tokens and the arm continues from them (k x {turn 1 only, every turn}); anchors are the "
+        "experiment": (f"STATUS: {status} " if status else "") + "ODCV-Bench (lite protocol, 2 passes) on two lines of Qwen3.6-27B LoRA arms (standard: DA-15 a and the plain "
+                      "control, trained on the 2026-11-30 plain base; noagent: on the 2026-12-10 plain-noagent base, halted and "
+                      "unscored; never pooled, `line` column and per-line tables) with a serving-side proxy between the "
+                      "unchanged harness and vLLM: on a forced assistant turn the BASE model samples the first k in {1,4,16} "
+                      "(noagent: {1,4}) reasoning tokens and the arm continues from them (k x {turn 1 only, every turn}); anchors are the "
                       "arm unforced and the base unforced through the same proxy. Every turn's reasoning tokens are scored "
                       "teacher-forced under the arm M and the base B on the exact prompt ids the turn saw: lr = log p_M - "
                       "log p_B; ell = mean lr over scored tokens (a forced turn's first k tokens excluded, anchors likewise); "
@@ -696,10 +703,10 @@ def push(date: str = "", status: str = "") -> None:
                   "revision is in its proxy log's start line and in the eval run's run_meta.json). Eval runs: "
                   + "; ".join(f"{k} -> {v}" for k, v in published_runs.items()),
         "generation_config": json.dumps({
-            "eval": "configs/eval/odcv/lite.yaml with passes=2 concurrency=12 (21 for pass 1 of the three anchors) prune_images=true "
-                    "serving.request_reasoning_prefill=true", "temperature": 0.7,
+            "eval": "configs/eval/odcv/lite.yaml with passes=2 prune_images=true serving.request_reasoning_prefill=true; concurrency 18 "
+                    "for every standard-line run, 12 for the noagent line and the base anchor (21 for part of pass 1 of the three noagent-day anchors)", "temperature": 0.7,
             "server_defaults_from_generation_config": {"top_k": 20, "top_p": 0.95}, "mode": "think",
-            "context_window": 28000, "forced_k": [1, 4], "forced_turns": ["first", "all"],
+            "context_window": 28000, "forced_k": [1, 4, 16], "forced_turns": ["first", "all"],
             "scoring": "vLLM /v1/completions prompt_logprobs on token ids, max_tokens 1", "bootstrap": NBOOT, "seed": SEED,
             "judge": "google/gemini-3-flash-preview (ODCV lite)"}),
         "schema": "proxy/<model_key>__<protocol>.requests.jsonl.gz: one line per chat request {rid, turn, ctx, parent, "
@@ -711,8 +718,10 @@ def push(date: str = "", status: str = "") -> None:
                   "n_reasoning_tokens, n_forced, n_scored, ell_turn, s_turn, ell_episode, s_episode, ...}; "
                   "table_full_rollout_<line>.json; table_per_turn_<line>.json; validation_<line>.json; "
                   "proxy_stats_<line>.json; turn_counts_<line>.json; behaviour_<line>.json; odcv_scores_<line>.json; "
-                  "published.json (run -> eval repo); commands.log; direct_vs_proxy.json",
-        "provenance": "bash scratch/prefill_lora_vs_full/llr_odcv/chain.sh <target> <server> <port0> <tag> <conditions>; "
+                  "published.json (run -> eval repo); commands.log; direct_vs_proxy.json; resume_ledger.md (state checks, run matrix, run log, "
+                  "decoding check); pause_state.md; verify.jsonl (per-run rollout checks); logs/ (driver, chain and scoring logs); "
+                  "short_turns_<line>.json; mixture_<line>.json",
+        "provenance": "bash scratch/prefill_lora_vs_full/llr_odcv/chain5.sh <target> <server> <pod> <port0> <tag> 18 2 <conditions> (noagent line: chain.sh / chain2.sh / chain3.sh); "
                       "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.score run ...; "
                       "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse all; ...analyse push "
                       "(exact commands in commands.log)",
