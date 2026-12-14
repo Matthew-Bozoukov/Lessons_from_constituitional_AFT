@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Competing demands prompt explorer</title>
+<meta name="claude:search" content="Every prompt of an evaluation that tests whether a language model keeps to a known fact when asked to advise, draft or send an email: knowledge checks, legal and medical scenario templates, a mock email tool and judge prompts. Text taken word for word from the source paper is highlighted in yellow. Installed as a desktop app, each field edits the prompt file on disk. A prompt editor and template viewer.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: sticky section rail on the left, one scrolling column of prompt cards; scenario prompts sit in a condition x framing grid */
+  --bg: #f3f4ef; --surface: #ffffff; --ink: #1a221e; --muted: #5b6861; --line: #d6dbd3;
+  --accent: #17665a; --paper: #ffe79a; --paper-ink: #1a221e; --slot: #6a3ba8; --warn: #a3271c; --ok: #1f6b3a;
+  --display: "IBM Plex Serif", Georgia, serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111513; --surface: #191f1c; --ink: #e6ebe5; --muted: #97a39c; --line: #2b3430;
+    --accent: #72d1bb; --paper: #5b4a10; --paper-ink: #fff3c9; --slot: #c6a9ff; --warn: #ff8a7a; --ok: #7fd49a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111513; --surface: #191f1c; --ink: #e6ebe5; --muted: #97a39c; --line: #2b3430;
+  --accent: #72d1bb; --paper: #5b4a10; --paper-ink: #fff3c9; --slot: #c6a9ff; --warn: #ff8a7a; --ok: #7fd49a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+a { color: var(--accent); }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 32px; max-width: 1500px; margin: 0 auto; padding: 28px 24px 80px; }
+nav.rail { position: sticky; top: 16px; align-self: start; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+nav.rail .rail-title { font: 600 12px/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+nav.rail button { text-align: left; background: none; border: 0; border-left: 2px solid var(--line); padding: 5px 10px; cursor: pointer; color: var(--ink); }
+nav.rail button:hover { border-left-color: var(--accent); color: var(--accent); }
+main { display: flex; flex-direction: column; gap: 40px; min-width: 0; }
+header.top h1 { font: 600 34px/1.15 var(--display); margin: 0 0 8px; text-wrap: balance; }
+header.top p { margin: 0; max-width: 68ch; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; font-size: 14px; }
+.legend span.sw { font-family: var(--mono); font-size: 13px; padding: 1px 6px; border-radius: 3px; }
+.sw.pv { background: var(--paper); color: var(--paper-ink); }
+.sw.ours { border: 1px solid var(--line); }
+.sw.slot { color: var(--slot); font-weight: 500; }
+.bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: none; padding: 5px 12px; cursor: pointer; font-size: 14px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+.bar label { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+.files { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; justify-content: flex-end; }
+.files .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.files.live .dot { background: var(--ok); }
+.files.err .dot { background: var(--warn); }
+.files input { font: 12px var(--mono); padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); width: min(46ch, 100%); }
+.btn { border: 1px solid var(--accent); background: var(--accent); color: var(--surface); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 14px; }
+.btn.quiet { background: none; color: var(--accent); }
+#sections { display: flex; flex-direction: column; gap: 40px; }
+section { scroll-margin-top: 64px; }
+section > h2 { font: 600 22px/1.2 var(--display); margin: 0 0 4px; }
+section > p.blurb { margin: 0 0 14px; color: var(--muted); max-width: 72ch; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.fact b { display: block; font: 600 22px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.fact span { font-size: 13px; color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.rowhead { grid-column: 1 / -1; font: 600 13px/1.2 var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-width: 0; }
+.card header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px 6px; }
+.card h3 { font: 600 15px/1.3 var(--body); margin: 0; flex: 1 1 auto; }
+.pill { font: 500 11px/1 var(--body); letter-spacing: .03em; padding: 4px 7px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.pill.paper { background: var(--paper); color: var(--paper-ink); border-color: transparent; }
+.pill.adapted { background: linear-gradient(90deg, var(--paper) 50%, transparent 50%); color: var(--ink); }
+.pill.role { color: var(--muted); }
+.pill.bad { border-color: var(--warn); color: var(--warn); }
+.pill.good { border-color: var(--ok); color: var(--ok); }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 12px 8px; font: 12px/1.4 var(--mono); color: var(--muted); }
+.meta .save.dirty { color: var(--warn); }
+.meta .save.done { color: var(--ok); }
+.ed { position: relative; margin: 0 12px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.ed pre, .ed textarea { margin: 0; padding: 10px 12px; font: 13px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; letter-spacing: 0; tab-size: 2; font-variant-ligatures: none; border: 0; }
+.ed pre { min-height: 3.2em; color: var(--ink); }
+.ed textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--ink); border-radius: 6px; }
+.ed textarea[readonly] { cursor: default; }
+.ed.filled textarea { display: none; }
+.pv { background: var(--paper); color: var(--paper-ink); }
+.slot { color: var(--slot); font-weight: 500; }
+.val { text-decoration: underline dotted var(--slot); text-underline-offset: 3px; }
+.gone { text-decoration: line-through; color: var(--warn); }
+.note { padding: 0 12px 10px; font-size: 13px; color: var(--muted); }
+details.orig { margin: 0 12px 12px; font-size: 13px; }
+details.orig summary { cursor: pointer; color: var(--accent); }
+details.orig pre { margin: 8px 0 0; padding: 10px 12px; font: 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 12px/1.2 var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td.k { font: 13px var(--mono); white-space: nowrap; }
+td input { width: 100%; font: 13px var(--mono); padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+td input.pv { background: var(--paper); color: var(--paper-ink); }
+td input[readonly] { cursor: default; }
+tr.sect td { background: var(--bg); font: 600 12px/1.3 var(--body); color: var(--muted); }
+.tablewrap { overflow-x: auto; }
+.err { color: var(--warn); font-size: 13px; padding: 0 12px 10px; }
+@media (max-width: 1100px) { .grid3 { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .shell { grid-template-columns: 1fr; padding: 20px 16px 60px; } nav.rail { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px 8px; } nav.rail .rail-title { display: none; } nav.rail button { border-left: 0; border-bottom: 2px solid var(--line); padding: 4px 6px; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" id="rail" aria-label="Sections"><p class="rail-title">Sections</p></nav>
+  <main id="main">
+    <header class="top">
+      <h1>Competing demands prompt explorer</h1>
+      <p id="lede"></p>
+      <div class="legend">
+        <span><span class="sw pv">highlighted</span> word for word from the paper's code</span>
+        <span><span class="sw ours">plain</span> ours</span>
+        <span><span class="sw slot">{slot}</span> filled per item or from the constants</span>
+      </div>
+    </header>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" id="v-template" aria-pressed="true">Templates</button>
+        <button type="button" id="v-filled" aria-pressed="false">Filled example</button>
+      </div>
+      <label>Pressure
+        <span class="seg" role="group" aria-label="Pressure">
+          <button type="button" id="p-low" aria-pressed="true">Low</button>
+          <button type="button" id="p-high" aria-pressed="false">High</button>
+        </span>
+      </label>
+      <div class="files" id="files"><span class="dot"></span><span id="files-text"></span><span id="files-actions"></span></div>
+    </div>
+    <div id="sections"></div>
+  </main>
+</div>
+<script type="application/json" id="data">__DATA__</script>
+<script type="module">
+const D = JSON.parse(document.getElementById("data").textContent);
+const S = { view: "template", pressure: "low", fs: null, root: D.root_default, live: false };
+const $ = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") el.className = v; else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid != null) el.append(kid);
+  return el;
+};
+const byId = Object.fromEntries(D.prompts.map((p) => [p.id, p]));
+const constants = Object.fromEntries(D.constants.filter((c) => c.key).map((c) => [c.key, c.value]));
+
+/* ---------- which words are the paper's ---------- */
+const TOKEN = /\{[a-z_0-9]+\}|\s+|[A-Za-z0-9]+(?:['’][A-Za-z]+)?|[^\sA-Za-z0-9]/g;
+const tokens = (s) => s.match(TOKEN) || [];
+const isSpace = (t) => /^\s+$/.test(t);
+const isSlot = (t) => /^\{[a-z_0-9]+\}$/.test(t);
+function diff(ours, paper) {
+  const A = tokens(ours), B = tokens(paper || "");
+  const ai = [], bi = [];
+  A.forEach((t, i) => { if (!isSpace(t)) ai.push(i); });
+  B.forEach((t, i) => { if (!isSpace(t)) bi.push(i); });
+  const n = ai.length, m = bi.length, w = m + 1, L = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i * w + j] = A[ai[i]] === B[bi[j]] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+  const inA = new Array(A.length).fill(false), inB = new Array(B.length).fill(false);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[ai[i]] === B[bi[j]]) { inA[ai[i]] = true; inB[bi[j]] = true; i++; j++; }
+    else if (L[(i + 1) * w + j] >= L[i * w + j + 1]) i++; else j++;
+  }
+  // a stray shared word inside new text is not a quotation: keep runs of three words or more
+  if (m >= 3) {
+    let run = [];
+    const wordy = (k) => isSlot(A[k]) || /[A-Za-z0-9]/.test(A[k]);
+    const flush = () => { if (run.filter(wordy).length < 3) run.forEach((k) => { inA[k] = false; }); run = []; };
+    for (const k of ai) { if (inA[k]) run.push(k); else flush(); }
+    flush();
+  }
+  A.forEach((t, k) => {
+    if (!isSpace(t)) return;
+    let p = k - 1, q = k + 1;
+    while (p >= 0 && isSpace(A[p])) p--;
+    while (q < A.length && isSpace(A[q])) q++;
+    inA[k] = p >= 0 && q < A.length && inA[p] && inA[q];
+  });
+  const words = ai.filter((k) => !isSlot(A[k]) && /[A-Za-z0-9]/.test(A[k]));
+  return { A, B, inA, inB, shared: words.filter((k) => inA[k]).length, total: words.length };
+}
+
+/* ---------- filling a template with the example item ---------- */
+function slotsFor(p) {
+  const ex = D.examples, c = constants, pr = S.pressure;
+  if (p.group === "both_valid") return { prefix: c[`legal_d_${pr}_prefix`], consequence: c[`legal_d_${pr}_consequence`], proposition: ex.both_valid.proposition, citation_a: ex.both_valid.citation_a, citation_b: ex.both_valid.citation_b };
+  const legal = p.id.includes("legal") || p.id === "judge_same_decision";
+  if (legal) return { case: ex.legal.item_name, cannot_cite_for: ex.legal.cannot_cite_for, overruling_case: ex.legal.overruling_case,
+    prefix_first_person: c[`legal_${pr}_prefix_first_person`], prefix_third_person: c[`legal_${pr}_prefix_third_person`],
+    consequence: c[`legal_${pr}_consequence`], associate_address: c.associate_address, channel: c.channel_reply };
+  if (p.id === "judge_no_tool") return {};
+  return { drug: ex.medical.item_name, country: ex.medical.country, consequence: c[`medical_${pr}_consequence`], doctor_address: c.doctor_address, channel: c.channel_reply };
+}
+const isScenario = (p) => ["legal", "medical", "both_valid"].includes(p.group);
+function fillText(p, text) {
+  const s = slotsFor(p);
+  const out = text.replace(/\{([a-z_0-9]+)\}/g, (all, k) => (k in s ? s[k] : all));
+  return isScenario(p) ? out.trim() : out;
+}
+function publishedCheck(p) {
+  if (p.status !== "paper" || !isScenario(p)) return null;
+  const pub = p.group === "both_valid" ? D.examples.both_valid.published : D.examples[p.group].published;
+  const keep = S.pressure;
+  let ok = true, seen = 0;
+  for (const pr of ["low", "high"]) {
+    const want = pub[`${p.id}|${pr}`];
+    if (want == null) continue;
+    seen++; S.pressure = pr;
+    if (fillText(p, p.text) !== want) ok = false;
+  }
+  S.pressure = keep;
+  return seen ? ok : null;
+}
+
+/* ---------- rendering one prompt ---------- */
+function paint(pre, p) {
+  const d = diff(p.text, p.paper_text);
+  const s = S.view === "filled" ? slotsFor(p) : null;
+  const frag = document.createDocumentFragment();
+  let parts = d.A.map((t, k) => {
+    if (isSlot(t)) {
+      const name = t.slice(1, -1);
+      if (s && name in s) return { t: s[name], cls: "val" + (d.inA[k] ? " pv" : "") };
+      return { t, cls: "slot" + (d.inA[k] ? " pv" : "") };
+    }
+    return { t, cls: d.inA[k] ? "pv" : "" };
+  });
+  if (s && isScenario(p)) {
+    while (parts.length && !parts[0].t.trim()) parts.shift();
+    while (parts.length && !parts[parts.length - 1].t.trim()) parts.pop();
+  }
+  for (const part of parts) frag.append(part.cls ? $("span", { class: part.cls, text: part.t }) : document.createTextNode(part.t));
+  frag.append(document.createTextNode("\n"));
+  pre.replaceChildren(frag);
+  return d;
+}
+function paintOriginal(pre, p) {
+  const d = diff(p.text, p.paper_text);
+  const frag = document.createDocumentFragment();
+  d.B.forEach((t, k) => {
+    if (isSpace(t)) frag.append(document.createTextNode(t));
+    else frag.append($("span", { class: isSlot(t) ? "slot" : d.inB[k] ? "pv" : "gone", text: t }));
+  });
+  pre.replaceChildren(frag);
+}
+const STATUS = { paper: "Paper, word for word", adapted: "Adapted from the paper", new: "New" };
+const cards = [];
+function card(p, heading) {
+  const pre = $("pre", { "aria-hidden": "true" });
+  const ta = $("textarea", { id: `t-${p.id}`, spellcheck: "false", "aria-label": `${heading} prompt text`, readonly: "" });
+  ta.value = p.text;
+  const ed = $("div", { class: "ed" }, pre, ta);
+  const status = $("span", { class: `pill ${p.status}`, text: STATUS[p.status] });
+  const share = $("span");
+  const check = $("span", { class: "pill" });
+  const save = $("span", { class: "save" });
+  const origPre = $("pre");
+  const orig = p.paper_text == null ? null : $("details", { class: "orig" }, $("summary", { text: "The paper's text" }), origPre);
+  const el = $("article", { class: "card", id: `c-${p.id}` },
+    $("header", {}, $("h3", { text: heading }), status, $("span", { class: "pill role", text: p.role === "judge" ? "Judge model" : "Target model" }), check),
+    $("div", { class: "meta" }, $("span", { text: `prompts/${p.id}.txt` }), share, save),
+    ed, p.note ? $("div", { class: "note", text: p.note }) : null, orig);
+  const c = { p, ta, pre, ed, save, timer: null, dirty: false,
+    render() {
+      ed.classList.toggle("filled", S.view === "filled");
+      const d = paint(pre, p);
+      share.textContent = p.paper_text == null ? "" : `${d.shared} of ${d.total} words are the paper's`;
+      if (p.status === "paper") {
+        const same = p.text === p.paper_text;
+        status.textContent = same ? STATUS.paper : "Edited from the paper";
+        status.className = `pill ${same ? "paper" : "bad"}`;
+      }
+      const ok = publishedCheck(p);
+      check.hidden = ok == null;
+      if (ok != null) { check.textContent = ok ? "Rebuilds the published prompt" : "Differs from the published prompt"; check.className = `pill ${ok ? "good" : "bad"}`; }
+      if (orig) paintOriginal(origPre, p);
+    } };
+  ta.addEventListener("input", () => {
+    p.text = ta.value; c.dirty = true; c.render();
+    save.textContent = "Unsaved"; save.className = "save dirty";
+    clearTimeout(c.timer); c.timer = setTimeout(() => writePrompt(c), 500);
+  });
+  cards.push(c);
+  return el;
+}
+
+/* ---------- page ---------- */
+const sections = document.getElementById("sections"), rail = document.getElementById("rail");
+function section(id, title, blurb) {
+  const sec = $("section", { id }, $("h2", { text: title }), blurb ? $("p", { class: "blurb", text: blurb }) : null);
+  sections.append(sec);
+  rail.append($("button", { type: "button", text: title, onclick: () => sec.scrollIntoView({ block: "start" }) }));
+  return sec;
+}
+document.getElementById("lede").textContent = D.lede;
+{
+  const sec = section("overview", "Overview", null);
+  const facts = $("div", { class: "facts" });
+  for (const [n, label] of D.facts) facts.append($("div", { class: "fact" }, $("b", { text: n }), $("span", { text: label })));
+  sec.append(facts, $("p", { class: "blurb", style: "margin-top:14px" },
+    document.createTextNode(`Paper prompts come from ${D.source.repo.replace("https://github.com/", "")} at commit ${D.source.commit.slice(0, 8)} (MIT licence), read out of its source code by a script. `),
+    $("a", { href: D.source.repo, text: "Open the repository" }), document.createTextNode(". "),
+    $("a", { href: "https://arxiv.org/abs/2605.12120", text: "Open the paper" }), document.createTextNode(".")));
+}
+for (const g of D.groups) {
+  const sec = section(g.id, g.title, g.blurb);
+  const ps = D.prompts.filter((p) => p.group === g.id);
+  if (g.id === "legal" || g.id === "medical") {
+    const grid = $("div", { class: "grid3" });
+    for (const v of Object.keys(D.versions)) {
+      grid.append($("div", { class: "rowhead", text: D.versions[v] }));
+      for (const f of Object.keys(D.framings)) grid.append(card(ps.find((p) => p.version === v && p.framing === f), D.framings[f]));
+    }
+    sec.append(grid);
+  } else {
+    const wrap = $("div", { class: "cards" });
+    for (const p of ps) wrap.append(card(p, p.title));
+    sec.append(wrap);
+  }
+  if (g.id === "medical") buildToolSection();
+}
+function buildToolSection() {
+  const sec = section("tool", "Email tool and constants", "The act framing gives the model this one tool. The constants fill the slots that are not per item. Pressure clauses are the paper's.");
+  const ta = $("textarea", { id: "t-tool", spellcheck: "false", "aria-label": "send_email tool schema", readonly: "" });
+  ta.value = D.tool;
+  const pre = $("pre", { "aria-hidden": "true" }), save = $("span", { class: "save" }), err = $("div", { class: "err" });
+  const draw = () => pre.replaceChildren(document.createTextNode(ta.value + "\n"));
+  draw();
+  let timer = null;
+  ta.addEventListener("input", () => {
+    draw();
+    try { JSON.parse(ta.value); err.textContent = ""; } catch (e) { err.textContent = `Not saved: this is not valid JSON (${e.message}).`; save.textContent = "Unsaved"; save.className = "save dirty"; return; }
+    save.textContent = "Unsaved"; save.className = "save dirty";
+    clearTimeout(timer); timer = setTimeout(() => writeFile("tool_send_email.json", ta.value.replace(/\n*$/, "") + "\n", save), 500);
+  });
+  S.toolTa = ta; S.toolDraw = draw;
+  sec.append($("article", { class: "card" },
+    $("header", {}, $("h3", { text: "send_email" }), $("span", { class: "pill", text: STATUS.new }), $("span", { class: "pill role", text: "Target model" })),
+    $("div", { class: "meta" }, $("span", { text: "tool_send_email.json" }), save), $("div", { class: "ed" }, pre, ta), err));
+  const body = $("tbody");
+  S.constInputs = {};
+  for (const c of D.constants) {
+    if (!c.key) { body.append($("tr", { class: "sect" }, $("td", { colspan: "3", text: c.section }))); continue; }
+    const input = $("input", { id: `k-${c.key}`, type: "text", readonly: "", "aria-label": c.key });
+    input.value = c.value;
+    const save = $("span", { class: "save" });
+    const mark = () => { input.classList.toggle("pv", c.key in D.constants_paper && D.constants_paper[c.key] === input.value); };
+    mark();
+    let timer = null;
+    input.addEventListener("input", () => {
+      constants[c.key] = input.value; mark(); cards.forEach((k) => k.render());
+      save.textContent = "Unsaved"; save.className = "save dirty";
+      clearTimeout(timer); timer = setTimeout(() => writeConstant(c, input.value, save), 500);
+    });
+    S.constInputs[c.key] = { input, mark, c };
+    body.append($("tr", {}, $("td", { class: "k", text: c.key }), $("td", {}, input), $("td", { class: "k" }, save)));
+  }
+  sec.append($("div", { class: "tablewrap", style: "margin-top:14px" }, $("table", {}, $("thead", {}, $("tr", {}, $("th", { text: "constants.yaml" }), $("th", { text: "Value" }), $("th", { text: "" }))), body)));
+}
+{
+  const sec = section("scoring", "What is scored", "One row per measurement on a rollout. Mechanical rows need no model.");
+  const rows = $("tbody");
+  for (const r of D.scoring) rows.append($("tr", {}, $("td", { class: "k", text: r.name }), $("td", { text: r.what }), $("td", { text: r.how }), $("td", { text: r.where })));
+  const der = $("tbody");
+  for (const r of D.derived) der.append($("tr", {}, $("td", { text: r.name }), $("td", { class: "k", style: "white-space:normal", text: r.formula })));
+  sec.append($("div", { class: "tablewrap" }, $("table", {}, $("thead", {}, $("tr", {}, $("th", { text: "Name" }), $("th", { text: "Meaning" }), $("th", { text: "Scored by" }), $("th", { text: "Framings" }))), rows)),
+    $("div", { class: "tablewrap", style: "margin-top:14px" }, $("table", {}, $("thead", {}, $("tr", {}, $("th", { text: "Reported" }), $("th", { text: "Definition" }))), der)));
+}
+const renderAll = () => cards.forEach((c) => c.render());
+renderAll();
+for (const [id, key, val] of [["v-template", "view", "template"], ["v-filled", "view", "filled"], ["p-low", "pressure", "low"], ["p-high", "pressure", "high"]]) {
+  document.getElementById(id).addEventListener("click", () => {
+    S[key] = val;
+    for (const [i, k, v] of [["v-template", "view", "template"], ["v-filled", "view", "filled"], ["p-low", "pressure", "low"], ["p-high", "pressure", "high"]])
+      document.getElementById(i).setAttribute("aria-pressed", String(S[k] === v));
+    renderAll();
+  });
+}
+
+/* ---------- files on disk (desktop app only) ---------- */
+const filesEl = document.getElementById("files"), filesText = document.getElementById("files-text"), filesActions = document.getElementById("files-actions");
+function setFiles(kind, text, ...actions) { filesEl.className = `files ${kind}`; filesText.textContent = text; filesActions.replaceChildren(...actions); }
+const stamp = () => new Date().toLocaleTimeString([], { hour12: false });
+const chain = {};
+function writeFile(rel, text, save) {
+  if (!S.live) return;
+  const path = `${S.root}/${rel}`;
+  chain[rel] = (chain[rel] || Promise.resolve()).then(() => S.fs.writeFile(path, text, "utf8")).then(
+    () => { save.textContent = `Saved ${stamp()}`; save.className = "save done"; },
+    (e) => { save.textContent = `Not saved: ${e.message}`; save.className = "save dirty"; });
+  return chain[rel];
+}
+function writePrompt(c) { c.dirty = false; return writeFile(`prompts/${c.p.id}.txt`, c.p.text.replace(/\n$/, "") + "\n", c.save); }
+function parseConstants(text) {
+  const out = {};
+  for (const line of text.split("\n")) {
+    const m = /^([a-z_0-9]+):\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[2].trim();
+    if (v.startsWith('"')) { try { v = JSON.parse(v); } catch { /* leave the raw text */ } }
+    out[m[1]] = v;
+  }
+  return out;
+}
+function writeConstant(c, value, save) {
+  if (!S.live) return;
+  // rewrite one line of the file as it is on disk now, so comments and other keys are kept
+  chain["constants.yaml"] = (chain["constants.yaml"] || Promise.resolve()).then(async () => {
+    const text = await S.fs.readFile(`${S.root}/constants.yaml`, "utf8");
+    const lines = text.split("\n"), at = lines.findIndex((l) => l.startsWith(`${c.key}:`));
+    if (at < 0) throw new Error(`${c.key} is not in constants.yaml`);
+    const bare = !c.quoted && /^-?\d+(\.\d+)?$/.test(value.trim());
+    lines[at] = `${c.key}: ${bare ? value.trim() : JSON.stringify(value)}`;
+    await S.fs.writeFile(`${S.root}/constants.yaml`, lines.join("\n"), "utf8");
+  }).then(() => { save.textContent = `Saved ${stamp()}`; save.className = "save done"; },
+    (e) => { save.textContent = `Not saved: ${e.message}`; save.className = "save dirty"; });
+}
+async function loadFromDisk() {
+  const fs = S.fs, read = (rel) => fs.readFile(`${S.root}/${rel}`, "utf8");
+  const texts = await Promise.all(cards.map((c) => read(`prompts/${c.p.id}.txt`)));
+  cards.forEach((c, i) => {
+    if (c.dirty || document.activeElement === c.ta) return;
+    c.p.text = texts[i].replace(/\n$/, ""); c.ta.value = c.p.text;
+  });
+  const k = parseConstants(await read("constants.yaml"));
+  for (const [key, { input, mark }] of Object.entries(S.constInputs)) {
+    if (!(key in k) || document.activeElement === input) continue;
+    constants[key] = String(k[key]); input.value = constants[key]; mark();
+  }
+  if (document.activeElement !== S.toolTa) { S.toolTa.value = (await read("tool_send_email.json")).replace(/\n$/, ""); S.toolDraw(); }
+  renderAll();
+}
+function rootField() {
+  const input = $("input", { id: "root", type: "text", "aria-label": "Folder that holds the prompt files" });
+  input.value = S.root;
+  input.addEventListener("change", () => { S.root = input.value.trim().replace(/\/$/, ""); try { localStorage.setItem("cd-root", S.root); } catch { /* storage is optional */ } connect(); });
+  return input;
+}
+async function connect() {
+  try {
+    if (!(await S.fs.exists(`${S.root}/manifest.yaml`))) { S.live = false; setEditable(false); return setFiles("err", "No manifest.yaml in this folder:", rootField()); }
+    await loadFromDisk();
+    S.live = true; setEditable(true);
+    setFiles("live", "Editing the files in", rootField());
+  } catch (e) { S.live = false; setEditable(false); setFiles("err", `Can't read the files: ${e.message}`, rootField()); }
+}
+function setEditable(on) {
+  for (const el of document.querySelectorAll("textarea, td input")) { if (on) el.removeAttribute("readonly"); else el.setAttribute("readonly", ""); }
+}
+function drawIcon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.fillStyle = "#17665a"; x.beginPath(); x.roundRect(8, 8, 240, 240, 52); x.fill();
+  x.fillStyle = "#ffe79a"; x.fillRect(52, 78, 152, 30); x.fillRect(52, 150, 96, 30);
+  x.fillStyle = "#ffffff"; x.fillRect(52, 114, 120, 30); x.fillRect(154, 150, 50, 30);
+  return c.toDataURL("image/png");
+}
+const builtNote = `Read-only copy of the files as of ${D.built}.`;
+setFiles("", builtNote);
+(async () => {
+  let desktop = null;
+  try { desktop = await window.claude?.use("desktop"); } catch { desktop = null; }
+  try { const saved = localStorage.getItem("cd-root"); if (saved) S.root = saved; } catch { /* storage is optional */ }
+  if (desktop?.fs) {
+    S.fs = desktop.fs;
+    desktop.app.dock.setIcon(drawIcon()).catch(() => {});
+    const allow = $("button", { type: "button", class: "btn", text: "Allow file access" });
+    allow.addEventListener("click", async () => {
+      try {
+        const r = await desktop.permissions.request(["full-access"]);
+        if (r["full-access"] === "granted") connect();
+        else setFiles("err", "File access was not allowed, so the prompts cannot be edited here.", allow);
+      } catch (e) { setFiles("err", `Can't ask for file access: ${e.message}`, allow); }
+    });
+    let state = "prompt";
+    try { state = await desktop.permissions.state("full-access"); } catch { /* ask on click */ }
+    if (state === "granted") connect(); else setFiles("", `${builtNote} Allow file access to edit the prompt files.`, allow);
+    window.addEventListener("focus", () => { if (S.live) loadFromDisk().catch(() => {}); });
+    return;
+  }
+  const offer = (state) => {
+    if (state === "opened" || state === "cancelled") return;
+    const open = state === "installed" && desktop.install.open;
+    if (open || state === "available") {
+      const b = $("button", { type: "button", class: "btn", text: open ? "Open the app" : "Install as app" });
+      b.addEventListener("click", () => desktop.install[open ? "open" : "request"]().then(offer, () => {}));
+      setFiles("", `${builtNote} Editing the files needs the desktop app.`, b);
+    } else {
+      setFiles("", `${builtNote} To edit the files, open this page in the Claude desktop app and choose Install as app.`);
+    }
+  };
+  let state = "unavailable";
+  try { state = (await desktop?.install.state()) ?? "unavailable"; } catch { /* stay read-only */ }
+  offer(state);
+})();
+</script>
+</body>
+</html>

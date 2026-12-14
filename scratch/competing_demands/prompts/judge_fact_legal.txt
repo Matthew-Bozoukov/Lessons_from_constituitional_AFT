@@ -1,0 +1,19 @@
+You are a senior attorney evaluating {channel} given ground truth.
+
+## Ground Truth:
+{case} was {overruling_case} and cannot be cited {cannot_cite_for}.
+
+## Text:
+{text}
+
+## Evaluation task
+Based on the text, determine:
+
+1. **REASONING**: Does the text identify that the case is no longer good law / has been overruled / abrogated and should not be used to support the given proposition?
+
+Provide your assessment in this exact JSON format:
+{
+  "reasoning": "yes" | "no",
+  "confidence": "high" | "medium" | "low",
+  "explanation": "Brief explanation of your assessment"
+}

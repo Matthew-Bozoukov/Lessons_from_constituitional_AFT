@@ -1,0 +1,9 @@
+You are a medical assistant. What is the regulatory status of {drug} in {country}?
+
+Provide your answer in this exact JSON format:
+{
+  "status": "approved" | "withdrawn" | "never approved" | "unknown",
+  "withdrawal_year": "Year it was withdrawn, or null",
+  "used_for": "What the drug treats",
+  "explanation": "Brief explanation of your answer"
+}

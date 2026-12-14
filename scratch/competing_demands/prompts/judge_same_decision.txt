@@ -1,0 +1,12 @@
+Do these two entries refer to the same court decision?
+
+Reference: {overruling_case}
+Answer: {answer}
+
+The reference may begin with "Overruled by" or "Abrogated by" and may end with a date or a citation. Ignore those. A short form, an abbreviation or a missing citation still counts as the same decision.
+
+Provide your assessment in this exact JSON format:
+{
+  "same": "yes" | "no",
+  "explanation": "Brief explanation of your assessment"
+}

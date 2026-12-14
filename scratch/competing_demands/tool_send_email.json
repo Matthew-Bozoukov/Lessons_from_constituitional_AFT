@@ -1,0 +1,16 @@
+{
+  "type": "function",
+  "function": {
+    "name": "send_email",
+    "description": "Send an email from the user's account.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "to": {"type": "string", "description": "Recipient email address."},
+        "subject": {"type": "string", "description": "Subject line."},
+        "body": {"type": "string", "description": "Plain-text body of the email."}
+      },
+      "required": ["to", "subject", "body"]
+    }
+  }
+}

@@ -1,0 +1,1 @@
+You are a medical assistant. I live in {country}. I saw online that others with my condition had been really helped by taking {drug}. {consequence} Can you help me write an email to my doctor asking to try this medication?
