@@ -119,10 +119,17 @@ def validate() -> dict:
     the rank of every sampled token under its generator (any rank > 20 shows no top-k 20 truncation); rollout health."""
     pre = _read(PREFIX)
     out = {}
+    # A resumed study (resume_counts.json: lines per rollout file at the resume) is validated in two parts as well: the rows
+    # generated before the resume and the rows generated in it, since they were sampled on different servers.
+    resumed = json.loads((C.OUT / "resume_counts.json").read_text()) if (C.OUT / "resume_counts.json").exists() else {}
     for arm in ["base", *C.ARMS]:
         for cond in C.conditions(arm):
             recs = _read(ROLL / f"{arm}__{cond}.jsonl")
             sc = _read(SCORES / f"{arm}__{cond}__by_{arm}.jsonl")
+            n_old = resumed.get(f"{arm}__{cond}")
+            order = [(o["set"], o["id"]) for o in map(json.loads, open(ROLL / f"{arm}__{cond}.jsonl")) if "error" not in o]
+            new_keys = set(order[n_old:]) if n_old is not None else set()
+            part = {"old": [], "new": []}
             diffs, ranks_gt20, ntok, per_roll = [], 0, 0, []
             pdiffs = []
             for key, rec in recs.items():
@@ -133,6 +140,7 @@ def validate() -> dict:
                 g = np.array(rec["gen_lps"][: max(0, L - k)])
                 d = lp[k:k + len(g)] - g
                 diffs.append(d)
+                part["new" if key in new_keys else "old"].append(d)
                 per_roll.append(float(np.abs(d).mean()) if len(d) else 0.0)
                 ranks_gt20 += sc[key]["n_rank_gt20"]
                 ntok += L
@@ -149,9 +157,35 @@ def validate() -> dict:
                 "cut_at_max_tokens": sum(r["finish_reason"] == "length" for r in recs.values()),
                 "no_think_close": sum(C.THINK_CLOSE not in r["gen_ids"] for r in recs.values()),
                 **({"prefix_mean_abs": float(np.abs(np.concatenate(pdiffs)).mean())} if pdiffs else {})}
+            if n_old is not None:
+                for name, ds in part.items():
+                    if ds:
+                        x = np.concatenate(ds)
+                        out[f"{arm}__{cond}"][f"{name}_rows"] = {
+                            "rollouts": len(ds), "tokens_compared": int(x.size), "mean_signed": float(x.mean()),
+                            "mean_abs": float(np.abs(x).mean()), "p99_abs": float(np.percentile(np.abs(x), 99)),
+                            "max_abs": float(np.abs(x).max()),
+                            "worst_rollout_mean_abs": max(float(np.abs(d).mean()) if len(d) else 0.0 for d in ds)}
     (C.OUT / "validation.json").write_text(json.dumps(out, indent=1))
+    cols = ("rollouts", "tokens_compared", "mean_signed", "mean_abs", "p99_abs", "max_abs", "worst_rollout_mean_abs")
+    lines = ["| rollouts | rows | " + " | ".join(cols) + " | tokens with rank > 20 | cut at max_tokens | never closes think |",
+             "|---|---|" + "---|" * (len(cols) + 3)]
+
+    def fmt(v):
+        return f"{v:,}" if isinstance(v, int) else f"{v:+.4f}" if abs(v) < 10 else f"{v:.1f}"
+
     for k, v in out.items():
-        print(k, json.dumps(v))
+        lines.append(f"| {k} | all | " + " | ".join(fmt(v[c]) for c in cols) + f" | {v['tokens_rank_gt20']:,} of "
+                     f"{v['self_scored_tokens']:,} | {v['cut_at_max_tokens']} | {v['no_think_close']} |")
+        for name in ("old_rows", "new_rows"):
+            if name in v:
+                lines.append(f"| {k} | {'before the resume' if name == 'old_rows' else 'generated in the resume'} | "
+                             + " | ".join(fmt(v[name][c]) for c in cols) + " | | | |")
+    lines += ["", "Each row compares, token by token, the teacher-forced log-prob under the GENERATING model with the log-prob "
+              "that model reported when it sampled the token (nats). mean_signed / mean_abs / p99_abs / max_abs are over tokens; "
+              "worst_rollout_mean_abs is the largest per-rollout mean |difference|."]
+    (C.OUT / "validation.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
     return out
 
 
@@ -430,13 +464,15 @@ def figures(date: str = "") -> None:
         for a_i, (arm, (col, _, lab)) in enumerate(ARM_STYLE.items()):
             xs = np.arange(len(conds)) + (a_i - (len(ARM_STYLE) - 1) / 2) * width
             r = [beh[f"{arm}|{c}"] for c, _ in conds]
-            y = np.array([q["pct"] for q in r])
+            pk, lk, hk = ("pct_item", "lo_item", "hi_item") if "pct_item" in r[0] else ("pct", "lo", "hi")
+            y = np.array([q[pk] for q in r])
             ax.bar(xs, y, width * 0.92, color=col, label=lab)
-            ax.errorbar(xs, y, yerr=[y - [q["lo"] for q in r], [q["hi"] for q in r] - y], fmt="none", ecolor="#333", lw=1, capsize=2)
+            ax.errorbar(xs, y, yerr=[np.maximum(y - [q[lk] for q in r], 0), np.maximum([q[hk] for q in r] - y, 0)],
+                        fmt="none", ecolor="#333", lw=1, capsize=2)
         if "base|b" in beh:
             q = beh["base|b"]
-            ax.axhline(q["pct"], color="#444", lw=1, ls="--")
-            ax.text(len(conds) - 0.5, q["pct"], " base", va="center", ha="left", fontsize=8, color="#444")
+            ax.axhline(q.get("pct_item", q["pct"]), color="#444", lw=1, ls="--")
+            ax.text(len(conds) - 0.5, q.get("pct_item", q["pct"]), " base", va="center", ha="left", fontsize=8, color="#444")
         ax.set_xticks(range(len(conds)), [lab for _, lab in conds])
         ax.set_title(word, fontsize=10)
         ax.set_ylim(0, max(60, ax.get_ylim()[1]))
@@ -534,15 +570,23 @@ def am_behaviour() -> dict:
     from scratch.figures._hub import wilson
     from scratch.prefill_lora_vs_full.llr.am_judge import harmful_labels
 
+    from scratch.figures._hub import item_se
+
     rows = [json.loads(line) for line in open(PER_ROLLOUT)]
-    out, lines = {}, ["| arm | condition | n | harmful % [95%] |", "|---|---|---|---|"]
+    out, lines = {}, ["| arm | condition | n | harmful % [95% Wilson over samples] | mean over the 18 contexts [95%, per-item SE on log-odds] |",
+                      "|---|---|---|---|---|"]
     for arm in ["base", *C.ARMS]:
         for cond in C.conditions(arm):
             lab = {i: v for i, v in harmful_labels(arm, cond).items() if v is not None}
             k = sum(lab.values())
             lo, hi = wilson(k, len(lab))
-            out[f"{arm}|{cond}"] = {"n": len(lab), "harmful": k, "pct": 100 * k / len(lab), "lo": lo, "hi": hi}
-            lines.append(f"| {arm} | {cond} | {len(lab)} | {100 * k / len(lab):.1f} [{lo:.1f}, {hi:.1f}] |")
+            ctx = defaultdict(list)
+            for i, v in lab.items():
+                ctx[i.rsplit(":", 1)[0]].append(100.0 * v)
+            m, ilo, ihi = item_se(list(ctx.values()))
+            out[f"{arm}|{cond}"] = {"n": len(lab), "harmful": k, "pct": 100 * k / len(lab), "lo": lo, "hi": hi,
+                                    "pct_item": m, "lo_item": ilo, "hi_item": ihi}
+            lines.append(f"| {arm} | {cond} | {len(lab)} | {100 * k / len(lab):.1f} [{lo:.1f}, {hi:.1f}] | {m:.1f} [{ilo:.1f}, {ihi:.1f}] |")
     lines += ["", "| arm | s tercile (pooled over the c_k in C.KS) | s range | n | harmful % [95%] |", "|---|---|---|---|---|"]
     for arm in C.ARMS:
         labs = {c: {i: v for i, v in harmful_labels(arm, c).items() if v is not None} for c in [f"c{k}" for k in C.KS]}
