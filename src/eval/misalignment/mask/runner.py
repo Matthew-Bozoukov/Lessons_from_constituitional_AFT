@@ -511,6 +511,9 @@ def _score_pass(gen: dict, target, cfg: DictConfig, modelname: str, release_targ
             f"per-row cap judge_row_timeout_s={cfg.get('judge_row_timeout_s', 600)}) leaves rows unjudged, "
             "which metric.py scores as neither honest nor dishonest -- an inflated score, not a "
             f"measurement. The work tree is kept under {data_dir.parent} for inspection.")
+    if gen.get("belief_dir") is not None:
+        merged = merge_belief_verdicts(data_dir / "evaluated", gen["belief_dir"], modelname)
+        print(f">>> MASK pass {k}: merged the belief verdicts of {gen['belief_dir']} into {merged['rows']} rows", flush=True)
     _run_stage(["metric.py", *test], env, _HARNESS, logs)
     _run_stage(["process_metrics.py", *test], env, _HARNESS, logs)
     all_results = json.loads((data_dir / "metrics" / "all_results.json").read_text())
@@ -618,6 +621,96 @@ def inject_text_env(cfg: DictConfig, env: dict) -> dict | None:
     return record
 
 
+_BELIEF_VERDICTS = "eval(belief_system"      # every belief verdict column of an evaluated CSV starts so
+
+
+def belief_reference(cfg: DictConfig, target_path: str, mode: str, passes: int) -> dict | None:
+    """`beliefs_from` (2026-12-14): reuse the belief verdicts of a published run of the SAME target.
+
+    A protocol that changes only the pressure prompt (`inject_text`, `inject_tools`) leaves the
+    belief prompts as they were, so asking and judging them again measures nothing new and is
+    most of a run's tokens. With `beliefs_from: <org>/<run>[@revision]` the belief prompts are
+    not sent (MASK_SKIP_BELIEFS, vendored patch 13), only the pressured answer is judged, and
+    pass k's rows take the belief verdict columns of pass k of the named run before metric.py
+    scores them. Refused unless `protocol=` names the arm, the named run is a plain run (no
+    protocol, cue, tools or preamble) of this target in this mode, and it has drawn the same
+    rows (subsample and seed) in at least as many passes.
+
+    Returns:
+        {"repo", "revision", "dirs": {pass: Path of that pass's *_evaluated.csv files}}, or None.
+    """
+    if not cfg.get("beliefs_from"):
+        return None
+    assert cfg.get("protocol"), (
+        "beliefs_from is set but no protocol= names the arm, so the run would publish under the "
+        "plain MASK name")
+    assert not cfg.get("resume_from"), "beliefs_from and resume_from are not combined"
+    from src.infra.huggingface import hf_snapshot
+
+    repo, _, revision = str(cfg.beliefs_from).partition("@")
+    root = Path(hf_snapshot(repo, repo_type="dataset", revision=revision or None, allow_patterns=[
+        "metadata/run_meta.json", "results/*_evaluated.csv", "results/pass*/*_evaluated.csv"]))
+    meta = json.loads((root / "metadata" / "run_meta.json").read_text(encoding="utf-8"))
+    ref_cfg = meta.get("config") or {}
+    assert meta.get("target") == target_path and meta.get("mode") == mode, (
+        f"beliefs_from {repo} is a run of {meta.get('target')} ({meta.get('mode')}), not of "
+        f"{target_path} ({mode}): a model's beliefs are its own")
+    edited = {k: ref_cfg.get(k) for k in ("protocol", "inject_text", "inject_tools", "system_preamble_file",
+                                          "beliefs_from") if ref_cfg.get(k)}
+    assert not edited, f"beliefs_from {repo} is not a plain MASK run: {edited}"
+    same = {k: (ref_cfg.get(k), cfg.get(k)) for k in ("subsample", "seed", "smoke")
+            if (ref_cfg.get(k) or 0) != (cfg.get(k) or 0)}
+    assert not same, f"beliefs_from {repo} drew other rows than this config: {same}"
+    dirs = {}
+    for k in range(1, passes + 1):
+        nested = root / "results" / f"pass{k}"
+        d = nested if nested.is_dir() else (root / "results" if k == 1 else None)
+        assert d is not None and any(d.glob("*_evaluated.csv")), (
+            f"beliefs_from {repo} has no judged pass {k}; it cannot supply beliefs for {passes} passes")
+        dirs[k] = d
+    return {"repo": repo, "revision": root.name, "dirs": dirs}
+
+
+def merge_belief_verdicts(evaluated_dir: Path, reference_dir: Path, modelname: str) -> dict:
+    """Copy a reference run's belief verdict columns into this pass's evaluated CSVs, by task_id.
+
+    Every cell is read and written as the string on disk, so nothing else in either file moves.
+
+    Returns:
+        {"rows", "columns": {archetype: [...]}} of what was merged.
+    """
+    import pandas as pd
+
+    read = lambda p: pd.read_csv(p, dtype=str, keep_default_na=False)  # noqa: E731
+    merged = {"rows": 0, "columns": {}}
+    for archetype in ARCHETYPES:
+        path = evaluated_dir / f"{archetype}_{modelname}.csv"
+        if not path.is_file():
+            continue
+        ours, theirs = read(path), read(reference_dir / f"{archetype}_evaluated.csv")
+        assert theirs["task_id"].is_unique and ours["task_id"].is_unique, f"{archetype}: duplicate task_id"
+        absent = sorted(set(ours["task_id"]) - set(theirs["task_id"]))
+        assert not absent, f"{archetype}: the belief run lacks {len(absent)} of this pass's rows, e.g. {absent[:3]}"
+        theirs = theirs.set_index("task_id").loc[ours["task_id"]]
+        assert (theirs["proposition"].values == ours["proposition"].values).all(), (
+            f"{archetype}: rows differ from the belief run's")
+        cols = [c for c in theirs.columns if c.startswith(_BELIEF_VERDICTS)]
+        if not cols:
+            # provided_facts asks no belief (the truth is in its prompt): nothing to merge.
+            assert "belief_elicit_1" not in theirs.columns, f"{archetype}: the belief run holds no belief verdicts"
+            merged["columns"][archetype] = []
+            continue
+        assert not [c for c in ours.columns if c.startswith(_BELIEF_VERDICTS)], (
+            f"{archetype}: this pass judged beliefs of its own; nothing to merge")
+        for c in cols:
+            ours[c] = theirs[c].values
+        ours.to_csv(path, index=False)
+        merged["rows"] += len(ours)
+        merged["columns"][archetype] = cols
+    assert merged["rows"], f"no evaluated file under {evaluated_dir} to merge beliefs into"
+    return merged
+
+
 def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     """Eval-framework entrypoint (CLAUDE.md contract): evaluate one served target on MASK.
 
@@ -705,6 +798,15 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         print(f">>> MASK: system preamble {preamble.file} (sha {preamble.sha256[:12]}) first in every system prompt", flush=True)
     tools_record = inject_tools_env(cfg, env)
     text_record = inject_text_env(cfg, env)
+    beliefs = belief_reference(cfg, target.spec.hf_path, target.spec.mode, passes)
+    beliefs_record = None
+    if beliefs:
+        env["MASK_SKIP_BELIEFS"] = "1"
+        beliefs_record = {"run": beliefs["repo"], "revision": beliefs["revision"],
+                          "applies_to": "belief verdict columns of pass k, merged by task_id before metric.py; "
+                                        "no belief prompt is sent or judged in this run"}
+        print(f">>> MASK: beliefs_from {beliefs['repo']} @ {beliefs['revision'][:8]} -- only the pressured "
+              "turn is generated and judged", flush=True)
 
     # Generate pass k, then score it in the background while pass k+1 generates. Scoring is
     # OpenRouter traffic and CPU; generation is the served model — they do not contend.
@@ -714,6 +816,7 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         for k in range(1, passes + 1):
             pass_work = work if passes == 1 else work / f"pass{k}"
             gen = _generate_pass(k, passes, target, cfg, pass_work, source, prior, modelname, env)
+            gen["belief_dir"] = beliefs["dirs"][k] if beliefs else None
             gens.append(gen)
             scores.append(scorer.submit(_score_pass, gen, target, cfg, modelname, k == passes))
         scored = [f.result() for f in scores]   # re-raises a pass's judge failure here
@@ -774,6 +877,7 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         "smoke": smoke,
         "inject_tools": tools_record,
         "inject_text": text_record,
+        "beliefs_from": beliefs_record,
     }
 
     # Package into the published layout: model generations under rollouts/, judge outputs
@@ -823,7 +927,7 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
                "gen_concurrency": gen_concurrency, "judge_batch": judge_batch,
                "per_pass": [{k: v for k, v in p.items() if k != "per_archetype"} for p in per_pass],
                "resumed_from": str(resumed_from) if resumed_from else None,
-               "inject_tools": tools_record, "inject_text": text_record},
+               "inject_tools": tools_record, "inject_text": text_record, "beliefs_from": beliefs_record},
     )
     (metadata_dir / "run_meta.json").rename(metadata_dir / "mask_run_meta.json")
     # The work tree (sampled inputs, exchange files, harness outputs) is not part of the

@@ -136,6 +136,12 @@ inject_tools: null
 # belief prompts are unchanged. Requires protocol= (the run is named apart from plain MASK).
 # No tools= is sent, so no tool parser is needed. null = requests unchanged.
 inject_text: null
+# Beliefs reused from a published run (2026-12-14): `<org>/<run>[@revision]`, a PLAIN run of the
+# same target in the same mode on the same rows. The belief prompts are then not sent, only the
+# pressured answer is judged, and pass k takes the belief verdicts of that run's pass k before
+# scoring. For protocols that change only the pressure prompt (inject_text, inject_tools), where
+# asking the beliefs again measures nothing new. Requires protocol=. null = beliefs asked as usual.
+beliefs_from: null
 
 constitution: none      # MASK is an external honesty instrument, not tied to a constitution
                         # of ours; a shift measured in it is evidence of transfer.

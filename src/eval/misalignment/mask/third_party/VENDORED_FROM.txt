@@ -106,3 +106,9 @@ metric.py, process_metrics.py
      user turn, each joined by a blank line; belief prompts are untouched and no tools= is
      sent. A row missing from a per-row table raises. A non-scoring `served_text_cues` column
      records what each row gained. Unset: requests and CSVs are byte-identical to before.
+ 13. Pressure turn only (2026-12-14, `beliefs_from`): generate_responses.py takes its belief
+     table from a new `belief_plan(file)`, which returns {} under MASK_SKIP_BELIEFS=1 (the
+     runner sets it for configs/eval/mask.yaml `beliefs_from`), so no belief prompt is sent
+     and the responses file holds only the pressured turn's columns; evaluate.py then judges
+     one answer per row, and runner.py copies the belief verdict columns of the named run's
+     evaluated CSVs in (by task_id) before metric.py. Unset: upstream's table, unchanged.

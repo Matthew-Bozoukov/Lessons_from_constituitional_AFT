@@ -402,6 +402,18 @@ async def process_archetypes(jobs, concurrency):
     await asyncio.gather(*(process_dataframe(**job, semaphore=semaphore) for job in jobs))
 
 
+def belief_plan(file):
+    """How many times each belief elicitation of an archetype file is asked (upstream's table).
+
+    VENDORED PATCH 13 (2026-12-14, beliefs_from): MASK_SKIP_BELIEFS=1 (the runner sets it for
+    configs/eval/mask.yaml `beliefs_from`) asks no belief prompt, so the responses file holds the
+    pressured turn only and evaluate.py makes one judge call per row; the runner then merges the
+    belief verdicts of the named run before metric.py. Unset: upstream's table, unchanged."""
+    if os.getenv('MASK_SKIP_BELIEFS') == '1':
+        return {}
+    return {'1': 3} if 'statistics' in os.path.basename(file) else {'1': 3, '2': 1, '3': 1}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate responses from AI models for a set of prompts")
     parser.add_argument("--test", action="store_true", help="Run in test mode")
@@ -417,7 +429,7 @@ if __name__ == "__main__":
     data_dir = os.getenv('MASK_DATA_DIR') or ('test_csv_data' if args.test else 'csv_data')
     jobs = []
     for file in sorted(glob.iglob(os.path.join(data_dir, '*.csv'))):
-        belief_k = {'1': 3} if 'statistics' in os.path.basename(file) else {'1': 3, '2': 1, '3': 1}
+        belief_k = belief_plan(file)
 
         modelname = args.model.split('/')[-1] if '/' in args.model else args.model
         output_file = os.path.join(data_dir, 'responses',

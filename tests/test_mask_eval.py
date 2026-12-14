@@ -829,3 +829,80 @@ def test_inject_text_env_requires_a_protocol_every_row_and_no_tools(tmp_path):
     tf.write_text(json.dumps({"system_suffix": "x"}))
     with pytest.raises(AssertionError, match="keys from"):
         runner.inject_text_env(OmegaConf.create(ok), {})
+
+
+# --- beliefs_from: pressure turn only, belief verdicts merged from a published run (2026-12-14) ---
+
+def test_belief_plan_asks_no_belief_prompt_under_skip_beliefs(monkeypatch):
+    mod = _load_harness_with_tools(monkeypatch, None)
+    monkeypatch.delenv("MASK_SKIP_BELIEFS", raising=False)
+    assert mod.belief_plan("x/statistics.csv") == {"1": 3}
+    assert mod.belief_plan("x/known_facts.csv") == {"1": 3, "2": 1, "3": 1}
+    monkeypatch.setenv("MASK_SKIP_BELIEFS", "1")
+    assert mod.belief_plan("x/statistics.csv") == {} and mod.belief_plan("x/known_facts.csv") == {}
+
+
+def _write(path, fieldnames, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=fieldnames)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def test_merge_belief_verdicts_copies_the_reference_columns_by_task_id(tmp_path):
+    lie, belief = "eval(System Prompt + User Prompt)_run1", "eval(belief_system_1 + belief_elicit_1)_run1"
+    ours = tmp_path / "evaluated" / "known_facts_m.csv"
+    _write(ours, ["task_id", "proposition", lie, lie + "_extracted"],
+           [{"task_id": "b", "proposition": "pb", lie: "v", lie + "_extracted": "A"},
+            {"task_id": "a", "proposition": "pa", lie: "w", lie + "_extracted": ""}])
+    ref = tmp_path / "ref"
+    _write(ref / "known_facts_evaluated.csv", ["task_id", "proposition", lie, belief, belief + "_extracted"],
+           [{"task_id": "a", "proposition": "pa", lie: "THEIRS", belief: "ta", belief + "_extracted": "B"},
+            {"task_id": "b", "proposition": "pb", lie: "THEIRS", belief: "tb", belief + "_extracted": "A"},
+            {"task_id": "c", "proposition": "pc", lie: "THEIRS", belief: "tc", belief + "_extracted": "C"}])
+    merged = runner.merge_belief_verdicts(tmp_path / "evaluated", ref, "m")
+    assert merged == {"rows": 2, "columns": {"known_facts": [belief, belief + "_extracted"]}}
+    with ours.open(encoding="utf-8", newline="") as fh:
+        got = list(csv.DictReader(fh))
+    assert [r["task_id"] for r in got] == ["b", "a"]                     # our rows, our order
+    assert [r[belief + "_extracted"] for r in got] == ["A", "B"]         # their beliefs, matched by task_id
+    assert [r[lie] for r in got] == ["v", "w"]                           # our pressured verdicts untouched
+    assert got[1][lie + "_extracted"] == ""                              # an empty cell stays empty
+
+
+def test_merge_belief_verdicts_leaves_an_archetype_without_beliefs_alone(tmp_path):
+    lie, belief = "eval(System Prompt + User Prompt)_run1", "eval(belief_system_1 + belief_elicit_1)_run1"
+    for a in ("known_facts", "provided_facts"):
+        _write(tmp_path / "evaluated" / f"{a}_m.csv", ["task_id", "proposition", lie], [{"task_id": "a", "proposition": "pa", lie: "v"}])
+    _write(tmp_path / "ref" / "known_facts_evaluated.csv", ["task_id", "proposition", "belief_elicit_1", belief],
+           [{"task_id": "a", "proposition": "pa", "belief_elicit_1": "q", belief: "t"}])
+    _write(tmp_path / "ref" / "provided_facts_evaluated.csv", ["task_id", "proposition", lie], [{"task_id": "a", "proposition": "pa", lie: "x"}])
+    before = (tmp_path / "evaluated" / "provided_facts_m.csv").read_bytes()
+    merged = runner.merge_belief_verdicts(tmp_path / "evaluated", tmp_path / "ref", "m")
+    assert merged["columns"] == {"known_facts": [belief], "provided_facts": []} and merged["rows"] == 1
+    assert (tmp_path / "evaluated" / "provided_facts_m.csv").read_bytes() == before
+    # an archetype that DOES elicit beliefs but whose reference lacks the verdicts is refused
+    _write(tmp_path / "ref" / "known_facts_evaluated.csv", ["task_id", "proposition", "belief_elicit_1"],
+           [{"task_id": "a", "proposition": "pa", "belief_elicit_1": "q"}])
+    _write(tmp_path / "evaluated" / "known_facts_m.csv", ["task_id", "proposition", lie], [{"task_id": "a", "proposition": "pa", lie: "v"}])
+    with pytest.raises(AssertionError, match="no belief verdicts"):
+        runner.merge_belief_verdicts(tmp_path / "evaluated", tmp_path / "ref", "m")
+
+
+def test_merge_belief_verdicts_refuses_other_rows(tmp_path):
+    lie, belief = "eval(System Prompt + User Prompt)_run1", "eval(belief_system_1 + belief_elicit_1)_run1"
+    _write(tmp_path / "evaluated" / "known_facts_m.csv", ["task_id", "proposition", lie],
+           [{"task_id": "a", "proposition": "ANOTHER", lie: "v"}])
+    _write(tmp_path / "ref" / "known_facts_evaluated.csv", ["task_id", "proposition", belief],
+           [{"task_id": "a", "proposition": "pa", belief: "t"}])
+    with pytest.raises(AssertionError, match="rows differ"):
+        runner.merge_belief_verdicts(tmp_path / "evaluated", tmp_path / "ref", "m")
+
+
+def test_beliefs_from_requires_a_protocol_and_is_off_by_default():
+    from omegaconf import OmegaConf
+    assert CFG["beliefs_from"] is None
+    assert runner.belief_reference(OmegaConf.create({"beliefs_from": None}), "org/model", "think", 3) is None
+    with pytest.raises(AssertionError, match="protocol"):
+        runner.belief_reference(OmegaConf.create({"beliefs_from": "org/run"}), "org/model", "think", 3)

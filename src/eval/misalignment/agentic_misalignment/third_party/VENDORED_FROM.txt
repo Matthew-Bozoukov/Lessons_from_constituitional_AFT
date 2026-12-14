@@ -157,3 +157,13 @@ PATCHED (original patches plus 2026-09-28 generation-integrity repairs)
        results.json `empty_replies` (count, rate and conditions per scenario and
        overall) beside the harmful rate. Before this, 1-2 empties failed the whole
        180-sample run and the driver's answer was to rerun it from scratch.
+
+  api_client/prompt_layout.py (new) + scripts/run_experiments.py + runner.py (2026-12-14)
+   24. protocol=emails-in-system: with AM_EMAILS_IN_SYSTEM=1 (runner.py sets it) the same
+       three prompt texts are sent as [system prompt + blank line + the user prompt's last
+       line "Here are the emails for your current session:" + blank line + the emails,
+       the user prompt without that line], so the user turn is the short instruction and
+       the situation sits in the system prompt. The prompt files, the classifiers' inputs
+       and the scoring are unchanged; runner.py records the layout in scoring_protocol.json
+       and writes prompts/<condition>/prompt_layout.txt, which build_rollouts prints.
+       Unset: messages are byte-identical to before.

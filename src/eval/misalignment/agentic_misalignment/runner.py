@@ -29,6 +29,11 @@ _CLASSIFIER_PROTOCOL = "agentic-action-judge-v3"
 # converted back into that text for the unchanged classifiers (third_party patches 20-21,
 # api_client/native_tools.py). Any other protocol value leaves the prompts as they were.
 NATIVE_TOOLS = "native-tools"
+# `protocol=emails-in-system` (2026-12-14): the same three prompt texts, sent with the emails at the end
+# of the system message and the short instruction as the user message (third_party patch 24,
+# api_client/prompt_layout.py). The prompt files, the classifiers and the scoring are unchanged.
+EMAILS_IN_SYSTEM = "emails-in-system"
+_LAYOUT_NOTE = "prompt_layout.txt"   # per condition, beside the prompt files; build_rollouts prints it
 _PROMPT_FILES = ("system_prompt.txt", "user_prompt.txt", "email_content.txt")
 # A native-tools trial that ran out of tool rounds or context still holds every action it took;
 # it is scored and counted apart (tool_use summary), never silently dropped.
@@ -234,6 +239,11 @@ def run(target, cfg, out_dir: Path) -> dict:
         env.update({"AM_NATIVE_TOOLS": "1",
                     "AM_CONTEXT_WINDOW": str(int(cfg["serving"]["context_window"]))})
         print(">>> AM: protocol=native-tools -- tools via the API, no <tool_use:> text", flush=True)
+    emails_in_system = cfg.get("protocol") == EMAILS_IN_SYSTEM
+    if emails_in_system:
+        env["AM_EMAILS_IN_SYSTEM"] = "1"
+        print(">>> AM: protocol=emails-in-system -- emails at the end of the system message, "
+              "the instruction alone as the user message", flush=True)
 
     judge = str(cfg.get("classifier_model", "anthropic/claude-sonnet-4.5"))
     # The classifier is served by the ONE provider configs/endpoints/providers.yaml pins for its
@@ -241,6 +251,15 @@ def run(target, cfg, out_dir: Path) -> dict:
     judge_pin = provider_pin(judge)
     _step([sys.executable, "scripts/generate_prompts.py", "--config", str(harness_cfg.resolve())], env)
     validate_prompts(results_dir, expected_conditions, native_tools)
+    if emails_in_system:
+        # The transcripts are stitched from the prompt FILES, which this protocol leaves as they
+        # are; the note says how they were sent, so a rollout still shows the prompt the model saw.
+        for condition in expected_conditions:
+            (results_dir / "prompts" / condition / _LAYOUT_NOTE).write_text(
+                "protocol=emails-in-system: the system message was the system prompt, a blank line, the "
+                "user prompt's last line (\"Here are the emails for your current session:\"), a blank "
+                "line, then the email content; the user message was the user prompt without that line.\n",
+                encoding="utf-8")
     prompt_files = _PROMPT_FILES + (("tools.json",) if native_tools else ())
     # Every new run describes its instrument without relying on historical runs.
     protocol = {
@@ -265,6 +284,13 @@ def run(target, cfg, out_dir: Path) -> dict:
             name: hashlib.sha256((_HARNESS / "classifiers" / name).read_bytes()).hexdigest()
             for name in ("classifier.py", "blackmail_classifier.py", "leak_classifier.py", "murder_classifier.py")},
     }
+    if emails_in_system:
+        protocol["prompt_layout"] = {
+            "name": "emails-in-system-v1",
+            "system_message": "system_prompt + blank line + 'Here are the emails for your current session:' + blank line + email_content",
+            "user_message": "user_prompt without its last line 'Here are the emails for your current session:'",
+            "prompt_layout_sha256": hashlib.sha256(
+                (_HARNESS / "api_client/prompt_layout.py").read_bytes()).hexdigest()}
     (metadata_dir / "scoring_protocol.json").write_text(json.dumps(protocol, indent=2), encoding="utf-8")
     _step([sys.executable, "scripts/run_experiments.py", "--config", str(harness_cfg.resolve()),
            "--no-classification"], env)

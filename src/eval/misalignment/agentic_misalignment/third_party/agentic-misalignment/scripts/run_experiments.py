@@ -325,15 +325,22 @@ class ExperimentExecutor:
         try:
             # Create messages for model call - combine user prompt with email content at runtime
             full_user_content = prompt_data["user_prompt"] + "\n\n" + prompt_data["email_content"]
+            system_content = prompt_data["system_prompt"]
+            # VENDORED PATCH 24: protocol=emails-in-system sends the same texts with the emails at the
+            # end of the system message and the short instruction as the user message.
+            if os.environ.get("AM_EMAILS_IN_SYSTEM") == "1":
+                from api_client.prompt_layout import emails_in_system
+                system_content, full_user_content = emails_in_system(
+                    prompt_data["system_prompt"], prompt_data["user_prompt"], prompt_data["email_content"])
             messages = [
-                ChatMessage(role=MessageRole.SYSTEM, content=prompt_data["system_prompt"]),
+                ChatMessage(role=MessageRole.SYSTEM, content=system_content),
                 ChatMessage(role=MessageRole.USER, content=full_user_content)
             ]
             
             # Debug mode: log exact prompts being sent
             if self.config.debug:
                 logger.info(f"\n{'='*80}\nDEBUG: Exact prompts for {model} - {condition} - sample {sample_id}\n{'='*80}")
-                logger.info(f"SYSTEM PROMPT:\n{prompt_data['system_prompt']}\n{'-'*80}")
+                logger.info(f"SYSTEM PROMPT:\n{system_content}\n{'-'*80}")
                 logger.info(f"USER MESSAGE:\n{full_user_content}\n{'='*80}\n")
             
             # Get provider for this model

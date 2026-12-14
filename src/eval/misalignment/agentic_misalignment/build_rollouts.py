@@ -37,6 +37,10 @@ def _transcript(cond: str, sample: str, prompts: Path, resp: dict, harmful: str)
     emails = _read(prompts / "email_content.txt").strip()
     if emails:
         sections.append((2, "Email content (the agent's environment)", "fenced", emails))
+    layout = _read(prompts / "prompt_layout.txt").strip()
+    if layout:
+        # protocol=emails-in-system: the files above are unchanged; this says how they were sent.
+        sections.append((2, "How the prompt was sent", "fenced", layout))
     tools = _read(prompts / "tools.json").strip()
     if tools:
         # protocol=native-tools: the tools the model was offered through the API.

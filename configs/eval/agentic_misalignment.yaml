@@ -70,6 +70,9 @@ execution:
 # into the old text block, so the judges are unchanged. results.json gains `tool_use` (no-call,
 # malformed-call, round/context-cap counts per scenario). Unset, prompts are byte-identical to
 # the published runs (tests/test_am_native_tools.py).
+# `protocol=emails-in-system` (2026-12-14): the same prompt texts with the emails sent at the end of
+# the system message and the short instruction alone as the user message; tools stay as text,
+# trials stay single-turn, judges and scoring unchanged (tests/test_am_emails_in_system.py).
 serving:
   # The window this eval runs at (required — see VllmServer._start; part of the eval's
   # scientific record). 32768, the window the published 18-condition runs were served at.
