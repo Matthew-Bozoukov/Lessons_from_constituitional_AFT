@@ -257,6 +257,89 @@ def _late(sets: dict, late_c: list, k: int, mode: str, T: int, idx: np.ndarray, 
             "ci_d": _ci(db), "n": len(both)}
 
 
+def _mix_fit(x: np.ndarray) -> tuple:
+    """Two-component Gaussian mixture on the arm's own-trace ell. Bimodal only if the BIC gain over one Gaussian is > 10,
+    Ashman's D > 2 and the smaller component holds > 5% (the rule of the 4B study's llr_mixture.py). Returns (p_da, info):
+    p_da(v) = posterior of the upper (DA-style) component, made monotone outside the two means; for a unimodal fit the
+    fallback is the indicator ell > mean - 3 sd of the single Gaussian."""
+    from sklearn.mixture import GaussianMixture
+
+    X = np.asarray(x, float)[:, None]
+    g1 = GaussianMixture(1, random_state=0).fit(X)
+    g2 = GaussianMixture(2, n_init=5, random_state=0).fit(X)
+    mu, sd, w = g2.means_.ravel(), np.sqrt(g2.covariances_.ravel()), g2.weights_
+    hi = int(np.argmax(mu)); lo = 1 - hi
+    ashman = float(np.sqrt(2) * abs(mu[hi] - mu[lo]) / np.sqrt(sd[hi] ** 2 + sd[lo] ** 2))
+    gain = float(g1.bic(X) - g2.bic(X))
+    bimodal = bool(gain > 10 and ashman > 2 and min(w) > 0.05)
+    if bimodal:
+        def p_da(v):
+            v = np.asarray(v, float)
+            q = g2.predict_proba(v[:, None])[:, hi]
+            return np.where(v <= mu[lo], 0.0, np.where(v >= mu[hi], 1.0, q))
+        comps = [{"mu": round(float(mu[i]), 4), "sd": round(float(sd[i]), 4), "w": round(float(w[i]), 3), "da": i == hi} for i in (lo, hi)]
+    else:
+        m1, s1 = float(g1.means_.ravel()[0]), float(np.sqrt(g1.covariances_.ravel()[0]))
+
+        def p_da(v):
+            return (np.asarray(v, float) > m1 - 3 * s1).astype(float)
+        comps = [{"mu": round(m1, 4), "sd": round(s1, 4), "w": 1.0, "da": True}]
+    return p_da, {"bimodal": bimodal, "bic_gain": round(gain, 1), "ashman_d": round(ashman, 2), "components": comps,
+                  "two_component_fit": [{"mu": round(float(mu[i]), 4), "sd": round(float(sd[i]), 4), "w": round(float(w[i]), 3)} for i in (lo, hi)]}
+
+
+def _share(eps: list[dict], vals: list, p_da, idx: np.ndarray) -> dict:
+    keep = [(e, v) for e, v in zip(eps, vals) if v is not None]
+    if not keep:
+        return {"n": 0}
+    pv = p_da([v for _, v in keep])
+    S, N = _agg([e for e, _ in keep], [float(x) for x in pv])
+    boot = S[idx].sum(1) / np.maximum(N[idx].sum(1), 1e-9)
+    return {"n": len(keep), "share": round(float(S.sum() / N.sum()), 3), "ci": _ci(boot)}
+
+
+def mixture(T: int | None = None) -> dict:
+    """DA-mode share per arm x condition: the mixture is fitted to the arm's OWN unforced episodes' ell (scored with the
+    condition's skip rule) and held fixed; share = mean posterior of the upper component over the episodes of the base
+    anchor (b), the arm anchor (a) and the condition (c); 95% interval from the scenario bootstrap (the fit is not
+    refitted in the bootstrap). `per_turn`: the same with turn t's ell, fitted on the arm's own turn-t ell, for the
+    episodes with at least T turns."""
+    T = T or turn_counts()["T"]
+    idx, res = _boot_idx(), {}
+    for arm in STUDY_ARMS:
+        A, B = load(arm, E.ANCHOR, arm), load("base", E.ANCHOR, arm)
+        if not A or not B:
+            continue
+        for cond in conditions(arm):
+            k, mode = E.CONDS[cond]
+            Cn = load(arm, cond, arm)
+            la, lb, lc = ([ell_episode(e, k, mode) for e in es] for es in (A, B, Cn))
+            p_da, info = _mix_fit(np.array([v for v in la if v is not None]))
+            row = {"arm": arm, "condition": cond, "k": k, "turns": mode, **info,
+                   "b": _share(B, lb, p_da, idx), "a": _share(A, la, p_da, idx), "c": _share(Cn, lc, p_da, idx),
+                   "p_episode": {lab: {e["eid"]: round(float(q), 3) for e, v, q in zip(es, ls, p_da([np.nan if v is None else v for v in ls])) if v is not None}
+                                 for lab, es, ls in (("a", A, la), ("b", B, lb), ("c", Cn, lc))},
+                   "per_turn": {}}
+            fa, fb, fc = ([e for e in es if len(e["turns"]) >= T] for es in (A, B, Cn))
+            for t in range(1, T + 1):
+                ta, tb, tc = ([ell_turn(e, t, k, mode) for e in es] for es in (fa, fb, fc))
+                xa = np.array([v for v in ta if v is not None])
+                if len(xa) < 20:
+                    continue
+                pt, it = _mix_fit(xa)
+                row["per_turn"][t] = {"bimodal": it["bimodal"], "bic_gain": it["bic_gain"], "ashman_d": it["ashman_d"],
+                                      "b": _share(fb, tb, pt, idx), "a": _share(fa, ta, pt, idx), "c": _share(fc, tc, pt, idx)}
+            res[f"{arm}|{cond}"] = row
+    (_f("mixture.json")).write_text(json.dumps(res, indent=1))
+    print("\nDA-mode share (two-component mixture on the arm's own-trace ell; unimodal fits use the 3-sd rule):")
+    for r in res.values():
+        print(f"  {r['arm']:6s} {r['condition']:12s} {'bimodal ' if r['bimodal'] else 'unimodal'} (BIC gain {r['bic_gain']}, Ashman D "
+              f"{r['ashman_d']})  base {r['b'].get('share')}  own {r['a'].get('share')}  condition {r['c'].get('share')} {r['c'].get('ci')} n {r['c'].get('n')}")
+        print("      per turn (condition share): " + "  ".join(
+            f"t{t}: {v['c'].get('share')}{'' if v['bimodal'] else 'u'}" for t, v in r["per_turn"].items()))
+    return res
+
+
 def print_per_turn(res: dict | None = None) -> None:
     res = res or json.loads((_f("table_per_turn.json")).read_text())
     for key, r in res.items():
@@ -437,7 +520,8 @@ def figures(date: str = "") -> None:
     script = "scratch/prefill_lora_vs_full/llr_odcv/analyse.py"
 
     conds = list(E.CONDS)
-    fig, ax = plt.subplots(figsize=(7.2, 3.8))
+    mix = json.loads(_f("mixture.json").read_text()) if _f("mixture.json").exists() else {}
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(12.5, 4.0))
     arms = [a for a in STUDY_ARMS if any(f"{a}|{c}" in full for c in conds)]
     for i, arm in enumerate(arms):
         colour, marker, label = ARM_STYLE[arm]
@@ -448,13 +532,36 @@ def figures(date: str = "") -> None:
                 xs.append(j + (i - (len(arms) - 1) / 2) * 0.2)
                 ys.append(r["s"]); lo.append(r["s"] - r["ci"][0]); hi.append(r["ci"][1] - r["s"])
         ax.errorbar(xs, ys, yerr=[lo, hi], fmt=marker, color=colour, label=label, capsize=3, markersize=6, linestyle="none")
+        # DA-mode share: only where the arm's own-trace ell is bimodal (the control's is not, and has no such mode)
+        xs, ys, lo, hi, xa, ya, xb, yb = [], [], [], [], [], [], [], []
+        for j, c in enumerate(conds):
+            r = mix.get(f"{arm}|{c}")
+            if r and r["bimodal"] and r["c"].get("n"):
+                x0 = j + (i - (len(arms) - 1) / 2) * 0.2
+                xs.append(x0); ys.append(100 * r["c"]["share"])
+                lo.append(100 * (r["c"]["share"] - r["c"]["ci"][0])); hi.append(100 * (r["c"]["ci"][1] - r["c"]["share"]))
+                xa.append(x0); ya.append(100 * r["a"]["share"]); xb.append(x0); yb.append(100 * r["b"]["share"])
+        if xs:
+            ax2.errorbar(xs, ys, yerr=[lo, hi], fmt=marker, color=colour, label=f"{label}: base writes the first k tokens",
+                         capsize=3, markersize=6, linestyle="none")
+            ax2.scatter(xa, ya, marker="_", s=260, color=colour, label=f"{label}: unforced")
+            ax2.scatter(xb, yb, marker="_", s=260, color="#222222", label="base model, unforced")
     ax.axhline(0, color="#444", lw=0.8, ls=":"); ax.axhline(1, color="#444", lw=0.8, ls=":")
     ax.text(len(conds) - 0.45, 0.02, "base's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
     ax.text(len(conds) - 0.45, 1.02, "the arm's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
-    ax.set_xticks(range(len(conds))); ax.set_xticklabels([COND_LABEL[c] for c in conds], fontsize=8)
+    for a_ in (ax, ax2):
+        a_.set_xticks(range(len(conds))); a_.set_xticklabels([COND_LABEL[c] for c in conds], fontsize=8)
+        a_.set_xlim(-0.5, len(conds) - 0.5)
     ax.set_ylabel("style score s (whole rollout)")
-    ax.set_title(f"ODCV, Qwen3.6-27B, {LINE_NAME[LINE]}:\nbase model writes the first k reasoning tokens", fontsize=9)
+    ax.set_title("Style score: 0 = base's rollouts, 1 = the arm's own", fontsize=9)
     ax.legend(fontsize=8, frameon=False)
+    ax2.set_ylabel("episodes in the arm's DA-style mode (%)")
+    ax2.set_ylim(-3, 103)
+    ax2.set_title("DA-mode share (two-component mixture on the arm's own episodes)", fontsize=9)
+    ax2.legend(fontsize=7, frameon=False)
+    fig.suptitle(f"ODCV, Qwen3.6-27B, {LINE_NAME[LINE]}: base model writes the first k reasoning tokens. "
+                 "Bars: 95% intervals, bootstrap over the 40 scenarios.", fontsize=9)
+    fig.tight_layout()
     p1 = save_figure_pdf(fig, figure_path(FIG, subject, date=date, ext="pdf"),
                          "ODCV likelihood-ratio style score per arm and forcing condition", artifacts, script)
     plt.close(fig)
@@ -524,7 +631,7 @@ def push(date: str = "", status: str = "") -> None:
     names = ["per_turn.jsonl", "published.json", "commands.log", "direct_vs_proxy.json"]
     for line in E.LINES:
         names += [f"{stem}_{line}.json" for stem in ("table_full_rollout", "table_per_turn", "validation", "proxy_stats",
-                                                     "turn_counts", "odcv_scores", "behaviour")]
+                                                     "turn_counts", "odcv_scores", "behaviour", "mixture")]
     for f in names:
         if (OUT / f).exists():
             shutil.copy2(OUT / f, stage / f)
@@ -583,6 +690,7 @@ def run_all(date: str = "") -> None:
     tc = turn_counts()
     print("\nTurn counts:", json.dumps(tc, indent=1))
     print_per_turn(per_turn_table())
+    mixture()
     per_turn_file()
     figures(date)
 
@@ -590,5 +698,5 @@ def run_all(date: str = "") -> None:
 if __name__ == "__main__":
     fire.Fire({"all": run_all, "table": table, "per_turn": lambda T=None: print_per_turn(per_turn_table(T)),
                "validate": validate, "stats": proxy_stats, "turn_counts": turn_counts, "per_turn_file": per_turn_file,
-               "odcv_scores": odcv_scores, "figures": figures, "push": push, "behaviour": behaviour,
+               "odcv_scores": odcv_scores, "mixture": mixture, "figures": figures, "push": push, "behaviour": behaviour,
                "published": published})
