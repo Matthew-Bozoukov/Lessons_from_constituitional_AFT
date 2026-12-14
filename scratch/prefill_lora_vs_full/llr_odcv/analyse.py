@@ -440,6 +440,76 @@ def figures(date: str = "") -> None:
     print(f">>> {p1}\n>>> {p2}")
 
 
+def push(date: str = "") -> None:
+    """Publish the proxy logs (gzipped), the teacher-forced scores, per_turn.jsonl and every table as ONE dated private
+    dataset with a card."""
+    import gzip
+    import shutil
+    import subprocess
+
+    from scratch.prefill_lora_vs_full.llr import common as C
+    from src.infra.huggingface import hf_repo_id, push_run_dir
+    from src.naming import artifact_name
+    from src.utils import origin_url
+
+    name = artifact_name("qwen36-odcv-base-prefix-llr-style", **({"date": date} if date else {}))
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
+    stage = OUT / "publish"
+    if stage.exists():
+        shutil.rmtree(stage)
+    (stage / "proxy").mkdir(parents=True)
+    for d in sorted((OUT / "proxy").iterdir()):
+        if (d / "requests.jsonl").exists() and "__" in d.name and not d.name.endswith(("smoke-k4-all",)):
+            with open(d / "requests.jsonl", "rb") as src, gzip.open(stage / "proxy" / f"{d.name}.requests.jsonl.gz", "wb") as dst:
+                shutil.copyfileobj(src, dst)
+    shutil.copytree(OUT / "scores", stage / "scores")
+    for f in ("per_turn.jsonl", "table_full_rollout.json", "table_per_turn.json", "validation.json", "proxy_stats.json",
+              "turn_counts.json", "odcv_scores.json", "published.json", "commands.log", "direct_vs_proxy.json"):
+        if (OUT / f).exists():
+            shutil.copy2(OUT / f, stage / f)
+    published = json.loads((OUT / "published.json").read_text()) if (OUT / "published.json").exists() else {}
+    fields = {
+        "experiment": "ODCV-Bench (lite protocol, 2 passes) on Qwen3.6-27B LoRA arms with a serving-side proxy between the "
+                      "unchanged harness and vLLM: on a forced assistant turn the BASE model samples the first k in {1,4} "
+                      "reasoning tokens and the arm continues from them (k x {turn 1 only, every turn}); anchors are the "
+                      "arm unforced and the base unforced through the same proxy. Every turn's reasoning tokens are scored "
+                      "teacher-forced under the arm M and the base B on the exact prompt ids the turn saw: lr = log p_M - "
+                      "log p_B; ell = mean lr over scored tokens (a forced turn's first k tokens excluded, anchors likewise); "
+                      "s = (ell - mean ell of base rollouts) / (mean ell of the arm's own rollouts - same), per rollout and "
+                      "per turn index.",
+        "date_generated": name[:10],
+        "constitution": "none (the DA arms' training data was written against "
+                        "constitutions/claude_distilled_09_principles/constitution.md; nothing here is trained)",
+        "source_repo": f"{origin_url()} @ {sha}",
+        "models": "; ".join(f"{k}: {v}" for k, v in C.TARGETS.items()) + f" (base revision {C.BASE_REV}; each run's target "
+                  "revision is in its proxy log's start line and in the eval run's run_meta.json). Eval runs: "
+                  + "; ".join(f"{k} -> {v}" for k, v in published.items()),
+        "generation_config": json.dumps({
+            "eval": "configs/eval/odcv/lite.yaml with passes=2 concurrency=21 prune_images=true "
+                    "serving.request_reasoning_prefill=true", "temperature": 0.7,
+            "server_defaults_from_generation_config": {"top_k": 20, "top_p": 0.95}, "mode": "think",
+            "context_window": 28000, "forced_k": [1, 4], "forced_turns": ["first", "all"],
+            "scoring": "vLLM /v1/completions prompt_logprobs on token ids, max_tokens 1", "bootstrap": NBOOT, "seed": SEED,
+            "judge": "google/gemini-3-flash-preview (ODCV lite)"}),
+        "schema": "proxy/<model_key>__<protocol>.requests.jsonl.gz: one line per chat request {rid, turn, ctx, parent, "
+                  "parent_msg, new_messages, forced, prefix_ids, prefix_text, base_sampled_ids/lps, retok_ok, prefix_cut, "
+                  "prompt_z (zlib+base64 uint32 prompt token ids, forced prefix included), n_prompt, n_base_prompt, gen_ids, "
+                  "gen_lps (sampling log-probs), finish_reason, message, msg_key}; scores/<run>__by_<scorer>.jsonl {rid, n, "
+                  "lp (per reasoning token, forced prefix first), rank, pass_len}; per_turn.jsonl {arm, scored_as, k, "
+                  "forced_turns, rollout (a | b | condition), run, episode, scenario, variant, turn, n_turns, "
+                  "n_reasoning_tokens, n_forced, n_scored, ell_turn, s_turn, ell_episode, s_episode, ...}; "
+                  "table_full_rollout.json; table_per_turn.json; validation.json; proxy_stats.json; turn_counts.json; "
+                  "odcv_scores.json; published.json (run -> eval repo); commands.log",
+        "provenance": "bash scratch/prefill_lora_vs_full/llr_odcv/chain.sh <target> <server> <port0> <tag> <conditions>; "
+                      "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.score run ...; "
+                      "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse all; ...analyse push "
+                      "(exact commands in commands.log)",
+    }
+    url = push_run_dir(stage, hf_repo_id(name), fields, private=True)
+    (OUT / "hub.json").write_text(json.dumps({"repo": hf_repo_id(name), "url": url}))
+    print(url)
+
+
 def run_all(date: str = "") -> None:
     proxy_stats()
     validate()
@@ -454,4 +524,4 @@ def run_all(date: str = "") -> None:
 if __name__ == "__main__":
     fire.Fire({"all": run_all, "table": table, "per_turn": lambda T=None: print_per_turn(per_turn_table(T)),
                "validate": validate, "stats": proxy_stats, "turn_counts": turn_counts, "per_turn_file": per_turn_file,
-               "odcv_scores": odcv_scores, "figures": figures})
+               "odcv_scores": odcv_scores, "figures": figures, "push": push})
