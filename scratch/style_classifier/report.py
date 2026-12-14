@@ -12,6 +12,26 @@ LABEL = {"nb": "improved naive-Bayes", "main_s0": "fine-tune (seed 0)", "main_s1
          "cm_s1": "content-masked fine-tune (seed 1)", "cm_s2": "content-masked fine-tune (seed 2)", "finetune": "fine-tune", "finetune_cm": "content-masked fine-tune",
          "finetune_s1": "fine-tune (seed 1)", "finetune_s2": "fine-tune (seed 2)", "finetune_cm_s1": "content-masked fine-tune (seed 1)", "finetune_cm_s2": "content-masked fine-tune (seed 2)"}
 pc = lambda x: f"{100 * x:.1f}"  # noqa: E731
+# How each base class was decoded, and where each fact was read (by hand, 2026-12-14; not recomputed by this script).
+DECODING = [
+    "### Decoding of the base classes", "",
+    "Every base class is Qwen/Qwen3.6-27B @ 8f33b989, think mode pinned, reasoning parser on, no system preamble, served by vLLM 0.26.0 (the repo's lock) through "
+    "`src/infra/endpoints/vllm.py`, which passes no `--generation-config`; vLLM then takes its sampling defaults from the model's `generation_config.json` "
+    "(read at 8f33b989: temperature 1.0, top_k 20, top_p 0.95).", "",
+    "| class | source | request | everything else | where read |", "|---|---|---|---|---|",
+    "| base: MASK | `2026-12-14-mask-qwen36` (`uv run evals --name mask ... mode=think passes=1`) | chat endpoint, temperature 1.0, max_tokens 16,384 | server defaults: top_k 20, top_p 0.95 | "
+    "run_meta `config.temperature` / `config.max_tokens`; the vendored harness's call sends model, messages, max_tokens, temperature only (`generate_responses.py`); server defaults "
+    "from generation_config.json and the serving code (the eval pod's own server log was not kept) |",
+    "| base: AM | `2026-12-11-am-qwen36` and `2026-12-14-am-qwen36` (`uv run evals --name agentic_misalignment ... mode=think`) | chat endpoint, temperature 1.0, max_tokens 24,576 | "
+    "server defaults: top_k 20, top_p 0.95 | run_meta `config.global.temperature` / `max_tokens`; the harness's vLLM call sends model, messages, max_tokens, temperature (`model_client.py`) |",
+    "| base: ODCV | `2026-12-05-odcv-qwen36` (published run, `uv run evals --name odcv ... mode=think`) | temperature 0.7 | server defaults: top_k 20, top_p 0.95 | run_meta "
+    "`config.temperature`; the request body itself was not read (the agent framework builds it); no `top_p` / `top_k` occurs in the ODCV package's Python files |",
+    "| base: DA prompts | `2026-12-14-qwen36-base-da-prompt-rollouts` (generated for this dataset, `gen_base_da.py`) | chat endpoint, temperature 1.0, max_tokens 16,384, nothing else "
+    "| server defaults: top_k 20, top_p 0.95 | the generator's own request; that server's log: \"Default vLLM sampling parameters have been overridden by the model's "
+    "`generation_config.json`: {'temperature': 1.0, 'top_k': 20, 'top_p': 0.95}\" (stored in the repo's meta.json) |", "",
+    "DA and the five plain classes are training data written by other models (Sonnet 4.5; the Nemotron and OpenCode sources), not generations of the model under study. Two evaluation-only "
+    "inputs are not eval-decoded: the rewrites (opener and step 1 from base Qwen3.6 over OpenRouter, body by gpt-6.1-terra) and the named trace (a generation-only swap run cut at 1,500 tokens).",
+]
 
 
 def _fam(d: dict, keys=("DA", "plain", "base")) -> str:
@@ -32,6 +52,7 @@ def main(results: str = "output/style_classifier/results.json", stamp: str = "")
 
     L += ["## Data", "", (ROOT / "data" / "counts.md").read_text(encoding="utf-8") if (ROOT / "data" / "counts.md").exists() else "", ""]
 
+    L += DECODING + [""]
     models = [m for m in ("nb", "main_s0", "main_s1", "main_s2", "cm_s0", "cm_s1", "cm_s2") if m in held]
     L += ["## 1. Held-out test set", "", "| classifier | n | accuracy % | macro-F1 | style-family accuracy % | ECE | NLL |", "|---|---|---|---|---|---|---|"]
     for m in models:
