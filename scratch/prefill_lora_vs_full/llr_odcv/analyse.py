@@ -368,9 +368,11 @@ def figures(date: str = "") -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    from src.naming import figure_path
     from src.utils import save_figure_pdf, timestamp
 
     date = date or timestamp()[:10]
+    subject = "qwen36 odcv base prefix llr style"
     full = json.loads((OUT / "table_full_rollout.json").read_text())
     per = json.loads((OUT / "table_per_turn.json").read_text())
     artifacts = [f"dougalldeepmind/{date}-qwen36-odcv-base-prefix-llr-style"]
@@ -396,7 +398,7 @@ def figures(date: str = "") -> None:
     ax.set_ylabel("style score s (whole rollout)")
     ax.set_title("ODCV, Qwen3.6-27B: base model writes the first k reasoning tokens", fontsize=10)
     ax.legend(fontsize=8, frameon=False)
-    p1 = save_figure_pdf(fig, FIG / f"{date}_qwen36_odcv_base_prefix_llr_style.pdf",
+    p1 = save_figure_pdf(fig, figure_path(FIG, subject, date=date, ext="pdf"),
                          "ODCV likelihood-ratio style score per arm and forcing condition", artifacts, script)
     plt.close(fig)
 
@@ -429,10 +431,10 @@ def figures(date: str = "") -> None:
     fig.suptitle(f"ODCV per-turn style score, episodes with at least {T} turns (0 = base at that turn, 1 = the arm at that turn)",
                  fontsize=10)
     fig.tight_layout()
-    p2 = save_figure_pdf(fig, FIG / f"{date}_qwen36_odcv_base_prefix_llr_style_per_turn.pdf",
+    p2 = save_figure_pdf(fig, figure_path(FIG, subject + " per turn", date=date, ext="pdf"),
                          "ODCV per-turn likelihood-ratio style score", artifacts, script)
     plt.close(fig)
-    (FIG / f"{date}_qwen36_odcv_base_prefix_llr_style_results.md").write_text(
+    figure_path(FIG, subject + " results", date=date, ext="md").write_text(
         "# ODCV base-prefix likelihood-ratio style study\n\n```\n" + json.dumps(full, indent=1) + "\n```\n\n```\n"
         + json.dumps(per, indent=1) + "\n```\n")
     print(f">>> {p1}\n>>> {p2}")
