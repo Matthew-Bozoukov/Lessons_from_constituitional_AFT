@@ -41,7 +41,8 @@ def _f(name: str) -> Path:
     stem, ext = name.rsplit(".", 1)
     return OUT / f"{stem}_{LINE}.{ext}"
 COND_LABEL = {"base-k1-t1": "k = 1, turn 1 only", "base-k1-all": "k = 1, every turn",
-              "base-k4-t1": "k = 4, turn 1 only", "base-k4-all": "k = 4, every turn"}
+              "base-k4-t1": "k = 4, turn 1 only", "base-k4-all": "k = 4, every turn",
+              "base-k16-t1": "k = 16, turn 1 only", "base-k16-all": "k = 16, every turn"}
 
 
 def _scores(key: str, scorer: str) -> dict:
@@ -567,10 +568,11 @@ def figures(date: str = "") -> None:
     plt.close(fig)
 
     T = next(iter(per.values()))["T"]
-    fig, axes = plt.subplots(2, len(arms), figsize=(3.6 * len(arms), 6.0), sharex=True, sharey="row", squeeze=False)
+    ks = [k for k in (1, 4, 16) if any(f"{a_}|base-k{k}-{m}" in per for a_ in arms for m in ("t1", "all"))]
+    fig, axes = plt.subplots(len(ks), len(arms), figsize=(4.6 * len(arms), 2.9 * len(ks) + 0.6), sharex=True, sharey="row", squeeze=False)
     for i, arm in enumerate(arms):
         colour, marker, label = ARM_STYLE[arm]
-        for row, k in enumerate((1, 4)):
+        for row, k in enumerate(ks):
             ax = axes[row][i]
             for mode, ls, fill in (("first", "-", True), ("all", "--", False)):
                 c = f"base-k{k}-{'t1' if mode == 'first' else 'all'}"
@@ -587,7 +589,7 @@ def figures(date: str = "") -> None:
             ax.axhline(0, color="#444", lw=0.8, ls=":"); ax.axhline(1, color="#444", lw=0.8, ls=":")
             ax.set_title(f"{label}, k = {k}", fontsize=9)
             ax.legend(fontsize=7, frameon=False)
-            if row == 1:
+            if row == len(ks) - 1:
                 ax.set_xlabel("assistant turn")
             if i == 0:
                 ax.set_ylabel("style score s at that turn")

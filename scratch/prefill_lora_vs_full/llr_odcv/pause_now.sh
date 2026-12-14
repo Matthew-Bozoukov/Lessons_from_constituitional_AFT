@@ -7,7 +7,8 @@ OUT=output/prefill_lora_vs_full/llr_odcv
 STATE=$OUT/pause_state.md
 NOW=$(date -u +%Y-%m-%dT%H:%MZ)
 # 1. the chain shells first, so nothing starts the next step when a driver exits
-for pid in $(pgrep -f "llr_odcv/chain[4]\.sh"); do
+# (queue5.sh first: it would otherwise see its chain4 end; it starts chain5 only after a "chain <tag> done" line anyway)
+for pid in $(pgrep -f "llr_odcv/queue[5]\.sh") $(pgrep -f "llr_odcv/chain[45]\.sh"); do
   echo "- $NOW PAUSE NOW | chain pid $pid | $(ps -o args= -p "$pid" | cut -c1-400)" >> "$STATE"
   kill "$pid"
 done
