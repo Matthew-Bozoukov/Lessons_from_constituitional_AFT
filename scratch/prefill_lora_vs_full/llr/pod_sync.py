@@ -109,7 +109,9 @@ def start(server: str, arm: str) -> None:
     assert not running, f"a driver is already running on the pod:\n{running}"
     vllm = _out(server, "pgrep -fa 'vllm.entrypoints.openai.api_serve[r]' || true").strip()
     assert not vllm, f"a vLLM server is already running on the pod (an orphan of a killed driver?): kill it by pid first\n{vllm}"
-    cmd = (f"cd {WORKDIR} && LLR_STUDY={C.STUDY} HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 PYTHONUNBUFFERED=1 "
+    # `;` not `&&` before nohup: with `a && b &` the shell backgrounds the whole list in a subshell that keeps the SSH
+    # channel's stdout, and the ssh call never returns (2026-12-14: the driver started, the launch call timed out).
+    cmd = (f"cd {WORKDIR}; export LLR_STUDY={C.STUDY} HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 PYTHONUNBUFFERED=1; "
            f"nohup uv run python -m scratch.prefill_lora_vs_full.llr.run pod27 --arm {arm} >> {_log(arm)} 2>&1 < /dev/null & "
            f"echo started")
     print(f"on {server}:\n  {cmd}")

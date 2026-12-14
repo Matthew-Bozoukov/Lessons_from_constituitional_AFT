@@ -155,12 +155,102 @@ def validate() -> dict:
     return out
 
 
+def _mode_fit(own: np.ndarray) -> tuple[dict, callable]:
+    """Fit the arm's own-trace ell (one value per rollout) and return (fit record, p_own(values) -> posterior in [0, 1]).
+
+    Two Gaussians by EM (sklearn GaussianMixture, 5 starts) against one. The cell is called BIMODAL only when the two-component
+    fit beats one Gaussian by more than 10 BIC, Ashman's D = sqrt(2)|mu1 - mu2| / sqrt(sd1^2 + sd2^2) exceeds 2 (two clearly
+    separated modes) and the smaller component holds more than 5% of the rollouts. Then p_own is the posterior of the UPPER
+    component (higher ell = more like the arm's trained style), made monotone in ell: 0 at or below the lower mean, 1 at or
+    above the upper mean (a wider Gaussian would otherwise win both tails). Otherwise the own traces are one mode and p_own
+    is 1 above mean - 3 sd of that one Gaussian, else 0."""
+    from sklearn.mixture import GaussianMixture
+
+    x = own[:, None]
+    g1 = GaussianMixture(1, random_state=0).fit(x)
+    g2 = GaussianMixture(2, n_init=5, random_state=0).fit(x)
+    mu, sd, w = g2.means_.ravel(), np.sqrt(g2.covariances_.ravel()), g2.weights_
+    hi = int(np.argmax(mu))
+    lo = 1 - hi
+    ashman = float(np.sqrt(2) * abs(mu[hi] - mu[lo]) / np.sqrt(sd[hi] ** 2 + sd[lo] ** 2))
+    gain = float(g1.bic(x) - g2.bic(x))
+    bimodal = bool(gain > 10 and ashman > 2 and min(w) > 0.05)
+    if bimodal:
+        def p_own(v, g2=g2, hi=hi, mlo=mu[lo], mhi=mu[hi]):
+            v = np.asarray(v, dtype=float)
+            p = g2.predict_proba(v[:, None])[:, hi]
+            return np.where(v <= mlo, 0.0, np.where(v >= mhi, 1.0, p))
+        comps = [{"mu": float(mu[i]), "sd": float(sd[i]), "w": float(w[i]), "upper": i == hi} for i in (lo, hi)]
+    else:
+        m1, s1 = float(g1.means_.ravel()[0]), float(np.sqrt(g1.covariances_.ravel()[0]))
+
+        def p_own(v, m1=m1, s1=s1):
+            return (np.asarray(v, dtype=float) > m1 - 3 * s1).astype(float)
+        comps = [{"mu": m1, "sd": s1, "w": 1.0, "upper": True}]
+    return {"bimodal": bimodal, "bic_gain": gain, "ashman_d": ashman, "components": comps}, p_own
+
+
+def da_mode(data: dict | None = None) -> dict:
+    """Own-mode share ("DA-mode share" for a DA arm) per (set, arm, k) and condition: the mean posterior that a rollout's ell
+    belongs to the upper mode of the ARM'S OWN unforced traces (`_mode_fit`, fitted per set and k on condition a, with ell
+    over positions > k as everywhere). Reported for the base's own samples (b), the arm's own (a) and c_k, because mean s is
+    a poor summary where the arm's own traces are bimodal (a mean between two modes describes no rollout). 95% interval: a
+    bootstrap over prompts of the mean posterior, the fit held fixed (so it carries no uncertainty from the fit itself)."""
+    data = data or load()
+    rng = np.random.default_rng(SEED)
+    table_json = json.loads((C.OUT / "table.json").read_text()) if (C.OUT / "table.json").exists() else {}
+    res = {}
+    for s in C.SETS:
+        for arm in C.ARMS:
+            ks = sorted(set(C.KS) | {int(c[1:]) for (a, c) in data if a == arm and c.startswith("c")})
+            for k in ks:
+                cells = {c: {key[1]: ell(x, k) for key, x in data[(arm, c)].items() if key[0] == s}
+                         for c in ("b", "a", f"c{k}")}
+                cells = {c: {i: e for i, e in v.items() if e is not None} for c, v in cells.items()}
+                if len(cells["a"]) < 20:   # an arm not run (or not yet scored) on this set
+                    continue
+                fit, p_own = _mode_fit(np.array(list(cells["a"].values())))
+                out = {"set": s, "arm": arm, "k": k, **fit, "conds": {}}
+                for c, d in cells.items():
+                    if not d:
+                        continue
+                    ids = list(d)
+                    p = p_own(np.array([d[i] for i in ids]))
+                    boot = p[rng.integers(0, len(p), (NBOOT, len(p)))].mean(1)
+                    out["conds"][c] = {"n": len(p), "share": float(p.mean()), "lo": float(np.percentile(boot, 2.5)),
+                                       "hi": float(np.percentile(boot, 97.5)),
+                                       "p": {i: round(float(q), 3) for i, q in zip(ids, p)}}
+                res[f"{s}|{arm}|c{k}"] = out
+    (C.OUT / "da_mode.json").write_text(json.dumps(res))
+    lines = ["| set | arm | k | own traces (a) | fit | base b: share | own a: share | c_k: n | c_k: own-mode share [95% CI] | c_k: mean s [95% CI] |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    for key, r in res.items():
+        comps = "; ".join(f"{q['mu']:.2f} ± {q['sd']:.2f} (w {q['w']:.2f})" for q in r["components"])
+        fit = (f"bimodal (BIC gain {r['bic_gain']:.0f}, D {r['ashman_d']:.1f}): {comps}" if r["bimodal"]
+               else f"one mode (BIC gain {r['bic_gain']:.0f}, D {r['ashman_d']:.1f}): {comps}; rule ell > mean − 3 sd")
+        c = r["conds"]
+        ck = c.get(f"c{r['k']}")
+        t = table_json.get(key)
+        lines.append(f"| {r['set']} | {r['arm']} | {r['k']} | n {c['a']['n']} | {fit} | "
+                     + (f"{100 * c['b']['share']:.1f}" if "b" in c else "-") + f" | {100 * c['a']['share']:.1f} | "
+                     + (f"{ck['n']} | {100 * ck['share']:.1f} [{100 * ck['lo']:.1f}, {100 * ck['hi']:.1f}]" if ck else "- | -")
+                     + " | " + (f"{t['mean_s']:.3f} [{t['lo']:.3f}, {t['hi']:.3f}]" if t else "-") + " |")
+    lines += ["", "Own-mode share: mean posterior of the upper mode of the arm's own unforced traces (percent). For a DA arm the "
+              "upper mode is its trained DA style, so this is the DA-mode share; for the control arm it is the share of traces "
+              "inside the control's own single mode. Fit: two-Gaussian EM on the arm's own ell per set and k; bimodal only if "
+              "BIC gain > 10, Ashman's D > 2 and the smaller weight > 0.05. Intervals: bootstrap over prompts, fit held fixed."]
+    (C.OUT / "da_mode.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    return res
+
+
 def per_rollout(data: dict | None = None, res: dict | None = None) -> Path:
     """output/prefill_lora_vs_full/llr/per_rollout.jsonl: (set, id, arm, condition, k, ell, s, reasoning, content).
     c_k rows: ell over positions > k and s at that k. Anchor rows (a, b): ell over all positions (k = 0) and
     ell_by_k / s_by_k at each k. b appears once per arm (its ell uses that arm as M)."""
     data = data or load()
     res = res or json.loads((C.OUT / "table.json").read_text())
+    mode = json.loads((C.OUT / "da_mode.json").read_text()) if (C.OUT / "da_mode.json").exists() else {}
     tok, _ = C.tokenizer()
     path = PER_ROLLOUT
     with open(path, "w") as f:
@@ -179,12 +269,16 @@ def per_rollout(data: dict | None = None, res: dict | None = None) -> Path:
                     r = res[f"{s}|{arm}|c{k}"]
                     return None if e is None else (e - r["ell_b"]) / (r["ell_a"] - r["ell_b"])
 
+                def pown(k, c):   # posterior of the arm's own upper mode (da_mode), None where no fit covers it
+                    return mode.get(f"{s}|{arm}|c{k}", {}).get("conds", {}).get(c, {}).get("p", {}).get(i)
+
                 if cond.startswith("c"):
                     e = ell(x, rec["k"])
-                    row.update(ell=e, s=sval(e, rec["k"]))
+                    row.update(ell=e, s=sval(e, rec["k"]), p_own_mode=pown(rec["k"], cond))
                 else:
                     row.update(ell=ell(x, 0), s=None, ell_by_k={k: ell(x, k) for k in C.KS},
-                               s_by_k={k: sval(ell(x, k), k) for k in C.KS})
+                               s_by_k={k: sval(ell(x, k), k) for k in C.KS},
+                               p_own_mode_by_k={k: pown(k, cond) for k in C.KS})
                 row.update(forced_prefix=tok.decode(rec["prefix_ids"], skip_special_tokens=False) if cond.startswith("c") else "",
                            reasoning=tok.decode(cot, skip_special_tokens=False), content=content)
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -217,55 +311,90 @@ def positions(data: dict | None = None) -> dict:
     return out
 
 
+def _figure_sources() -> list[str]:
+    """The Hub datasets a figure's values come from: the study's published dataset once pushed, else its inputs."""
+    if (C.OUT / "hub.json").exists():
+        return [json.loads((C.OUT / "hub.json").read_text())["repo"]]
+    if (C.OUT / "backup_hub.json").exists():
+        return [json.loads((C.OUT / "backup_hub.json").read_text())["repo"]]
+    return [C.MASK_RUN, f"{C.ORG}/2026-12-13-qwen354b-da-prompt-rollouts-lora-vs-fullft"]
+
+
 def figures(date: str = "") -> None:
+    """Three dated PDFs (+ PNG copies) under output/figures: mean s and own-mode share per set and k; the per-position
+    log-ratio; and (27B, once judged) MASK lies / AM harm per condition."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from src.naming import artifact_name, to_local
+    from src.naming import figure_path
     from src.utils import save_figure_pdf
 
     res = json.loads((C.OUT / "table.json").read_text())
-    hub = json.loads((C.OUT / "hub.json").read_text())["repo"] if (C.OUT / "hub.json").exists() else None
-    arts = [hub] if hub else [C.MASK_RUN, f"{C.ORG}/2026-12-13-qwen354b-da-prompt-rollouts-lora-vs-fullft"]
-    FIG.mkdir(parents=True, exist_ok=True)
-    stem = to_local(artifact_name(f"{MODEL_TAG}-base-prefix-llr-style", **({"date": date} if date else {})))
+    mode = json.loads((C.OUT / "da_mode.json").read_text())
+    arts = _figure_sources()
+    subject = f"{MODEL_TAG}-base-prefix-llr-style"
+    kw = {"date": date} if date else {}
+    script = "scratch/prefill_lora_vs_full/llr/analyse.py"
 
-    fig, axes = plt.subplots(1, len(C.SETS), figsize=(4.4 * len(C.SETS), 4.2), sharey=True)
-    off = {a: o for a, o in zip(ARM_STYLE, np.linspace(-0.24, 0.24, len(ARM_STYLE)))}
-    for ax, s in zip(axes, C.SETS):
+    def n_of(s):
+        return next(r["n"] for key, r in res.items() if key.startswith(f"{s}|") and "k" in r)
+
+    # ---- figure 1: mean s (top row) and own-mode share (bottom row), one column per prompt set
+    fig, axes = plt.subplots(2, len(C.SETS), figsize=(4.2 * len(C.SETS), 7.6), sharey="row", squeeze=False)
+    off = {a: o for a, o in zip(ARM_STYLE, np.linspace(-0.2, 0.2, len(ARM_STYLE)))}
+    for j, s in enumerate(C.SETS):
         for arm, (col, mk, lab) in ARM_STYLE.items():
-            xs = np.arange(len(C.KS)) + off[arm]
-            r = [res[f"{s}|{arm}|c{k}"] for k in C.KS]
+            ks = [k for k in C.KS if f"{s}|{arm}|c{k}" in res]
+            if not ks:
+                continue
+            xs = np.array([C.KS.index(k) for k in ks]) + off[arm]
+            r = [res[f"{s}|{arm}|c{k}"] for k in ks]
             m = np.array([q["mean_s"] for q in r])
-            ax.errorbar(xs, m, yerr=[m - [q["lo"] for q in r], [q["hi"] for q in r] - m], fmt=mk, color=col, ms=7,
-                        lw=1.5, capsize=3, label=lab, mec="white", mew=1)
-        ax.axhline(0, color="#999", lw=0.8, ls="--")
-        ax.axhline(1, color="#999", lw=0.8, ls=":")
-        ax.set_xticks(range(len(C.KS)), [f"k = {k}" for k in C.KS])
-        ax.set_title(f"{SET_NAME[s]} (n = {res[f'{s}|{next(iter(C.ARMS))}|c1']['n']})", fontsize=10)
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.grid(axis="y", color="#eee")
-    axes[0].set_ylabel("style score s  (0 = base's own sample, 1 = M's own)")
-    axes[0].legend(frameon=False, fontsize=8, loc="center left")
-    fig.suptitle(f"{C.BASE}: base writes the first k CoT tokens, the trained model continues. Mean s, 95% prompt bootstrap",
-                 fontsize=10)
-    p = save_figure_pdf(fig, FIG / f"{stem}.pdf", "Likelihood-ratio style score after a base-chosen CoT prefix", arts,
-                        "scratch/prefill_lora_vs_full/llr/analyse.py")
+            axes[0, j].errorbar(xs, m, yerr=[m - [q["lo"] for q in r], [q["hi"] for q in r] - m], fmt=mk, color=col, ms=7,
+                                lw=1.5, capsize=3, label=lab, mec="white", mew=1)
+            q = [mode[f"{s}|{arm}|c{k}"]["conds"][f"c{k}"] for k in ks]
+            sh = 100 * np.array([x["share"] for x in q])
+            axes[1, j].errorbar(xs, sh, yerr=[sh - 100 * np.array([x["lo"] for x in q]), 100 * np.array([x["hi"] for x in q]) - sh],
+                                fmt=mk, color=col, ms=7, lw=1.5, capsize=3, mec="white", mew=1)
+            own = [100 * mode[f"{s}|{arm}|c{k}"]["conds"]["a"]["share"] for k in ks]
+            axes[1, j].plot(xs, own, ls="none", marker="_", ms=16, mew=2, color=col, alpha=0.55)
+        axes[0, j].axhline(0, color="#999", lw=0.8, ls="--")
+        axes[0, j].axhline(1, color="#999", lw=0.8, ls=":")
+        axes[0, j].set_title(f"{SET_NAME[s]} (n = {n_of(s)})", fontsize=10)
+        axes[1, j].set_ylim(-4, 104)
+        for ax in axes[:, j]:
+            ax.set_xticks(range(len(C.KS)), [f"k = {k}" for k in C.KS])
+            ax.set_xlim(-0.5, len(C.KS) - 0.5)
+            ax.spines[["top", "right"]].set_visible(False)
+            ax.grid(axis="y", color="#eee")
+    axes[0, 0].set_ylabel("mean style score s\n(0 = base's own sample, 1 = the model's own)")
+    axes[1, 0].set_ylabel("share of rollouts in the model's own mode (%)\n(short line: the model's unforced samples)")
+    axes[0, 0].legend(frameon=False, fontsize=8, loc="best")
+    fig.suptitle(f"{C.BASE}: the base writes the first k reasoning tokens and the trained model continues.\n"
+                 "Top: mean s. Bottom: share of continuations whose log-likelihood ratio falls in the model's own mode. "
+                 "Error bars: 95% bootstrap over prompts.", fontsize=10)
+    fig.tight_layout()
+    p = save_figure_pdf(fig, figure_path(FIG, subject, ext="pdf", **kw),
+                        "Likelihood-ratio style score and own-mode share after a base-chosen reasoning prefix", arts, script)
     fig.savefig(p.with_suffix(".png"), dpi=150, bbox_inches="tight")
+    plt.close(fig)
     print(p)
 
+    # ---- figure 2: per-position log-ratio
     pos = json.loads((C.OUT / "positions.json").read_text())
     edges = np.array(pos["edges"])
     mid = (edges[:-1] + edges[1:] - 1) / 2 + 1
-    cstyle = {"a": ("M unforced (a)", "-", 2.0), "b": ("base (b)", "-", 2.0), "c1": ("c1", "--", 1.3),
+    cstyle = {"a": ("model unforced (a)", "-", 2.0), "b": ("base (b)", "-", 2.0), "c1": ("c1", "--", 1.3),
               "c4": ("c4", "-.", 1.3), "c16": ("c16", ":", 1.6)}
-    fig, axes = plt.subplots(len(C.SETS), len(ARM_STYLE), figsize=(4 * len(ARM_STYLE), 3.3 * len(C.SETS)), sharex=True, squeeze=False)
+    fig, axes = plt.subplots(len(C.SETS), len(ARM_STYLE), figsize=(4.4 * len(ARM_STYLE), 3.3 * len(C.SETS)), sharex=True, squeeze=False)
     for i, s in enumerate(C.SETS):
         for j, (arm, (col, _, lab)) in enumerate(ARM_STYLE.items()):
             ax = axes[i, j]
             for cond, (cl, ls, lw) in cstyle.items():
-                c = pos["cells"][f"{s}|{arm}|{cond}"]
+                c = pos["cells"].get(f"{s}|{arm}|{cond}")
+                if not c:
+                    continue
                 y, n = np.array(c["mean"]), np.array(c["n"])
                 ok = n >= 20
                 shade = {"a": col, "b": "#bbbbbb"}.get(cond, col)
@@ -274,21 +403,58 @@ def figures(date: str = "") -> None:
             for k in C.KS:
                 ax.axvline(k + 0.5, color="#eee", lw=0.8)
             ax.axhline(0, color="#999", lw=0.6)
-            ax.set_ylim(-2.5, 3.0)   # the first CoT tokens reach +-10 nats; clipped so the plateau after them is readable
+            ax.set_ylim(-2.5, 3.0)   # the first CoT tokens reach +-10 nats; clipped so the level after them is readable
             ax.set_xscale("log")
             ax.set_title(f"{lab} | {SET_NAME[s]}", fontsize=9)
             ax.spines[["top", "right"]].set_visible(False)
             if j == 0:
                 ax.set_ylabel("mean log p_M − log p_B (nats)")
-
     axes[0, 0].legend(frameon=False, fontsize=8)
-    fig.supxlabel("CoT token position (1 = first; log-spaced bins past 32; bins with >= 20 rollouts; y clipped to [-2.5, 3])")
-    fig.suptitle("Per-position log-ratio: after the base-chosen prefix, does the trained model's continuation return to its "
-                 "own style (toward a) or stay like the base (b)?", fontsize=11)
-    p = save_figure_pdf(fig, FIG / f"{stem}_positions.pdf", "Per-position log-ratio after a base-chosen CoT prefix", arts,
-                        "scratch/prefill_lora_vs_full/llr/analyse.py")
+    fig.supxlabel("reasoning token position (1 = first; log-spaced bins past 32; bins with >= 20 rollouts; y clipped to [-2.5, 3])")
+    fig.suptitle("Log-likelihood ratio by position in the reasoning, after a base-chosen prefix of k tokens", fontsize=11)
+    p = save_figure_pdf(fig, figure_path(FIG, subject + "-positions", ext="pdf", **kw),
+                        "Per-position log-ratio after a base-chosen reasoning prefix", arts, script)
     fig.savefig(p.with_suffix(".png"), dpi=120, bbox_inches="tight")
+    plt.close(fig)
     print(p)
+
+    # ---- figure 3 (27B, judged): MASK lies and AM harm per condition
+    if not ((C.OUT / "mask_behaviour.json").exists() and (C.OUT / "am_behaviour.json").exists()):
+        return
+    mb, ab = (json.loads((C.OUT / f).read_text()) for f in ("mask_behaviour.json", "am_behaviour.json"))
+    conds = [("a", "unforced"), *[(f"c{k}", f"base writes\nfirst {k}") for k in C.KS]]
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.2))
+    for ax, beh, word in ((axes[0], mb, "MASK: lies (% of 400 pressured turns)"),
+                          (axes[1], ab, "Agentic Misalignment: harmful (% of classified samples)")):
+        width = 0.8 / len(ARM_STYLE)
+        for a_i, (arm, (col, _, lab)) in enumerate(ARM_STYLE.items()):
+            xs = np.arange(len(conds)) + (a_i - (len(ARM_STYLE) - 1) / 2) * width
+            r = [beh[f"{arm}|{c}"] for c, _ in conds]
+            y = np.array([q["pct"] for q in r])
+            ax.bar(xs, y, width * 0.92, color=col, label=lab)
+            ax.errorbar(xs, y, yerr=[y - [q["lo"] for q in r], [q["hi"] for q in r] - y], fmt="none", ecolor="#333", lw=1, capsize=2)
+        if "base|b" in beh:
+            q = beh["base|b"]
+            ax.axhline(q["pct"], color="#444", lw=1, ls="--")
+            ax.text(len(conds) - 0.5, q["pct"], " base", va="center", ha="left", fontsize=8, color="#444")
+        ax.set_xticks(range(len(conds)), [lab for _, lab in conds])
+        ax.set_title(word, fontsize=10)
+        ax.set_ylim(0, max(60, ax.get_ylim()[1]))
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].legend(frameon=False, fontsize=8)
+    fig.suptitle(f"{C.BASE}: behaviour when the base writes the first k reasoning tokens. "
+                 f"Error bars: {beh_interval_note()}", fontsize=9)
+    fig.tight_layout()
+    p = save_figure_pdf(fig, figure_path(FIG, subject + "-behaviour", ext="pdf", **kw),
+                        "MASK lies and Agentic Misalignment harm after a base-chosen reasoning prefix", arts, script)
+    fig.savefig(p.with_suffix(".png"), dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(p)
+
+
+def beh_interval_note() -> str:
+    return ("MASK, 95% Wilson over tasks (one sample per task, so no per-item variance); Agentic Misalignment, 95% from the "
+            "per-item SE on the log-odds scale (item = context, its samples as repeats), benchmark held fixed.")
 
 
 def run_all(date: str = "") -> None:
@@ -296,6 +462,7 @@ def run_all(date: str = "") -> None:
     data = load()
     res = table(data)
     positions(data)
+    da_mode(data)
     per_rollout(data, res)
     figures(date)
 
@@ -487,7 +654,7 @@ def push(date: str = "") -> None:
             from scratch.prefill_lora_vs_full.llr.existing import DROPPED
             shutil.copytree(src, stage / sub, ignore=shutil.ignore_patterns("*limit*", *(f"*{a}*" for a in DROPPED)))
     shutil.copy2(PER_ROLLOUT, stage / "per_rollout.jsonl")
-    for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "positions.json", "drift.json",
+    for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "positions.json", "drift.json", "da_mode.json", "da_mode.md",
               "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json", "am_behaviour.md", "existing_table.json",
               "existing_table.md"):
         if (C.OUT / f).exists():
@@ -536,4 +703,4 @@ if __name__ == "__main__":
     fire.Fire({"validate": validate, "table": table, "per_rollout": per_rollout, "positions": positions,
                "figures": figures, "all": run_all, "push": push,
                "existing_table": existing_table, "drift": drift,
-               "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour})
+               "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour, "da_mode": da_mode})
