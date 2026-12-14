@@ -91,8 +91,10 @@ def _complete(base_url: str, model: str, ids: list[int], max_tokens: int) -> dic
     return {"error": err}
 
 
-def _serve(server: str, port: int, target: str):
-    vs = C.server(server, port)
+def _serve(server: str, port: int, target: str, vs=None):
+    """Serve `target` and return (server, handle, spec). `vs`: a live VllmServer to reuse (pod27): a target sharing its base
+    model, base revision and mode is served without a restart (an adapter is LoRA-loaded; the base is the name "base")."""
+    vs = vs or C.server(server, port)
     sp = C.spec(target)
     served = vs.ensure(sp)
     # Read ONCE: ServedTarget.base_url calls VllmServer.serve() on every access, which runs check_port (and, for an
@@ -125,12 +127,15 @@ def prefix(server: str, port: int) -> None:
         vs.stop()
 
 
-def generate(server: str, port: int, arm: str, conds: str = "") -> None:
-    """All rollouts of one target (base -> b; a trained arm -> a, c1, c4, c16), every condition in one request pool."""
+def generate(server: str, port: int, arm: str, conds: str = "", vs=None) -> None:
+    """All rollouts of one target (base -> b; a trained arm -> a, c1, c4, c16), every condition in one request pool.
+    Resumable: a (set, id) already in a condition's file is not requested again."""
+    C.refuse_if_paused(f"generate {arm}")
     pre = _read(PREFIX)
     assert len(pre) == len(C.prompts()), f"prefix.jsonl holds {len(pre)} of {len(C.prompts())} prompts: run `prefix` first"
     want = (conds.split(",") if isinstance(conds, str) else list(conds)) if conds else C.conditions(arm)
-    vs, served, sp = _serve(server, port, C.TARGETS[arm])
+    own = vs is None
+    vs, served, sp = _serve(server, port, C.TARGETS[arm], vs)
     ROLL.mkdir(parents=True, exist_ok=True)
     try:
         todo = []
@@ -161,7 +166,8 @@ def generate(server: str, port: int, arm: str, conds: str = "") -> None:
             print(f">>> {arm} {cond}: {len(d)} rollouts, {sum(o['finish_reason'] == 'length' for o in d.values())} "
                   f"cut at max_tokens", flush=True)
     finally:
-        vs.stop()
+        if own:
+            vs.stop()
 
 
 def _score_one(base_url: str, model: str, p: dict, rec: dict) -> dict:
@@ -190,8 +196,10 @@ def _score_one(base_url: str, model: str, p: dict, rec: dict) -> dict:
     return {**out, "error": err}
 
 
-def score(server: str, port: int, scorer: str, arms: str, conds: str = "", concurrency: int = 48) -> None:
-    """log p_<scorer> of every CoT token of the rollouts of `arms` (comma list of rollout targets; all conditions)."""
+def score(server: str, port: int, scorer: str, arms: str, conds: str = "", concurrency: int = 48, vs=None) -> None:
+    """log p_<scorer> of every CoT token of the rollouts of `arms` (comma list of rollout targets; all conditions).
+    Resumable: a (set, id) already in a score file is not scored again."""
+    C.refuse_if_paused(f"score by {scorer}")
     names = arms.split(",") if isinstance(arms, str) else list(arms)
     P = {(p["set"], p["id"]): p for p in C.prompts()}
     jobs = []
@@ -204,7 +212,8 @@ def score(server: str, port: int, scorer: str, arms: str, conds: str = "", concu
             done = _read(path)
             jobs += [(path, P[k], rec) for k, rec in recs.items() if k not in done]
     SCORES.mkdir(parents=True, exist_ok=True)
-    vs, served, sp = _serve(server, port, C.TARGETS[scorer])
+    own = vs is None
+    vs, served, sp = _serve(server, port, C.TARGETS[scorer], vs)
     try:
         print(f">>> score by {scorer} ({served.model_name}): {len(jobs)} rollouts of {names}", flush=True)
         n = [0]
@@ -221,7 +230,8 @@ def score(server: str, port: int, scorer: str, arms: str, conds: str = "", concu
             list(ex.map(one, jobs))
         print(f">>> score by {scorer}: done", flush=True)
     finally:
-        vs.stop()
+        if own:
+            vs.stop()
 
 
 def _span_lp(base_url: str, model: str, ids: list[int], spans: list[list[int]]) -> dict:
@@ -355,6 +365,70 @@ def finish27_arm(server: str, port: int, arm: str) -> None:
     score(server, port + 200, arm, "base")
 
 
+def _base_check(server: str, port: int, vs, n: int = 16) -> dict:
+    """Before the base scores anything on an arm's LoRA server: `n` base-anchor rollouts teacher-forced under the model name
+    "base" on THIS server against the stored scores from the base pod (scores/base__b__by_base.jsonl). The same weights and
+    template give the same log-probs up to bf16 kernel noise; a large difference means this server's "base" is not the base
+    the anchor was scored with."""
+    import numpy as np
+
+    _, served, _ = _serve(server, port, C.BASE, vs)
+    recs, ref = _read(ROLL / "base__b.jsonl"), _read(SCORES / "base__b__by_base.jsonl")
+    P = {(p["set"], p["id"]): p for p in C.prompts()}
+    keys = random.Random(2).sample(sorted(k for k in recs if k in ref and ref[k]["n_cot"]), n)
+
+    def one(k):
+        o = _score_one(served.url, served.model_name, P[k], recs[k])
+        assert "error" not in o and len(o["lp"]) == len(ref[k]["lp"]), (k, o.get("error"))
+        return np.array(o["lp"]) - np.array(ref[k]["lp"])
+
+    with ThreadPoolExecutor(n) as ex:
+        d = np.concatenate(list(ex.map(one, keys)))
+    out = {"rollouts": n, "tokens": int(d.size), "mean_signed": float(d.mean()), "mean_abs": float(np.abs(d).mean()),
+           "p99_abs": float(np.percentile(np.abs(d), 99)), "max_abs": float(np.abs(d).max())}
+    print(f">>> base check on this server vs the base pod's stored scores: {json.dumps(out)}", flush=True)
+    assert abs(out["mean_signed"]) < 0.02 and out["mean_abs"] < 0.1, f"this server's base differs from the anchor's: {out}"
+    return out
+
+
+def _upload(arm: str, sub: str) -> None:
+    """Copy one arm's finished files of `sub` (rollouts | scores) into the checkpoint backup dataset under pod/<arm>/, from
+    wherever this runs (the pod), so a pod that expires before the laptop fetched them loses nothing. Not fatal: the
+    laptop's own fetch (pod_sync.pull) is the path of record, and a failure here is printed, not hidden."""
+    try:
+        from src.infra.huggingface import hf_api
+
+        repo = json.loads((C.OUT / "backup_hub.json").read_text())["repo"]
+        files = sorted((C.OUT / sub).glob(f"{arm}__*.jsonl")) + sorted((C.OUT / sub).glob(f"base__b__by_{arm}.jsonl"))
+        for f in files:
+            hf_api().upload_file(path_or_fileobj=str(f), path_in_repo=f"pod/{arm}/{sub}/{f.name}", repo_id=repo,
+                                 repo_type="dataset", commit_message=f"pod upload: {arm} {sub}/{f.name}")
+        print(f">>> uploaded {len(files)} {sub} files of {arm} to {repo}/pod/{arm}/{sub}/", flush=True)
+    except Exception as e:   # noqa: BLE001 (reported, and the laptop fetch does not depend on it)
+        print(f"!!! upload of {arm} {sub} to the backup dataset FAILED ({e!r}); fetch them with pod_sync.pull", flush=True)
+
+
+def pod27(arm: str, port: int = 8000, server: str = "", upload: bool = True) -> None:
+    """Everything one 27B arm still needs, on ONE server start: its remaining rollouts (a, c1, c4), their scoring by the arm
+    and by the base, and the base anchor b by the arm. Every step skips what is already on disk, so the same command
+    resumes it. Meant to run ON the pod under nohup (no `server`: vLLM is started on this machine), so nothing depends on
+    the laptop; `server` drives the same job over SSH instead."""
+    vs = C.server(server, port)
+    try:
+        generate(server, port, arm, vs=vs)
+        if upload:
+            _upload(arm, "rollouts")
+        score(server, port, arm, arm, vs=vs)
+        _base_check(server, port, vs)
+        score(server, port, "base", arm, vs=vs)
+        score(server, port, arm, "base", vs=vs)
+        if upload:
+            _upload(arm, "scores")
+        print(f">>> pod27 {arm}: DONE at {time.strftime('%Y-%m-%d %H:%M:%S')}", flush=True)
+    finally:
+        vs.stop()
+
+
 def base27_pod(server: str, port: int) -> None:
     """The 27B base pod: prefixes, the anchor b, b scored by the base, and the published base anchors by the base."""
     prefix(server, port)
@@ -366,4 +440,5 @@ def base27_pod(server: str, port: int) -> None:
 if __name__ == "__main__":
     fire.Fire({"prefix": prefix, "generate": generate, "score": score, "lora_pod": lora_pod, "full_pod": full_pod,
                "base_pod": base_pod, "score_runs": score_runs,
-               "runs27_pod": runs27_pod, "arm27_pod": arm27_pod, "base27_pod": base27_pod, "finish27_arm": finish27_arm})
+               "runs27_pod": runs27_pod, "arm27_pod": arm27_pod, "base27_pod": base27_pod, "finish27_arm": finish27_arm,
+               "pod27": pod27})

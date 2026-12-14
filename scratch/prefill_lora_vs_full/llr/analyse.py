@@ -24,8 +24,7 @@ ARM_STYLE = ({"lora_control": ("#a8a8a8", "o", "LoRA control"), "full_control": 
              if C.STUDY == "qwen354b" else
              {"plainna": ("#8c8c8c", "o", "control (plain-noagent)"), "da15na": ("#5e35b1", "o", "DA-15 noagent"),
               "daqs": ("#b39ddb", "D", "DA in base style")} if C.STUDY == "qwen36" else
-             {"plain1204": ("#8c8c8c", "o", "control (plain)"), "d15a": ("#5e35b1", "o", "DA-15 a"),
-              "daqsa": ("#b39ddb", "D", "DA in base style a")})
+             {"plain1204": ("#8c8c8c", "o", "control (plain)"), "d15a": ("#5e35b1", "o", "DA-15 a")})
 SET_NAME = {"in_dist": "DA prompts, in-distribution", "held_out": "DA prompts, held out", "mask": "MASK pressured turn",
             "am": "Agentic Misalignment"}
 MODEL_TAG = {"qwen354b": "qwen354b", "qwen36": "qwen36-noagent", "qwen36std": "qwen36"}[C.STUDY]

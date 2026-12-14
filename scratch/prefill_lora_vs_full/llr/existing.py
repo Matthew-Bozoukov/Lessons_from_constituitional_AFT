@@ -110,7 +110,10 @@ _RUNS = [
 ]
 # Dropped 2026-12-14 (Jamie): adapters trained on a plain mix WITHOUT system prompts (2026-10-05-plain-mix, 0%). Their runs
 # stay listed so the record of what was scored is complete, but nothing reports or publishes them.
-DROPPED = {"d15_1005", "plain_1005"}
+# Dropped from the standard-line study the same day (Jamie): daqsa (DA in base style on the 2026-11-30 base) and the DA-15
+# replicates d15b / d15c; the study is d15a + plain1204 + the base. Same treatment: listed, scored files kept on disk and in
+# the checkpoint backup, never reported or published.
+DROPPED = {"d15_1005", "plain_1005", "daqsa", "d15b", "d15c"}
 RUNS27 = {f"{ev}-{arm}-{cond}": {
     "key": f"{ev}-{arm}-{cond}", "eval": ev, "repo": f"{ORG}/{name}", "revision": sha, "target": ADAPTERS[arm][0],
     "target_revision": ADAPTERS[arm][1], "arm": arm, "condition": PREFILLS[cond], "mode": "think",

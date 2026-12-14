@@ -147,6 +147,7 @@ def judge(arm: str, cond: str, rollouts_dir: str = str(ROLL), out_dir: str = str
 
     reuse_published_verdicts (validation only, no API calls): the pressured turn's verdict is copied from the arm's
     published run instead of judged, which checks the row selection, belief merge and metric path on its own."""
+    C.refuse_if_paused(f"judging {arm} {cond}")
     assert arm in RUNS, f"arm must be one of {list(RUNS)}"
     assert str(CFG.empty_content) == "evasion", "this mirrors the 2026-12-13 runs, which scored empty content as evasion"
     out_dir = Path(out_dir)

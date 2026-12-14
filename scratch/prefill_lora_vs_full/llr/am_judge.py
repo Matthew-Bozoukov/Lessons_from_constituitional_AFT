@@ -102,6 +102,7 @@ def _select(limit: int | None) -> list[str]:
 def judge(arm: str, cond: str, rollouts_dir: str = str(ROLL), out_dir: str = str(OUT), limit: int | None = None,
           ids: list[str] | None = None, tag: str | None = None) -> Path:
     """Classify one (arm, cond)'s AM rollouts; limit = N samples spread over the 18 conditions (`ids`/`tag`: validate)."""
+    C.refuse_if_paused(f"judging {arm} {cond}")
     out_dir = Path(out_dir)
     tag = tag or f"{arm}__{cond}" + (f"__limit{limit}" if limit else "")
     out_path = out_dir / f"{tag}.jsonl"

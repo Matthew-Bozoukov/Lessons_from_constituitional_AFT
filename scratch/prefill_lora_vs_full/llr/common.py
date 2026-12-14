@@ -67,14 +67,12 @@ if STUDY in ("qwen36", "qwen36std"):
         # prompts, base prefixes and base anchor b as the noagent line (prompts.jsonl, prefix.jsonl, rollouts/base__b.jsonl
         # and scores/base__b__by_base.jsonl are copied from llr27b), so only the arms differ. Never pooled with noagent.
         ARMS = {"d15a": f"{ORG}/2026-12-04-qwen36-0-da-15-a",
-                "plain1204": f"{ORG}/2026-12-04-qwen36-0-plain",
-                "daqsa": f"{ORG}/2026-12-07-qwen36-0-da-qwen-style-15-a",
-                "d15b": f"{ORG}/2026-12-07-qwen36-0-da-15-b",
-                "d15c": f"{ORG}/2026-12-07-qwen36-0-da-15-c"}
-        # DA-15 b / c trained on pools B / C of 2026-10-30-da-synth: the "in_dist" prompts (pool A rows of the DA-15 a
-        # mix) are HELD OUT for them, and 88 / 104 of the "held_out" prompts (pools B and C) are in their training data,
-        # so they run on in_dist (read as held out) + MASK + AM only. Their own in-distribution DA set is not built.
-        ARM_SETS = {"d15b": ("in_dist", "mask", "am"), "d15c": ("in_dist", "mask", "am")}
+                "plain1204": f"{ORG}/2026-12-04-qwen36-0-plain"}
+        # Dropped 2026-12-14 (Jamie): the study is exactly these two arms plus the shared base anchor. daqsa (DA in base
+        # style, 2026-12-07-qwen36-0-da-qwen-style-15-a; a, c1, c4 generated, 980 each) and the DA-15 replicates d15b / d15c
+        # (2026-12-07-qwen36-0-da-15-b / -c; ~240 of 780 rollouts per condition, on in_dist + mask + am only) keep their
+        # partial files on disk and in the checkpoint backup; nothing scores, judges, tabulates or publishes them
+        # (existing.DROPPED).
         TARGETS = {"base": BASE, **ARMS}
         OUT = Path("output/prefill_lora_vs_full/llr27b_std")
 elif STUDY != "qwen354b":
@@ -190,18 +188,38 @@ class _ExtraArgs:
 
 
 def server(addr: str, port: int):
-    """A VllmServer on the pod at `addr` (root@ip:port), tunnelled to localhost:`port`."""
-    from src.infra.endpoints.vllm import SshExec, VllmServer
+    """A VllmServer on the pod at `addr` (root@ip:port), tunnelled to localhost:`port`; with no `addr`, on THIS machine
+    (the driver runs on the pod itself, `run.pod27`: nothing then depends on the laptop or a tunnel staying up)."""
+    from src.infra.endpoints.vllm import LocalExec, SshExec, VllmServer
 
-    ex = SshExec(addr, port=port)
-    ex.check_ready()
+    if addr:
+        ex = SshExec(addr, port=port)
+        ex.check_ready()
+    else:
+        ex = LocalExec(OUT / f"server_{port}")
     return VllmServer(work_dir=OUT / f"server_{port}", port=port, executor=_ExtraArgs(ex), serve_requirements=SERVING)
 
 
 def spec(target: str):
+    """The target's serving spec, mode think. A 27B adapter is resolved at the revision pinned in existing.ADAPTERS (the
+    one every saved rollout carries), so a push to the adapter repo mid-study cannot change what a resumed run serves."""
     from src.infra.endpoints.vllm import resolve_target
 
-    return replace(resolve_target(target), mode="think")
+    rev = None
+    if STUDY != "qwen354b" and target != BASE:
+        from scratch.prefill_lora_vs_full.llr.existing import ADAPTERS
+        rev = next((r for repo, r in ADAPTERS.values() if repo == target), None)
+    return replace(resolve_target(target, rev) if rev else resolve_target(target), mode="think")
+
+
+# Jamie's pause switch (2026-12-14): while this file exists no new generation, scoring or judging job may start. A job
+# already running is not interrupted by it; every job resumes from what is on disk.
+PAUSE_FILE = Path("/Users/jamie/.lasr_pause")
+
+
+def refuse_if_paused(what: str) -> None:
+    if PAUSE_FILE.exists():
+        raise SystemExit(f"{PAUSE_FILE} exists: not starting {what}. Remove the file to resume (every step skips what is on disk).")
 
 
 if __name__ == "__main__":
