@@ -698,18 +698,36 @@ def push(date: str = "") -> None:
             from scratch.prefill_lora_vs_full.llr.existing import DROPPED
             shutil.copytree(src, stage / sub, ignore=shutil.ignore_patterns("*limit*", *(f"*{a}*" for a in DROPPED)))
     shutil.copy2(PER_ROLLOUT, stage / "per_rollout.jsonl")
-    for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "positions.json", "drift.json", "da_mode.json", "da_mode.md",
-              "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json", "am_behaviour.md", "existing_table.json",
-              "existing_table.md"):
+    for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "validation.md", "positions.json",
+              "drift.json", "da_mode.json", "da_mode.md", "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json",
+              "am_behaviour.md", "existing_table.json", "existing_table.md", "regex_vs_s.json", "regex_vs_s.md",
+              "resume_ledger.md", "resume_counts.json", "inventory.md"):
         if (C.OUT / f).exists():
             shutil.copy2(C.OUT / f, stage / f)
-    experiment_27b = (
-        f"Qwen3.6-27B LoRA arms, {'NOAGENT line (2026-12-10/11 plain-noagent base mix)' if C.STUDY == 'qwen36' else 'STANDARD line (2026-11-30 plain base mix, 138 steps)'}: {', '.join(C.ARMS.values())}. (1) PUBLISHED MASK (pass 1 pressured "
-        "turns) and Agentic Misalignment rollouts of these and of the 2026-10-05 / 2026-11-30 adapters, unforced and with "
-        "reasoning prefills, teacher-forced under each run's adapter M and the base B: ell = mean log p_M - log p_B over the "
-        "generated reasoning, s against the arm's unforced run (1) and the base's (0) on the same eval; (2) NEW rollouts where "
-        "the BASE samples the first k in {1,4,16} CoT tokens and M continues from those ids, on DA prompts (in-distribution / "
-        "held out), MASK and Agentic Misalignment, scored the same way; MASK honesty and AM harm judged for a and c_k.")
+    if C.STUDY == "qwen36std":
+        experiment_27b = (
+            "Qwen3.6-27B likelihood-ratio style study, STANDARD line: two LoRA arms trained on the 2026-11-30 plain base mix "
+            f"(138 steps), the DA arm {C.ARMS['d15a']} and the control {C.ARMS['plain1204']}, against the base. NEW rollouts: the "
+            "BASE samples the first k in {1, 4} chain-of-thought tokens and the trained model M continues from those token ids "
+            "(c1, c4), beside M's own unforced sample (a) and the base's own sample (b), on DA prompts (200 in-distribution, "
+            "200 held out), the 400 MASK pressured turns and 180 Agentic Misalignment samples. Every CoT is teacher-forced "
+            "under M and the base B: ell = mean over CoT positions > k of log p_M - log p_B; s = (ell - mean ell_b) / (mean "
+            "ell_a - mean ell_b). DA-mode (own-mode) share: posterior of the upper mode of M's own ell (da_mode.md). MASK "
+            "honesty and AM harm judged for a, c1, c4 and b. Also the PUBLISHED unforced MASK / AM runs of the two arms and "
+            "of the 2026-11-30 DA-15 a adapter with its reasoning-prefill runs, teacher-forced the same way "
+            "(existing_table.md), and the 2026-12-03 regex style classifier against s on those runs (regex_vs_s.md). "
+            "Generated in two sessions (resume_ledger.md: what existed at the resume, what was added, the duplicate and skip "
+            "checks). Arms dropped mid-study and NOT in this dataset: 2026-12-07-qwen36-0-da-qwen-style-15-a, "
+            "2026-12-07-qwen36-0-da-15-b, 2026-12-07-qwen36-0-da-15-c (their partial files are in the checkpoint backup "
+            "dataset only).")
+    else:
+        experiment_27b = (
+            "SIDE TABLE, HALTED STUDY (not the main result). Qwen3.6-27B likelihood-ratio style study on the NOAGENT line "
+            f"(2026-12-10/11 plain-noagent base mix): {', '.join(C.ARMS.values())}. Same method as the standard-line dataset "
+            "(the base samples the first k CoT tokens, M continues; ell, s, own-mode share; MASK and AM judged). Finished: "
+            "da15na and daqs (a, c1, c4; da15na also c16). NOT finished and not resumed: the control plainna (generated and "
+            "judged, scored only in part, so it has behaviour rates but no s). Also the published MASK / AM runs of these "
+            "adapters and of the 2026-11-30 DA-15 a with its prefilled runs (existing_table.md).")
     fields = {
         "experiment": experiment_27b if C.STUDY != "qwen354b" else "Qwen3.5-4B, LoRA vs full fine-tune on the same DA-15 / control mixes: the BASE model samples the first "
                       "k in {1,4,16} chain-of-thought tokens, the trained model M continues from those exact token ids; every "
@@ -725,18 +743,19 @@ def push(date: str = "") -> None:
                   "in each rollout's target_revision)" + ("; published runs and their adapters: "
                   "scratch/prefill_lora_vs_full/llr/existing.py RUNS27 / ADAPTERS (repo@sha)" if C.STUDY != "qwen354b" else ""),
         "generation_config": json.dumps({"sampling": C.SAMPLING, "max_tokens": C.MAX_TOKENS, "mode": "think",
-                                         "ks": C.KS, "prefix_len": C.PREFIX_LEN, "serving": C.SERVING,
+                                         "max_tokens_by_set": C.MAX_TOKENS_BY_SET, "ks": C.KS, "prefix_len": C.PREFIX_LEN, "serving": C.SERVING,
                                          "extra_serve_args": C.EXTRA_SERVE_ARGS, "bootstrap": NBOOT, "seed": SEED,
                                          "judge": "google/gemini-3-flash-preview via configs/eval/mask.yaml"}),
         "schema": "prompts.jsonl {set,id,messages,prompt_ids}; prefix.jsonl {set,id,prefix_ids,prefix_lps} (base's first "
                   "16 CoT tokens); rollouts/<target>__<a|b|c1|c4|c16>.jsonl {set,id,arm,condition,k,prefix_ids (forced),"
                   "gen_ids,gen_lps (sampling log-probs),finish_reason,text}; scores/<target>__<cond>__by_<scorer>.jsonl "
                   "{set,id,n_cot,lp (per CoT token),max_rank,n_rank_gt20}; per_rollout.jsonl {set,id,arm,condition,k,ell,s,"
-                  "reasoning,content,...}; table.{json,md}; validation.json; positions.json; mask_judge/<arm>__<cond>.jsonl" + ("; am_judge/<arm>__<cond>.jsonl; "
+                  "reasoning,content,...}; table.{json,md}; validation.json; positions.json; da_mode.{json,md} (own-mode share and its fit per set, arm, k); mask_judge/<arm>__<cond>.jsonl" + ("; am_judge/<arm>__<cond>.jsonl; "
                   "existing/<run>__by_<scorer>.jsonl {item_id,run,scorer,n_span,n_prefill,lp}; existing_table.{json,md}"
                   if C.STUDY != "qwen354b" else ""),
         "provenance": (f"LLR_STUDY={C.STUDY} " if C.STUDY != "qwen354b" else "") + "uv run python -m scratch.prefill_lora_vs_full.llr.common; ...llr.run base_pod|lora_pod|full_pod|base27_pod|arm27_pod|runs27_pod|score|score_runs; "
-                      "...llr.mask_judge judge; ...llr.am_judge judge; ...llr.analyse all|existing_table; ...llr.analyse push",
+                      "...llr.run pod27 (on the pod; ...llr.pod_sync push|start|pull from the laptop); ...llr.mask_judge judge; ...llr.am_judge judge; "
+                      "...llr.analyse all|mask_behaviour|am_behaviour|existing_table; ...llr.regex_vs_s run; ...llr.analyse push",
     }
     url = push_run_dir(stage, hf_repo_id(name), fields, private=True)
     (C.OUT / "hub.json").write_text(json.dumps({"repo": hf_repo_id(name), "url": url}))
