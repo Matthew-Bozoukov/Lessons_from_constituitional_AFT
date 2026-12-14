@@ -164,6 +164,10 @@ def compat() -> dict:
     pre = scan(PREFIX)
     assert not (pre["bad"] or pre["dups"] or pre["errors"] or pre["truncated"]) and set(pre["rows"]) == expected("base"), "prefix.jsonl"
     assert all(len(o["prefix_ids"]) == C.PREFIX_LEN for o in pre["rows"].values()), "a prefix is not PREFIX_LEN tokens"
+    # A study with a stated server decoding (qwen36eval) stamps every row with the sampling it was drawn with: no row of
+    # another decoding may be in its files. Earlier studies' rows carry no stamp and are not checked.
+    want_sampling = {k: C.SAMPLING[k] for k in ("temperature", "top_p", "top_k")} if C.EXPECT_SERVER_DEFAULTS else None
+    assert want_sampling is None or all(o.get("sampling") == want_sampling for o in pre["rows"].values()), "a prefix row has another decoding"
     P = {(p["set"], p["id"]): p for p in C.prompts()}
     out = {}
     for arm, cond in cells():
@@ -180,6 +184,8 @@ def compat() -> dict:
             bad["prefix_ids"] += o["prefix_ids"] != pre["rows"][key]["prefix_ids"][:k]
             bad["budget"] += len(o["gen_ids"]) > C.max_tokens(P[key]) - k
             bad["gen_lps length"] += len(o["gen_ids"]) != len(o["gen_lps"])
+            if want_sampling is not None:
+                bad["sampling"] += o.get("sampling") != want_sampling
         out[f"{arm}__{cond}"] = {"rows": len(rows), "pinned_revision": want_rev, "hub_head_revision": live, **bad}
         print(f"{arm}__{cond}: {len(rows)} rows; pinned {want_rev[:8]}; Hub head {live[:8] if live else '-'}; mismatches {dict(bad)}", flush=True)
         assert not any(bad.values()), (arm, cond, dict(bad))
@@ -217,7 +223,8 @@ def check(final: bool = False) -> None:
           + ("; every rollout, score and judge file holds exactly its expected keys with no error rows" if final else ""))
 
 
-BACKUP_SUBJECT = {"qwen36std": "qwen36-base-prefix-llr-style-partial-checkpoint-backup"}
+BACKUP_SUBJECT = {"qwen36std": "qwen36-base-prefix-llr-style-partial-checkpoint-backup",
+                  "qwen36eval": "qwen36-base-prefix-llr-style-eval-decoding-partial-checkpoint-backup"}
 
 
 def backup_name(date: str = "") -> str:
@@ -243,7 +250,7 @@ def backup(date: str = "") -> str:
         shutil.rmtree(stage)
     stage.mkdir(parents=True)
     n = 0
-    for sub, pat in (("", "prompts.jsonl"), ("", "prefix.jsonl"), ("", "existing_table.*"), ("", "resume_ledger.md"),
+    for sub, pat in (("", "prompts.jsonl"), ("", "prefix.jsonl"), ("", "existing_table.*"), ("", "resume_ledger.md"), ("", "ledger.md"),
                      ("rollouts", "*.jsonl"), ("scores", "*.jsonl"), ("existing", "*.jsonl"),
                      ("mask_judge", "*.jsonl"), ("am_judge", "*.jsonl")):
         for f in sorted((C.OUT / sub).glob(pat)):
@@ -258,7 +265,8 @@ def backup(date: str = "") -> str:
                       "k in {1,4} chain-of-thought tokens, the trained model continues from those token ids; every CoT is "
                       "teacher-forced under the model and the base. This repo is the on-disk state of an interrupted run "
                       "(see inventory.md for what each file holds and what is missing), kept so a lost laptop or pod "
-                      "loses nothing. Files under pod/<arm>/ (when present) are uploaded by the pod that generated them.",
+                      "loses nothing. Files under pod/<arm>/ (when present) are uploaded by the pod that generated them. "
+                      f"Decoding of every rollout in this repo: {C.DECODING}.",
         "date_generated": name[:10],
         "constitution": "none (DA prompts come from a corpus written against "
                         "constitutions/claude_distilled_09_principles/constitution.md; nothing here is trained on it)",

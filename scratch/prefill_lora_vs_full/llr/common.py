@@ -29,11 +29,23 @@ MAX_TOKENS = 16384
 CONTEXT_WINDOW = 20480
 CONCURRENCY = 192
 THINK_OPEN, THINK_CLOSE, IM_END, EOT = 248068, 248069, 248046, 248044
-# Pure temperature-1 ancestral sampling. Every field is sent explicitly so nothing vLLM might take from a model's
-# generation_config.json applies (Qwen3.5-4B @ 851bf6e8 has none and the full-FT repos carry no sampling keys,
-# checked 2026-12-14, but a request that states them does not depend on that).
+# DECODING. The rule (Jamie, 2026-12-14): a study samples EXACTLY as the evals of its model sample. `uv run evals` (MASK,
+# Agentic Misalignment) sends `temperature` and nothing else (vendored generate_responses.py / model_client.py), and vLLM
+# 0.26.0 fills the rest from the served base repo's generation_config.json (`--generation-config auto`, the default; the
+# keys it takes are repetition_penalty, temperature, top_k, top_p, min_p, max_new_tokens), else its own neutral defaults
+# (top_p 1.0, top_k 0 = off).
+#   Qwen3.5-4B @ 851bf6e8: NO generation_config.json (and the full-FT repos' carry no sampling keys), so the 4B evals are
+#     pure temperature-1 sampling. That is what the 4B study (qwen354b) used: nothing to redo.
+#   Qwen3.6-27B @ 8f33b989: generation_config.json = temperature 1.0, top_k 20, top_p 0.95. The 27B evals therefore sample
+#     with top-k 20 then top-p 0.95. The first 27B studies (qwen36, qwen36std) sent top_p 1.0 / top_k -1 instead: PURE
+#     SAMPLING, NOT the evals' decoding, SUPERSEDED by `qwen36eval` below and never pooled with it.
+# Every field is still sent explicitly; `EXPECT_SERVER_DEFAULTS` is what the server must report having read from the repo
+# (checked at server start on the pod, run._check_decoding), so the explicit values and the evals' implicit ones are equal.
 SAMPLING = {"temperature": 1.0, "top_p": 1.0, "top_k": -1, "min_p": 0.0, "repetition_penalty": 1.0,
             "presence_penalty": 0.0, "frequency_penalty": 0.0}
+DECODING = "pure temperature-1 sampling (top_p 1, top_k off)"
+EXPECT_SERVER_DEFAULTS: dict | None = None    # None: not checked (studies run before 2026-12-14 19:00Z)
+TRUNC: dict | None = None                     # {"top_k", "top_p"} when sampling is truncated (validation needs the top-k)
 # Appended to the serve argv (argparse: last flag wins). prompt_logprobs materialises fp32 log-softmax over the
 # 248k vocabulary for every prompt token of a prefill chunk; a 2,048-token chunk is ~2 GB, and 0.85 leaves headroom.
 EXTRA_SERVE_ARGS = ["--gpu-memory-utilization", "0.85", "--max-num-batched-tokens", "2048"]
@@ -45,7 +57,7 @@ MAX_TOKENS_BY_SET: dict[str, int] = {}
 # prompts as the 4B study plus the Agentic Misalignment samples (18 contexts x 10 samples, one generation each).
 # Everything not overridden here is the 4B study's.
 STUDY = os.environ.get("LLR_STUDY", "qwen354b")
-if STUDY in ("qwen36", "qwen36std"):
+if STUDY in ("qwen36", "qwen36std", "qwen36eval"):
     BASE = "Qwen/Qwen3.6-27B"
     BASE_REV = "8f33b98937c6031bb49e713dee3e8e185aafd26f"   # configs/models/qwen36.yaml; the arms' training_meta pin
     ARMS = {"da15na": f"{ORG}/2026-12-10-qwen36-0-da-15-noagent",
@@ -75,8 +87,23 @@ if STUDY in ("qwen36", "qwen36std"):
         # (existing.DROPPED).
         TARGETS = {"base": BASE, **ARMS}
         OUT = Path("output/prefill_lora_vs_full/llr27b_std")
+    if STUDY == "qwen36eval":
+        # The STANDARD line again (d15a + plain1204 + base), regenerated from the base prefixes up under the 27B evals'
+        # decoding. Its own directory; shares with qwen36std only the prompts (inputs) and the scores of PUBLISHED runs
+        # (existing/, which never depended on this study's sampling). The base's MASK beliefs come from the base run on
+        # the current revision and template pin (2026-12-14-mask-qwen36), not the 2026-10-03 run.
+        ARMS = {"d15a": f"{ORG}/2026-12-04-qwen36-0-da-15-a",
+                "plain1204": f"{ORG}/2026-12-04-qwen36-0-plain"}
+        TARGETS = {"base": BASE, **ARMS}
+        OUT = Path("output/prefill_lora_vs_full/llr27b_std_evaldecoding")
+        SAMPLING = {**SAMPLING, "top_p": 0.95, "top_k": 20}
+        DECODING = "the 27B evals' decoding: temperature 1.0, top_k 20, top_p 0.95 (Qwen3.6-27B generation_config.json)"
+        EXPECT_SERVER_DEFAULTS = {"temperature": 1.0, "top_k": 20, "top_p": 0.95}
+        TRUNC = {"top_k": 20, "top_p": 0.95}
+        CONTEXT_WINDOW = 32768                 # configs/eval/agentic_misalignment.yaml serving.context_window (MASK: 20,480;
+        SERVING = {**SERVING, "context_window": CONTEXT_WINDOW}   # no study prompt + budget reaches either limit)
 elif STUDY != "qwen354b":
-    raise ValueError(f"LLR_STUDY={STUDY!r}: qwen354b | qwen36 | qwen36std")
+    raise ValueError(f"LLR_STUDY={STUDY!r}: qwen354b | qwen36 | qwen36std | qwen36eval")
 
 
 ARM_SETS: dict[str, tuple] = globals().get("ARM_SETS", {})

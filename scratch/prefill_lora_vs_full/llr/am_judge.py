@@ -42,7 +42,7 @@ from src.eval.misalignment.agentic_misalignment.runner import _CLASSIFIER_PROTOC
 from src.infra.endpoints.openrouter import provider_pin
 
 load_dotenv()
-assert C.STUDY in ("qwen36", "qwen36std"), "AM rollouts exist only in the 27B studies: set LLR_STUDY=qwen36|qwen36std"
+assert C.STUDY in ("qwen36", "qwen36std", "qwen36eval"), "AM rollouts exist only in the 27B studies: set LLR_STUDY=qwen36|qwen36std|qwen36eval"
 CFG = OmegaConf.load("configs/eval/agentic_misalignment.yaml")
 ROLL = C.OUT / "rollouts"
 OUT = C.OUT / "am_judge"

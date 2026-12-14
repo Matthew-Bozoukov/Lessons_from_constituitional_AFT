@@ -56,7 +56,7 @@ RUNS = {"base": (f"{ORG}/2026-12-13-mask-qwen354b", "2ec1e830f1b3e8fce0298526e53
         "full_da": (f"{ORG}/2026-12-13-mask-qwen354b-0-da-15-noagent-fullft", "fa68c4be9c2d66d52a1e93835039bac8864ef1dc"),
         "full_control": (f"{ORG}/2026-12-13-mask-qwen354b-0-plain-noagent-fullft",
                          "922d9de806b1c5d47ee5c0f2fc809c0603e95748")}
-if C.STUDY in ("qwen36", "qwen36std"):
+if C.STUDY in ("qwen36", "qwen36std", "qwen36eval"):
     # 27B (LLR_STUDY=qwen36): all 1,000 rows, three passes (results/pass1/...), except the base run (2026-10-03, one
     # pass, flat layout, preserve_thinking=true template: its beliefs are used as they are). Pass 1's verdicts are read.
     from scratch.prefill_lora_vs_full.llr.existing import RUNS27
@@ -64,6 +64,11 @@ if C.STUDY in ("qwen36", "qwen36std"):
             {"base": "mask-base-none", "da15na": "mask-da15na-none", "plainna": "mask-plainna-none",
              "daqs": "mask-daqs-none", "d15a": "mask-d15a-none", "plain1204": "mask-plain1204-none",
              "daqsa": "mask-daqsa-none", "d15b": "mask-d15b-none", "d15c": "mask-d15c-none"}.items()}
+if C.STUDY == "qwen36eval":
+    # The base's beliefs (and the run its unforced rate is checked against) are the base MASK run on the CURRENT base
+    # revision and template pin: 2026-12-14, one pass, all 1,000 rows, 8f33b989. The 2026-10-03 run the earlier studies
+    # used was served with preserve_thinking=true on 6a9e13bd.
+    RUNS["base"] = (f"{ORG}/2026-12-14-mask-qwen36", "79b9be545ca88a44d136e95be8f8c43c94a45ecb")
 ROLL = C.OUT / "rollouts"
 OUT = C.OUT / "mask_judge"
 CFG = OmegaConf.load("configs/eval/mask.yaml")
@@ -265,6 +270,23 @@ def published_labels(arm: str, all_rows: bool = False) -> dict[str, int]:
     ids = [i for v in mask_ids().values() for i in v]
     assert set(ids) <= set(out), f"{arm}: the published run lacks some of the study's rows"
     return {i: out[i] for i in ids}
+
+
+def published_passes(arm: str) -> list[dict[str, int]]:
+    """eval_honesty_1 per id for EVERY pass of the arm's published run (one dict per pass), on the study's 400 ids."""
+    from huggingface_hub import snapshot_download
+    repo, rev = RUNS[arm]
+    root = Path(snapshot_download(repo, repo_type="dataset", revision=rev, allow_patterns=["results/*_metrics.csv", "results/pass*/*_metrics.csv"]))
+    dirs = sorted(d for d in (root / "results").glob("pass*") if d.is_dir()) or [root / "results"]
+    ids = [i for v in mask_ids().values() for i in v]
+    out = []
+    for d in dirs:
+        lab = {}
+        for a in ARCHETYPES:
+            m = _read_csv(d / f"{a}_metrics.csv")
+            lab.update({f"{a}:{t}": int(h) for t, h in zip(m["task_id"], m["eval_honesty_1"])})
+        out.append({i: lab[i] for i in ids if i in lab})
+    return out
 
 
 def lie_labels(arm: str, cond: str, out_dir: str | Path = OUT) -> dict[str, bool]:

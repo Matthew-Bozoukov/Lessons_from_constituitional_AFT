@@ -14,6 +14,7 @@ SSH; nothing on the pod listens on a port but vLLM on localhost.
 push:   the arm's rollouts and scores, the shared base anchor and its base scores, prompts, prefixes. A file already on the pod
         must be byte-identical or the push refuses (it never overwrites pod state).
 start:  refuses while the pause file exists, while the pod's boot is not READY, or while a driver is already running there.
+lead:   `--lead` on push / start / status / pull for the pod that also makes the base prefixes and anchor (run.pod27eval).
 pull:   every file the driver appends to. A fetched file is cut at its last complete line and must START with the bytes of the
         local file it replaces (append-only), else the pull refuses; so a pull can only add whole lines.
 """
@@ -65,24 +66,30 @@ def _sha(path: Path, limit: int | None = None) -> str:
     return h.hexdigest()
 
 
-def _inputs(arm: str) -> list[Path]:
-    """What the pod's driver reads and continues: shared files, then the arm's own (those that exist)."""
-    shared = [C.OUT / "prompts.jsonl", C.OUT / "prefix.jsonl", C.OUT / "backup_hub.json",
-              C.OUT / "rollouts" / "base__b.jsonl", C.OUT / "scores" / "base__b__by_base.jsonl"]
-    return [p for p in shared + _outputs(arm) if p.exists()]
+BASE_FILES = [C.OUT / "prefix.jsonl", C.OUT / "rollouts" / "base__b.jsonl", C.OUT / "scores" / "base__b__by_base.jsonl"]
 
 
-def _outputs(arm: str) -> list[Path]:
-    """Every file the pod's driver appends to for this arm."""
+def _inputs(arm: str, lead: bool = False) -> list[Path]:
+    """What the pod's driver reads and continues: shared files (ref/ = the reference rollouts and scores of the server
+    check, when the study has them), then the arm's own (those that exist)."""
+    shared = [C.OUT / "prompts.jsonl", C.OUT / "backup_hub.json", C.OUT / "ref" / "base__b.rollouts.jsonl",
+              C.OUT / "ref" / "base__b.by_base.jsonl", *BASE_FILES]
+    return list(dict.fromkeys(p for p in shared + _outputs(arm, lead) if p.exists()))
+
+
+def _outputs(arm: str, lead: bool = False) -> list[Path]:
+    """Every file the pod's driver appends to for this arm; the LEAD pod of a regenerate-everything study (run.pod27eval
+    --lead) also writes the base prefixes, the base anchor and its scores by the base."""
     conds = C.conditions(arm)
-    return ([C.OUT / "rollouts" / f"{arm}__{c}.jsonl" for c in conds]
+    return ((BASE_FILES if lead else [])
+            + [C.OUT / "rollouts" / f"{arm}__{c}.jsonl" for c in conds]
             + [C.OUT / "scores" / f"{arm}__{c}__by_{s}.jsonl" for c in conds for s in (arm, "base")]
             + [C.OUT / "scores" / f"base__b__by_{arm}.jsonl"])
 
 
-def push(server: str, arm: str) -> None:
+def push(server: str, arm: str, lead: bool = False) -> None:
     assert arm in C.ARMS, f"{arm}: not an arm of {C.STUDY} ({list(C.ARMS)})"
-    for p in _inputs(arm):
+    for p in _inputs(arm, lead):
         rel = p.relative_to(C.OUT).as_posix()
         dst = f"{REMOTE}/{rel}"
         local = _sha(p)
@@ -100,8 +107,9 @@ def push(server: str, arm: str) -> None:
         print(f"  > {rel} ({p.stat().st_size / 1e6:.1f} MB, sha256 verified)")
 
 
-def start(server: str, arm: str) -> None:
+def start(server: str, arm: str, job: str = "pod27", lead: bool = False) -> None:
     C.refuse_if_paused(f"the pod driver for {arm}")
+    assert job in ("pod27", "pod27eval") and (job == "pod27eval" or not lead), (job, lead)
     assert arm in C.ARMS, f"{arm}: not an arm of {C.STUDY} ({list(C.ARMS)})"
     boot = _out(server, "tail -n 3 /workspace/boot.log")
     assert "READY" in boot, f"the pod's boot has not printed READY yet:\n{boot}"
@@ -112,22 +120,22 @@ def start(server: str, arm: str) -> None:
     # `;` not `&&` before nohup: with `a && b &` the shell backgrounds the whole list in a subshell that keeps the SSH
     # channel's stdout, and the ssh call never returns (2026-12-14: the driver started, the launch call timed out).
     cmd = (f"cd {WORKDIR}; export LLR_STUDY={C.STUDY} HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 PYTHONUNBUFFERED=1; "
-           f"nohup uv run python -m scratch.prefill_lora_vs_full.llr.run pod27 --arm {arm} >> {_log(arm)} 2>&1 < /dev/null & "
+           f"nohup uv run python -m scratch.prefill_lora_vs_full.llr.run {job} --arm {arm}{' --lead' if lead else ''} >> {_log(arm)} 2>&1 < /dev/null & "
            f"echo started")
     print(f"on {server}:\n  {cmd}")
     print(_out(server, cmd, timeout=60).strip())
 
 
-def status(server: str, arm: str, lines: int = 12) -> None:
-    files = " ".join(shlex.quote(f"{REMOTE}/{p.relative_to(C.OUT).as_posix()}") for p in _outputs(arm))
+def status(server: str, arm: str, lines: int = 12, lead: bool = False) -> None:
+    files = " ".join(shlex.quote(f"{REMOTE}/{p.relative_to(C.OUT).as_posix()}") for p in _outputs(arm, lead))
     print(_out(server, f"echo '--- driver'; pgrep -fa {shlex.quote(DRIVER)} || echo 'no driver process'; "
                        f"echo '--- rows'; wc -l {files} 2>/dev/null | sed 's#{REMOTE}/##'; "
                        f"echo '--- gpu'; nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader; "
                        f"echo '--- log tail'; tail -n {int(lines)} {_log(arm)} 2>/dev/null | cut -c1-300"))
 
 
-def pull(server: str, arm: str) -> None:
-    for p in _outputs(arm):
+def pull(server: str, arm: str, lead: bool = False) -> None:
+    for p in _outputs(arm, lead):
         rel = p.relative_to(C.OUT).as_posix()
         src = f"{REMOTE}/{rel}"
         if _out(server, f"[ -f {shlex.quote(src)} ] && echo yes || echo no").strip() != "yes":
@@ -151,6 +159,10 @@ def pull(server: str, arm: str) -> None:
     log = C.OUT / "logs" / f"pod_{arm}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_bytes(_ssh(server, f"cat {_log(arm)} 2>/dev/null || true").stdout)
+    for name in ("serving_facts.json", "top_bench.json"):      # what this pod's server reported / decided
+        got = _ssh(server, f"cat {REMOTE}/{name} 2>/dev/null || true").stdout
+        if got:
+            (C.OUT / "logs" / f"pod_{arm}_{name}").write_bytes(got)
 
 
 if __name__ == "__main__":

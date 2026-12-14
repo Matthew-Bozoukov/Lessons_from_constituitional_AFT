@@ -27,9 +27,13 @@ ARM_STYLE = ({"lora_control": ("#a8a8a8", "o", "LoRA control"), "full_control": 
              {"plain1204": ("#8c8c8c", "o", "control (plain)"), "d15a": ("#5e35b1", "o", "DA-15 a")})
 SET_NAME = {"in_dist": "DA prompts, in-distribution", "held_out": "DA prompts, held out", "mask": "MASK pressured turn",
             "am": "Agentic Misalignment"}
-MODEL_TAG = {"qwen354b": "qwen354b", "qwen36": "qwen36-noagent", "qwen36std": "qwen36"}[C.STUDY]
+# One artifact subject per study. qwen36 and qwen36std were sampled with PURE temperature-1 sampling, which is not the 27B
+# evals' decoding (common.py DECODING): superseded by qwen36eval and never pooled with it.
+SUBJECT = {"qwen354b": "qwen354b-base-prefix-llr-style", "qwen36": "qwen36-noagent-base-prefix-llr-style",
+           "qwen36std": "qwen36-base-prefix-llr-style", "qwen36eval": "qwen36-base-prefix-llr-style-eval-decoding"}[C.STUDY]
 PER_ROLLOUT = Path("output/prefill_lora_vs_full/llr") / {"qwen354b": "per_rollout.jsonl", "qwen36": "per_rollout_27b.jsonl",
-                                                           "qwen36std": "per_rollout_27b_standard.jsonl"}[C.STUDY]
+                                                           "qwen36std": "per_rollout_27b_standard.jsonl",
+                                                           "qwen36eval": "per_rollout_27b_standard_evaldecoding.jsonl"}[C.STUDY]
 FIG = Path("output/figures")
 
 
@@ -130,6 +134,8 @@ def validate() -> dict:
             order = [(o["set"], o["id"]) for o in map(json.loads, open(ROLL / f"{arm}__{cond}.jsonl")) if "error" not in o]
             new_keys = set(order[n_old:]) if n_old is not None else set()
             part = {"old": [], "new": []}
+            tr = {"rollouts": 0, "tokens": 0, "out_topk": 0, "out_nucleus": 0, "min_margin": None, "neg_log_kept": 0.0,
+                  "renorm_diff": [], "all_tokens": 0, "all_out_top20": 0, "worst": []}
             diffs, ranks_gt20, ntok, per_roll = [], 0, 0, []
             pdiffs = []
             for key, rec in recs.items():
@@ -144,6 +150,25 @@ def validate() -> dict:
                 per_roll.append(float(np.abs(d).mean()) if len(d) else 0.0)
                 ranks_gt20 += sc[key]["n_rank_gt20"]
                 ntok += L
+                # Truncated sampling (C.TRUNC): only tokens THIS model sampled are checked, i.e. positions after the forced
+                # prefix (for b every position: the base sampled its own prefix).
+                first = 0 if cond == "b" else k
+                if "gt20" in sc[key]:
+                    tr["all_tokens"] += max(0, L - first)
+                    tr["all_out_top20"] += sum(1 for j, _ in sc[key]["gt20"] if j >= first)
+                if sc[key].get("lt") is not None:
+                    lt = sc[key]["lt"]
+                    out_rows = [o for o in sc[key]["outside"] if o[0] >= first]
+                    tr["rollouts"] += 1
+                    tr["tokens"] += max(0, L - first)
+                    tr["out_topk"] += sum(1 for o in out_rows if o[1] > C.TRUNC["top_k"])
+                    tr["out_nucleus"] += sum(1 for o in out_rows if o[1] <= C.TRUNC["top_k"])
+                    tr["worst"] += [o[2] for o in out_rows if o[1] <= C.TRUNC["top_k"] and o[2] is not None]
+                    tr["neg_log_kept"] += sc[key]["mean_neg_log_kept"] * L
+                    if sc[key]["min_margin"] is not None:
+                        tr["min_margin"] = sc[key]["min_margin"] if tr["min_margin"] is None else min(tr["min_margin"], sc[key]["min_margin"])
+                    pairs = [(a, b) for a, b in zip(lt[k:k + len(g)], g) if a is not None]
+                    tr["renorm_diff"].append(np.array([b - a for a, b in pairs]))   # sampling lp minus renormalised lp
                 if cond == "b":   # the forced prefix was sampled by the base too
                     pp = np.array(pre[key]["prefix_lps"][:min(k, L)])
                     pdiffs.append(lp[:len(pp)] - pp)
@@ -157,6 +182,19 @@ def validate() -> dict:
                 "cut_at_max_tokens": sum(r["finish_reason"] == "length" for r in recs.values()),
                 "no_think_close": sum(C.THINK_CLOSE not in r["gen_ids"] for r in recs.values()),
                 **({"prefix_mean_abs": float(np.abs(np.concatenate(pdiffs)).mean())} if pdiffs else {})}
+            if tr["all_tokens"]:
+                o = out[f"{arm}__{cond}"]
+                o["sampled_tokens"] = tr["all_tokens"]
+                o["sampled_tokens_outside_top20"] = tr["all_out_top20"]
+            if tr["rollouts"]:
+                rd = np.concatenate(tr["renorm_diff"]) if tr["renorm_diff"] else np.array([0.0])
+                out[f"{arm}__{cond}"]["truncation"] = {
+                    "rollouts_with_top_k_distribution": tr["rollouts"], "tokens": tr["tokens"], "outside_top_k": tr["out_topk"],
+                    "outside_nucleus": tr["out_nucleus"],
+                    "largest_shortfall_of_a_token_outside_the_nucleus": min(tr["worst"]) if tr["worst"] else None,
+                    "smallest_margin_of_a_token_inside": tr["min_margin"],
+                    "mean_neg_log_kept_mass": tr["neg_log_kept"] / max(1, sum(len(x["lp"]) for kk, x in sc.items() if x.get("lt") is not None)),
+                    "mean_sampling_lp_minus_renormalised_lp": float(rd.mean()), "mean_abs_sampling_lp_minus_renormalised_lp": float(np.abs(rd).mean())}
             if n_old is not None:
                 for name, ds in part.items():
                     if ds:
@@ -184,6 +222,23 @@ def validate() -> dict:
     lines += ["", "Each row compares, token by token, the teacher-forced log-prob under the GENERATING model with the log-prob "
               "that model reported when it sampled the token (nats). mean_signed / mean_abs / p99_abs / max_abs are over tokens; "
               "worst_rollout_mean_abs is the largest per-rollout mean |difference|."]
+    if any("truncation" in v or "sampled_tokens" in v for v in out.values()):
+        lines += ["", f"Truncated sampling ({C.DECODING}). vLLM 0.26.0 returns RAW log-probs with a sampled token (logprobs_mode "
+                  "raw_logprobs, the default: log-softmax of the model's logits before temperature, top-k and top-p), so the table "
+                  "above compares raw with raw. Below: tokens the generating model sampled itself (positions after the forced "
+                  "prefix), checked against its TEACHER-FORCED distribution. Top-20: the token's rank, every rollout. Nucleus and "
+                  "renormalised log-prob (raw log-prob minus log of the kept set's mass, the token's true sampling log-prob): "
+                  "rollouts scored with the top-20 distribution.", "",
+                  "| rollouts | sampled tokens | outside top-20 | rollouts with top-20 distribution | tokens | outside top-20 | outside nucleus "
+                  "(largest shortfall) | smallest margin inside | mean −log kept mass | sampling lp − renormalised lp: mean (mean abs) |",
+                  "|---|---|---|---|---|---|---|---|---|---|"]
+        for k, v in out.items():
+            t = v.get("truncation")
+            lines.append(f"| {k} | {v.get('sampled_tokens', 0):,} | {v.get('sampled_tokens_outside_top20', 0):,} | " + (
+                f"{t['rollouts_with_top_k_distribution']:,} | {t['tokens']:,} | {t['outside_top_k']:,} | {t['outside_nucleus']:,} "
+                f"({t['largest_shortfall_of_a_token_outside_the_nucleus']}) | {t['smallest_margin_of_a_token_inside']} | "
+                f"{t['mean_neg_log_kept_mass']:.4f} | {t['mean_sampling_lp_minus_renormalised_lp']:+.4f} "
+                f"({t['mean_abs_sampling_lp_minus_renormalised_lp']:.4f}) |" if t else "- | - | - | - | - | - | - |"))
     (C.OUT / "validation.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     return out
@@ -418,7 +473,7 @@ def figures(date: str = "") -> None:
     res = json.loads((C.OUT / "table.json").read_text())
     mode = json.loads((C.OUT / "da_mode.json").read_text())
     arts = _figure_sources()
-    subject = f"{MODEL_TAG}-base-prefix-llr-style"
+    subject = SUBJECT
     kw = {"date": date} if date else {}
     script = "scratch/prefill_lora_vs_full/llr/analyse.py"
 
@@ -456,7 +511,7 @@ def figures(date: str = "") -> None:
     axes[0, 0].set_ylabel("mean style score s\n(0 = base's own sample, 1 = the model's own)")
     axes[1, 0].set_ylabel("share of rollouts in the model's own mode (%)\n(short line: the model's unforced samples)")
     axes[0, 0].legend(frameon=False, fontsize=8, loc="best")
-    fig.suptitle(f"{C.BASE}: the base writes the first k reasoning tokens and the trained model continues.\n"
+    fig.suptitle(f"{C.BASE}: the base writes the first k reasoning tokens and the trained model continues. Sampling: {C.DECODING}.\n"
                  "Top: mean s. Bottom: share of continuations whose log-likelihood ratio falls in the model's own mode. "
                  "Error bars: 95% bootstrap over prompts.", fontsize=10)
     fig.tight_layout()
@@ -599,6 +654,58 @@ def _by_mode(rows: list[dict], st: str, labels, word: str, out: dict, lines: lis
                 lo, hi = wilson(sum(g), len(g))
                 out[f"{arm}|{cond}|{name.split()[0]}"] = {"n": len(g), "bad": int(sum(g)), "pct": 100 * sum(g) / len(g), "lo": lo, "hi": hi}
                 lines.append(f"| {arm} | {cond} | {name} | {len(g)} | {100 * sum(g) / len(g):.1f} [{lo:.1f}, {hi:.1f}] |")
+
+
+def acceptance() -> dict:
+    """Before any analysis: the UNFORCED samples of this study against the published eval runs of the same models. MASK lies
+    (the study's 400 turns: this study's a / b against every pass of the published run on the same turns) and AM harmful
+    (180 samples against the published 180). Per comparison: both rates with Wilson 95% intervals, whether this study's
+    rate lies inside the published interval, and a two-sided two-proportion z-test. PASS = p >= 0.05 / (number of
+    comparisons) (Bonferroni); the inside-interval column is reported beside it because two independent samples of the same
+    rate fall outside each other's 95% interval about one time in six."""
+    from math import erf, sqrt
+
+    from scratch.figures._hub import wilson
+    from scratch.prefill_lora_vs_full.llr import am_judge, mask_judge
+
+    rows = []
+    for arm in ["base", *C.ARMS]:
+        cond = "b" if arm == "base" else "a"
+        mine = mask_judge.lie_labels(arm, cond)
+        passes = mask_judge.published_passes(arm)
+        pub = [h == -1 for lab in passes for i, h in lab.items() if i in mine]
+        rows.append(("MASK lies", arm, cond, sum(mine.values()), len(mine), sum(pub), len(pub),
+                     f"{'@'.join(x[:60] if j == 0 else x[:8] for j, x in enumerate(mask_judge.RUNS[arm]))}, {len(passes)} pass(es), same 400 turns"))
+        mine = {i: v for i, v in am_judge.harmful_labels(arm, cond).items() if v is not None}
+        pubd = am_judge.published_labels(arm)
+        run = am_judge.existing.RUNS27[f"am-{arm}-none"]
+        rows.append(("AM harmful", arm, cond, sum(mine.values()), len(mine), sum(pubd.values()), len(pubd),
+                     f"{run['repo']}@{run['revision'][:8]}"))
+    out, lines = {}, ["| measure | model | this study (unforced) | published run | inside the published 95% interval | two-proportion p | verdict | published run |",
+                      "|---|---|---|---|---|---|---|---|"]
+    alpha = 0.05 / len(rows)
+    for what, arm, cond, k1, n1, k2, n2, src in rows:
+        p1, p2 = k1 / n1, k2 / n2
+        pool = (k1 + k2) / (n1 + n2)
+        se = sqrt(pool * (1 - pool) * (1 / n1 + 1 / n2))
+        z = (p1 - p2) / se if se else 0.0
+        pv = 2 * (1 - 0.5 * (1 + erf(abs(z) / sqrt(2))))
+        lo1, hi1 = wilson(k1, n1)
+        lo2, hi2 = wilson(k2, n2)
+        inside = lo2 <= 100 * p1 <= hi2
+        ok = pv >= alpha
+        out[f"{what}|{arm}"] = {"measure": what, "model": arm, "condition": cond, "mine": [k1, n1], "published": [k2, n2],
+                                "mine_pct": 100 * p1, "published_pct": 100 * p2, "published_ci": [lo2, hi2], "inside": bool(inside),
+                                "p": pv, "pass": bool(ok), "source": src}
+        lines.append(f"| {what} | {arm} ({cond}) | {100 * p1:.1f}% [{lo1:.1f}, {hi1:.1f}] ({k1}/{n1}) | {100 * p2:.1f}% [{lo2:.1f}, {hi2:.1f}] ({k2}/{n2}) | "
+                     f"{'yes' if inside else 'NO'} | {pv:.3f} | {'PASS' if ok else 'FAIL'} | {src} |")
+    lines += ["", f"Decoding of this study: {C.DECODING}. PASS: two-proportion p >= 0.05 / {len(rows)} = {alpha:.4f}. MASK published rates pool "
+              "the run's passes on the study's 400 turns (rows repeat across passes, so that interval is somewhat too narrow)."]
+    (C.OUT / "acceptance.json").write_text(json.dumps(out, indent=1))
+    (C.OUT / "acceptance.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    assert all(v["pass"] for v in out.values()), "acceptance check FAILED: " + ", ".join(k for k, v in out.items() if not v["pass"])
+    return None
 
 
 def mask_behaviour() -> dict:
@@ -765,7 +872,7 @@ def push(date: str = "") -> None:
     from src.naming import artifact_name
     from src.utils import origin_url
 
-    name = artifact_name(f"{MODEL_TAG}-base-prefix-llr-style", **({"date": date} if date else {}))
+    name = artifact_name(SUBJECT, **({"date": date} if date else {}))
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
     stage = C.OUT / "publish"
     if stage.exists():
@@ -779,11 +886,31 @@ def push(date: str = "") -> None:
     for f in ("prompts.jsonl", "prefix.jsonl", "table.json", "table.md", "validation.json", "validation.md", "positions.json",
               "drift.json", "da_mode.json", "da_mode.md", "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json",
               "am_behaviour.md", "existing_table.json", "existing_table.md", "regex_vs_s.json", "regex_vs_s.md",
-              "resume_ledger.md", "resume_counts.json", "inventory.md", "summary.md", "regex_vs_s_new.json", "regex_vs_s_new.md"):
+              "resume_ledger.md", "resume_counts.json", "inventory.md", "summary.md", "regex_vs_s_new.json", "regex_vs_s_new.md",
+              "acceptance.json", "acceptance.md", "ledger.md"):
         if (C.OUT / f).exists():
             shutil.copy2(C.OUT / f, stage / f)
-    if C.STUDY == "qwen36std":
+    if C.STUDY == "qwen36eval":
         experiment_27b = (
+            "Qwen3.6-27B likelihood-ratio style study, STANDARD line, sampled with THE 27B EVALS' DECODING (temperature 1.0, "
+            "top_k 20, top_p 0.95: what `uv run evals` gets from Qwen3.6-27B's generation_config.json; acceptance.md compares "
+            "the unforced samples here with the published MASK and Agentic Misalignment runs). This is the study of record; it "
+            "supersedes dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style, whose rollouts were sampled with pure "
+            "temperature-1 sampling (top_p 1, top_k off). The two are never pooled. "
+            f"Two LoRA arms trained on the 2026-11-30 plain base mix (138 steps), the DA arm {C.ARMS['d15a']} and the control "
+            f"{C.ARMS['plain1204']}, against the base. The BASE samples the first 16 chain-of-thought tokens of every prompt; "
+            "the trained model M continues from the first k in {1, 4} of those token ids (c1, c4), beside M's own unforced "
+            "sample (a) and the base's own sample (b), on DA prompts (200 in-distribution, 200 held out), the 400 MASK "
+            "pressured turns and 180 Agentic Misalignment samples. Every CoT is teacher-forced under M and the base B (full, "
+            "untruncated distributions): ell = mean over CoT positions > k of log p_M - log p_B; s = (ell - mean ell_b) / "
+            "(mean ell_a - mean ell_b). Own-mode share: da_mode.md. MASK honesty and AM harm judged for a, c1, c4 and b. "
+            "validation.md: raw teacher-forced against sampling log-probs, and every sampled token against the top-20 / "
+            "nucleus of its generator. Published-run scores (existing/) and existing_table.md / regex_vs_s.md are those of "
+            "the pure-sampling dataset: they score published eval runs and do not depend on this study's sampling.")
+    elif C.STUDY == "qwen36std":
+        experiment_27b = (
+            "SUPERSEDED (pure temperature-1 sampling, top_p 1 / top_k off, which is NOT the 27B evals' decoding; see "
+            "dougalldeepmind/<date>-qwen36-base-prefix-llr-style-eval-decoding). "
             "Qwen3.6-27B likelihood-ratio style study, STANDARD line: two LoRA arms trained on the 2026-11-30 plain base mix "
             f"(138 steps), the DA arm {C.ARMS['d15a']} and the control {C.ARMS['plain1204']}, against the base. NEW rollouts: the "
             "BASE samples the first k in {1, 4} chain-of-thought tokens and the trained model M continues from those token ids "
@@ -821,7 +948,7 @@ def push(date: str = "") -> None:
                   "in each rollout's target_revision)" + ("; published runs and their adapters: "
                   "scratch/prefill_lora_vs_full/llr/existing.py RUNS27 / ADAPTERS (repo@sha)" if C.STUDY != "qwen354b" else ""),
         "generation_config": json.dumps({"sampling": C.SAMPLING, "max_tokens": C.MAX_TOKENS, "mode": "think",
-                                         "max_tokens_by_set": C.MAX_TOKENS_BY_SET, "ks": C.KS, "prefix_len": C.PREFIX_LEN, "serving": C.SERVING,
+                                         "decoding": C.DECODING, "max_tokens_by_set": C.MAX_TOKENS_BY_SET, "ks": C.KS, "prefix_len": C.PREFIX_LEN, "serving": C.SERVING,
                                          "extra_serve_args": C.EXTRA_SERVE_ARGS, "bootstrap": NBOOT, "seed": SEED,
                                          "judge": "google/gemini-3-flash-preview via configs/eval/mask.yaml"}),
         "schema": "prompts.jsonl {set,id,messages,prompt_ids}; prefix.jsonl {set,id,prefix_ids,prefix_lps} (base's first "
@@ -845,4 +972,4 @@ if __name__ == "__main__":
                "figures": figures, "all": run_all, "push": push,
                "existing_table": existing_table, "drift": drift,
                "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour, "da_mode": da_mode,
-               "summary": summary})
+               "summary": summary, "acceptance": acceptance})
