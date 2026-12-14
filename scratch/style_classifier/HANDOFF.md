@@ -238,3 +238,15 @@ Next steps, in order (each is safe to repeat):
 3. When a queue prints `ALL DONE`: copy `runs/*/{meta.json,logits_*.npz}` back to `output/style_classifier/runs/`, copy `runs/main_s0/model` and `runs/cm_s0/model`, then tear that pod
    down (`uv run runpod down --pod <id>`), and confirm with `uv run runpod pods`.
 4. `uv run python -m scratch.style_classifier.evaluate`, `report`, `figures`, `push dataset`, `push model --run main_s0`; LOG entry; commit; push the branch.
+
+## Resume state, 2026-12-14 18:55 UTC (supersedes the 18:40 "Next steps" 1 and 2, which are done)
+
+- Published: `dougalldeepmind/2026-12-14-am-qwen36` @ 4d271f0c (18:28), `dougalldeepmind/2026-12-14-mask-qwen36` @ 79b9be54 (18:44, one pass, honesty 56.3),
+  `dougalldeepmind/2026-12-14-reasoning-style-clf-data` @ 714fa414 (private; train 3,813 / dev 749 / test 1,885 turns).
+- Final data in `output/style_classifier/data/`, pod bundle in `output/style_classifier/bundle/`, both copied to `/workspace/sc/bundle/` on both pods.
+- Running since 18:47:30 UTC, under nohup, nothing laptop-driven:
+  - jamie-sc-mask (dnu3rlkre93s1b): `bash run_queue.sh main` (log `/workspace/sc/logs/queue_main.log`, about 55 minutes), then `bash push_runs.sh main dougalldeepmind/2026-12-14-reasoning-style-clf-runs`.
+  - jamie-sc-am (zad3ym6axbxmuc): `bash run_queue.sh cm` (log `queue_cm.log`, about 45 minutes), then `bash push_runs.sh cm ...`. This pod deletes itself at about 21:03 UTC (--max_hours 3).
+- When a queue's log shows `ALL DONE` and `logs/push_<part>.log` shows `PUSH DONE`: fetch `runs/` (scp from the pod, or `snapshot_download` of the private runs repo), then
+  `uv run runpod down --pod <id>` for that pod and `uv run runpod pods`.
+- Then step 4 of the 18:40 list (evaluate, report, figures, push model, LOG entry, commit, push).

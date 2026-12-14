@@ -123,6 +123,12 @@ def main(results: str = "output/style_classifier/results.json", stamp: str = "")
         for run, d in runs.items():
             src = ", ".join(f"{k} {100 * v:.0f}" for k, v in list(d["old"]["plain_source"].items())[:2])
             L.append(f"| {d['arm']} | {d['eval']} | {src} | " + " | ".join(_top_classes(d[k]["classes"], names) if k in d else "" for k in keys) + " |")
+        marks = list(next(iter(runs.values())).get("marks", {}))
+        if marks:
+            L += ["", "Surface marks counted on the same traces (% of traces), to check the labels against by eye:", "", "| arm | eval | " + " | ".join(marks) + " | " + " | ".join(f"{LABEL[k]}: base %" for k in keys) + " |",
+                  "|---|---|" + "---|" * (len(marks) + len(keys))]
+            for run, d in runs.items():
+                L.append(f"| {d['arm']} | {d['eval']} | " + " | ".join(pc(d["marks"][m]) for m in marks) + " | " + " | ".join(pc(d[k]["families"]["base"]) if k in d else "" for k in keys) + " |")
         L += ["", "The naive-Bayes's two halves, each used alone (DA / plain / base %, then the most frequent labels):", "", "| arm | eval | layout features only | n-grams only |", "|---|---|---|---|"]
         for run, d in runs.items():
             if "nb_layout" in d:

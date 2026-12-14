@@ -135,6 +135,12 @@ def old_labels(rows: list[dict]) -> list[dict]:
     return out
 
 
+# Two marks of base Qwen3.6's own layout that can be checked by eye, counted on the raw reasoning of every run beside the classifiers' labels.
+MARKS = {"opens 'Here's a thinking process'": lambda t: bool(re.match(r"\s*Here['’]s a thinking process", t)),
+         "has a bold numbered heading ('1.  **')": lambda t: bool(re.search(r"(?m)^\s*1\.\s+\*\*", t)),
+         "em dashes, 1 or more per 1,000 characters": lambda t: 1000 * t.count("—") / max(len(t), 1) >= 1.0}
+
+
 # ---------------------------------------------------------------- the evaluation
 
 def main(data: str = "output/style_classifier/data") -> None:
@@ -228,7 +234,12 @@ def main(data: str = "output/style_classifier/data") -> None:
         rows = load(D / "apply.jsonl")
         aid = [r["id"] for r in rows]
         long = np.array([r["n_chars_raw"] >= C.MIN_CHARS for r in rows])
-        old = old_labels(rows)
+        cache = ROOT / "cache" / "old_labels.pkl"       # the old fit downloads six runs and scores 40k traces; its labels do not change between evaluations
+        if cache.exists() and (got := pickle.load(open(cache, "rb")))[0] == aid:
+            old = got[1]
+        else:
+            old = old_labels(rows)
+            pickle.dump((aid, old), open(cache, "wb"))
         tot, cat, ng = nb.scores(feats("apply_text", [r["text"] for r in rows]), parts=True)
         P = {"nb": NB.softmax(tot / nb.temperature)}
         parts = {"nb_layout": (cat + nb.mask).argmax(1), "nb_ngrams": (ng + nb.mask).argmax(1)}     # the naive-Bayes's two halves, each alone
@@ -243,6 +254,7 @@ def main(data: str = "output/style_classifier/data") -> None:
             oc = collections.Counter(old[i]["label"] for i in idx)
             src = collections.Counter(old[i]["plain_source"] for i in idx if old[i]["label"] == "plain")
             runs[run] = {"arm": arm, "eval": kind, "n": len(idx), "too_short": int(len(idx) - len(ok)),
+                         "marks": {k: float(np.mean([f(rows[i]["reasoning"]) for i in ok])) if len(ok) else 0.0 for k, f in MARKS.items()},
                          "old": {"families": {s: oc[s] / len(idx) for s in ("DA", "plain", "base", "mixed")}, "plain_source": {k: v / max(sum(src.values()), 1) for k, v in src.most_common()}},
                          **{k: shares(p[ok].argmax(1)) for k, p in P.items()}, **{k: shares(v[ok]) for k, v in parts.items()}}
             if "finetune" in P:

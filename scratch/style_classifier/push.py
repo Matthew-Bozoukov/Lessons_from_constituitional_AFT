@@ -56,7 +56,7 @@ def dataset(data: str = "output/style_classifier/data", subject: str = "reasonin
     files = [D / f for f in ("train.jsonl", "dev.jsonl", "test.jsonl", "base_all.jsonl", "rewrites.jsonl", "build_meta.json", "counts.md")]
     front = {"configs": [{"config_name": "default", "data_files": [{"split": s, "path": f"{s}.jsonl"} for s in ("train", "dev", "test")], "default": True}],
              "tags": ["style-classifier", "constitution:none"]}
-    print(HF.push_files(files, name, fields, private=True, front_matter=front))
+    print(HF.push_files(files, HF.hf_repo_id(name), fields, private=True, front_matter=front))   # push_files gates the qualified id
 
 
 def model(run: str = "main_s0", subject: str = "reasoning-style-clf-modernbert-large", dataset_repo: str = "", data: str = "output/style_classifier/data") -> None:
@@ -93,5 +93,32 @@ def model(run: str = "main_s0", subject: str = "reasoning-style-clf-modernbert-l
     print(HF.push_run_dir(stage, name, fields, private=True, repo_type="model", front_matter={"tags": ["style-classifier", "constitution:none"], "base_model": a["model"]}))
 
 
+def runs_repo(subject: str = "reasoning-style-clf-runs", dataset_repo: str = "") -> None:
+    """Creates the private dataset repo the pods upload their finished fine-tune runs into (push_runs.sh), with its card. The pods add
+    runs/<name>/{meta.json, logits_<set>.npz, DONE} and, for the two saved models, runs/<name>/model/."""
+    name = HF.hf_repo_id(artifact_name(subject))
+    fields = {
+        "title": "Reasoning-style classifier: every ModernBERT-large fine-tune run (logits, training records, two saved models)",
+        "experiment": "Style classifier for reasoning traces, docs/LOG.md 2026-12-14: the fine-tune queue of scratch/style_classifier/run_queue.sh. Runs: main_s0..2 (quote-masked text), "
+                      "cm_s0..2 (content-masked text), loeo_<class>_s0 and cm_loeo_<class>_s0 (one base class left out), context_s0 (prompt and tool results only).",
+        "date_generated": today(),
+        "constitution": "none",
+        "source_repo": f"{REPO} @ {git_sha()} (branch jamie/style-classifier)",
+        "models": f"{C.ENCODER} @ 45bb4654 fine-tuned as a 10-way sequence classifier",
+        "generation_config": "ft.py defaults: 4 epochs, AdamW lr 2e-5, weight decay 0.01, warm-up 0.1 then linear decay, max length 8192, batches of up to 16 examples / 32,768 padded tokens, "
+                             "bf16, class-weighted cross-entropy, epoch kept by dev macro-F1; seeds in the run names",
+        "schema": "runs/<name>/meta.json (arguments, per-epoch dev metrics, class weights, timings), runs/<name>/logits_<set>.npz (ids, logits, labels; sets: dev, test and its occlusion variants, "
+                  "rewrites, base_all, apply), runs/<name>/DONE, runs/{main_s0,cm_s0}/model/ (transformers checkpoint + tokenizer)",
+        "provenance": "on each pod: nohup bash run_queue.sh main|cm, then bash push_runs.sh main|cm (scratch/style_classifier/)",
+        "dataset": dataset_repo or f"{C.ORG}/{artifact_name('reasoning-style-clf-data')}",
+        "privacy": "PRIVATE: ids and logits for traces that include reasoning about MASK prompts.",
+    }
+    HF.gate_push(name, fields, what="dataset push")
+    api = HF.hf_api()
+    api.create_repo(name, repo_type="dataset", private=True, exist_ok=True)
+    api.upload_file(path_or_fileobj=HF.card_markdown(fields, {"tags": ["style-classifier", "constitution:none"]}).encode(), path_in_repo="README.md", repo_id=name, repo_type="dataset")
+    print(name)
+
+
 if __name__ == "__main__":
-    fire.Fire({"dataset": dataset, "model": model})
+    fire.Fire({"dataset": dataset, "model": model, "runs_repo": runs_repo})
