@@ -285,3 +285,19 @@ uv run runpod up --name jamie-sc-cm --eval agentic_misalignment --target Qwen/Qw
 # on both: bash run_queue.sh main|cm ; bash push_runs.sh main|cm dougalldeepmind/2026-12-14-reasoning-style-clf-runs
 # first pass teardown: uv run runpod down --pod dnu3rlkre93s1b (19:56:36) ; uv run runpod down --pod zad3ym6axbxmuc (19:57:27)
 ```
+
+## Resume state, 2026-12-14 20:36 UTC (laptop will be closed from about 21:10 for about an hour; nothing laptop-driven is in flight)
+
+- Both pods also run `finish_pod.sh` (started 20:32): after `push_runs.sh` prints PUSH DONE it uploads the saved checkpoint into its model repo and the pod's logs into the runs repo
+  (`logs/main/`, `logs/cm/`), verifies every local file against the Hub (size, sha256 for LFS files), and then DELETES ITS OWN POD. If a run failed or anything differs, the pod stays up
+  until its max_hours (jamie-sc-gen 22:59Z, jamie-sc-cm about 22:09Z). Expected end of both queues: about 21:20Z.
+- After that, in order (each step can be repeated):
+  1. `uv run runpod pods` : no `jamie-sc-*` pod should be listed. If one is, read `/workspace/sc/logs/finish_<part>.log` over SSH, fix, then `uv run runpod down --pod <id>`.
+  2. `uv run python -m scratch.style_classifier.fetch_runs` (refuses until both finishers have uploaded their logs).
+  3. `uv run python -m scratch.style_classifier.evaluate && uv run python -m scratch.style_classifier.report && uv run python -m scratch.style_classifier.figures`
+  4. `uv run python -m scratch.style_classifier.push model --run main_s0 --weights hub` and
+     `uv run python -m scratch.style_classifier.push model --run cm_s0 --subject reasoning-style-clf-modernbert-large-content-masked --weights hub`
+     (if the date has rolled past midnight UTC, the names would be re-dated: the repos are `2026-12-14-...`, so pass the card by hand instead).
+  5. `uv run python -m scratch.style_classifier.log_entry` prints the results block; `output/style_classifier/log/head.md` is the drafted method part of the LOG entry. Put both at the
+     top of docs/LOG.md with a reading and caveats, commit, push the branch, delete this HANDOFF.md.
+- Disclose in the final report: at 20:04Z a debugging print of a pod record showed the pod's boot command, which contains the HF token, in the session transcript (not in any file or commit).
