@@ -123,6 +123,12 @@ def main(results: str = "output/style_classifier/results.json", stamp: str = "")
         for run, d in runs.items():
             src = ", ".join(f"{k} {100 * v:.0f}" for k, v in list(d["old"]["plain_source"].items())[:2])
             L.append(f"| {d['arm']} | {d['eval']} | {src} | " + " | ".join(_top_classes(d[k]["classes"], names) if k in d else "" for k in keys) + " |")
+        if "old_vs_new" in r:
+            L += ["", "Old label against the new family, trace by trace, over the adapter runs of each eval (rows: old naive-Bayes label; cells: traces given DA / plain / base by the new classifier):", "",
+                  "| eval | old label | " + " | ".join(LABEL[k] for k in keys) + " |", "|---|---|" + "---|" * len(keys)]
+            for kind, d in r["old_vs_new"].items():
+                for o in ("DA", "plain", "base", "mixed"):
+                    L.append(f"| {kind} | {o} | " + " | ".join(" / ".join(str(d[k][o][f]) for f in ("DA", "plain", "base")) if k in d else "" for k in keys) + " |")
         marks = list(next(iter(runs.values())).get("marks", {}))
         if marks:
             L += ["", "Surface marks counted on the same traces (% of traces), to check the labels against by eye:", "", "| arm | eval | " + " | ".join(marks) + " | " + " | ".join(f"{LABEL[k]}: base %" for k in keys) + " |",

@@ -261,6 +261,13 @@ def main(data: str = "output/style_classifier/data") -> None:
                 runs[run]["agree_nb_finetune_class"] = float((P["nb"][ok].argmax(1) == P["finetune"][ok].argmax(1)).mean())
                 runs[run]["agree_nb_finetune_family"] = float((FAM[P["nb"][ok].argmax(1)] == FAM[P["finetune"][ok].argmax(1)]).mean())
         res["runs"] = runs
+        # old label against each new classifier's family, per eval, over the adapter runs (the base runs are training data for the new classifiers)
+        cross = {}
+        for kind in ("mask", "am", "odcv"):
+            idx = [i for i, r in enumerate(rows) if r["eval"] == kind and r["arm"] != "base" and long[i] and not r["run"].startswith("am-washout")]
+            cross[kind] = {"n": len(idx), **{k: {o: {f: int(sum(1 for i in idx if old[i]["label"] == o and FAMS[FAM[p[i].argmax()]] == f)) for f in FAMS}
+                                                 for o in ("DA", "plain", "base", "mixed")} for k, p in P.items()}}
+        res["old_vs_new"] = cross
         res["apply_meta"] = json.load(open(D / "apply_meta.json"))
         with open(ROOT / "per_trace_labels.jsonl", "w", encoding="utf-8") as f:
             for i, r in enumerate(rows):

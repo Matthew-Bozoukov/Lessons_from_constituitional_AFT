@@ -1,7 +1,6 @@
 # ABOUTME: Two figures for the style-classifier comparison, drawn from output/style_classifier/results.json: the held-out confusion matrices of the
 # ABOUTME: improved naive-Bayes and the fine-tune, and the style shares each classifier gives the standard-line eval runs. Run: uv run python -m scratch.style_classifier.figures
 import json
-from datetime import date
 from pathlib import Path
 
 import fire
@@ -13,6 +12,7 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
 from scratch.figures import _style as S  # noqa: E402
+from src.naming import figure_path  # noqa: E402
 from src.utils import save_figure_pdf  # noqa: E402
 
 ROOT = Path("output/style_classifier")
@@ -62,7 +62,7 @@ def confusion(res: dict, stamp: str) -> Path:
     axes[0].set_ylabel("Where the reasoning comes from", fontsize=10, color=MUTED)
     fig.suptitle("Held-out reasoning traces: where each classifier puts them (cell = number of test traces, shade = share of the row)", fontsize=11.5, color=INK, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0, 1, 0.95))
-    path = ROOT / f"{stamp}_style_classifier_confusion.pdf"
+    path = figure_path(ROOT, "style-classifier-confusion", date=stamp, ext="pdf")
     save_figure_pdf(fig, path, "Style classifier: held-out confusion matrices", _artifacts(res), SCRIPT)
     fig.savefig(path.with_suffix(".png"), dpi=170, bbox_inches="tight")
     plt.close(fig)
@@ -114,7 +114,7 @@ def run_shares(res: dict, stamp: str) -> Path:
                loc="lower center", ncol=4, frameon=False, fontsize=9, bbox_to_anchor=(0.5, -0.01))
     fig.suptitle("Style given to the reasoning of the standard-line Qwen3.6-27B runs by each classifier", fontsize=12, color=INK, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0.04, 1, 0.96))
-    path = ROOT / f"{stamp}_style_classifier_run_shares.pdf"
+    path = figure_path(ROOT, "style-classifier-run-shares", date=stamp, ext="pdf")
     save_figure_pdf(fig, path, "Style classifier: style shares on the standard-line runs", _artifacts(res), SCRIPT)
     fig.savefig(path.with_suffix(".png"), dpi=170, bbox_inches="tight")
     plt.close(fig)
@@ -123,7 +123,7 @@ def run_shares(res: dict, stamp: str) -> Path:
 
 def main(results: str = "output/style_classifier/results.json", stamp: str = "") -> None:
     res = json.load(open(results))
-    stamp = stamp or str(date.today())
+    stamp = stamp or None      # None: figure_path dates the file from the clock
     print(confusion(res, stamp))
     if "runs" in res:
         print(run_shares(res, stamp))
