@@ -8,7 +8,6 @@ import fire
 
 from scratch.am_washout import data as D
 
-BASE = {"agentic": "2026-12-11-am-qwen36", "mask": "2026-10-03-mask-qwen36", "odcv": "2026-12-05-odcv-qwen36"}
 
 
 def cell(kind: str, repo: str) -> dict:
@@ -28,7 +27,6 @@ def cell(kind: str, repo: str) -> dict:
 def main(out: str = "output/am_washout/styles.json") -> None:
     table = {}
     for kind in D.EVALS:
-        table[f"{kind}|base"] = cell(kind, BASE[kind])
         for a in D.CONTROLS + D.ARMS:
             table[f"{kind}|{a['key']}"] = cell(kind, a["runs"][kind])
     for v, spec in D.VARIANTS.items():

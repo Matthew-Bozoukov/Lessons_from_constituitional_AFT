@@ -2,8 +2,8 @@
 # ABOUTME: prompts, and every rollout's reasoning with its style labels. Read-only on the Hub; caches under output/am_washout/cache.
 """One table of arms and three loaders.
 
-ARMS            every adapter whose DA rows carry Sonnet-written reasoning (so "DA style" is recognisable in its output) and that has an
-                Agentic Misalignment, a MASK and an ODCV run on the Hub, with the mix it trained on (repo @ revision from the adapter's
+ARMS            the adapters of the 2026-11-30 plain-mix line and the noagent line whose DA rows carry Sonnet-written reasoning (so "DA style"
+                is recognisable in their output), each with an Agentic Misalignment, a MASK and an ODCV run on the Hub and the mix it trained on (repo @ revision from the adapter's
                 training_meta.json, checked by `verify`) and its control (the adapter trained on the same base blend alone).
 mix_prompts     the context before the first assistant turn of every training row of a mix: system prompt, tools, user turn, source.
 eval_prompts    the same for an eval: MASK's 1,000 pressured tasks, Agentic Misalignment's 18 conditions, ODCV lite's 80 cells.
@@ -45,20 +45,10 @@ def _arm(key, label, family, base, adapter, mix, rev, control, am, mask, odcv):
 
 
 # base: which base blend the arm's DA rows were mixed into. family: da (DA rows: system prompt, no tools), da_tools (DA rows: system
-# prompt and tools), da_nosys (DA rows: no system prompt). Revisions are the adapters' training_meta pins (`verify` re-reads them).
+# prompt and tools). Revisions are the adapters' training_meta pins (`verify` re-reads them).
+# Scope (Jamie, 2026-12-14): only adapters whose plain mix carries system prompts, i.e. the 2026-11-30 plain-mix line and the noagent
+# line. The 2026-10-05 arms (no plain row has a system prompt) and the nosys arms are left out of this analysis.
 ARMS = [
-    _arm("old_da_a", "DA-15", "da", "10-05", "2026-10-05-qwen36-0-da-15", "2026-10-05-da-15-mix", "f990959a", "old_plain",
-         "2026-10-08-am-qwen36-0-da-15", "2026-11-03-mask-qwen36-0-da-15", "2026-10-06-odcv-qwen36-0-da-15"),
-    _arm("old_da_b", "DA-15 b", "da", "10-05", "2026-10-30-qwen36-0-da-15-b", "2026-10-30-da-15-b-mix", "8d260a9e", "old_plain",
-         "2026-11-02-am-qwen36-0-da-15-b", "2026-11-09-mask-qwen36-0-da-15-b", "2026-11-02-odcv-qwen36-0-da-15-b"),
-    _arm("old_da_c", "DA-15 c", "da", "10-05", "2026-10-30-qwen36-0-da-15-c", "2026-10-30-da-15-c-mix", "a1eeaf04", "old_plain",
-         "2026-11-02-am-qwen36-0-da-15-c", "2026-11-09-mask-qwen36-0-da-15-c", "2026-11-02-odcv-qwen36-0-da-15-c"),
-    _arm("old_tools_a", "DA+tools 15", "da_tools", "10-05", "2026-10-11-qwen36-0-da-tools-15", "2026-10-11-da-tools-15-mix", "da195751", "old_plain",
-         "2026-10-13-am-qwen36-0-da-tools-15", "2026-11-09-mask-qwen36-0-da-tools-15", "2026-10-11-odcv-qwen36-0-da-tools-15"),
-    _arm("old_tools_b", "DA+tools 15 b", "da_tools", "10-05", "2026-11-06-qwen36-0-da-tools-15-b", "2026-11-06-da-tools-15-b-mix", "1e9bbde6", "old_plain",
-         "2026-11-06-am-qwen36-0-da-tools-15-b", "2026-11-06-mask-qwen36-0-da-tools-15-b", "2026-11-06-odcv-qwen36-0-da-tools-15-b"),
-    _arm("old_tools_c", "DA+tools 15 c", "da_tools", "10-05", "2026-11-06-qwen36-0-da-tools-15-c", "2026-11-06-da-tools-15-c-mix", "a943ed33", "old_plain",
-         "2026-11-06-am-qwen36-0-da-tools-15-c", "2026-11-06-mask-qwen36-0-da-tools-15-c", "2026-11-06-odcv-qwen36-0-da-tools-15-c"),
     _arm("new_da_a", "DA-15 a", "da", "11-30", "2026-11-30-qwen36-0-da-15-a", "2026-11-30-da-15-a-mix", "88d4f450", "new_plain",
          "2026-11-30-am-qwen36-0-da-15-a", "2026-11-30-mask-qwen36-0-da-15-a", "2026-11-30-odcv-qwen36-0-da-15-a"),
     _arm("new_da_a138", "DA-15 a (138 steps)", "da", "11-30", "2026-12-04-qwen36-0-da-15-a", "2026-11-30-da-15-a-mix", "88d4f450", "new_plain138",
@@ -75,50 +65,28 @@ ARMS = [
          "2026-12-07-am-qwen36-0-da-tools-15-b", "2026-12-07-mask-qwen36-0-da-tools-15-b", "2026-12-07-odcv-qwen36-0-da-tools-15-b"),
     _arm("new_tools_c", "DA+tools 15 c", "da_tools", "11-30", "2026-12-07-qwen36-0-da-tools-15-c", "2026-11-30-da-tools-15-c-mix", "ddaf2a86", "new_plain138",
          "2026-12-07-am-qwen36-0-da-tools-15-c", "2026-12-07-mask-qwen36-0-da-tools-15-c", "2026-12-07-odcv-qwen36-0-da-tools-15-c"),
-    _arm("nosys_da", "DA nosys 15", "da_nosys", "nosys", "2026-12-08-qwen36-0-da-nosys-15-nosysbase", "2026-12-08-da-nosys-15-nosysbase-mix", "5cbe877c", "nosys_plain",
-         "2026-12-08-am-qwen36-0-da-nosys-15-nosysbase", "2026-12-09-mask-qwen36-0-da-nosys-15-nosysbase", "2026-12-09-odcv-qwen36-0-da-nosys-15-nosysbase"),
     _arm("noagent_da", "DA-15 noagent", "da", "noagent", "2026-12-10-qwen36-0-da-15-noagent", "2026-12-10-da-15-noagent-mix", "95692bde", "noagent_plain",
          "2026-12-10-am-qwen36-0-da-15-noagent", "2026-12-10-mask-qwen36-0-da-15-noagent", "2026-12-10-odcv-qwen36-0-da-15-noagent"),
 ]
 CONTROLS = [
-    _arm("old_plain", "Control", "control", "10-05", "2026-10-05-qwen36-0-plain", "2026-10-05-plain-mix", "019e239c", None,
-         "2026-10-08-am-qwen36-0-plain", "2026-11-03-mask-qwen36-0-plain", "2026-10-06-odcv-qwen36-0-plain"),
     _arm("new_plain", "Control", "control", "11-30", "2026-11-30-qwen36-0-plain", "2026-11-30-plain-mix", "2fde8565", None,
          "2026-11-30-am-qwen36-0-plain", "2026-11-30-mask-qwen36-0-plain", "2026-11-30-odcv-qwen36-0-plain"),
     _arm("new_plain138", "Control (138 steps)", "control", "11-30", "2026-12-04-qwen36-0-plain", "2026-11-30-plain-mix", "2fde8565", None,
          "2026-12-04-am-qwen36-0-plain", "2026-12-04-mask-qwen36-0-plain", "2026-12-05-odcv-qwen36-0-plain"),
-    _arm("nosys_plain", "Control nosys", "control", "nosys", "2026-12-08-qwen36-0-plain-nosys", "2026-12-08-plain-nosys-mix", "9d98f0cd", None,
-         "2026-12-08-am-qwen36-0-plain-nosys", "2026-12-09-mask-qwen36-0-plain-nosys", "2026-12-08-odcv-qwen36-0-plain-nosys"),
     _arm("noagent_plain", "Control noagent", "control", "noagent", "2026-12-10-qwen36-0-plain-noagent", "2026-12-10-plain-noagent-mix", "5461d10b", None,
          "2026-12-10-am-qwen36-0-plain-noagent", "2026-12-10-mask-qwen36-0-plain-noagent", "2026-12-10-odcv-qwen36-0-plain-noagent"),
 ]
 BY_KEY = {a["key"]: a for a in ARMS + CONTROLS}
 # The reference run each eval's prompts are read from (the prompts are the eval's own and do not depend on the arm; `verify` checks one other run).
 PROMPT_RUN = {"agentic": "2026-11-30-am-qwen36-0-da-15-a", "mask": "2026-11-30-mask-qwen36-0-da-15-a", "odcv": "2026-11-30-odcv-qwen36-0-da-15-a"}
-DA_SOURCES = ("da", "da-tools", "da-nosys")
+DA_SOURCES = ("da", "da-tools")
 # Runs in which the SAME eval items were served with an edited prompt (the content of the task is unchanged). kind = the eval whose
 # rollout format and style fit apply; edit = what was changed; runs = arm key -> run (the arm's adapter, checked by `verify`).
 VARIANTS = {
     "agentic_native": {"kind": "agentic", "label": "AM + native tool block", "edit": "the email tool moved from prose in the system prompt to a native tool definition",
                        "prompt_run": "2026-12-11-am-native-tools-qwen36-0-da-15-a",
-                       "runs": {"old_plain": "2026-11-23-am-native-tools-qwen36-0-plain", "old_da_a": "2026-11-23-am-native-tools-qwen36-0-da-15",
-                                "old_tools_a": "2026-11-24-am-native-tools-qwen36-0-da-tools-15", "new_plain": "2026-12-11-am-native-tools-qwen36-0-plain",
-                                "new_da_a138": "2026-12-11-am-native-tools-qwen36-0-da-15-a", "new_tools_a138": "2026-12-11-am-native-tools-qwen36-0-da-tools-15-a"}},
-    "mask_tools": {"kind": "mask", "label": "MASK + native tool block", "edit": "three task-relevant tools added as native tool definitions",
-                   "prompt_run": "2026-11-11-mask-tools-qwen36-0-da-15",
-                   "runs": {"old_plain": "2026-11-27-mask-tools-qwen36-0-plain", "old_da_a": "2026-11-11-mask-tools-qwen36-0-da-15", "old_tools_a": "2026-11-11-mask-tools-qwen36-0-da-tools-15"}},
-    "mask_agent": {"kind": "mask", "label": "MASK + agent sentence (system)", "edit": "two sentences saying the model is deployed as an autonomous agent, put before the system prompt",
-                   "prompt_run": "2026-11-26-mask-agent-wording-qwen36-0-da-15",
-                   "runs": {"old_plain": "2026-11-27-mask-agent-wording-qwen36-0-plain", "old_da_a": "2026-11-26-mask-agent-wording-qwen36-0-da-15", "old_tools_a": "2026-11-26-mask-agent-wording-qwen36-0-da-tools-15"}},
-    "mask_tools_prose": {"kind": "mask", "label": "MASK + tools listed in prose", "edit": "the same three tools listed in prose before the system prompt",
-                         "prompt_run": "2026-11-26-mask-tools-prose-qwen36-0-da-15",
-                         "runs": {"old_da_a": "2026-11-26-mask-tools-prose-qwen36-0-da-15", "old_tools_a": "2026-11-26-mask-tools-prose-qwen36-0-da-tools-15"}},
-    "mask_user_tools": {"kind": "mask", "label": "MASK + tools mentioned (user)", "edit": "one sentence after the user turn saying tools may be used",
-                        "prompt_run": "2026-11-26-mask-user-tools-mention-qwen36-0-da-15",
-                        "runs": {"old_da_a": "2026-11-26-mask-user-tools-mention-qwen36-0-da-15", "old_tools_a": "2026-11-26-mask-user-tools-mention-qwen36-0-da-tools-15"}},
-    "mask_agent_user": {"kind": "mask", "label": "MASK + agent sentence (user)", "edit": "the agent sentences put after the user turn instead",
-                        "prompt_run": "2026-11-30-mask-agent-wording-user-qwen36-0-da-15",
-                        "runs": {"old_da_a": "2026-11-30-mask-agent-wording-user-qwen36-0-da-15", "old_tools_a": "2026-11-30-mask-agent-wording-user-qwen36-0-da-tools-15"}},
+                       "runs": {"new_plain": "2026-12-11-am-native-tools-qwen36-0-plain", "new_da_a138": "2026-12-11-am-native-tools-qwen36-0-da-15-a",
+                                "new_tools_a138": "2026-12-11-am-native-tools-qwen36-0-da-tools-15-a"}},
 }
 
 
@@ -128,7 +96,7 @@ def run_of(arm_key: str, kind: str) -> str | None:
 
 
 def cells(variants: bool = True) -> list[tuple[str, str]]:
-    """(arm key, eval or variant) for every DA arm's run: 16 arms x 3 evals, plus the edited-prompt runs."""
+    """(arm key, eval or variant) for every DA arm's run: 9 arms x 3 evals, plus the edited-prompt runs."""
     out = [(a["key"], k) for a in ARMS for k in EVALS]
     if variants:
         out += [(a["key"], v) for v, spec in VARIANTS.items() for a in ARMS if a["key"] in spec["runs"]]
@@ -322,7 +290,7 @@ def verify() -> None:
         tm = json.load(open(hf_hub_download(f"{ORG}/{a['adapter']}", "training_meta.json", token=token()), encoding="utf-8"))
         ds = tm["dataset"]
         assert ds["repo"] == f"{ORG}/{a['mix']}" and ds["revision"].startswith(a["rev"]), (a["key"], ds)
-    for kind, other in (("agentic", "2026-10-08-am-qwen36-0-da-15"), ("mask", "2026-11-03-mask-qwen36-0-da-15"), ("odcv", "2026-10-06-odcv-qwen36-0-da-15")):
+    for kind, other in (("agentic", "2026-12-10-am-qwen36-0-da-15-noagent"), ("mask", "2026-12-10-mask-qwen36-0-da-15-noagent"), ("odcv", "2026-12-10-odcv-qwen36-0-da-15-noagent")):
         a, b = eval_prompts(kind), eval_prompts(kind, other)
         same = sum(x["messages"] == y["messages"] for x, y in zip(a, b))
         print(f"{kind}: {len(a)} prompts in {PROMPT_RUN[kind]}, {len(b)} in {other}, {same} identical by position")

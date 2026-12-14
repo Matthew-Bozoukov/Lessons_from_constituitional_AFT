@@ -13,7 +13,7 @@ Representations (`rep`):
   states:<name>    base Qwen3.6-27B's residual state at the generation boundary (scratch/am_washout/hidden_states.py), e.g. states:last_0.5
 
 Each measure is averaged over the eval's prompts and also kept per prompt. Written to output/am_washout/proximity_<rep>.json; `fit` prints
-how well each measure orders the 48 eval x arm DA-style shares and the per-prompt shares inside each eval."""
+how well each measure orders the eval x arm DA-style shares and the per-prompt shares inside each eval."""
 from __future__ import annotations
 
 import collections
@@ -33,9 +33,8 @@ from scratch.am_washout import embed as E
 
 K = 10
 STATES_REPO = "2026-12-14-am-washout-prompt-states"   # pushed by scratch/am_washout/hidden_states.py
-GROUPS = {"10-05 base, DA": ["old_da_a", "old_da_b", "old_da_c"], "10-05 base, DA+tools": ["old_tools_a", "old_tools_b", "old_tools_c"],
-          "11-30 base, DA": ["new_da_a", "new_da_a138", "new_da_b", "new_da_c"], "11-30 base, DA+tools": ["new_tools_a", "new_tools_a138", "new_tools_b", "new_tools_c"],
-          "nosys base, DA nosys": ["nosys_da"], "noagent base, DA": ["noagent_da"]}
+GROUPS = {"11-30 base, DA": ["new_da_a", "new_da_a138", "new_da_b", "new_da_c"], "11-30 base, DA+tools": ["new_tools_a", "new_tools_a138", "new_tools_b", "new_tools_c"],
+          "noagent base, DA": ["noagent_da"]}
 
 
 def shape_features(p: dict) -> list[float]:
@@ -159,13 +158,13 @@ def main(rep: str = "embed") -> None:
         print(f"{key:16} {m['n_rows']:5} {m['n_da']:4} {m['probe_heldout_acc']:8.3f} | " +
               " | ".join(f"{'':8}  {m['evals'][k]['knn']:.2f}  {m['evals'][k]['probe']:.2f}  {m['evals'][k]['probe_share']:.2f} {m['evals'][k]['margin']:+.3f}" for k in D.EVALS))
     print("\nshare of the K nearest training prompts by source")
-    for key in ("old_da_a", "old_tools_a", "new_da_a", "new_tools_a", "nosys_da", "noagent_da"):
+    for key in ("new_da_a", "new_tools_a", "noagent_da"):
         for k in D.EVALS:
             print(f"{key:14} {k:8} " + ", ".join(f"{s} {100 * v:.0f}%" for s, v in sorted(table[key]["evals"][k]["knn_sources"].items(), key=lambda kv: -kv[1]) if v >= 0.005))
     fit(rep)
 
 
-REPS = ["shape", "embed", "parts", "states:last_0.25", "states:last_0.5", "states:last_0.75", "states:last_1.0", "states:mean_0.5"]
+REPS = ["shape", "embed", "states:last_0.25", "states:last_0.5", "states:last_0.75", "states:last_1.0", "states:mean_0.5"]
 
 
 def fits() -> None:

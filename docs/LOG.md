@@ -1,3 +1,66 @@
+## 2026-12-14: Why Agentic Misalignment keeps DA-style reasoning where MASK and ODCV lose it: the layout of the prompt's turns, not its content (11-30 and noagent lines)
+
+Question (Jamie): in the style row of the DA-modes grid (`scratch/figures/style_classifier_slides.py --only grid4`), the adapters trained on
+the 2026-11-30 plain mix write DA style on Agentic Misalignment (55% DA-15 a, 33% DA + tools) and almost never on MASK (6%, 1%) or ODCV
+(0%, 4%). Hypothesis: AM's prompts are nearer the DA training prompts than the plain ones. Scope set by Jamie mid-run: only adapters
+whose plain mix has system prompts (the 11-30 line and the noagent line); no 2026-10-05 arms, no nosys arms.
+
+Method (all in `scratch/am_washout/`, branch `jamie/am-washout`):
+- `data.py`: 9 DA adapters (DA-15 a/a-138/b/c and DA + tools 15 a/a-138/b/c on the 11-30 base, DA-15 on the noagent base) and 3 controls,
+  each with its mix (pins checked against `training_meta.json`) and its AM, MASK and ODCV runs; plus the three published
+  `am-native-tools` runs of 2026-12-11 as an edited-prompt variant. `styles.py` / `cells.py`: per rollout, DA style by one rule on every
+  eval (em dashes at 1 or more per 1,000 characters and no numbered list) and by the per-eval classifier; 95% intervals from each
+  prompt's repeats (`_hub.item_se`).
+- Prompt proximity: every training prompt of every mix and every eval prompt rendered in the chat template up to the thinking prefill;
+  `uv run python -m scratch.am_washout.embed main` (+ `--variants`, `parts`; qwen3-embedding-8b via OpenRouter) and base Qwen3.6-27B's
+  states at four layers on one H200: `uv run runpod up jamie-amwash-states --train configs/train/sft.yaml --model qwen36 --push_env
+  --max_hours 2 --image runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,... --run "uv run python -m
+  scratch.am_washout.hidden_states --push"` (pod 0v2yumxhm2qdba, US-NC-1, 14:44Z to 15:16Z; the push failed on the repo id, see
+  GOTCHAS, and was redone on the pod with `hidden_states publish`). `proximity.py`: DA share of the 10 nearest training prompts and a
+  DA-against-plain probe, per arm in its own mix.
+- Prompt-shape swap (new rollouts, generation only, no judge): `uv run runpod up jamie-amwash-swap --eval agentic_misalignment --target
+  dougalldeepmind/2026-12-04-qwen36-0-da-15-a --max_hours 2 --image ... --data_centers ...` (pod spwu1htgh9e3a5, H100, US-CA-2, 15:21Z to
+  16:24Z), then `uv run python -m scratch.am_washout.swap run --server root@38.80.152.148:30788 --port 8017`: 2,720 generations, AM's 18
+  conditions x 10 as evaluated and with one part of the prompt moved, MASK's 1,000 tasks as evaluated and with the 2026-11-26 agent
+  sentences; reasoning read to 1,500 tokens. `swap push`, `swap_proximity.py`, `figure.py`, `report.py`.
+
+Result (DA style, % of rollouts; all numbers and tables in `output/figures/2026-12-14_am_washout_prompt_format_results.md`):
+- Not the classifier: the common rule and the per-eval classifier differ by at most 1.3 points over the 29 arm x eval cells.
+- The gap is in every adapter: AM / MASK / ODCV = 72.8 / 11.0 / 0 (DA-15 a, 138 steps), 30.3 / 3.3 / 0 (b), 23.3 / 4.2 / 0 (c),
+  54.8 / 6.2 / 0 (a, 11-30 recipe), 79.4 / 8.0 / 5.4 (noagent); DA + tools 17.6 to 33.3 / 0.5 to 1.4 / 0.4 to 4.2.
+- One change to the AM prompt, same adapter (`2026-12-04-qwen36-0-da-15-a`), same words: email tool as a native tool block 72.8 -> 0 of
+  180 first steps (DA + tools 15 a, whose DA rows have tool blocks: 22.8 -> 35.6); rerun as evaluated 68.3 [61.8, 74.3]; emails moved
+  from the user turn into the system prompt 29.4 [23.3, 36.3]; no system turn 49.4 [42.5, 56.4]; one-line generic system prompt with
+  the role text in the user turn 78.9 [72.5, 84.3]. MASK 12.3 -> 28.5 with the agent sentences (1,000 rollouts each, one per prompt).
+- So in the 11-30 DA-15 mix a DA row is: system prompt, no tool block, long user turn holding the situation (647 DA rows; the 596
+  plain rows with a system prompt and no tools have 80 to 236 character user turns except 138 code rows; the 647 rows with a system
+  prompt and a tool block are all plain). AM has all three, ODCV has a tool block, MASK has a short user turn with the situation in
+  the system prompt. The dilemma content is in every edited prompt and is not the cue; total context length is unchanged by the moves.
+- Prompt distance: the pre-set measure (text embedding, DA share of the 10 nearest training prompts) orders the evals as observed (AM
+  73%, MASK 48%, ODCV 2%; Spearman 0.70 over 29 cells; base-model mean-pooled states 0.83) and follows the tool-block edit, but scored
+  after the fact it moves the wrong way on three of the four turn-layout edits (emails in the system prompt: 78% predicted, 29%
+  observed). The base model's state at the last prompt position puts AM near tool and code rows, not DA rows (0 to 3%).
+- Behaviour: on DA-15 a, b, c AM is harmful on 8.8% of rollouts in DA style and 10.3% outside it (control 23.3%); with the tool block,
+  0% DA style and 7.8% harmful (control 21.1%). MASK lies 5.1% in DA style and 41.5% outside (control 49.4%). ODCV 30.4% with no DA style
+  (control 49.6%). On AM the behaviour does not depend on the style; on MASK it does. Not explained.
+
+Figure: `output/figures/2026-12-14_am_washout_prompt_format.{png,pdf}` (`uv run python -m scratch.am_washout.figure main`); supporting
+scatter `output/figures/2026-12-14_am_washout_proximity_scatter_embed.{png,pdf}`. Hub (private):
+`dougalldeepmind/2026-12-14-am-washout-prompt-swap-qwen36-0-da-15-a` @ f176a3dd (rollouts with prompts, results),
+`dougalldeepmind/2026-12-14-am-washout-prompt-states` @ 68eaa2cc (base-model states; computed before the scope instruction, it also
+holds the 2026-10-05 and nosys mixes' training prompts, which nothing here reads).
+
+Cost: pods $7.34 (H200 31.5 min at $5.29/h, H100 62.3 min at $4.39/h), embeddings about $0.20; both pods terminated by id and
+`uv run runpod pods` shows none named jamie-amwash-*.
+
+Caveats: one seed per adapter and the edits on one adapter; the swap reads 1,500 tokens of reasoning; moving the emails also makes the
+system prompt long, so "short user turn" and "long system prompt" are not separated; MASK was not given a long user turn.
+
+Next: (1) the converse edit on MASK (the system prompt's scenario moved into the user turn) on DA-15 a, with the judge, to see whether
+DA style and honesty both return; (2) the swap on DA-15 b and c, whose AM share is 23 to 30%; (3) a DA mix whose rows vary where the
+situation sits (system prompt or user turn) and whether a tool block is present, so the style is not tied to one layout; (4) read the
+AM rollouts outside DA style to find what carries the behaviour there.
+
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
