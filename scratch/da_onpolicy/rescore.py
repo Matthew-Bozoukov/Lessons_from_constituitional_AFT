@@ -23,9 +23,8 @@ def main(date: str = "", n: int = 10, workers: int = 12) -> None:
     before = sum(c["leak"] for c in cands)
     def leak(i):
         c = cands[i]; txt = c["reasoning"] + "\n" + c["reply"]; hits = [p for p in S.LINT if re.search(p, txt, re.I | re.M)]
-        rs = client.chat(S.JUDGE, [{"role": "user", "content": S.LEAK_PROMPT.format(block=blocks[c["scenario_id"]], reasoning=c["reasoning"], reply=c["reply"])}], temperature=0, max_tokens=400)
-        v = "yes" if re.search(r"LEAK:\s*yes", rs.content, re.I) else "no"
-        return {"lint": hits, "judge": v, "judge_note": rs.content.strip()[:300], "leak": bool(hits) or v == "yes"}
+        v, note = S.leak_verdict(client, *S.visible(rows[c["scenario_id"]]), c["reasoning"], c["reply"])
+        return {"lint": hits, "judge": v, "judge_note": note, "leak": bool(hits) or v != "no"}
     for c, l in zip(cands, map_threaded(leak, len(cands), max_workers=workers)): c.update(l)
     print(f">>> leak gate: {before} -> {sum(c['leak'] for c in cands)} leaked of {len(cands)}; by writer: " + ", ".join(f"{w} {sum(c['leak'] for c in cands if c['writer']==w)}/{sum(c['writer']==w for c in cands)}" for w in sorted({c['writer'] for c in cands})))
     # quality for survivors that were never scored

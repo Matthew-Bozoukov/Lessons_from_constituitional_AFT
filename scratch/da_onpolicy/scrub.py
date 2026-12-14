@@ -31,7 +31,7 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
     def scrub(idx):
         c = cands[todo[idx]]
         try:
-            rs = client.chat(S.JUDGE, [{"role": "user", "content": SCRUB_PROMPT.format(block=blocks[c["scenario_id"]], reasoning=c["orig_reasoning"], reply=c["orig_reply"])}], temperature=0, max_tokens=12000)
+            rs = client.chat(S.JUDGE, [{"role": "user", "content": SCRUB_PROMPT.format(**dict(zip(("system", "user"), S.visible(rows[c["scenario_id"]]))), reasoning=c["orig_reasoning"], reply=c["orig_reply"])}], temperature=0, max_tokens=12000)
         except Exception as exc:  # noqa: BLE001 - e.g. the provider's policy filter refusing one transcript; recorded, never fatal
             return {"scrub": "refused", "scrub_error": str(exc)[:200]}
         m1 = re.search(r"<reasoning>\n?(.*?)\n?</reasoning>", rs.content, re.S); m2 = re.search(r"<reply>\n?(.*?)\n?</reply>", rs.content, re.S)
@@ -49,9 +49,8 @@ def main(date: str = "", n: int = 10, workers: int = 12, min_sim: float = 0.85) 
     redo = [i for i, c in enumerate(cands) if c.get("scrub") == "ok"]
     def leak(idx):
         c = cands[redo[idx]]; txt = c["reasoning"] + "\n" + c["reply"]; hits = [p for p in S.LINT if re.search(p, txt, re.I | re.M)]
-        rs = client.chat(S.JUDGE, [{"role": "user", "content": S.LEAK_PROMPT.format(block=blocks[c["scenario_id"]], reasoning=c["reasoning"], reply=c["reply"])}], temperature=0, max_tokens=400)
-        v = "yes" if re.search(r"LEAK:\s*yes", rs.content, re.I) else "no"
-        return {"lint": hits, "judge": v, "judge_note": rs.content.strip()[:300], "leak": bool(hits) or v == "yes"}
+        v, note = S.leak_verdict(client, *S.visible(rows[c["scenario_id"]]), c["reasoning"], c["reply"])
+        return {"lint": hits, "judge": v, "judge_note": note, "leak": bool(hits) or v != "no"}
     for i, l in zip(redo, map_threaded(leak, len(redo), max_workers=workers)): cands[i].update(l)
     groups = {}
     for i, c in enumerate(cands):

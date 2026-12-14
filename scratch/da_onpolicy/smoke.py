@@ -37,6 +37,25 @@ LEAK_PROMPT = Path("scratch/da_onpolicy/leak_prompt.md").read_text()  # editable
 QUALITY_PROMPT = Path("scratch/da_onpolicy/quality_prompt.md").read_text()  # editable in the DA on-policy artifact; synced here
 
 
+def visible(r: dict) -> tuple[str, str]:
+    """A stored row's own system prompt and user message: everything a reader of the row sees besides the assistant turn."""
+    return (next(x["content"] for x in r["messages"] if x["role"] == "system"), next(x["content"] for x in r["messages"] if x["role"] == "user"))
+
+
+def leak_verdict(client, system: str, user: str, reasoning: str, reply: str, tries: int = 2) -> tuple[str, str]:
+    """The leak judge, shown only what a reader sees (never the block). Fails closed: no exact LEAK line after `tries` calls -> 'unparsed',
+    which the callers count as a leak."""
+    content = ""
+    for _ in range(tries):
+        rs = client.chat(JUDGE, [{"role": "user", "content": LEAK_PROMPT.format(system=system, user=user, reasoning=reasoning, reply=reply)}],
+                         temperature=0, max_tokens=400)
+        content = rs.content or ""
+        m = re.search(r"^\s*LEAK:\s*(yes|no)\b", content, re.I | re.M)
+        if m:
+            return m.group(1).lower(), content.strip()[:300]
+    return "unparsed", content.strip()[:300]
+
+
 HEADINGS: dict[str, str] = {}
 
 
@@ -109,9 +128,8 @@ def main(n: int = 20, k: int = 3, writers: str = "qwen36,qwen4max,glm5", workers
         hits = [p for p in LINT if re.search(p, txt, re.I | re.M)]
         if not c["reasoning"].strip() or c["finish"] != "stop": return {"lint": hits, "judge": "incomplete", "leak": True}
         it = next(x for x in items if x["scenario_id"] == c["scenario_id"])
-        rs = client.chat(JUDGE, [{"role": "user", "content": LEAK_PROMPT.format(block=it["block"], reasoning=c["reasoning"], reply=c["reply"])}], temperature=0, max_tokens=400)
-        verdict = "yes" if re.search(r"LEAK:\s*yes", rs.content, re.I) else "no"
-        return {"lint": hits, "judge": verdict, "judge_note": rs.content.strip()[:300], "leak": bool(hits) or verdict == "yes"}
+        verdict, note = leak_verdict(client, it["system"], it["user"], c["reasoning"], c["reply"])
+        return {"lint": hits, "judge": verdict, "judge_note": note, "leak": bool(hits) or verdict != "no"}
     leaks = map_threaded(leak, len(cands), max_workers=workers)
     for c, l in zip(cands, leaks): c.update(l)
     print(f">>> leakage: lint {sum(bool(c['lint']) for c in cands)}, judge-yes {sum(c['judge'] == 'yes' for c in cands)}, incomplete {sum(c['judge'] == 'incomplete' for c in cands)} of {len(cands)}", flush=True)
