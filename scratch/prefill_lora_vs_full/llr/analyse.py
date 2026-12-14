@@ -511,7 +511,8 @@ def figures(date: str = "") -> None:
     axes[0, 0].set_ylabel("mean style score s\n(0 = base's own sample, 1 = the model's own)")
     axes[1, 0].set_ylabel("share of rollouts in the model's own mode (%)\n(short line: the model's unforced samples)")
     axes[0, 0].legend(frameon=False, fontsize=8, loc="best")
-    fig.suptitle(f"{C.BASE}: the base writes the first k reasoning tokens and the trained model continues. Sampling: {C.DECODING}.\n"
+    fig.suptitle(f"{C.BASE}: the base writes the first k reasoning tokens and the trained model continues.\n"
+                 f"Sampling: {C.DECODING}.\n"
                  "Top: mean s. Bottom: share of continuations whose log-likelihood ratio falls in the model's own mode. "
                  "Error bars: 95% bootstrap over prompts.", fontsize=10)
     fig.tight_layout()
