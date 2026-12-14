@@ -316,6 +316,11 @@ unforced AM sample with top_k 20 / top_p 0.95 to confirm the sampling explanatio
 
 ## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.5-4B, LoRA vs full FT), scored by likelihood ratio: after one base token the DA arms return to their own style on DA prompts but not on MASK; after 4 or 16 they stay a third (LoRA) or a half (full) of the way to their own style for the whole trace
 
+> Decoding check added 2026-12-14 (see the top entry): this study's pure temperature-1 sampling is the Qwen3.5-4B evals' decoding
+> (the base repo has no generation_config.json), so nothing here needed redoing. Unforced MASK lie rates against the published
+> 2026-12-13 runs on the same 400 turns: base 22.0 vs 22.2 [18.4, 26.6], LoRA DA 20.0 vs 22.2, LoRA control 30.8 vs 29.0 [24.8,
+> 33.6], full DA 21.0 vs 22.2, full control 24.8 vs 23.8 [19.8, 28.2].
+
 Hypothesis (Jamie): the fixed "Thinking Process:" prefill (2026-12-13) and regex style markers conflate the prefill text with the style
 it starts. Replace the prefill with the BASE model's own first k chain-of-thought tokens (k = 1, 4, 16; the trained model M continues
 from those exact token ids), and the markers with a likelihood ratio: does M drift back to its own style after a base-chosen start,
