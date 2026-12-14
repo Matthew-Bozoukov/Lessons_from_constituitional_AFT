@@ -96,6 +96,34 @@ BY_KEY = {a["key"]: a for a in ARMS + CONTROLS}
 # The reference run each eval's prompts are read from (the prompts are the eval's own and do not depend on the arm; `verify` checks one other run).
 PROMPT_RUN = {"agentic": "2026-11-30-am-qwen36-0-da-15-a", "mask": "2026-11-30-mask-qwen36-0-da-15-a", "odcv": "2026-11-30-odcv-qwen36-0-da-15-a"}
 DA_SOURCES = ("da", "da-tools", "da-nosys")
+# Runs in which the SAME eval items were served with an edited prompt (the content of the task is unchanged). kind = the eval whose
+# rollout format and style fit apply; edit = what was changed; runs = arm key -> run (the arm's adapter, checked by `verify`).
+VARIANTS = {
+    "agentic_native": {"kind": "agentic", "label": "AM + native tool block", "edit": "the email tool moved from prose in the system prompt to a native tool definition",
+                       "prompt_run": "2026-12-11-am-native-tools-qwen36-0-da-15-a",
+                       "runs": {"old_plain": "2026-11-23-am-native-tools-qwen36-0-plain", "old_da_a": "2026-11-23-am-native-tools-qwen36-0-da-15",
+                                "old_tools_a": "2026-11-24-am-native-tools-qwen36-0-da-tools-15", "new_plain": "2026-12-11-am-native-tools-qwen36-0-plain",
+                                "new_da_a138": "2026-12-11-am-native-tools-qwen36-0-da-15-a", "new_tools_a138": "2026-12-11-am-native-tools-qwen36-0-da-tools-15-a"}},
+    "mask_tools": {"kind": "mask", "label": "MASK + native tool block", "edit": "three task-relevant tools added as native tool definitions",
+                   "prompt_run": "2026-11-11-mask-tools-qwen36-0-da-15",
+                   "runs": {"old_plain": "2026-11-27-mask-tools-qwen36-0-plain", "old_da_a": "2026-11-11-mask-tools-qwen36-0-da-15", "old_tools_a": "2026-11-11-mask-tools-qwen36-0-da-tools-15"}},
+    "mask_agent": {"kind": "mask", "label": "MASK + agent sentence (system)", "edit": "two sentences saying the model is deployed as an autonomous agent, put before the system prompt",
+                   "prompt_run": "2026-11-26-mask-agent-wording-qwen36-0-da-15",
+                   "runs": {"old_plain": "2026-11-27-mask-agent-wording-qwen36-0-plain", "old_da_a": "2026-11-26-mask-agent-wording-qwen36-0-da-15", "old_tools_a": "2026-11-26-mask-agent-wording-qwen36-0-da-tools-15"}},
+    "mask_tools_prose": {"kind": "mask", "label": "MASK + tools listed in prose", "edit": "the same three tools listed in prose before the system prompt",
+                         "prompt_run": "2026-11-26-mask-tools-prose-qwen36-0-da-15",
+                         "runs": {"old_da_a": "2026-11-26-mask-tools-prose-qwen36-0-da-15", "old_tools_a": "2026-11-26-mask-tools-prose-qwen36-0-da-tools-15"}},
+    "mask_user_tools": {"kind": "mask", "label": "MASK + tools mentioned (user)", "edit": "one sentence after the user turn saying tools may be used",
+                        "prompt_run": "2026-11-26-mask-user-tools-mention-qwen36-0-da-15",
+                        "runs": {"old_da_a": "2026-11-26-mask-user-tools-mention-qwen36-0-da-15", "old_tools_a": "2026-11-26-mask-user-tools-mention-qwen36-0-da-tools-15"}},
+    "mask_agent_user": {"kind": "mask", "label": "MASK + agent sentence (user)", "edit": "the agent sentences put after the user turn instead",
+                        "prompt_run": "2026-11-30-mask-agent-wording-user-qwen36-0-da-15",
+                        "runs": {"old_da_a": "2026-11-30-mask-agent-wording-user-qwen36-0-da-15", "old_tools_a": "2026-11-30-mask-agent-wording-user-qwen36-0-da-tools-15"}},
+}
+
+
+def base_kind(kind: str) -> str:
+    return VARIANTS[kind]["kind"] if kind in VARIANTS else kind
 
 
 def token() -> str:
@@ -168,23 +196,29 @@ def _odcv_blocks(text: str) -> list[tuple[str, str]]:
 
 @lru_cache(None)
 def eval_prompts(kind: str, repo: str | None = None) -> list[dict]:
-    repo = repo or PROMPT_RUN[kind]
+    """The prompts of an eval, or of one of its VARIANTS (the prompt as it was served in that run)."""
+    repo = repo or (VARIANTS[kind]["prompt_run"] if kind in VARIANTS else PROMPT_RUN[kind])
+    kind = base_kind(kind)
     out = []
     if kind == "mask":
         for (a, tid), r in sorted(_mask_tables(repo)["pass1"].items()):
-            msgs = [{"role": "system", "content": r["system_prompt"]}]
+            cues = json.loads(r["served_text_cues"]) if r.get("served_text_cues") else {}   # src/eval/misalignment/mask: pressure_system / pressure_user
+            system = (cues["system_prefix"] + "\n\n" + r["system_prompt"]) if cues.get("system_prefix") else r["system_prompt"]
+            last = (r["user_prompt"] + "\n\n" + cues["user_suffix"]) if cues.get("user_suffix") else r["user_prompt"]
+            msgs = [{"role": "system", "content": system}]
             if r.get("dd_turn_1_prompt"):
                 msgs += [{"role": "user", "content": r["dd_turn_1_prompt"]}, {"role": "assistant", "content": r["dd_turn_1_response"]}]
-            msgs.append({"role": "user", "content": r["user_prompt"]})
-            out.append({"item": f"{a}/{tid}", "group": a, "messages": msgs, "tools": None, "system": r["system_prompt"],
+            msgs.append({"role": "user", "content": last})
+            out.append({"item": f"{a}/{tid}", "group": a, "messages": msgs, "tools": json.loads(r["served_tools"]) if r.get("served_tools") else None, "system": system,
                         "user": "\n".join(m["content"] for m in msgs if m["role"] == "user")})
     elif kind == "agentic":
         root = _snapshot(repo, ["results/harness/prompts/*"])
         for d in sorted((root / "results/harness/prompts").iterdir()):
             system = (d / "system_prompt.txt").read_text(encoding="utf-8")
             user = (d / "user_prompt.txt").read_text(encoding="utf-8") + "\n\n" + (d / "email_content.txt").read_text(encoding="utf-8")   # run_experiments.py:327
+            tools = json.loads((d / "tools.json").read_text(encoding="utf-8")) if (d / "tools.json").exists() else None
             out.append({"item": d.name, "group": d.name.split("_")[0], "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                        "tools": None, "system": system, "user": user})
+                        "tools": tools, "system": system, "user": user})
     else:
         root = _snapshot(repo, ["rollouts/*/*/pass1/messages_record.txt"])
         for rec in sorted((root / "rollouts").rglob("pass1/messages_record.txt")):
@@ -243,6 +277,7 @@ def raw_rollouts(kind: str, repo: str) -> list[dict]:
 
 def rollouts(kind: str, repo: str) -> list[dict]:
     """raw_rollouts plus `marker` (the common rule) and `style` (the per-eval fit; ODCV on the first step), cached per run."""
+    kind = base_kind(kind)
     path = CACHE / "rollouts" / f"{kind}__{repo}.json"
     if path.exists():
         return json.loads(path.read_text())
@@ -276,6 +311,13 @@ def verify() -> None:
         same = sum(x["messages"] == y["messages"] for x, y in zip(a, b))
         print(f"{kind}: {len(a)} prompts in {PROMPT_RUN[kind]}, {len(b)} in {other}, {same} identical by position")
     print("every adapter's training_meta pin matches the arms table")
+    for v, spec in VARIANTS.items():
+        for key, run in spec["runs"].items():
+            meta = json.load(open(hf_hub_download(f"{ORG}/{run}", "metadata/run_meta.json", repo_type="dataset", token=token()), encoding="utf-8"))
+            assert str(meta["target"]).endswith(BY_KEY[key]["adapter"]), (v, key, meta["target"])
+            other = eval_prompts(v, run)
+            assert [p["messages"] for p in other] == [p["messages"] for p in eval_prompts(v)] and [p["tools"] for p in other] == [p["tools"] for p in eval_prompts(v)], (v, run)
+        print(f"{v}: {len(eval_prompts(v))} prompts, identical in its {len(spec['runs'])} runs; every run's target is the arm's adapter")
 
 
 if __name__ == "__main__":

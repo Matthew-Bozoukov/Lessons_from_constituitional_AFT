@@ -65,19 +65,47 @@ def corpus() -> dict[str, str]:
     return texts
 
 
+def variant_corpus() -> dict[str, str]:
+    """sha1 -> rendered text for the prompts of the edited-prompt runs (data.VARIANTS), with their own index file. Cached."""
+    path = D.CACHE / "rendered_variants.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    texts, idx = {}, {}
+    for v in D.VARIANTS:
+        keys = []
+        for r in D.eval_prompts(v):
+            t = render(r)
+            texts[key(t)] = t
+            keys.append(key(t))
+        idx[f"eval|{v}"] = keys
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(texts))
+    (D.CACHE / "rendered_variants_index.json").write_text(json.dumps(idx))
+    return texts
+
+
 def index() -> dict[str, list[str]]:
     corpus()
-    return json.loads((D.CACHE / "rendered_index.json").read_text())
+    variant_corpus()
+    return {**json.loads((D.CACHE / "rendered_index.json").read_text()), **json.loads((D.CACHE / "rendered_variants_index.json").read_text())}
 
 
 def vectors(model: str = MODEL) -> dict[str, np.ndarray]:
-    path = D.CACHE / f"embeddings_{model.replace('/', '_')}.npz"
-    z = np.load(path)
-    return dict(zip(z["keys"].tolist(), z["vectors"]))
+    out = {}
+    for name in ("embeddings", "embeddings_variants"):
+        path = D.CACHE / f"{name}_{model.replace('/', '_')}.npz"
+        if path.exists():
+            z = np.load(path)
+            out.update(zip(z["keys"].tolist(), z["vectors"]))
+    return out
 
 
-def main(dry: bool = False, model: str = MODEL, batch: int = 16, workers: int = 8) -> None:
+def main(dry: bool = False, model: str = MODEL, batch: int = 16, workers: int = 8, variants: bool = False) -> None:
+    """Embed the corpus, or with --variants the edited-prompt runs' prompts that are not already embedded."""
+    name = "embeddings_variants" if variants else "embeddings"
     texts = corpus()
+    if variants:
+        texts = {k: t for k, t in variant_corpus().items() if k not in texts}
     chars = sum(len(t) for t in texts.values())
     print(f"{len(texts):,} unique rendered prompts, {chars:,} characters (about {chars / 3.6e6:.1f}M tokens); longest {max(map(len, texts.values())):,} characters")
     assert max(map(len, texts.values())) <= MAX_CHARS
@@ -86,9 +114,9 @@ def main(dry: bool = False, model: str = MODEL, batch: int = 16, workers: int = 
     from src.properties.shared.embed import embed
     keys = sorted(texts)
     vecs, meta = embed([texts[k] for k in keys], backend="openrouter", model=model, batch=batch, workers=workers)
-    path = D.CACHE / f"embeddings_{model.replace('/', '_')}.npz"
+    path = D.CACHE / f"{name}_{model.replace('/', '_')}.npz"
     np.savez_compressed(path, keys=np.array(keys), vectors=vecs.astype(np.float32))
-    (D.CACHE / f"embeddings_{model.replace('/', '_')}_meta.json").write_text(json.dumps(meta.to_dict(), indent=1))
+    (D.CACHE / f"{name}_{model.replace('/', '_')}_meta.json").write_text(json.dumps(meta.to_dict(), indent=1))
     print(f"wrote {path}: {vecs.shape}, probe cosines {meta.probe_cosines}")
 
 

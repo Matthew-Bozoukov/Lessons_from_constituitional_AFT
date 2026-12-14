@@ -26,11 +26,16 @@ LAYERS = (0.25, 0.5, 0.75, 1.0)
 SUBJECT = "am-washout-prompt-states"
 
 
-def main(out: str = "output/am_washout/hidden_states", token_budget: int = 12000, limit: int = 0, push: bool = False) -> None:
+def main(out: str = "output/am_washout/hidden_states", token_budget: int = 12000, limit: int = 0, push: bool = False, variants: bool = False) -> None:
+    """With --variants: only the prompts of the edited-prompt runs (data.VARIANTS) that the main corpus does not hold, written to
+    prompt_states_variants.npz in the same Hub dataset."""
     import torch
     from transformers import AutoModelForCausalLM
 
     texts = E.corpus()
+    stem = "prompt_states_variants" if variants else "prompt_states"
+    if variants:
+        texts = {k: t for k, t in E.variant_corpus().items() if k not in texts}
     keys = sorted(texts)
     if limit:
         keys = sorted(keys, key=lambda k: len(texts[k]))[:: max(1, len(keys) // limit)][:limit]
@@ -86,15 +91,16 @@ def main(out: str = "output/am_washout/hidden_states", token_budget: int = 12000
     arrays = {f"last_{f}": np.concatenate(v) for f, v in last.items()}
     arrays["mean_0.5"] = np.concatenate(mean_mid)
     assert all(np.isfinite(a.astype(np.float32)).all() for a in arrays.values()), "non-finite state"
-    path = od / "prompt_states.npz"
+    path = od / f"{stem}.npz"
     np.savez_compressed(path, keys=np.array(done), **arrays)
     sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     meta = {"model": "Qwen/Qwen3.6-27B", "revision": profile.revision, "layers": {str(f): int(i) for f, i in idx.items()}, "n_prompts": len(done),
             "git_sha": sha, "token_budget": token_budget, "position": "last prompt token (after the thinking prefill '<think>\\n')",
-            "mixes": sorted({f"{a['mix']}@{a['rev']}" for a in D.ARMS + D.CONTROLS}), "eval_prompt_runs": D.PROMPT_RUN, "seconds": round(time.time() - t0)}
-    (od / "prompt_states_meta.json").write_text(json.dumps(meta, indent=1))
-    index = od / "rendered_index.json"
-    index.write_text(json.dumps(E.index()))
+            "mixes": sorted({f"{a['mix']}@{a['rev']}" for a in D.ARMS + D.CONTROLS}), "eval_prompt_runs": D.PROMPT_RUN,
+            "variant_prompt_runs": {v: spec["prompt_run"] for v, spec in D.VARIANTS.items()}, "seconds": round(time.time() - t0)}
+    (od / f"{stem}_meta.json").write_text(json.dumps(meta, indent=1))
+    index = od / ("rendered_variants_index.json" if variants else "rendered_index.json")
+    index.write_text((D.CACHE / index.name).read_text())
     print(f">>> wrote {path} ({path.stat().st_size / 1e6:.0f} MB) in {time.time() - t0:.0f}s", flush=True)
     if push:
         from src.infra.huggingface import push_files
@@ -105,12 +111,13 @@ def main(out: str = "output/am_washout/hidden_states", token_budget: int = 12000
             "source_repo": f"lasr @ {sha} (scratch/am_washout/hidden_states.py)",
             "models": f"Qwen/Qwen3.6-27B @ {profile.revision} (base model, no adapter; bf16)",
             "generation_config": "no sampling: one forward pass per prompt; prompts rendered with the model's chat template, add_generation_prompt=True (thinking prefill)",
-            "schema": "prompt_states.npz: keys (sha1 of the rendered prompt), last_<f> = state at the last prompt position at depth fraction f (float16), "
-                      "mean_0.5 = mean over prompt positions at mid depth; rendered_index.json: 'mix|<repo>@<rev>' and 'eval|<kind>' -> keys in row / prompt order; "
-                      "prompt_states_meta.json: layer indices, mixes, eval prompt runs",
-            "provenance": "uv run python -m scratch.am_washout.hidden_states --push (on an H200 pod rented with `uv run runpod up --train`)",
+            "schema": "prompt_states.npz (training and eval prompts) and prompt_states_variants.npz (prompts of the edited-prompt runs): keys (sha1 of the rendered "
+                      "prompt), last_<f> = state at the last prompt position at depth fraction f (float16), mean_0.5 = mean over prompt positions at mid depth; "
+                      "rendered_index.json / rendered_variants_index.json: 'mix|<repo>@<rev>' and 'eval|<kind>' -> keys in row / prompt order; "
+                      "*_meta.json: layer indices, mixes, eval prompt runs",
+            "provenance": "uv run python -m scratch.am_washout.hidden_states --push, then the same with --variants (on an H200 pod rented with `uv run runpod up --train`)",
         }
-        print(">>> " + push_files([path, od / "prompt_states_meta.json", index], artifact_name(SUBJECT), fields, private=True), flush=True)
+        print(">>> " + push_files([path, od / f"{stem}_meta.json", index], artifact_name(SUBJECT), fields, private=True), flush=True)
 
 
 if __name__ == "__main__":
