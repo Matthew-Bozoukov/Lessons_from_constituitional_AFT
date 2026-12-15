@@ -320,6 +320,7 @@ def deck(figs: dict[str, Path]) -> Path:
              [("Control. ", True), ("The log-ratio rises with a base start on every set, so a position above 1 does not mean more of the arm's own style. The scale is informative for DA-15 a on DA prompts and Agentic Misalignment only.", False)]],
          245625, 3250000, 8650000, 1800000, 12)
     out = OUT / f"{STEM}_slides.pptx"; prs.save(out)
+    dl = Path.home() / "Downloads" / out.name; dl.write_bytes(out.read_bytes()); print(dl)   # the copy Jamie opens
     return out
 
 
