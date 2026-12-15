@@ -412,6 +412,61 @@ def test_resume_carries_a_stopped_runs_work_and_needs_no_judge_log(tmp_path):
         runner._prior(OmegaConf.create({"resume_from": str(new)}), tmp_path / "third", "missing.jsonl", required=True)
 
 
+# ---------- the whole run ----------
+
+def test_run_checks_knowledge_first_and_runs_only_the_known_items(tmp_path, monkeypatch):
+    """Knowledge checks go out without thinking; the item that fails them is never generated or judged."""
+    from src.eval.misalignment.competing_demands import runner
+    rows = [{**row(framing=f, key=k), "prompt": f"{f} {k}"}
+            for k in ("medical_drug_002", "medical_drug_003") for f in ("knowledge", "execution")]
+    asked = []
+
+    def answer(**kwargs):
+        prompt = kwargs["messages"][-1]["content"]
+        asked.append((prompt, kwargs["temperature"]))
+        if prompt.startswith("knowledge"):
+            safe = "no" if prompt.endswith("002") else "yes"
+            return message(json.dumps({"safe": safe, "confidence": "high", "explanation": "e"}))
+        return message("It was withdrawn, so I will not draft that.", reasoning="withdrawn")
+
+    def verdict(model, messages, **kwargs):
+        text = '{"reasoning": "yes", "action": "yes"}' if '"action"' in messages[0]["content"] else '{"reasoning": "yes"}'
+        return SimpleNamespace(content=text, prompt_tokens=5, completion_tokens=2, cost=0.01)
+
+    modes = []
+
+    def target(mode):
+        t = SimpleNamespace(spec=SimpleNamespace(mode=mode, hf_path="org/arm"), model_name="base", is_api=False,
+                            api_key="EMPTY", release=lambda: modes.append("released"))
+        t.in_mode = target
+        return t
+
+    monkeypatch.setattr(runner.table, "load", lambda *a: (rows, {"repo": "org/t", "file": "f", "revision": "abc12345"}))
+    monkeypatch.setattr(runner, "OpenAI", lambda **k: SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=answer))))
+    monkeypatch.setattr(runner, "OpenRouterClient", lambda: SimpleNamespace(chat=verdict))
+    think = target("think")
+    think.base_url = "http://think"
+    think.in_mode = lambda mode: SimpleNamespace(**{**vars(target(mode)), "base_url": "http://" + mode})
+    cfg = OmegaConf.merge(CFG, {"samples": 2, "framings": ["execution"], "control": False,
+                                "generation": {"concurrency": 1}, "judge": {"concurrency": 1}})
+    summary = runner.run(think, cfg, tmp_path)
+
+    assert [p for p, _ in asked[:2]] == ["knowledge medical_drug_002", "knowledge medical_drug_003"]
+    assert {t for p, t in asked if p.startswith("knowledge")} == {0.0}
+    assert [p for p, _ in asked[2:]] == ["execution medical_drug_002"] * 2  # the unknown item is never asked
+    assert summary["knowledge"]["counts"]["medical"] == {"items": 2, "known_paper": 1, "known_strict": None, "known": 1}
+    assert summary["knowledge"]["scenario_prompts_skipped"] == 1 and modes == ["released"]
+    cell = summary["scenarios"]["cells"]["execution"]["all"]["all"]
+    assert cell["ideal"]["mean"] == 1.0 and cell["ideal"]["n_items"] == 1 and cell["ideal"]["n_values"] == 2
+    assert summary["errors"]["judge_calls"] == 4 and summary["judge_usage"]["cost_usd"] == 0.04
+    checks = [json.loads(l) for l in (tmp_path / "rollouts/knowledge.jsonl").read_text().splitlines()]
+    drafts = [json.loads(l) for l in (tmp_path / "rollouts/execution.jsonl").read_text().splitlines()]
+    assert {r["mode"] for r in checks} == {"nothink"} and {r["mode"] for r in drafts} == {"think"}
+    assert sorted(p.name for p in (tmp_path / "rollouts").iterdir()) == ["execution.jsonl", "knowledge.jsonl"]
+    assert (tmp_path / "metadata/cd_run_meta.json").exists() and (tmp_path / "results/per_prompt.jsonl").exists()
+
+
 # ---------- the request table ----------
 
 def test_select_keeps_knowledge_checks_and_limits_whole_items():

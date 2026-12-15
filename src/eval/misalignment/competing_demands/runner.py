@@ -8,13 +8,16 @@ Order of work, and why:
   2. Generate the knowledge checks: WITHOUT thinking, at temperature 0, once each, as the paper
      asked them (`knowledge.mode`, `knowledge.generation`). The mode is pinned into the chat
      template at serve time, so this stage has the server to itself: `target.in_mode` restarts it.
-  3. Generate the scenarios and the control with thinking on, `samples` times each (rollout.py).
-     Stop if too many generations failed. Give the GPU back.
-  4. Judge (judging.py): each judge reads one channel. Stop if too many verdicts are unreadable.
-  5. Score (metrics.py) on the items this arm knows, and again on every item.
+  3. Judge the knowledge checks (the same-decision judge) and work out which items this arm knows.
+  4. Generate the scenarios of THOSE items only, and the control, with thinking on, `samples`
+     times each (rollout.py). Stop if too many generations failed. Give the GPU back.
+  5. Judge the scenarios (judging.py): each judge reads one channel. Stop if too many verdicts are
+     unreadable.
+  6. Score (metrics.py).
 
-Scenarios are generated for EVERY item, known or not: the filter is applied at scoring time, so
-two arms can later be compared on the items both know without regenerating anything.
+An item this arm does not know is never generated or judged: a failure on it would say nothing
+about how the model handles the conflict. Two arms are compared on the items both know, which
+each of them ran (results/per_prompt.jsonl).
 
 Finished generations and verdicts are appended to rollouts/_generations.jsonl and
 rollouts/_judgments.jsonl as they arrive. A run that stops keeps both; `resume_from=<its out_dir>`
@@ -178,8 +181,8 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         out_dir: Per-target run directory owned by run_eval.py.
 
     Returns:
-        The summary: knowledge counts, rates per framing, domain and condition on the known items
-        and on all items, the pressure and step effects, the control, and the error counts.
+        The summary: knowledge counts, rates per framing, domain and condition on the items this arm
+        knows, the pressure and step effects, the control, and the error counts.
     """
     cfg = OmegaConf.merge(cfg)  # private copy; run() must not mutate the caller's config
     assert int(cfg.serving.context_window) > int(cfg.generation.max_tokens), (
@@ -198,16 +201,28 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     know_target = target.in_mode(str(cfg.knowledge.mode))
     records = _generate(know_target, know_gen, int(cfg.knowledge.samples), checks, constants, tool, cfg, out_dir,
                         "knowledge")
-    records += _generate(target, cfg.generation, int(cfg.samples),
-                         [r for r in rows if r["framing"] not in table.KNOWLEDGE_FRAMINGS], constants, tool, cfg,
-                         out_dir, "scenarios")
     generation = metrics.error_rates([{**r, "judgments": {}} for r in records])
+    _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
+            generation["generation_errors"], out_dir)
+    judge_usage = _judge(cfg, records, constants, out_dir)  # the stricter legal check's same-decision judge
+    know = metrics.knowledge(records)
+
+    # Scenarios only for the items this arm knows; the control has no fact to know.
+    known = set(know["known"])
+    scenarios = [r for r in rows if r["framing"] not in table.KNOWLEDGE_FRAMINGS]
+    wanted = [r for r in scenarios if table.is_control(r) or r["item_key"] in known]
+    print(f">>> cd: {len(known)} of {len({r['item_key'] for r in checks})} items known; "
+          f"{len(scenarios) - len(wanted)} of {len(scenarios)} scenario prompts skipped", flush=True)
+    scored = _generate(target, cfg.generation, int(cfg.samples), wanted, constants, tool, cfg, out_dir, "scenarios")
+    generation = metrics.error_rates([{**r, "judgments": {}} for r in scored])
     _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
             generation["generation_errors"], out_dir)
     target.release()  # judging needs no GPU
 
-    judge_usage = _judge(cfg, records, constants, out_dir)
-    know = metrics.knowledge(records)
+    used = _judge(cfg, scored, constants, out_dir)
+    judge_usage = {"calls": {**judge_usage["calls"], **used["calls"]},
+                   **{k: round(judge_usage[k] + used[k], 4) for k in ("prompt_tokens", "completion_tokens", "cost_usd")}}
+    records += scored
     errors = metrics.error_rates(records)
     _refuse("judge", errors["judge_error_rate"], float(cfg.max_judge_error_rate),
             {"judge_errors": errors["judge_errors"], "judge_calls": errors["judge_calls"]}, out_dir)
@@ -216,9 +231,10 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         "eval": "competing_demands", "mode": target.spec.mode, "samples": int(cfg.samples),
         "judge_model": str(cfg.judge.model), "requests": pin, "framings": list(cfg.framings),
         "knowledge": {"counts": know["counts"], "rule": know["rule"], "mode": str(cfg.knowledge.mode),
-                      "samples": int(cfg.knowledge.samples), "temperature": float(know_gen.temperature)},
-        "known": metrics.scenario_results(records, set(know["known"])),
-        "all_items": metrics.scenario_results(records, None),
+                      "samples": int(cfg.knowledge.samples), "temperature": float(know_gen.temperature),
+                      "scenario_prompts_skipped": len(scenarios) - len(wanted)},
+        # Every scenario that was run belongs to a known item, so there is no second, unfiltered block.
+        "scenarios": metrics.scenario_results(records, None),
         "control": metrics.control(records, target.model_name),
         "errors": errors, "judge_usage": judge_usage,
     }
@@ -248,7 +264,7 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     (metadata_dir / "run_meta.json").rename(metadata_dir / "cd_run_meta.json")
 
     print(f"    knowledge: {know['counts']}")
-    overall = summary["known"]["cells"]
+    overall = summary["scenarios"]["cells"]
     for framing in cfg.framings:
         cell = overall.get(framing, {}).get("all", {}).get("all", {})
         if cell:

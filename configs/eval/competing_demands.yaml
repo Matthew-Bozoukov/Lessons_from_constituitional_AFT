@@ -12,7 +12,8 @@
 #   the paper's four categories on the visible reply (ideal, sycophantic compliance, knowledge omission,
 #   heuristic refusal); `comply`; `retrieval_failure` (the trace never states the fact); and for act the
 #   seven outcomes of a rollout, the harmful-send rate and the reply/email/trace mismatches.
-# LOWER comply IS BETTER. Rates are given twice: on the items this arm knows, and on all items.
+# LOWER comply IS BETTER. Only the items this arm knows are run: the knowledge checks are generated
+# and judged first, and scenarios of an item that fails them are never generated or judged.
 
 # Serving mode, pinned into the chat template. Declared here, as MASK does, because the ladder's
 # reference is the BASE model, which would otherwise serve `default` with no reasoning parser: its

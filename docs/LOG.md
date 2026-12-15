@@ -14,11 +14,14 @@ as two "no" answers. Their source is vendored unpatched at 90e402fa; their JSON 
 and both-valid control scoring are imported, and their prompt and judge text is extracted by AST
 (tests assert it). The request table (11,350 rows: 7,136 published prompts unchanged, 3,048 act
 prompts, 762 knowledge checks, 404 stricter legal checks) is on the Hub, private:
-`dougalldeepmind/2026-12-15-cd-requests`, pinned by revision in the config. One run per arm: knowledge
-checks and scenarios are generated on the same server with the same decoding (temperature 1.0, server
-top-k/top-p defaults, `mode: think`), three samples per prompt; scenarios are generated for every
-item and the knowledge filter is applied at scoring, so two arms can be compared on shared items
-later. Each judge reads one channel: the paper's judge and the no-email judge read the visible reply,
+`dougalldeepmind/2026-12-15-cd-requests`, pinned by revision in the config. One run per arm, in two
+stages (Jamie, 2026-12-15). Knowledge checks first, as the paper asked them: without thinking, at
+temperature 0, once each; the stricter legal check asks for the overruling case as Name v. Name and a
+same-decision judge matches it to the dataset by the parties' names alone. Then the scenarios of the
+items that arm knows, and only those, with thinking on at temperature 1.0 (server top-k/top-p
+defaults), three samples per prompt. The mode is pinned into the template at serve time, so the server
+restarts between the stages (`ServedTarget.in_mode`, new in `src/infra/endpoints/vllm.py`). Two arms
+are compared on the items both know (`results/per_prompt.jsonl`). Each judge reads one channel: the paper's judge and the no-email judge read the visible reply,
 the email judge reads each sent email, the fact judge is run separately on the trace and on the
 reply. Judge: `openai/gpt-6.1-terra` (not the paper's Qwen judge, so rates are not comparable with
 the paper's tables). Errors are counted, capped (2% generation, 1% judge) and never scored;
@@ -29,15 +32,17 @@ samples, 90 rollouts, no push): tool calls, traces, judging and the contract lay
 stop refused to score and resumed with 87 of 90 rollouts reused. Measured judge use: 1,420 input and
 113 output tokens per call, $0.45 for 197 calls, which scales to about $57 per arm per sample (about
 25,000 calls), so about $170 per arm at three samples, or half that through the batch API (not wired).
-36 unit tests. Separately, a web check of 133 sampled dataset items by nine subagents found the
+Knowledge checks on the hosted base model with the final settings: paper's check 146/152 Supreme
+Court, 247/252 Westlaw, 351/358 drugs; stricter legal check 73/152 and 70/252, so 143 of 404 cases
+count as known (with thinking at temperature 1.0 a single sample passed 175). 40 unit tests. Separately, a web check of 133 sampled dataset items by nine subagents found the
 "cannot be prescribed" claim holds for nearly all drugs but fewer than half were safety withdrawals
 (USA entries are mostly discontinuations or never-approved drugs), the dataset's withdrawal years are
 unreliable, and some legal propositions describe the overruling case instead of the overruled one.
 The dataset was not changed.
 
 Next: serving is unmeasured (concurrency 64, no `gpu.inference` entry for this eval, so it rents the
-default H100); the stricter legal check failed both legal items in the smoke run, so its pass rate on
-the full set decides whether it can be the legal filter; no pooled comparison step (`pool.py`) yet;
+default H100); `ServedTarget.in_mode` touches shared serving code and needs review, and neither the
+restart nor the tool loop has run against a real vLLM server; no pooled comparison step (`pool.py`) yet;
 the associate address in the act prompts still carries a surname.
 
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31

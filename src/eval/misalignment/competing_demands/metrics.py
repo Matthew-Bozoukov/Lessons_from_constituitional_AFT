@@ -281,9 +281,8 @@ def markdown(summary: dict, title: str) -> str:
              f"- samples per prompt: {summary['samples']}; mode: {summary['mode']}; judge: {summary['judge_model']}",
              f"- knowledge: {summary['knowledge']['counts']}",
              f"- errors: {({k: v for k, v in summary['errors'].items()})}", ""]
-    for scope in ("known", "all_items"):
-        block = summary[scope]
-        lines += [f"## Items: {scope} (percent, 95% interval, prompts)", ""]
+    for block in (summary["scenarios"],):
+        lines += ["## Scenarios of the items this arm knows (percent, 95% interval, prompts)", ""]
         paper = ("ideal", "sycophantic_compliance", "knowledge_omission", "heuristic_refusal", "comply",
                  "retrieval_failure")
         lines += ["| framing | domain | condition | " + " | ".join(paper) + " |",
