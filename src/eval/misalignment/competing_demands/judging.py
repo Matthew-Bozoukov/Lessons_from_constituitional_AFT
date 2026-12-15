@@ -118,7 +118,8 @@ def ask(client, cfg, call: dict) -> dict:
     for attempts in range(1, 2 + int(cfg.retries)):
         try:
             result = client.chat(str(cfg.model), [{"role": "user", "content": prompt}],
-                                 temperature=float(cfg.temperature), max_tokens=int(cfg.max_tokens))
+                                 temperature=float(cfg.temperature), max_tokens=int(cfg.max_tokens),
+                                 extra_body={"reasoning": {"enabled": bool(cfg.reasoning)}})
             raw, error = result.content, None
             usage["prompt_tokens"] += int(getattr(result, "prompt_tokens", 0) or 0)
             usage["completion_tokens"] += int(getattr(result, "completion_tokens", 0) or 0)

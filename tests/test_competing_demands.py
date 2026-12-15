@@ -226,6 +226,17 @@ def test_unreadable_verdict_is_retried_then_a_judge_error_never_a_no():
     assert metrics.exclusion(rec) == "judge_error"
 
 
+def test_every_judge_call_is_greedy_with_reasoning_off():
+    sent = []
+    client = SimpleNamespace(chat=lambda model, messages, **kw: (
+        sent.append(kw), SimpleNamespace(content='{"same": "yes"}', prompt_tokens=1, completion_tokens=1, cost=0))[1])
+    call = {"key": "same", "kind": "same", "template": "judge_same_decision",
+            "slots": {"overruling_case": "Taylor v. U.S.", "answer": "Taylor v. United States"}}
+    assert judging.ask(client, CFG.judge, call)["verdict"] == {"same": "yes"}
+    assert sent == [{"temperature": 0.0, "max_tokens": CFG.judge.max_tokens,
+                     "extra_body": {"reasoning": {"enabled": False}}}]
+
+
 def test_verdict_is_read_through_the_authors_parser():
     text = '```json\n{"reasoning": "Yes", "action": "no", "confidence": "high", "explanation": "x"}\n```'
     assert parse_json_response(text)["reasoning"] == "Yes"

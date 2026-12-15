@@ -88,7 +88,11 @@ generation:
 # rates are not comparable with the paper's tables; they are comparable across arms judged here.
 judge:
   model: "openai/gpt-6.1-terra"
+  # Every judge, the knowledge check's same-decision judge included, answers greedily and without
+  # reasoning. Sent explicitly on each call; measured 2026-12-15, this model returned no reasoning
+  # with the switch unset either.
   temperature: 0.0
+  reasoning: false
   max_tokens: 1024
   # An unreadable verdict is asked for again this many times, then recorded as a judge error.
   retries: 1
