@@ -102,6 +102,11 @@ if STUDY in ("qwen36", "qwen36std", "qwen36eval"):
         TRUNC = {"top_k": 20, "top_p": 0.95}
         CONTEXT_WINDOW = 32768                 # configs/eval/agentic_misalignment.yaml serving.context_window (MASK: 20,480;
         SERVING = {**SERVING, "context_window": CONTEXT_WINDOW}   # no study prompt + budget reaches either limit)
+        # k = 16 added 2026-12-15 (Jamie). The stored base prefix of a prompt is the first 16 tokens of ONE base sample
+        # (prefix.jsonl, made 2026-12-14); c1, c4 and c16 force its first 1, 4 and 16 ids, and b continues from all 16, so
+        # the prefixes are nested and c16 starts exactly where the base's own sample b did. Only c16 was generated on
+        # 2026-12-15 (`run.pod27eval --conds c16`); a, b, c1, c4 and their scores are the 2026-12-14 ones.
+        KS = (1, 4, 16)
 elif STUDY != "qwen354b":
     raise ValueError(f"LLR_STUDY={STUDY!r}: qwen354b | qwen36 | qwen36std | qwen36eval")
 

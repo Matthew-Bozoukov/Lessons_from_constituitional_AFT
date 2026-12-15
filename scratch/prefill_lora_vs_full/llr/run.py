@@ -570,7 +570,7 @@ def pod27(arm: str, port: int = 8000, server: str = "", upload: bool = True) -> 
         vs.stop()
 
 
-def pod27eval(arm: str, lead: bool = False, port: int = 8000, server: str = "") -> None:
+def pod27eval(arm: str, lead: bool = False, port: int = 8000, server: str = "", conds: str = "") -> None:
     """One pod's whole job in a study that regenerates everything (qwen36eval), on ONE server start, run ON the pod under
     nohup; every step skips what is on disk, so the same command resumes it.
       lead (one pod):  base prefixes, the base anchor b, then this arm (a, c1, c4), its scoring by the arm and by the base,
@@ -581,6 +581,20 @@ def pod27eval(arm: str, lead: bool = False, port: int = 8000, server: str = "") 
     vs = C.server(server, port)
     try:
         _serve(server, port, C.TARGETS[arm], vs)       # start WITH the adapter, so the base is served without a restart
+        if conds:
+            # Adding conditions to a finished study (c16, 2026-12-15): only these conditions of this arm are generated and
+            # scored (by the arm and by the base). The prefixes, the anchors and their scores already exist and are not
+            # touched; the pod needs only prompts.jsonl, prefix.jsonl and ref/.
+            assert not lead and len(_read(PREFIX)) == n_all, "conds: needs the finished prefix.jsonl, and is never the lead job"
+            _base_check(server, port, vs)
+            generate(server, port, arm, conds=conds, vs=vs)
+            want = conds.split(",") if isinstance(conds, str) else list(conds)
+            _upload_paths([ROLL / f"{arm}__{c}.jsonl" for c in want], arm)
+            score(server, port, arm, arm, conds=conds, vs=vs)
+            score(server, port, "base", arm, conds=conds, vs=vs)
+            _upload_paths([SCORES / f"{arm}__{c}__by_{s}.jsonl" for c in want for s in (arm, "base")], arm)
+            print(f">>> pod27eval {arm} {want}: DONE at {time.strftime('%Y-%m-%d %H:%M:%S')}", flush=True)
+            return
         if lead:
             prefix(server, port, vs=vs)
             _upload_paths([PREFIX], "base")

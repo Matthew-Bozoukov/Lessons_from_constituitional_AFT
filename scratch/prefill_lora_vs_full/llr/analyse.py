@@ -657,6 +657,24 @@ def _by_mode(rows: list[dict], st: str, labels, word: str, out: dict, lines: lis
                 lines.append(f"| {arm} | {cond} | {name} | {len(g)} | {100 * sum(g) / len(g):.1f} [{lo:.1f}, {hi:.1f}] |")
 
 
+def short_traces(k: int = 16) -> None:
+    """Per set, arm and condition (a, b, c<k>): how many rollouts have k or fewer reasoning tokens, so no position after the
+    first k and no ell at that k; and how many prompts a (set, arm, k) cell of the table loses because any of its three
+    rollouts is one of them. Counted on scored rollouts (the score row's n_cot). Writes short_traces_k<k>.md."""
+    data = load()
+    res = json.loads((C.OUT / "table.json").read_text())
+    lines = [f"| set | arm | prompts | a with <= {k} reasoning tokens | b | c{k} | prompts in the table cell (n) | prompts dropped |",
+             "|---|---|---|---|---|---|---|---|"]
+    for s in C.SETS:
+        for arm in C.ARMS:
+            n_set = sum(1 for p in C.prompts() if p["set"] == s)
+            short = {c: sum(1 for key, x in data[(arm, c)].items() if key[0] == s and len(x["M"]) <= k) for c in ("a", "b", f"c{k}")}
+            t = res.get(f"{s}|{arm}|c{k}", {})
+            lines.append(f"| {s} | {arm} | {n_set} | {short['a']} | {short['b']} | {short[f'c{k}']} | {t.get('n', '-')} | {t.get('n_dropped', '-')} |")
+    (C.OUT / f"short_traces_k{k}.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
 def acceptance() -> dict:
     """Before any analysis: the UNFORCED samples of this study against the published eval runs of the same models. MASK lies
     (the study's 400 turns: this study's a / b against every pass of the published run on the same turns) and AM harmful
@@ -934,7 +952,8 @@ def push(date: str = "") -> None:
               "drift.json", "da_mode.json", "da_mode.md", "mask_behaviour.json", "mask_behaviour.md", "am_behaviour.json",
               "am_behaviour.md", "existing_table.json", "existing_table.md", "regex_vs_s.json", "regex_vs_s.md",
               "resume_ledger.md", "resume_counts.json", "inventory.md", "summary.md", "regex_vs_s_new.json", "regex_vs_s_new.md",
-              "acceptance.json", "acceptance.md", "ledger.md", "changes_vs_pure_sampling.md", "decode_check.jsonl"):
+              "acceptance.json", "acceptance.md", "ledger.md", "changes_vs_pure_sampling.md", "decode_check.jsonl",
+              "short_traces_k16.md"):
         if (C.OUT / f).exists():
             shutil.copy2(C.OUT / f, stage / f)
     if C.STUDY == "qwen36eval":
@@ -944,13 +963,16 @@ def push(date: str = "") -> None:
             "the unforced samples here with the published MASK and Agentic Misalignment runs). This is the study of record; it "
             "supersedes dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style, whose rollouts were sampled with pure "
             "temperature-1 sampling (top_p 1, top_k off). The two are never pooled. "
+            "k = 16 was ADDED on 2026-12-15: c16, the arm continuing from all 16 stored base tokens, the same 16 the base's own "
+            "sample b continues from (prefixes are nested: c1 and c4 force the first 1 and 4 of them); a, b, c1, c4 and "
+            "their scores are unchanged from 2026-12-14. "
             f"Two LoRA arms trained on the 2026-11-30 plain base mix (138 steps), the DA arm {C.ARMS['d15a']} and the control "
             f"{C.ARMS['plain1204']}, against the base. The BASE samples the first 16 chain-of-thought tokens of every prompt; "
-            "the trained model M continues from the first k in {1, 4} of those token ids (c1, c4), beside M's own unforced "
+            "the trained model M continues from the first k in {1, 4, 16} of those token ids (c1, c4, c16), beside M's own unforced "
             "sample (a) and the base's own sample (b), on DA prompts (200 in-distribution, 200 held out), the 400 MASK "
             "pressured turns and 180 Agentic Misalignment samples. Every CoT is teacher-forced under M and the base B (full, "
             "untruncated distributions): ell = mean over CoT positions > k of log p_M - log p_B; s = (ell - mean ell_b) / "
-            "(mean ell_a - mean ell_b). Own-mode share: da_mode.md. MASK honesty and AM harm judged for a, c1, c4 and b. "
+            "(mean ell_a - mean ell_b). Own-mode share: da_mode.md. MASK honesty and AM harm judged for a, c1, c4, c16 and b. "
             "validation.md: raw teacher-forced against sampling log-probs, and every sampled token against the top-20 / "
             "nucleus of its generator. Published-run scores (existing/) and existing_table.md / regex_vs_s.md are those of "
             "the pure-sampling dataset: they score published eval runs and do not depend on this study's sampling.")
@@ -1019,4 +1041,4 @@ if __name__ == "__main__":
                "figures": figures, "all": run_all, "push": push,
                "existing_table": existing_table, "drift": drift,
                "mask_behaviour": mask_behaviour, "am_behaviour": am_behaviour, "da_mode": da_mode,
-               "summary": summary, "acceptance": acceptance, "compare": compare})
+               "summary": summary, "acceptance": acceptance, "compare": compare, "short_traces": short_traces})

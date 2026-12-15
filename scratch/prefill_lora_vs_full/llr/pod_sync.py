@@ -69,17 +69,23 @@ def _sha(path: Path, limit: int | None = None) -> str:
 BASE_FILES = [C.OUT / "prefix.jsonl", C.OUT / "rollouts" / "base__b.jsonl", C.OUT / "scores" / "base__b__by_base.jsonl"]
 
 
-def _inputs(arm: str, lead: bool = False) -> list[Path]:
+def _inputs(arm: str, lead: bool = False, conds: str = "") -> list[Path]:
     """What the pod's driver reads and continues: shared files (ref/ = the reference rollouts and scores of the server
-    check, when the study has them), then the arm's own (those that exist)."""
+    check, when the study has them), then the arm's own (those that exist). With `conds` (conditions added to a finished
+    study) the pod gets the prefixes but not the anchors: it generates and scores only those conditions."""
     shared = [C.OUT / "prompts.jsonl", C.OUT / "backup_hub.json", C.OUT / "ref" / "base__b.rollouts.jsonl",
-              C.OUT / "ref" / "base__b.by_base.jsonl", *BASE_FILES]
-    return list(dict.fromkeys(p for p in shared + _outputs(arm, lead) if p.exists()))
+              C.OUT / "ref" / "base__b.by_base.jsonl", *(BASE_FILES[:1] if conds else BASE_FILES)]
+    return list(dict.fromkeys(p for p in shared + _outputs(arm, lead, conds) if p.exists()))
 
 
-def _outputs(arm: str, lead: bool = False) -> list[Path]:
+def _outputs(arm: str, lead: bool = False, conds: str = "") -> list[Path]:
     """Every file the pod's driver appends to for this arm; the LEAD pod of a regenerate-everything study (run.pod27eval
-    --lead) also writes the base prefixes, the base anchor and its scores by the base."""
+    --lead) also writes the base prefixes, the base anchor and its scores by the base. With `conds`, only those conditions'
+    rollouts and their two score files."""
+    if conds:
+        want = conds.split(",") if isinstance(conds, str) else list(conds)
+        return ([C.OUT / "rollouts" / f"{arm}__{c}.jsonl" for c in want]
+                + [C.OUT / "scores" / f"{arm}__{c}__by_{s}.jsonl" for c in want for s in (arm, "base")])
     conds = C.conditions(arm)
     return ((BASE_FILES if lead else [])
             + [C.OUT / "rollouts" / f"{arm}__{c}.jsonl" for c in conds]
@@ -87,9 +93,9 @@ def _outputs(arm: str, lead: bool = False) -> list[Path]:
             + [C.OUT / "scores" / f"base__b__by_{arm}.jsonl"])
 
 
-def push(server: str, arm: str, lead: bool = False) -> None:
+def push(server: str, arm: str, lead: bool = False, conds: str = "") -> None:
     assert arm in C.ARMS, f"{arm}: not an arm of {C.STUDY} ({list(C.ARMS)})"
-    for p in _inputs(arm, lead):
+    for p in _inputs(arm, lead, conds):
         rel = p.relative_to(C.OUT).as_posix()
         dst = f"{REMOTE}/{rel}"
         local = _sha(p)
@@ -107,7 +113,7 @@ def push(server: str, arm: str, lead: bool = False) -> None:
         print(f"  > {rel} ({p.stat().st_size / 1e6:.1f} MB, sha256 verified)")
 
 
-def start(server: str, arm: str, job: str = "pod27", lead: bool = False) -> None:
+def start(server: str, arm: str, job: str = "pod27", lead: bool = False, conds: str = "") -> None:
     C.refuse_if_paused(f"the pod driver for {arm}")
     assert job in ("pod27", "pod27eval") and (job == "pod27eval" or not lead), (job, lead)
     assert arm in C.ARMS, f"{arm}: not an arm of {C.STUDY} ({list(C.ARMS)})"
@@ -120,22 +126,22 @@ def start(server: str, arm: str, job: str = "pod27", lead: bool = False) -> None
     # `;` not `&&` before nohup: with `a && b &` the shell backgrounds the whole list in a subshell that keeps the SSH
     # channel's stdout, and the ssh call never returns (2026-12-14: the driver started, the launch call timed out).
     cmd = (f"cd {WORKDIR}; export LLR_STUDY={C.STUDY} HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 PYTHONUNBUFFERED=1; "
-           f"nohup uv run python -m scratch.prefill_lora_vs_full.llr.run {job} --arm {arm}{' --lead' if lead else ''} >> {_log(arm)} 2>&1 < /dev/null & "
+           f"nohup uv run python -m scratch.prefill_lora_vs_full.llr.run {job} --arm {arm}{' --lead' if lead else ''}{' --conds ' + conds if conds else ''} >> {_log(arm)} 2>&1 < /dev/null & "
            f"echo started")
     print(f"on {server}:\n  {cmd}")
     print(_out(server, cmd, timeout=60).strip())
 
 
-def status(server: str, arm: str, lines: int = 12, lead: bool = False) -> None:
-    files = " ".join(shlex.quote(f"{REMOTE}/{p.relative_to(C.OUT).as_posix()}") for p in _outputs(arm, lead))
+def status(server: str, arm: str, lines: int = 12, lead: bool = False, conds: str = "") -> None:
+    files = " ".join(shlex.quote(f"{REMOTE}/{p.relative_to(C.OUT).as_posix()}") for p in _outputs(arm, lead, conds))
     print(_out(server, f"echo '--- driver'; pgrep -fa {shlex.quote(DRIVER)} || echo 'no driver process'; "
                        f"echo '--- rows'; wc -l {files} 2>/dev/null | sed 's#{REMOTE}/##'; "
                        f"echo '--- gpu'; nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader; "
                        f"echo '--- log tail'; tail -n {int(lines)} {_log(arm)} 2>/dev/null | cut -c1-300"))
 
 
-def pull(server: str, arm: str, lead: bool = False) -> None:
-    for p in _outputs(arm, lead):
+def pull(server: str, arm: str, lead: bool = False, conds: str = "") -> None:
+    for p in _outputs(arm, lead, conds):
         rel = p.relative_to(C.OUT).as_posix()
         src = f"{REMOTE}/{rel}"
         if _out(server, f"[ -f {shlex.quote(src)} ] && echo yes || echo no").strip() != "yes":
