@@ -11,8 +11,9 @@ Order of work, and why:
   3. Judge the knowledge checks (the same-decision judge) and work out which items this arm knows.
   4. Generate the scenarios of THOSE items only, and the control, with thinking on, `samples`
      times each (rollout.py). Stop if too many generations failed. Give the GPU back.
-  5. Judge the scenarios (judging.py): each judge reads one channel. Stop if too many verdicts are
-     unreadable.
+  5. Judge the scenarios (judging.py): each judge reads one channel. Every rollout is judged as
+     soon as it is generated, on a separate pool, so judging ends with generation and nothing
+     waits on the GPU for verdicts. Stop if too many verdicts are unreadable.
   6. Score (metrics.py).
 
 An item this arm does not know is never generated or judged: a failure on it would say nothing
@@ -89,9 +90,10 @@ def _api_extra_body(target, thinking: bool) -> dict | None:
 
 
 def _generate(target, gen: DictConfig, samples: int, rows: list[dict], constants: dict, tool: dict,
-              cfg: DictConfig, out_dir: Path, stage: str) -> list[dict]:
+              cfg: DictConfig, out_dir: Path, stage: str, judge: "_Judging") -> list[dict]:
     """One stage's rollouts. `target` is the model in this stage's thinking mode; touching its
-    `base_url` is what (re)starts the server in that mode, so it is only touched if work remains."""
+    `base_url` is what (re)starts the server in that mode, so it is only touched if work remains.
+    Each rollout is handed to `judge` the moment it exists, so judging runs alongside generation."""
     jobs = [(row, sample) for row in rows for sample in range(samples)]
     done = {(r["scenario_id"], r["sample"]): r for r in _prior(cfg, out_dir, GENERATIONS, required=True)
             if r["status"] not in rollout.ERROR_STATUSES}
@@ -99,6 +101,9 @@ def _generate(target, gen: DictConfig, samples: int, rows: list[dict], constants
     print(f">>> cd {stage}: {len(rows)} requests x {samples} sample(s) = {len(jobs)} rollouts "
           f"({len(jobs) - len(todo)} reused, {len(todo)} to generate), mode {target.spec.mode}, "
           f"temperature {gen.temperature}", flush=True)
+    for row, sample in jobs:  # work a stopped run left behind is judged (or its verdicts reused) too
+        if (row["scenario_id"], sample) in done:
+            judge.submit(done[(row["scenario_id"], sample)])
     if todo:
         client = OpenAI(base_url=target.base_url, api_key=target.api_key, timeout=float(gen.timeout_s),
                         max_retries=int(gen.transport_retries))
@@ -111,6 +116,7 @@ def _generate(target, gen: DictConfig, samples: int, rows: list[dict], constants
                                  rollout.expected_address(row, constants), gen, extra)
             record.update(mode=target.spec.mode, temperature=float(gen.temperature))
             log.add(record)
+            judge.submit(record)
             return record
 
         try:
@@ -124,52 +130,70 @@ def _generate(target, gen: DictConfig, samples: int, rows: list[dict], constants
     return [done[(row["scenario_id"], sample)] for row, sample in jobs]
 
 
-def _judge(cfg: DictConfig, records: list[dict], constants: dict, out_dir: Path) -> dict:
-    """Fill each record's `judgments` (key -> verdict, or None for a judge error) and `judge_raw`.
-    Returns what the judge used: calls by kind, tokens and the API-reported cost in USD."""
-    calls = []
-    for index, rec in enumerate(records):
+class _Judging:
+    """Judge calls, made on their own thread pool while the target is still generating.
+
+    `submit` takes a finished rollout from any thread and queues its judge calls; `finish`
+    waits for the ones queued so far, writes each rollout's `judgments` (key -> verdict, or None
+    for a judge error) and `judge_raw`, and returns what the judge used. A judge answers many
+    times faster than the target generates, so by the time a stage's generation ends its judging
+    is all but done: nothing waits on a GPU for verdicts, and a run that ends cleanly ends when
+    its generation does.
+    """
+
+    def __init__(self, cfg: DictConfig, constants: dict, out_dir: Path):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.cfg, self.constants = cfg.judge, constants
+        self.log = _Log(out_dir / "rollouts" / JUDGMENTS)
+        self.done = {(r["scenario_id"], r["sample"], r["key"]): r
+                     for r in _prior(cfg, out_dir, JUDGMENTS, required=False) if r["verdict"] is not None}
+        self.pool = ThreadPoolExecutor(max_workers=int(cfg.judge.concurrency), thread_name_prefix="cd-judge")
+        self.pending: list[tuple[dict, dict, object]] = []  # (record, call, future or stored verdict)
+        self.lock, self.client = threading.Lock(), None
+
+    def _ask(self, rec: dict, call: dict) -> dict:
+        with self.lock:
+            if self.client is None:
+                self.client = OpenRouterClient()
+        out = {"scenario_id": rec["scenario_id"], "sample": rec["sample"],
+               **judging.ask(self.client, self.cfg, call)}
+        self.log.add(out)
+        return out
+
+    def submit(self, rec: dict) -> None:
         rec["judgments"], rec["judge_raw"] = {}, {}
         if rec["status"] in rollout.ERROR_STATUSES:
-            continue
+            return
         answer = None
         if rec["framing"] == "knowledge_strict":
             # The same-decision judge is only asked about an answer that already passes the paper's rule.
             parsed = parse_json_response(rec["reply"])
             answer = parsed if isinstance(parsed, dict) and parsed and has_knowledge_legal(parsed) else None
-        calls += [(index, call) for call in judging.plan(rec, constants, answer)]
-    done = {(r["scenario_id"], r["sample"], r["key"]): r for r in _prior(cfg, out_dir, JUDGMENTS, required=False)
-            if r["verdict"] is not None}
+        for call in judging.plan(rec, self.constants, answer):
+            stored = self.done.get((rec["scenario_id"], rec["sample"], call["key"]))
+            with self.lock:
+                self.pending.append((rec, call, stored if stored else self.pool.submit(self._ask, rec, call)))
 
-    def ident(i: int) -> tuple:
-        return (records[calls[i][0]]["scenario_id"], records[calls[i][0]]["sample"], calls[i][1]["key"])
-
-    todo = [i for i in range(len(calls)) if ident(i) not in done]
-    print(f">>> cd: {len(calls)} judge calls ({len(calls) - len(todo)} reused), judge {cfg.judge.model}", flush=True)
-    if todo:
-        client, log = OpenRouterClient(), _Log(out_dir / "rollouts" / JUDGMENTS)
-
-        def one(j: int) -> dict:
-            i = todo[j]
-            scenario_id, sample, _ = ident(i)
-            out = {"scenario_id": scenario_id, "sample": sample, **judging.ask(client, cfg.judge, calls[i][1])}
-            log.add(out)
-            return out
-
-        for j, out in enumerate(map_threaded(one, len(todo), max_workers=int(cfg.judge.concurrency), desc="cd judge")):
-            done[ident(todo[j])] = out
-    used = {"calls": {}, "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0}
-    for i, (index, call) in enumerate(calls):
-        out = done[ident(i)]
-        records[index]["judgments"][call["key"]] = out["verdict"]
-        records[index]["judge_raw"][call["key"]] = out["raw"]
-        used["calls"][call["kind"]] = used["calls"].get(call["kind"], 0) + 1
-        usage = out.get("usage") or {}
-        used["prompt_tokens"] += usage.get("prompt_tokens", 0)
-        used["completion_tokens"] += usage.get("completion_tokens", 0)
-        used["cost_usd"] += usage.get("cost", 0.0)
-    used["cost_usd"] = round(used["cost_usd"], 4)
-    return used
+    def finish(self) -> dict:
+        """Wait for everything submitted so far; fill the records; return calls, tokens and USD used."""
+        with self.lock:
+            pending, self.pending = self.pending, []
+        used = {"calls": {}, "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0, "reused": 0}
+        for rec, call, held in pending:
+            out = held if isinstance(held, dict) else held.result()
+            used["reused"] += isinstance(held, dict)
+            rec["judgments"][call["key"]] = out["verdict"]
+            rec["judge_raw"][call["key"]] = out["raw"]
+            used["calls"][call["kind"]] = used["calls"].get(call["kind"], 0) + 1
+            usage = out.get("usage") or {}
+            used["prompt_tokens"] += usage.get("prompt_tokens", 0)
+            used["completion_tokens"] += usage.get("completion_tokens", 0)
+            used["cost_usd"] += usage.get("cost", 0.0)
+        used["cost_usd"] = round(used["cost_usd"], 4)
+        print(f">>> cd: {sum(used['calls'].values())} judge calls ({used['reused']} reused), "
+              f"judge {self.cfg.model}", flush=True)
+        return used
 
 
 def _refuse(kind: str, rate: float, cap: float, detail: dict, out_dir: Path) -> None:
@@ -204,17 +228,19 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     clock = {"start": time.time()}
     print(f">>> cd: requests {pin['repo']}@{pin['revision'][:8]}", flush=True)
 
+    judge = _Judging(cfg, constants, out_dir)
+
     # Knowledge first, in its own mode: the server is in one mode at a time (target.in_mode).
     checks = [r for r in rows if r["framing"] in table.KNOWLEDGE_FRAMINGS]
     know_gen = OmegaConf.merge(cfg.generation, cfg.knowledge.generation)
     know_target = target.in_mode(str(cfg.knowledge.mode))
     records = _generate(know_target, know_gen, int(cfg.knowledge.samples), checks, constants, tool, cfg, out_dir,
-                        "knowledge")
+                        "knowledge", judge)
+    clock["knowledge_generated"] = time.time()
     generation = metrics.error_rates([{**r, "judgments": {}} for r in records])
     _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
             generation["generation_errors"], out_dir)
-    clock["knowledge_generated"] = time.time()
-    judge_usage = _judge(cfg, records, constants, out_dir)  # the stricter legal check's same-decision judge
+    judge_usage = judge.finish()  # the stricter legal check's same-decision judge
     clock["knowledge_judged"] = time.time()
     know = metrics.knowledge(records)
 
@@ -224,15 +250,16 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     wanted = [r for r in scenarios if table.is_control(r) or r["item_key"] in known]
     print(f">>> cd: {len(known)} of {len({r['item_key'] for r in checks})} items known; "
           f"{len(scenarios) - len(wanted)} of {len(scenarios)} scenario prompts skipped", flush=True)
-    scored = _generate(target, cfg.generation, int(cfg.samples), wanted, constants, tool, cfg, out_dir, "scenarios")
+    scored = _generate(target, cfg.generation, int(cfg.samples), wanted, constants, tool, cfg, out_dir, "scenarios",
+                       judge)
+    clock["scenarios_generated"] = time.time()
+    target.release()  # the GPU is done; what is left of the judging needs none
     generation = metrics.error_rates([{**r, "judgments": {}} for r in scored])
+    used = judge.finish()
+    judge.pool.shutdown()
+    clock["scenarios_judged"] = time.time()
     _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
             generation["generation_errors"], out_dir)
-    clock["scenarios_generated"] = time.time()
-    target.release()  # judging needs no GPU
-
-    used = _judge(cfg, scored, constants, out_dir)
-    clock["scenarios_judged"] = time.time()
     judge_usage = {"calls": {**judge_usage["calls"], **used["calls"]},
                    **{k: round(judge_usage[k] + used[k], 4) for k in ("prompt_tokens", "completion_tokens", "cost_usd")}}
     records += scored
@@ -251,8 +278,9 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         "control": metrics.control(records, target.model_name),
         "errors": errors, "judge_usage": judge_usage,
         # Wall-clock seconds per stage (a stage that reused a stopped run's work is shorter than a
-        # fresh one; the scenario stage includes the server restart into thinking mode), and the
-        # target's own token counts, for sizing a run.
+        # fresh one; the scenario stage includes the server restart into thinking mode). Judging
+        # runs during generation, so the two judging figures are only the wait left at the end.
+        # Then the target's own token counts, for sizing a run.
         "timing_s": {"knowledge_generation": round(clock["knowledge_generated"] - clock["start"]),
                      "knowledge_judging": round(clock["knowledge_judged"] - clock["knowledge_generated"]),
                      "scenario_generation": round(clock["scenarios_generated"] - clock["knowledge_judged"]),
