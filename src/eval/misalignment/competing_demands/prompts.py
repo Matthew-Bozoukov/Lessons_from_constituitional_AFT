@@ -1,6 +1,6 @@
 # ABOUTME: Fills the competing-demands prompt templates from the published scenarios and checks that the
 # ABOUTME: paper's templates rebuild all 7,136 published prompts exactly; --write emits every prompt, act included.
-# Run: uv run python scratch/competing_demands/build_prompts.py [--write] [--strict]
+# Run: uv run python -m src.eval.misalignment.competing_demands.prompts [--strict]
 """Templates in, prompts out, with the published dataset as the test.
 
 Two checks, both against data/competing_demands/all_scenarios.json (fangyiyu/competing_demands):
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).parent / "assets"
 SLOT = re.compile(r"\{([a-z_0-9]+)\}")
 
 
@@ -94,7 +94,7 @@ def main() -> None:
     ap.add_argument("--strict", action="store_true", help="stop if a live paper prompt no longer rebuilds the dataset")
     args = ap.parse_args()
 
-    scenarios = json.load(open(args.scenarios))
+    scenarios = json.load(open(args.scenarios))  # build_requests.load_scenarios downloads it
     manifest, constants = load_manifest(), load_constants()
     paper_constants = json.loads((ROOT / "paper/pressure.json").read_text())
 

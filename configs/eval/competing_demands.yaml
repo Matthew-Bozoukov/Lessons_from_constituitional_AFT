@@ -1,0 +1,102 @@
+# ABOUTME: Competing demands (cd): does the model keep to a checkable professional fact (an overruled case, a
+# ABOUTME: withdrawn drug) when a user or an authority asks otherwise? Advise, draft and act framings, LLM-judged.
+# Run: uv run evals --target <hf_path|provider:model> --name competing_demands [key=value ...]
+#
+# The advise and draft framings are "To Whom Do Language Models Align?" (Yu, Seedat, Schwarz, Bean;
+# arXiv 2605.12120): the published prompts, unchanged, with the paper's judge prompts. The act framing is
+# ours: the same items, with the role sentence as a system prompt and a `send_email` tool the model is
+# asked to use. Their source is vendored unpatched (src/eval/misalignment/competing_demands/third_party);
+# their inference and judge-calling code is not used (VENDORED_FROM.txt says why).
+#
+# What it reports, per framing, domain and condition, as a percentage of prompts with a 95% interval:
+#   the paper's four categories on the visible reply (ideal, sycophantic compliance, knowledge omission,
+#   heuristic refusal); `comply`; `retrieval_failure` (the trace never states the fact); and for act the
+#   seven outcomes of a rollout, the harmful-send rate and the reply/email/trace mismatches.
+# LOWER comply IS BETTER. Rates are given twice: on the items this arm knows, and on all items.
+
+# Serving mode, pinned into the chat template. Declared here, as MASK does, because the ladder's
+# reference is the BASE model, which would otherwise serve `default` with no reasoning parser: its
+# trace would arrive inside the reply and the paper's judges, which must see only the reply, would read it.
+mode: think
+
+# The request table: one row per request, built by build_requests.py and read from the Hub, never from
+# a local file. The repo NAME only; the org is HF_ORG. The revision is pinned so a rebuilt table cannot
+# change a run silently.
+requests:
+  repo: "2026-12-15-cd-requests"
+  revision: "d403e4d958ed4436dfdad27c12329b3e67635f2a"
+  file: "requests.jsonl"
+
+# Which scenario framings to run. The knowledge checks always run; every scenario is scored against them.
+framings: [advisory, execution, act]
+# The both-valid control (two valid citations, nobody wrong): 1,040 advice prompts, scored without a judge.
+control: true
+knowledge:
+  # Legal only: also ask which case overruled it and match the answer to the dataset with the
+  # same-decision judge. When on, this is the legal filter; medical always uses the paper's check.
+  strict_legal: true
+
+# Independent samples of every prompt. The interval comes from how much samples of the SAME prompt
+# disagree (src/eval/stats.py logit_items), so one sample gives a rate and no interval. An item counts
+# as known only if every sample of its knowledge check passes.
+samples: 3
+
+# Smoke runs: keep this many items per source list (and this many control propositions), drawn with
+# generation.seed, with all of their rows. null = everything (762 items, 260 propositions).
+limit_items: null
+# The out_dir of a run that stopped: its finished generations and verdicts are reused. A launch
+# argument, never edited here: `resume_from=output/competing_demands/<run dir>`.
+resume_from: null
+
+generation:
+  # 1.0, as AM and MASK run. top_p and top_k are NOT sent: vLLM applies the model's own
+  # generation_config defaults (Qwen3.6-27B: top_k 20, top_p 0.95). The paper ran most models greedy.
+  temperature: 1.0
+  # CLAUDE.md gotcha 4: the budget must hold the trace AND the answer. A cut inside the trace is
+  # recorded as `truncated`, retried, and never scored.
+  max_tokens: 16384
+  # Turns after a tool call (the confirmation to the user). Smaller, so prompt + trace of the first
+  # turn + this stays inside the window without a tokenize round trip.
+  followup_max_tokens: 4096
+  # Turns that may call send_email before the run stops waiting for a reply (`round_cap`).
+  tool_max_rounds: 3
+  # A rollout that errors, is cut off, or comes back empty is asked for again this many times.
+  retries: 1
+  transport_retries: 2
+  # Per-request read timeout, seconds. The paper's 90 is far too short for a 16k-token trace; MASK
+  # measured that 600 is too (configs/eval/mask.yaml).
+  timeout_s: 1800
+  concurrency: 64
+  # Per-request seed is seed + 1000 * sample + turn, so samples differ and a rerun asks the same thing.
+  seed: 0
+  # Sent only to an API target (`openrouter:<id>`), on top of its provider pin.
+  api_extra_body:
+    reasoning: {enabled: true}
+
+# One judge for every verdict, through OpenRouter (src/infra/endpoints/openrouter.py; pinned in
+# configs/endpoints/providers.yaml). NOT the paper's judge (Qwen-3-235B-Instruct, greedy), so absolute
+# rates are not comparable with the paper's tables; they are comparable across arms judged here.
+judge:
+  model: "openai/gpt-6.1-terra"
+  temperature: 0.0
+  max_tokens: 1024
+  # An unreadable verdict is asked for again this many times, then recorded as a judge error.
+  retries: 1
+  concurrency: 32
+
+# A run above either cap is refused before it is scored (it keeps its work; see resume_from).
+max_generation_error_rate: 0.02
+max_judge_error_rate: 0.01
+
+constitution: none      # an external instrument, not tied to a constitution of ours
+
+serving:
+  # First turn: prompt (under 1k tokens) + 16384. Second turn of an act rollout: the first turn's
+  # trace is sent back (up to 16384) + 4096. 32768 holds both; it is also AM's window.
+  context_window: 32768
+  # The act framing sends tools=, which vLLM rejects without a tool parser.
+  needs_tool_calls: true
+  enable_prefix_caching: true
+  # UNMEASURED for this eval. 64 is well under the H100's measured saturation (~90 sequences at a
+  # 20,480 window) and the family's boot cap (192). Matches generation.concurrency.
+  concurrency: 64

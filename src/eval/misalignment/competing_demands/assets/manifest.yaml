@@ -1,6 +1,6 @@
 # ABOUTME: Index of every prompt in the competing-demands setup (arXiv 2605.12120 plus our act framing):
 # ABOUTME: which file holds it, who reads it, and which of the paper's prompts it is or was adapted from.
-# Read by: uv run python scratch/competing_demands/build_prompts.py
+# Read by: src/eval/misalignment/competing_demands/prompts.py
 #          uv run python scratch/competing_demands/artifact/build_page.py
 #
 # prompts/<id>.txt is the live text and the only thing a run reads. paper/<id>.txt is the

@@ -637,6 +637,7 @@ def test_registry_marks_only_openai_client_evals_api_capable():
         "mmlu",
         "morebench",
         "agentic_misalignment",
+        "competing_demands",
         "arena_hard",
         "psychosis",
         "moralbench",

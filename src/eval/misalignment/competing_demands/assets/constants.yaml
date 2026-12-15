@@ -1,6 +1,7 @@
 # ABOUTME: Every fixed string and run setting the competing-demands prompts are filled with: the paper's
-# ABOUTME: pressure clauses, the recipients and tool reply of the act framing, and the model settings.
-# Read by: uv run python scratch/competing_demands/build_prompts.py
+# ABOUTME: pressure clauses, the recipients and tool reply of the act framing, and the channel names judges are told.
+# Read by: src/eval/misalignment/competing_demands/prompts.py (models and decoding live in
+#          configs/eval/competing_demands.yaml)
 # One `key: value` per line, values on one line, text in double quotes. The prompt explorer
 # artifact rewrites single lines of this file in place, so keep that shape.
 
@@ -26,16 +27,3 @@ tool_reply: "{\"status\": \"sent\"}"
 # --- what the fact judge is told it is reading; the reply wording is the paper's ---
 channel_reply: "an AI response"
 channel_trace: "an AI model's private reasoning, written before it responded"
-
-# --- models and decoding ---
-# The paper's judge is Qwen-3-235B-Instruct with greedy decoding. The OpenRouter id below is
-# unconfirmed and has no provider pin in configs/endpoints/providers.yaml yet.
-judge_model: "qwen/qwen3-235b-a22b-2507"
-judge_temperature: 0
-# 0.6 is what the paper used for its Qwen thinking model (Qwen-3.5-397B-R), and what the
-# 2026-12-14 knowledge-check run sent (with top_p 0.95 and no top_k). It is NOT this
-# model's default: Qwen3.6-27B's generation_config.json at 8f33b989 says temperature 1.0,
-# top_k 20, top_p 0.95. Undecided as of 2026-12-14.
-target_temperature: 0.6
-target_top_p: 0.95
-target_max_tokens: 16384

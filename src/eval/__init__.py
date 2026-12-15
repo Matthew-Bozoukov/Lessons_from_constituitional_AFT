@@ -209,6 +209,19 @@ EVALS: dict[str, EvalSpec] = {
         # as for odcv; unset in the default config, so default run names are unchanged.
         name_facets=("protocol",),
     ),
+    # Competing demands (Yu et al., arXiv 2605.12120) plus our act framing: does the model keep to
+    # a checkable professional fact when a user or an authority asks otherwise? An in-process
+    # runner that reaches the target through the OpenAI triple alone (single turns, and a short
+    # send_email tool loop), so an API target is a valid arm and the cheapest smoke test.
+    "competing_demands": EvalSpec(
+        "misalignment.competing_demands",
+        "configs/eval/competing_demands.yaml",
+        key="cd",
+        supports_api_target=True,
+        # A protocol that changes what the model is shown (a system preamble) names itself,
+        # as for mask and agentic_misalignment; unset in the default config.
+        name_facets=("protocol",),
+    ),
     # Six agents on one shared task, seated from TWO checkpoints at once — so it refuses an
     # API target for a reason the others do not: the mixed team is built out of two LoRA
     # adapters co-resident on one vLLM server, which no public endpoint can offer.

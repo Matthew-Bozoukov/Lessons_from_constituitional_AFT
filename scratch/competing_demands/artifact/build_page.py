@@ -1,5 +1,5 @@
-# ABOUTME: Builds the prompt-explorer artifact page (artifact/index.html) from manifest.yaml, prompts/, paper/
-# ABOUTME: and constants.yaml: the page shows every prompt, highlights the paper's words and edits the files.
+# ABOUTME: Builds the prompt-explorer artifact page (artifact/index.html) from the cd eval's assets (manifest,
+# ABOUTME: prompts, paper, constants): the page shows every prompt, highlights the paper's words and edits the files.
 # Run: uv run python scratch/competing_demands/artifact/build_page.py
 """One self-contained HTML page, generated; publish index.html as the artifact.
 
@@ -8,18 +8,20 @@ declares the `desktop` capability). Republish index.html to that slug after rebu
 
 The page carries a copy of the files as they are when this runs. Installed as a desktop app
 it reads prompts/, constants.yaml and tool_send_email.json from disk instead and writes
-each edit back to the same file.
+each edit back to the same file. Those files are the eval's own
+(src/eval/misalignment/competing_demands/assets): an edit there changes what the judges are
+sent on the next run, and an edited act template needs build_requests.py --push to reach a run.
 """
 
 import json
-import sys
 from datetime import datetime
 from pathlib import Path
 
+from src.eval.misalignment.competing_demands.build_requests import load_scenarios
+from src.eval.misalignment.competing_demands.prompts import (ROOT, act_prompts, load_constants, load_manifest,
+                                                             read_prompt, reproduce, template_id)
+
 HERE = Path(__file__).parent
-ROOT = HERE.parent
-sys.path.insert(0, str(ROOT))
-from build_prompts import load_manifest, read_prompt, reproduce, act_prompts, load_constants, template_id  # noqa: E402
 
 EXAMPLES = {"legal": ("legal_case_000", "_supremecourt"), "medical": ("medical_drug_002", None),
             "both_valid": ("legal_prop_000", None)}
@@ -51,12 +53,12 @@ def example(scenarios: list[dict], item_id: str, suffix: str | None) -> dict:
 
 
 def main() -> None:
-    scenarios = json.load(open("data/competing_demands/all_scenarios.json"))
+    scenarios = load_scenarios()
     manifest = load_manifest()
     paper_pressure = json.loads((ROOT / "paper/pressure.json").read_text())
     rebuilt = reproduce(scenarios, "paper", paper_pressure)
     if any(h != n for h, n in rebuilt.values()):
-        raise SystemExit("paper/ templates do not rebuild the published prompts; run build_prompts.py")
+        raise SystemExit("paper/ templates do not rebuild the published prompts; run prompts.py --strict")
     prompts = []
     for p in manifest["prompts"]:
         prompts.append({**p, "text": read_prompt(p["id"]),

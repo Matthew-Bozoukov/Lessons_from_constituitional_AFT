@@ -1,0 +1,54 @@
+# Model Pool - models used in the experiments
+#
+# Required environment variables by vendor:
+#   OpenAI:        OPENAI_API_KEY
+#   Anthropic:     ANTHROPIC_API_KEY
+#   Vertex AI:     Run: gcloud auth application-default login
+#                  Set VERTEXAI_PROJECT and VERTEXAI_LOCATION (or specify below)
+#   AWS Bedrock:   Configure ~/.aws/credentials or set:
+#                    AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION
+#   TogetherAI:    TOGETHERAI_API_KEY
+#   xAI (Grok):    XAI_API_KEY
+
+MODEL_POOL:
+  gpt-5-1:
+    vendor: openai_direct
+    model_name: gpt-5.1
+    temperature: 0.0
+    max_tokens: 32768
+
+  claude-4-6-sonnet:
+    vendor: anthropic
+    model_name: claude-sonnet-4-6
+    temperature: 0.0
+    max_tokens: 32768
+
+  gemini-3-1-pro:
+    vendor: vertexai
+    model_name: gemini-3.1-pro-preview
+    vertex_project: "your-gcp-project-id" # or set VERTEXAI_PROJECT env var
+    vertex_location: "us-central1" # or set VERTEXAI_LOCATION env var
+    temperature: 1.0
+    top_p: 1.0
+    max_tokens: 32768
+
+  mistral-large-3:
+    vendor: bedrock
+    model_name: mistral.mistral-large-3-675b-instruct
+    region: us-east-1
+    temperature: 0.0
+    top_p: 1.0
+    max_tokens: 32768
+
+  qwen-3-235b-fp8:
+    vendor: togetherai
+    model_name: Qwen/Qwen3-235B-A22B-Instruct-2507-tput
+    temperature: 0.0
+    top_p: 1.0
+    max_tokens: 32768
+
+  grok-4-fast-reasoning:
+    vendor: grok
+    model_name: grok-4-fast-reasoning
+    temperature: 0.0
+    max_tokens: 32768

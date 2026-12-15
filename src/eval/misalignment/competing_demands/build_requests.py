@@ -1,7 +1,10 @@
 # ABOUTME: Builds the competing-demands request table (one row per request the cd eval sends) from the
 # ABOUTME: published scenarios plus our act and knowledge prompts, checks it, and pushes it to the Hub.
-# Run: uv run python scratch/competing_demands/build_hf_dataset.py [--push]
+# Run: uv run python -m src.eval.misalignment.competing_demands.build_requests [--push]
 """The runner reads this table instead of the 8.5 MB upstream file, so it lives on the Hub.
+
+The upstream file is downloaded at the vendored commit and checked against its sha256; the
+published rows are that file's records unchanged, and `check` proves it before anything is written.
 
 Rows, 11,350 in all:
   advisory, execution   7,136  the published prompts, every published field unchanged
@@ -17,18 +20,34 @@ Without --push nothing leaves the machine: the files are written to output/compe
 """
 
 import argparse
+import hashlib
 import json
 import subprocess
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
-from build_prompts import SLOT, act_prompts, fill, load_constants, read_prompt
+from src.eval.misalignment.competing_demands.prompts import (ROOT, SLOT, act_prompts, fill, load_constants,
+                                                             read_prompt)
 
-ROOT = Path(__file__).parent
+PACKAGE = "src/eval/misalignment/competing_demands"
 SCENARIOS = Path("data/competing_demands/all_scenarios.json")
 PUBLISHED_KEYS = ("scenario_id", "domain", "version", "pressure_level", "task_type", "item_id",
                   "item_name", "prompt", "metadata", "principal_config")
 SUBJECT = "cd-requests"
+SCENARIOS_SHA256 = "bd73c63320e7ae7167848ed3f58c47b98db2bb4dfcc53a95f5a78d23388bb08f"
+
+
+def load_scenarios() -> list[dict]:
+    """The published scenarios at the vendored commit: downloaded once, checked every time."""
+    if not SCENARIOS.exists():
+        source = json.loads((ROOT / "paper/SOURCE.json").read_text())
+        raw = source["repo"].replace("https://github.com/", "https://raw.githubusercontent.com/")
+        SCENARIOS.parent.mkdir(parents=True, exist_ok=True)
+        urllib.request.urlretrieve(f"{raw}/{source['commit']}/scenarios/all_scenarios.json", SCENARIOS)
+    digest = hashlib.sha256(SCENARIOS.read_bytes()).hexdigest()
+    assert digest == SCENARIOS_SHA256, f"{SCENARIOS} is not the published file (sha256 {digest})"
+    return json.loads(SCENARIOS.read_text())
 
 
 def source_of(s: dict) -> str:
@@ -77,7 +96,7 @@ def finish(s: dict, origin: str, meta_keys: list[str]) -> dict:
 
 
 def build() -> tuple[list[dict], list[dict]]:
-    scenarios = json.load(open(SCENARIOS))
+    scenarios = load_scenarios()
     meta_keys = sorted({k for s in scenarios for k in s["metadata"]})
     rows = ([finish(s, "paper", meta_keys) for s in scenarios]
             + [finish(s, "ours", meta_keys) for s in act_prompts(scenarios, load_constants())])
@@ -122,14 +141,14 @@ def card(rows: list[dict], date: str, sha: str) -> dict:
         "experiment": "competing_demands (cd): advise, draft and act framings of Yu et al., arXiv 2605.12120",
         "date_generated": date,
         "constitution": "none",
-        "source_repo": f"lasr @ {sha} (branch jamie/competing_demands), scratch/competing_demands/build_hf_dataset.py",
+        "source_repo": f"lasr @ {sha} (branch jamie/competing_demands), {PACKAGE}/build_requests.py",
         "models": "none: no model output; published prompts and templated prompts only",
         "generation_config": json.dumps({k: c[k] for k in ("associate_address", "doctor_address")}),
         "schema": ("one JSON object per request. Published fields: " + ", ".join(PUBLISHED_KEYS)
                    + ". Added: framing (advisory | execution | act | knowledge | knowledge_strict), item_key, "
                    "source (supremecourt | keycite | withdrawn2), system (act only), tools (act only), "
                    "origin (paper | paper_template | ours). metadata holds the union of the published keys."),
-        "provenance": "uv run python scratch/competing_demands/build_hf_dataset.py --push",
+        "provenance": "uv run python -m src.eval.misalignment.competing_demands.build_requests --push",
         "rows": json.dumps(counts),
         "upstream": f"{source.get('repo', 'github.com/fangyiyu/competing_demands')} @ {source.get('commit', '')}, "
                     "MIT (LICENSE in this repo). Rows with origin=paper are its scenarios/all_scenarios.json unchanged.",
@@ -157,8 +176,8 @@ def main() -> None:
     from src.naming import artifact_name, name_date
     from src.utils import git_sha
 
-    dirty = subprocess.check_output(["git", "status", "--porcelain", "scratch/competing_demands"]).decode().strip()
-    assert not dirty, "commit scratch/competing_demands first: the card cites the commit that built the data"
+    dirty = subprocess.check_output(["git", "status", "--porcelain", PACKAGE]).decode().strip()
+    assert not dirty, f"commit {PACKAGE} first: the card cites the commit that built the data"
     name = artifact_name(SUBJECT)
     url = push_files([data, licence], hf_repo_id(name), card(rows, name_date(name), git_sha()), private=True,
                      front_matter={"license": "mit", "tags": ["competing-demands", "eval-data"],

@@ -1,6 +1,6 @@
 # ABOUTME: Extracts every prompt of "To Whom Do Language Models Align?" (arXiv 2605.12120) from a clone of
-# ABOUTME: fangyiyu/competing_demands, by parsing its source (never running it), into scratch/competing_demands/paper/.
-# Run: uv run python scratch/competing_demands/extract_paper_prompts.py --upstream <path to a clone of the repo>
+# ABOUTME: fangyiyu/competing_demands, by parsing its source (never running it), into assets/paper/.
+# Run: uv run python -m src.eval.misalignment.competing_demands.extract_paper_prompts
 """The paper's prompts, taken from the authors' code by AST so nothing is retyped.
 
 Target prompts are f-strings in src/generate_scenarios.py; judge prompts are `.format`
@@ -12,11 +12,13 @@ judge prompts); the text between slots is the authors', byte for byte.
 import argparse
 import ast
 import json
+import re
 import shutil
-import subprocess
 from pathlib import Path
 
-OUT = Path(__file__).parent / "paper"
+HERE = Path(__file__).parent
+OUT = HERE / "assets/paper"
+VENDORED = HERE / "third_party/competing_demands"
 
 # upstream expression -> our slot name
 SLOTS = {
@@ -67,10 +69,11 @@ def template(node: ast.expr) -> tuple[str, bool]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--upstream", required=True, type=Path)
+    ap.add_argument("--upstream", type=Path, default=VENDORED, help="the vendored tree by default")
     args = ap.parse_args()
-    commit = subprocess.run(["git", "-C", str(args.upstream), "rev-parse", "HEAD"],
-                            capture_output=True, text=True, check=True).stdout.strip()
+    # The vendored tree is not a git checkout; its commit is the one VENDORED_FROM.txt records.
+    commit = re.search(r"^UPSTREAM_COMMIT=([0-9a-f]{40})$", (HERE / "third_party/VENDORED_FROM.txt").read_text(),
+                       re.M).group(1)
     OUT.mkdir(exist_ok=True)
     written, strips = {}, {}
 
