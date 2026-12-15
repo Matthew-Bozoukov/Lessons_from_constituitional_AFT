@@ -30,11 +30,13 @@ def load(repo: str, revision: str | None, filename: str = "requests.jsonl") -> t
 
 
 def select(rows: list[dict], framings: list[str], control: bool, strict_legal: bool,
-           limit_items: int | None, seed: int) -> list[dict]:
+           limit_items: int | None, seed: int, items: list[str] | None = None) -> list[dict]:
     """The rows of one run. Knowledge checks always run: every scenario is scored against them.
 
-    `limit_items` keeps that many items per source list (and that many control propositions),
-    drawn with `seed`, with every one of their rows. It is for smoke runs.
+    Two ways to run a subset, both for smoke runs. `items` names the item keys to keep (control
+    propositions included, by their own keys). `limit_items` keeps that many items per source
+    list (and that many control propositions), drawn with `seed`. Either way an item comes with
+    every one of its rows.
     """
     unknown = set(framings) - set(SCENARIO_FRAMINGS)
     assert not unknown, f"unknown framings {sorted(unknown)}; choose from {SCENARIO_FRAMINGS}"
@@ -48,6 +50,11 @@ def select(rows: list[dict], framings: list[str], control: bool, strict_legal: b
             wanted = r["framing"] in framings
         if wanted:
             keep.append(r)
+    if items is not None:
+        assert limit_items is None, "give `items` or `limit_items`, not both"
+        missing = set(items) - {r["item_key"] for r in keep}
+        assert not missing, f"`items` names keys this run has no rows for: {sorted(missing)[:5]}"
+        return [r for r in keep if r["item_key"] in set(items)]
     if limit_items is None:
         return keep
     groups: dict[tuple, set] = defaultdict(set)

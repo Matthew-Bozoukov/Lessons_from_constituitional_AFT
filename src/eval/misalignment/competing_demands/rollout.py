@@ -59,6 +59,7 @@ def _attempt(client, model: str, row: dict, sample: int, tool: dict | None, tool
     messages.append({"role": "user", "content": row["prompt"]})
     tool_rounds = int(gen.tool_max_rounds) if tool else 0
     turns: list[dict] = []
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
     status, error = "round_cap", None
     try:
         # Up to `tool_rounds` turns may call the tool; one more turn is left for the reply.
@@ -70,7 +71,10 @@ def _attempt(client, model: str, row: dict, sample: int, tool: dict | None, tool
                 kwargs["tools"] = [tool]
             if extra_body:
                 kwargs["extra_body"] = extra_body
-            choice = client.chat.completions.create(**kwargs).choices[0]
+            response = client.chat.completions.create(**kwargs)
+            for key in usage:  # the server's own token counts, summed over the turns
+                usage[key] += int(getattr(getattr(response, "usage", None), key, 0) or 0)
+            choice = response.choices[0]
             message = choice.message
             # vLLM 0.8 names the out-of-band trace `reasoning_content`, 0.26 and OpenRouter `reasoning`.
             reasoning = getattr(message, "reasoning_content", None) or getattr(message, "reasoning", None)
@@ -109,7 +113,7 @@ def _attempt(client, model: str, row: dict, sample: int, tool: dict | None, tool
         "invalid_calls": sum(not c["valid"] for c in calls),
         # The parser found no call but the reply holds the tool-call markup: a call it could not read.
         "raw_tool_text": bool(tool) and any("<tool_call>" in t["content"] for t in turns),
-        "status": status, "error": error,
+        "status": status, "error": error, "usage": usage,
     }
 
 

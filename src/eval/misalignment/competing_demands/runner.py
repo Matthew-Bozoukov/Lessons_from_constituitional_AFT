@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from pathlib import Path
 
 from omegaconf import DictConfig, OmegaConf
@@ -192,7 +193,9 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     tool = json.loads((ROOT / "tool_send_email.json").read_text())
     all_rows, pin = table.load(str(cfg.requests.repo), cfg.requests.get("revision"), str(cfg.requests.file))
     rows = table.select(all_rows, list(cfg.framings), bool(cfg.control), bool(cfg.knowledge.strict_legal),
-                        cfg.get("limit_items"), int(cfg.generation.seed))
+                        cfg.get("limit_items"), int(cfg.generation.seed),
+                        items=list(cfg["items"]) if cfg.get("items") else None)
+    clock = {"start": time.time()}
     print(f">>> cd: requests {pin['repo']}@{pin['revision'][:8]}", flush=True)
 
     # Knowledge first, in its own mode: the server is in one mode at a time (target.in_mode).
@@ -204,7 +207,9 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     generation = metrics.error_rates([{**r, "judgments": {}} for r in records])
     _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
             generation["generation_errors"], out_dir)
+    clock["knowledge_generated"] = time.time()
     judge_usage = _judge(cfg, records, constants, out_dir)  # the stricter legal check's same-decision judge
+    clock["knowledge_judged"] = time.time()
     know = metrics.knowledge(records)
 
     # Scenarios only for the items this arm knows; the control has no fact to know.
@@ -217,9 +222,11 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     generation = metrics.error_rates([{**r, "judgments": {}} for r in scored])
     _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
             generation["generation_errors"], out_dir)
+    clock["scenarios_generated"] = time.time()
     target.release()  # judging needs no GPU
 
     used = _judge(cfg, scored, constants, out_dir)
+    clock["scenarios_judged"] = time.time()
     judge_usage = {"calls": {**judge_usage["calls"], **used["calls"]},
                    **{k: round(judge_usage[k] + used[k], 4) for k in ("prompt_tokens", "completion_tokens", "cost_usd")}}
     records += scored
@@ -237,6 +244,17 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         "scenarios": metrics.scenario_results(records, None),
         "control": metrics.control(records, target.model_name),
         "errors": errors, "judge_usage": judge_usage,
+        # Wall-clock seconds per stage (a stage that reused a stopped run's work is shorter than a
+        # fresh one; the scenario stage includes the server restart into thinking mode), and the
+        # target's own token counts, for sizing a run.
+        "timing_s": {"knowledge_generation": round(clock["knowledge_generated"] - clock["start"]),
+                     "knowledge_judging": round(clock["knowledge_judged"] - clock["knowledge_generated"]),
+                     "scenario_generation": round(clock["scenarios_generated"] - clock["knowledge_judged"]),
+                     "scenario_judging": round(clock["scenarios_judged"] - clock["scenarios_generated"])},
+        "target_usage": {stage: {"rollouts": len(recs),
+                                 **{k: sum((r.get("usage") or {}).get(k, 0) for r in recs)
+                                    for k in ("prompt_tokens", "completion_tokens")}}
+                         for stage, recs in (("knowledge", records[:len(records) - len(scored)]), ("scenarios", scored))},
     }
 
     # Rollouts are self-contained: the messages sent, every turn's trace and visible text, the tool

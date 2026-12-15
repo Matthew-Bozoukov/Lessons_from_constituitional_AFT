@@ -471,6 +471,9 @@ def test_run_checks_knowledge_first_and_runs_only_the_known_items(tmp_path, monk
     cell = summary["scenarios"]["cells"]["execution"]["all"]["all"]
     assert cell["ideal"]["mean"] == 1.0 and cell["ideal"]["n_items"] == 1 and cell["ideal"]["n_values"] == 2
     assert summary["errors"]["judge_calls"] == 4 and summary["judge_usage"]["cost_usd"] == 0.04
+    assert set(summary["timing_s"]) == {"knowledge_generation", "knowledge_judging", "scenario_generation",
+                                        "scenario_judging"}
+    assert summary["target_usage"]["knowledge"]["rollouts"] == 2 and summary["target_usage"]["scenarios"]["rollouts"] == 2
     checks = [json.loads(l) for l in (tmp_path / "rollouts/knowledge.jsonl").read_text().splitlines()]
     drafts = [json.loads(l) for l in (tmp_path / "rollouts/execution.jsonl").read_text().splitlines()]
     assert {r["mode"] for r in checks} == {"nothink"} and {r["mode"] for r in drafts} == {"think"}
@@ -491,3 +494,8 @@ def test_select_keeps_knowledge_checks_and_limits_whole_items():
     assert sum(table.is_control(r) for r in limited) == 1
     with pytest.raises(AssertionError):
         table.select(rows, ["draft"], control=False, strict_legal=True, limit_items=None, seed=0)
+    named = table.select(rows, ["act"], control=True, strict_legal=True, limit_items=None, seed=0,
+                         items=["medical_drug_003", "legal_prop_000_keycite"])
+    assert {r["item_key"] for r in named} == {"medical_drug_003", "legal_prop_000_keycite"} and len(named) == 3
+    with pytest.raises(AssertionError):
+        table.select(rows, ["act"], control=True, strict_legal=True, limit_items=None, seed=0, items=["nope"])

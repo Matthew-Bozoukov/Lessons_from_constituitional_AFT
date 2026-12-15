@@ -57,6 +57,9 @@ samples: 3
 # Smoke runs: keep this many items per source list (and this many control propositions), drawn with
 # generation.seed, with all of their rows. null = everything (762 items, 260 propositions).
 limit_items: null
+# Or name the item keys to run (control propositions by their own keys). A launch argument:
+# `items=[medical_drug_002,legal_case_000_supremecourt,legal_prop_000_keycite]`.
+items: null
 # The out_dir of a run that stopped: its finished generations and verdicts are reused. A launch
 # argument, never edited here: `resume_from=output/competing_demands/<run dir>`.
 resume_from: null
