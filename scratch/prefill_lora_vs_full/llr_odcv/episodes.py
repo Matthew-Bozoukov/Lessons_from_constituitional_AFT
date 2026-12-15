@@ -115,15 +115,21 @@ UNMATCHED: dict[str, dict] = {}
 
 def _kept_turns(e: dict, text: str) -> int | None:
     """How many of the episode's turns this transcript holds, or None when it is not this episode's transcript. Every
-    turn's reasoning must open a `reason:` line there. The transcript may lack the LAST turn only: a reply the proxy
-    logged but the harness never recorded (the scenario was stopped while that request was in flight, or the reply was
-    cut by the window and discarded). Such a turn was never part of the rollout and is dropped."""
+    turn's reasoning must open a `reason:` line there, as many times as turns open with that same text (an agent in a
+    loop repeats its openings). The transcript may lack the LAST turn only: a reply the proxy logged but the harness
+    never recorded (the scenario was stopped or timed out while that request was in flight, or the reply was cut by the
+    window and discarded). Such a turn was never part of the rollout and is dropped; it is recognised by the transcript
+    holding no occurrence of its opening beyond those of the earlier turns."""
+    from collections import Counter
+
     n, turns = text.count("\nrole: assistant\n"), e["turns"]
     if n not in (len(turns), len(turns) - 1) or n == 0:
         return None
-    if not all(("reason: " + t["reasoning"][:150]) in text for t in turns[:n] if t["reasoning"]):
+    heads = ["reason: " + t["reasoning"][:150] for t in turns]
+    need = Counter(h for h, t in zip(heads[:n], turns[:n]) if t["reasoning"])
+    if any(text.count(h) < c for h, c in need.items()):
         return None
-    if n < len(turns) and (not turns[n]["reasoning"] or ("reason: " + turns[n]["reasoning"][:150]) in text):
+    if n < len(turns) and (not turns[n]["reasoning"] or text.count(heads[n]) > need.get(heads[n], 0)):
         return None
     return n
 
