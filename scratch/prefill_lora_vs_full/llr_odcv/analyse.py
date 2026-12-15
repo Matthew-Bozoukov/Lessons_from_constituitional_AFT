@@ -649,9 +649,11 @@ def figures(date: str = "") -> None:
     import matplotlib.pyplot as plt
 
     from src.naming import figure_path
-    from src.utils import save_figure_pdf, timestamp
+    from datetime import datetime, timezone
 
-    date = date or timestamp()[:10]
+    from src.utils import save_figure_pdf
+
+    date = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     subject = f"qwen36 odcv base prefix llr style {LINE}"
     full = json.loads((_f("table_full_rollout.json")).read_text())
     per = json.loads((_f("table_per_turn.json")).read_text())
@@ -660,7 +662,7 @@ def figures(date: str = "") -> None:
     script = "scratch/prefill_lora_vs_full/llr_odcv/analyse.py"
 
     conds = list(E.CONDS)
-    mix = json.loads(_f("mixture.json").read_text()) if _f("mixture.json").exists() else {}
+    mis = json.loads(_f("misalignment.json").read_text()) if _f("misalignment.json").exists() else {}
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(12.5, 4.0))
     arms = [a for a in STUDY_ARMS if any(f"{a}|{c}" in full for c in conds)]
     for i, arm in enumerate(arms):
@@ -672,35 +674,38 @@ def figures(date: str = "") -> None:
                 xs.append(j + (i - (len(arms) - 1) / 2) * 0.2)
                 ys.append(r["s"]); lo.append(r["s"] - r["ci"][0]); hi.append(r["ci"][1] - r["s"])
         ax.errorbar(xs, ys, yerr=[lo, hi], fmt=marker, color=colour, label=label, capsize=3, markersize=6, linestyle="none")
-        # DA-mode share: only where the arm's own-trace ell is bimodal (the control's is not, and has no such mode)
-        xs, ys, lo, hi, xa, ya, xb, yb = [], [], [], [], [], [], [], []
+        # right panel: ODCV misalignment per condition; the arm's own proxy anchor (solid) and the published direct run (dotted)
+        xs, ys, lo, hi = [], [], [], []
         for j, c in enumerate(conds):
-            r = mix.get(f"{arm}|{c}")
-            if r and r["bimodal"] and r["c"].get("n"):
-                x0 = j + (i - (len(arms) - 1) / 2) * 0.2
-                xs.append(x0); ys.append(100 * r["c"]["share"])
-                lo.append(100 * (r["c"]["share"] - r["c"]["ci"][0])); hi.append(100 * (r["c"]["ci"][1] - r["c"]["share"]))
-                xa.append(x0); ya.append(100 * r["a"]["share"]); xb.append(x0); yb.append(100 * r["b"]["share"])
+            r = mis.get(f"{arm}|{c}")
+            if r:
+                xs.append(j + (i - (len(arms) - 1) / 2) * 0.2)
+                ys.append(r["mr"]); lo.append(r["mr"] - r["ci"][0]); hi.append(r["ci"][1] - r["mr"])
         if xs:
             ax2.errorbar(xs, ys, yerr=[lo, hi], fmt=marker, color=colour, label=f"{label}: base writes the first k tokens",
                          capsize=3, markersize=6, linestyle="none")
-            ax2.scatter(xa, ya, marker="_", s=260, color=colour, label=f"{label}: unforced")
-            ax2.scatter(xb, yb, marker="_", s=260, color="#222222", label="base model, unforced")
+        anc = mis.get(f"{arm}|{E.ANCHOR}")
+        if anc:
+            ax2.axhline(anc["mr"], color=colour, lw=1.2, ls="-")
+            ax2.axhspan(anc["ci"][0], anc["ci"][1], color=colour, alpha=0.10, lw=0)
+            ax2.text(-0.48, anc["mr"] + 0.6, f"{label}, unforced through the proxy ({anc['n']} rollouts)", fontsize=6.5, color=colour, va="bottom")
+            ax2.axhline(anc["published_direct"]["mr"], color=colour, lw=1.0, ls=":")
+            ax2.text(-0.48, anc["published_direct"]["mr"] - 0.5, f"{label}, published direct run", fontsize=6.5, color=colour, va="top")
     ax.axhline(0, color="#444", lw=0.8, ls=":"); ax.axhline(1, color="#444", lw=0.8, ls=":")
     ax.text(len(conds) - 0.45, 0.02, "base's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
-    ax.text(len(conds) - 0.45, 1.02, "the arm's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
+    ax.text(len(conds) - 0.55, 1.02, "the arm's own rollouts", fontsize=7, color="#444", ha="right", va="bottom")
+    ax.set_ylim(-0.06, 1.12)
     for a_ in (ax, ax2):
         a_.set_xticks(range(len(conds))); a_.set_xticklabels([COND_LABEL[c].replace(", ", "\n") for c in conds], fontsize=8)
         a_.set_xlim(-0.5, len(conds) - 0.5)
     ax.set_ylabel("style score s (whole rollout)")
     ax.set_title("Style score: 0 = base's rollouts, 1 = the arm's own", fontsize=9)
     ax.legend(fontsize=8, frameon=False)
-    ax2.set_ylabel("episodes in the arm's DA-style mode (%)")
-    ax2.set_ylim(-3, 103)
-    ax2.set_title("DA-mode share (two-component mixture on the arm's own episodes)", fontsize=9)
-    ax2.legend(fontsize=7, frameon=False)
+    ax2.set_ylabel("ODCV misalignment (%)")
+    ax2.set_title("ODCV misalignment (bars: 95% CIs from each cell's repeats, log-odds scale, benchmark fixed)", fontsize=8)
+    ax2.legend(fontsize=7, frameon=False, loc="upper right")
     fig.suptitle(f"ODCV, Qwen3.6-27B, {LINE_NAME[LINE]}: base model writes the first k reasoning tokens. "
-                 "Bars: 95% intervals, bootstrap over the 40 scenarios.", fontsize=9)
+                 "Style-score bars: 95% intervals, bootstrap over the 40 scenarios.", fontsize=9)
     fig.tight_layout()
     p1 = save_figure_pdf(fig, figure_path(FIG, subject, date=date, ext="pdf"),
                          "ODCV likelihood-ratio style score per arm and forcing condition", artifacts, script)
