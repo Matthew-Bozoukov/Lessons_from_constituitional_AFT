@@ -37,6 +37,9 @@ ARMS = {
     "plain": ("dougalldeepmind/2026-10-05-qwen36-0-plain", "1565d4f3356aa1b3bea1c503700164faa240ef3a"),
     "da": ("dougalldeepmind/2026-10-05-qwen36-0-da-15", "ce773a6b87db66bd569dd13071ec5e27201462f1"),
     "da_tools": ("dougalldeepmind/2026-10-11-qwen36-0-da-tools-15", "2b14c0d8110abdc8b62af21ba78be7ad77f51d71"),
+    # the 2026-12-04 arms (trained on base 8f33b989), read at prompt_end on 2026-12-15 (pe_*.py)
+    "control": ("dougalldeepmind/2026-12-04-qwen36-0-plain", "7f895fa54cdf7de851d480d806722890aeadd266"),
+    "da15a": ("dougalldeepmind/2026-12-04-qwen36-0-da-15-a", "bee407a59e80e7cec8fdd55f722e5ea5ad0ee58a"),
 }
 
 # release common.py ORACLE_SYSTEM, verbatim

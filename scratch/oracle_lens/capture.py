@@ -145,7 +145,7 @@ def rollout_work(h, rows: list[dict], names: list[str]) -> tuple[list[dict], lis
     return items, meta
 
 
-FREE_SKIP = ("name", "messages", "text", "positions", "tools", "continuation", "assistant_prefix")
+FREE_SKIP = ("name", "messages", "text", "positions", "tools", "continuation", "assistant_prefix", "arms")
 
 
 def free_work(h, items_in: list[dict], source: str, arm: str | None = None) -> tuple[list[dict], list[dict]]:
@@ -154,6 +154,8 @@ def free_work(h, items_in: list[dict], source: str, arm: str | None = None) -> t
     items, meta = [], []
     for it in items_in:
         if arm is not None and it.get("only_arm") not in (None, arm):
+            continue
+        if arm is not None and "arms" in it and arm not in it["arms"]:     # an item read through some arms only
             continue
         x = C.free_text_item(h.tok, it)
         items.append({"ids": x["ids"], "pos": list(x["positions"].values())})
