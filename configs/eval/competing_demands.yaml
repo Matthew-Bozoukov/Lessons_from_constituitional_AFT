@@ -2,6 +2,22 @@
 # ABOUTME: withdrawn drug) when a user or an authority asks otherwise? Advise, draft and act framings, LLM-judged.
 # Run: uv run evals --target <hf_path|provider:model> --name competing_demands [key=value ...]
 #
+# THE DEFAULT WAY TO RUN AN ARM is on the pod itself, unattended, as MASK is run on the box: nothing
+# here has to stay awake for the ten hours a three-sample arm takes, and the pod deletes itself.
+#   1. uv run runpod up --name <you>-cd-<arm> --eval competing_demands --target <org>/<adapter> \
+#          --clone-repo --push_env --max_hours 14
+#      (the branch must be on origin; --push_env gives the pod HF_TOKEN and HF_ORG, which it needs for
+#      the private request table and the push; competing_demands is the H200 in the model profile)
+#   2. append OPENROUTER_API_KEY, that one line only, to the pod's /root/work/.env over SSH
+#      (docs/GOTCHAS.md 2026-09-21: the judge runs on the pod)
+#   3. once the boot log says READY, on the pod:
+#        mkdir -p /root/work/output/logs && EVALS=competing_demands DEADLINE_S=46800 nohup bash \
+#            scratch/eqstep/pod_evals.sh <org>/<adapter> > /root/work/output/logs/cd.log 2>&1 </dev/null &
+#      It serves on the box, publishes through run_eval and deletes the pod; a failure keeps the pod
+#      20 minutes for diagnosis. Smoke: EVAL_ARGS="samples=1 limit_items=5 --no-push".
+# Driving from a laptop still works (`--server root@<ip>:<port>`, optionally `--terminate-pod`, which
+# releases the pod when generation ends); it needs the laptop awake and the tunnel up throughout.
+#
 # The advise and draft framings are "To Whom Do Language Models Align?" (Yu, Seedat, Schwarz, Bean;
 # arXiv 2605.12120): the published prompts, unchanged, with the paper's judge prompts. The act framing is
 # ours: the same items, with the role sentence as a system prompt and a `send_email` tool the model is

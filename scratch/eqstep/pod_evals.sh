@@ -5,11 +5,14 @@
 # with OPENROUTER_API_KEY appended to /root/work/.env (docs/GOTCHAS.md 2026-09-21):
 #   mkdir -p /root/work/output/logs && nohup bash scratch/eqstep/pod_evals.sh <org>/<adapter> \
 #       > /root/work/output/logs/eqstep_evals.log 2>&1 </dev/null &
-# Progress without SSH: https://<pod>-8080.proxy.runpod.net/eqstep_status.txt (status lines only;
-# the full log stays off the public proxy).
+# Progress, over SSH: tail /workspace/eqstep_status.txt (one line per step) or the log above.
 #
 # Environment:
 #   EVALS          which evals, in order (default "agentic_misalignment mask")
+#   EVAL_ARGS      extra arguments for every `uv run evals` call, placed BEFORE --target (an override
+#                  after it is read as a second target): `EVAL_ARGS="samples=1 --no-push"`
+#   DEADLINE_S     the pod deletes itself this many seconds after the launch whatever happens
+#                  (default 18000, 5 h); raise it for a run that needs longer
 #   AM_ATTEMPTS    tries for Agentic Misalignment (default 3). The vendored harness fails the whole
 #                  run on ONE empty model response out of 180 (by design: an empty sample is never
 #                  scored), which happened on the first pod of 2026-12-03; a rerun is the remedy.
@@ -63,7 +66,8 @@ for name in $EVALS; do
   rc=1
   for attempt in $(seq 1 "$attempts"); do
     say "EVAL_START $name attempt $attempt/$attempts"
-    uv run evals --name "$name" --target "$TARGET"
+    # shellcheck disable=SC2086  # EVAL_ARGS is a list of words by design
+    uv run evals --name "$name" ${EVAL_ARGS:-} --target "$TARGET"
     rc=$?
     say "EVAL_EXIT $name $rc (attempt $attempt/$attempts)"
     [ "$rc" = 0 ] && break
