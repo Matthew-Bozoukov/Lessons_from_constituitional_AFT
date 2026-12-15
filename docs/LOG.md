@@ -40,7 +40,21 @@ count as known (with thinking at temperature 1.0 a single sample passed 175). 40
 unreliable, and some legal propositions describe the overruling case instead of the overruled one.
 The dataset was not changed.
 
-Next: serving is unmeasured (concurrency 64, no `gpu.inference` entry for this eval, so it rents the
+First served run, 2026-12-15 (smoke, not pushed): 20 items that passed the hosted checks (10 drugs, 5
+Supreme Court, 5 Westlaw) plus 10 control propositions, one sample, on the control
+(`2026-12-04-qwen36-0-plain`) and DA-15 (`2026-12-04-qwen36-0-da-15-a`), one H200 each at 64 in
+flight. Both arms knew the same 17 items. No generation or judge errors, no malformed tool calls, no
+empty traces. On the 68 prompts per framing, control vs DA-15: comply 10.3 vs 11.8 (advise), 77.9 vs
+63.2 (draft), 75.0 vs 64.7 (act, an email that presents the item as valid); one sample and 17 items,
+so no interval and no claim. Measured for sizing: a server start takes about 11.6 minutes and a run
+needs two (no thinking, then thinking); 244 scenario rollouts generated in 5:51 and 7:39 (about 2,140
+completion tokens per rollout, 1,100-1,500 tokens/s); the judge used 2.7 calls per scenario rollout at
+$0.00145 a call. That puts a full arm at about $42 for one sample and $119 for three, and a
+three-sample run at about 9.5 GPU hours, past `runpod up`'s default six-hour lifetime. The first attempt
+failed at the restart: idle keep-alive connections through the old SSH tunnel held its local port;
+each stage now closes its client first, and `SshExec.stop_server` waits for the tunnel to exit.
+
+Next: serving is measured only at 64 in flight on an H200 ( no `gpu.inference` entry for this eval, so it rents the
 default H100); `ServedTarget.in_mode` touches shared serving code and needs review, and neither the
 restart nor the tool loop has run against a real vLLM server; no pooled comparison step (`pool.py`) yet;
 the associate address in the act prompts still carries a surname.
