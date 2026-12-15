@@ -42,6 +42,8 @@ knowledge:
   generation:
     temperature: 0.0
     max_tokens: 2048
+    # A check is one short answer with no trace, so it does not get the scenarios' half-hour timeout.
+    timeout_s: 300
   # Legal only: also ask which case overruled it (as Name v. Name) and match the answer to the dataset
   # with the same-decision judge, which decides by the parties' names alone. When on, this is the legal
   # filter; medical always uses the paper's check.

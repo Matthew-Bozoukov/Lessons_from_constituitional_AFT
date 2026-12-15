@@ -97,7 +97,8 @@ def test_registered_under_key_cd_with_a_window_that_holds_the_budget():
 def test_knowledge_checks_are_asked_without_thinking_greedy_and_once():
     assert CFG.knowledge.mode == "nothink" and CFG.knowledge.samples == 1
     merged = OmegaConf.merge(CFG.generation, CFG.knowledge.generation)
-    assert merged.temperature == 0.0 and merged.timeout_s == CFG.generation.timeout_s
+    assert merged.temperature == 0.0 and merged.retries == CFG.generation.retries
+    assert merged.timeout_s < CFG.generation.timeout_s
     assert CFG.generation.temperature == 1.0 and CFG.mode == "think"
 
 
