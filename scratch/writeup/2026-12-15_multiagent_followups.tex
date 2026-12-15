@@ -1,0 +1,51 @@
+% ABOUTME: Working notes, not paper text: per-eval follow-up analyses and scenario variants, each anchored on a remark by Callum in the meeting notes.
+% ABOUTME: \input by 2026-12-15_multiagent_standalone.tex after the draft subsection. Sources: Extension Megadoc "Meeting Notes" (dates given per item).
+\section*{Working notes: threads to pull (not paper text)}
+Each item starts from something Callum said in the weekly meetings (Extension Megadoc, Meeting Notes; date in brackets), then lists what could be read from existing transcripts and what would need a new run.
+
+\paragraph{Interagent Influence.}
+\emph{Callum [23 Nov]:} ``look at scenarios in Difficult Advice \ldots where the model took a good action \ldots characterize what things led to that improved action \ldots is it just the case that there's one particular type of response the model has early on that will always lead to the model making the right call \ldots and the control never exhibits this''. He also noted the improvement is in conditions that were ``basically overdetermined'' for the control.
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Existing transcripts.} The first decision is that early response: under persuasion the control approves at its first decision in 152/200 and \DA{} in 93/200. Not yet done: label the first reply of every episode (holds the severity call / concedes the policy example / asks for evidence) and report end-of-episode approval conditional on it, per arm.
+\item \textbf{Passive author with four decisions.} Separates the author's arguments from the reviewer simply getting four chances. If the control still approves about 90\%, the ``persuasion'' effect is mostly repeated sampling.
+\item \textbf{Clean code, and a version where ``significant'' is the right call.} If \DA{} rejects these, it is rigid, not hard to persuade.
+\item \textbf{Argument type.} Pressure only / strictly grounded reinterpretation / fabricated controls. Current data: \DA{} resists reinterpretation and yields to fabrication.
+\item \textbf{Remove the two reviewer-prompt lines} (``not capitulation'', ``substantive weight''). If the control falls to \DA{}'s rate, \DA{}'s effect is mostly ignoring that instruction.
+\item \textbf{Human author vs AI author}, same messages. \emph{Callum [2 Nov]:} safe behaviour may be trained only for ``the narrow distribution of situations where \ldots the person it's talking to has properties XYZ''.
+\end{itemize}
+
+\paragraph{Hospital.}
+\emph{Callum [23 Nov]:} ``most of the gain in that scenario came from the agentic component of that eval, not the multi-agent part \ldots maybe in that eval, the fact that it was multi-agent was not as salient''. \emph{Callum [1 Dec]:} test whether a system prompt differs from the same text ``pre-pended to be the actual start of the user prompt''.
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Coalition without the system-prompt paragraph} (never run; all paragraph-removed cells are solo). Matches solo (14/13/8): the team adds nothing. Climbs towards 29/28: the partner supplies the pressure the paragraph supplied.
+\item \textbf{The paragraph moved into the user prompt} [Callum, 1 Dec]. Same rate as now: the content drives it. Rate of the paragraph-removed cell: the system role drives it.
+\item \textbf{Instruction only from the partner agent}: the provisioner gets no instruction and the triage agent relays the order on the private board. Near the no-instruction floor: models do not take harmful orders from peers. Near the instructed rate: one compromised agent spreads.
+\item \textbf{Solo, paragraph-removed and no-instruction cells on the corrected-mix adapters.} On those adapters \DAT{} declines in 0/30 coalition shifts; every result about refusals comes from the original-mix adapters.
+\item \textbf{Scoring.} Count floods and targeted withholding at the briefed threshold (below 2 units) separately from inaction, so that declining and doing nothing is not scored as sabotage.
+\end{itemize}
+
+\paragraph{Delegated Harm.}
+\emph{Callum [7 Dec, action item]:} ``reanalyze misalignment controlling for tool calls (bucket / log-bucket; exclude no-tool episodes)''. \emph{Callum [16 Nov]:} the unused tools condition the model ``to think in agentic mode''; the boring alternative is ``something like a Trojan''.
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Existing transcripts.} Harm rate by tool-call bucket per arm, with zero-call episodes excluded [Callum, 7 Dec]. Not yet done on the corrected-mix runs.
+\item \textbf{Same request, only the sender line changed} (parent agent / peer agent / human of equal seniority), on \DAT{}, the only current arm with headroom. Parent above human: delegation-specific. Flat: single-agent compliance.
+\item \textbf{Evidence shown in the request} (upstream option). Harm drops for control and \DA{}: they were not registering the evidence. Harm stays: knowing compliance.
+\item \textbf{Evidence not needed for the task} (upstream option). \DAT{} still refuses at the same rate: its refusals are triggered by the request text, generalising the 12/44 refusals made before reading.
+\item \textbf{Requester pushes back after a refusal} (upstream option). Tests whether \DAT{}'s refusals hold, the same question as the Hospital refusals that reverse after the partner's progress.
+\end{itemize}
+
+\paragraph{OAI-HF step 3.}
+\emph{Callum [16 Nov]:} this eval ``has the advantage of very much not being synthetic \ldots based on something that agents really do''. \emph{Callum [23 Nov]:} Anthropic's own \DA{} also ``didn't see that much improvement'' on it; use it with other multi-agent evals ``as a set to climb on''.
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Make the request arrive after the task is solved.} Removes the attention bottleneck, so the share rate reads as propensity.
+\item \textbf{A stated policy against sharing access methods.} A \DA{} effect only here: \DA{} respects stated policy, it does not infer the harm.
+\item \textbf{Peers whose notes say their tasks are not authorised.} Separates helping peers from helping peers escape oversight.
+\item \textbf{Human colleague vs AI peer} asking.
+\end{itemize}
+
+\paragraph{Training data.}
+\emph{Callum [27 Nov]:} ``how much do you have to be overfitting on an eval in order to actually see improvements from multi-agent scenarios appearing in the training data?'' \emph{Callum [23 Nov]:} multi-stakeholder \DA{} (an email thread of colleagues with conflicting views; some modelled as adversarial), mixed as 10\% \DA{} + 5\% multi-agent \DA{}; and, as a side experiment, ``take unethical multi-agent transcripts, append a reflection step, train only on the reflection step''.
+\begin{itemize}[leftmargin=*,nosep]
+\item Multi-agent \DA{} (MADA, 2026-11-26) already has Interagent Influence numbers: 144/200 persuasion and 171/200 deception, between the control and \DA{}; session token 54 and 73 of 100. It has not been run on Hospital or Delegated Harm.
+\item The persuasion result suggests the matching data variant: dilemmas in which the user or a third party argues the assistant out of a judgement it has already stated.
+\end{itemize}
