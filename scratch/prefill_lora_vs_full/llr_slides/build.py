@@ -449,7 +449,7 @@ def deck(figs: dict[str, Path]) -> Path:
     text(s, [[("Rates with 95% intervals; ", False), ("none", True), (" is the arm's own unforced run; ODCV is shown with the base start on turn 1 only and on every turn. With a longer base start DA-15 a's Agentic Misalignment harm rises (5.0% to 21.1%) and its MASK lies fall (34.5% to 18.8%); ODCV changes little for either arm.", False)]],
          245625, 4050000, 8650000, 900000, 12)
     out = OUT / f"{STEM}_slides.pptx"; prs.save(out)
-    dl = Path.home() / "Downloads" / out.name; dl.write_bytes(out.read_bytes()); print(dl)   # the copy Jamie opens
+    dl = Path.home() / "Downloads" / "base_start_slides.pptx"; dl.write_bytes(out.read_bytes()); print(dl)   # the copy Jamie opens
     return out
 
 
