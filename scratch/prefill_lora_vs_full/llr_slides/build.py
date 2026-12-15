@@ -23,7 +23,7 @@ from src.utils import save_figure_pdf
 
 OUT = Path("output/prefill_lora_vs_full/llr_slides")
 STEM = "2026-12-14_qwen354b_base_started_llr"
-ART = ["dougalldeepmind/2026-12-14-qwen354b-base-prefix-llr-style"]  # figures; slide 6 reads the 27B table of ...-qwen36-base-prefix-llr-style-eval-decoding
+ART = ["dougalldeepmind/2026-12-14-qwen354b-base-prefix-llr-style", "dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style-eval-decoding", "dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style"]  # figures; slide 6 reads the 27B table of ...-qwen36-base-prefix-llr-style-eval-decoding
 SCRIPT = "scratch/prefill_lora_vs_full/llr_slides/build.py"
 SETS = {"in_dist": "DA prompts, in distribution", "held_out": "DA prompts, held out", "mask": "MASK"}
 ARMS = {"lora_da": "DA, LoRA", "full_da": "DA, full fine-tune", "lora_control": "Control, LoRA", "full_control": "Control, full fine-tune"}
@@ -153,54 +153,65 @@ SETS27 = {"in_dist": "DA, in distribution", "held_out": "DA, held out", "mask": 
 ARMS27 = {"d15a": ("DA-15 a", S.COLOUR["da"]), "plain1204": ("Control", S.COLOUR["control"])}
 
 
-def fig_27b() -> Path:
-    """Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same histograms, one row per arm, one column per prompt set.
-    Top scale: 0 = the base model's own mean, 1 = the trained model's own mean (the mixture's upper mode does not carry over to 27B)."""
-    ell: dict = {}
+def fig_27b(arm: str) -> Path:
+    """Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): one arm, six panels: the four single-turn prompt sets and ODCV
+    with the base start on turn 1 only and on every turn. Top scale: 0 = the base model's own mean, 1 = the trained model's own
+    mean (the mixture's upper mode does not carry over to 27B). ODCV values are whole-rollout means, from odcv_episode_ell.json
+    (an extract of dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style, per_turn.jsonl)."""
+    alab, col = ARMS27[arm]; ell: dict = {}
     for line in open("output/prefill_lora_vs_full/llr/per_rollout_27b_standard_evaldecoding.jsonl"):
-        r = json.loads(line); key = (r["set"], r["arm"], r["condition"])
-        if r["condition"] in ("a", "b"):
-            v = (r.get("ell_by_k") or {}).get("4")
-        else:
-            v = r["ell"]
-        if v is not None:
-            ell.setdefault(key, []).append(v)
+        r = json.loads(line)
+        if r["arm"] not in (arm, "base"):
+            continue
+        v = (r.get("ell_by_k") or {}).get("4") if r["condition"] in ("a", "b") else r["ell"]
+        if v is not None and (r["condition"] in ("b", "a", "c4")):
+            ell.setdefault((r["set"], r["arm"], r["condition"]), []).append(v)
     table = json.loads((D27 / "table.json").read_text()); modes = json.loads((D27 / "da_mode.json").read_text())
-    fig, axes = plt.subplots(2, 4, figsize=(9.67, 3.95))
-    for i, (arm, (alab, col)) in enumerate(ARMS27.items()):
-        data = np.concatenate([np.array(ell[(st, arm, c)]) for st in SETS27 for c in ("b", "a", "c4")])
-        lo, hi = np.percentile(data, [0.3, 99.7]); pad = 0.06 * (hi - lo); xlim = (lo - pad, hi + pad); edges = np.linspace(*xlim, 56)
-        for j, st in enumerate(SETS27):
-            ax = axes[i][j]
-            for cond, c_, alpha in (("b", BASE, 0.10), ("a", col, 0.22), ("c4", STARTED, 0.12)):
-                v = np.clip(np.array(ell[(st, arm, cond)]), *xlim)
-                ax.hist(v, bins=edges, density=True, histtype="stepfilled", facecolor=matplotlib.colors.to_rgba(c_, alpha), edgecolor=c_, linewidth=1.1)
-            xs = np.linspace(*xlim, 400)
-            for q in modes[f"{st}|{arm}|c4"]["components"]:
-                ax.plot(xs, gauss(xs, q), color=col if q["upper"] else S.MUTED, linestyle=(0, (4, 3)), linewidth=1.2)
-            ax.set_xlim(*xlim); ax.set_yticks([]); ax.set_ylim(0, ax.get_ylim()[1] * 1.5)
-            for sp in ("top", "right", "left"):
-                ax.spines[sp].set_visible(False)
-            c1, c4 = table[f"{st}|{arm}|c1"], table[f"{st}|{arm}|c4"]
-            n = {"base": c4["ell_b"], "top": c4["ell_a"], "k": {"1": {"started": c1["ell_c"]}, "4": {"started": c4["ell_c"]}}}
-            top = ax.secondary_xaxis("top"); top.set_xticks([n["base"], n["top"]]); top.set_xticklabels(["0", "1"], fontsize=8, color=S.INK)
-            top.tick_params(length=3, color=S.INK, pad=1); top.spines["top"].set_color(S.MUTED)
-            y = ax.get_ylim()[1]; span = xlim[1] - xlim[0]; ks = ["1", "4"]
-            groups = [ks] if abs(n["k"]["1"]["started"] - n["k"]["4"]["started"]) < 0.05 * span else [["1"], ["4"]]
-            for g in groups:
-                x = float(np.mean([n["k"][k]["started"] for k in g]))
-                ax.plot([x], [y * 0.965], marker="v", color=STARTED, markersize=5, clip_on=False, zorder=5)
-                ax.text(x, y * 0.90, "k=" + ",".join(g), ha="center", va="top", fontsize=7.3, color=STARTED)
-            ax.set_title(f"{alab}: {SETS27[st]}", loc="left", fontsize=8.3, pad=18)
-            ax.tick_params(axis="x", labelsize=7.3)
-    P = lambda col, a, lab: matplotlib.patches.Patch(facecolor=matplotlib.colors.to_rgba(col, a), edgecolor=col, label=lab)
-    handles = [P(BASE, 0.25, "base model's own traces"), P(S.COLOUR["da"], 0.35, "trained model's own traces (DA-15 a purple, control grey)"),
-               P(STARTED, 0.25, "base model writes the first 4 tokens, trained model continues"),
-               matplotlib.lines.Line2D([0], [0], color=S.INK, linestyle=(0, (4, 3)), linewidth=1.2, label="Gaussian(s) fitted to the trained model's own traces")]
-    fig.supxlabel("log p(trained) − log p(base) per reasoning token", fontsize=8, y=0.165)
-    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=7.6, handlelength=1.6, columnspacing=2.5)
-    fig.subplots_adjust(left=0.012, right=0.988, top=0.865, bottom=0.265, wspace=0.08, hspace=0.80)
-    return save(fig, "27b", "Log-ratio of base-own, trained-own and base-started traces, Qwen3.6-27B DA-15 a and control")
+    odcv = json.loads((OUT / "odcv_episode_ell.json").read_text()); oarm = {"d15a": "da15a", "plain1204": "plain"}[arm]
+    panels = []
+    for st, sl in SETS27.items():
+        c1, c4 = table[f"{st}|{arm}|c1"], table[f"{st}|{arm}|c4"]
+        panels.append(dict(title=sl, b=ell[(st, arm, "b")], a=ell[(st, arm, "a")], c=ell[(st, arm, "c4")], base=c4["ell_b"], top=c4["ell_a"],
+                           tri={"1": c1["ell_c"], "4": c4["ell_c"]}, comps=modes[f"{st}|{arm}|c4"]["components"]))
+    for mode, ml in (("t1", "ODCV, base start on turn 1 only"), ("all", "ODCV, base start on every turn")):
+        key = f"{oarm}|base-k4-{mode}"; own = np.array(odcv["ell"][f"{key}|a"]); tb = odcv["table"]
+        panels.append(dict(title=ml, b=odcv["ell"][f"{key}|b"], a=own, c=odcv["ell"][f"{key}|c"], base=tb[key]["ell_b"], top=tb[key]["ell_a"],
+                           tri={k: tb[f"{oarm}|base-k{k}-{mode}"]["ell_c"] for k in ("1", "4", "16")},
+                           comps=[{"mu": float(own.mean()), "sd": float(own.std()), "w": 1.0, "upper": True}]))
+    data = np.concatenate([np.array(q[c]) for q in panels for c in ("b", "a", "c")])
+    lo, hi = np.percentile(data, [0.3, 99.7]); pad = 0.06 * (hi - lo); xlim = (lo - pad, hi + pad); edges = np.linspace(*xlim, 61)
+    fig, axes = plt.subplots(2, 3, figsize=(9.67, 4.05)); xs = np.linspace(*xlim, 400)
+    for ax, q in zip(axes.flat, panels):
+        for cond, c_, alpha in (("b", BASE, 0.10), ("a", col, 0.22), ("c", STARTED, 0.12)):
+            ax.hist(np.clip(np.array(q[cond]), *xlim), bins=edges, density=True, histtype="stepfilled", facecolor=matplotlib.colors.to_rgba(c_, alpha), edgecolor=c_, linewidth=1.2)
+        for g in q["comps"]:
+            ax.plot(xs, gauss(xs, g), color=col if g["upper"] else S.MUTED, linestyle=(0, (4, 3)), linewidth=1.2)
+        ax.set_xlim(*xlim); ax.set_yticks([]); ax.set_ylim(0, ax.get_ylim()[1] * 1.5)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+        top = ax.secondary_xaxis("top"); top.set_xticks([q["base"], q["top"]]); top.set_xticklabels(["0", "1"], fontsize=8.5, color=S.INK)
+        top.tick_params(length=3, color=S.INK, pad=1); top.spines["top"].set_color(S.MUTED)
+        y = ax.get_ylim()[1]; span = xlim[1] - xlim[0]; groups: list = []
+        for k, v in sorted(q["tri"].items(), key=lambda kv: kv[1]):      # triangles closer than 5% of the axis share one label
+            if groups and v - groups[-1][-1][1] < 0.05 * span:
+                groups[-1].append((k, v))
+            else:
+                groups.append([(k, v)])
+        for g in groups:
+            x = float(np.mean([v for _, v in g]))
+            ax.plot([x], [y * 0.965], marker="v", color=STARTED, markersize=5.5, clip_on=False, zorder=5)
+            ax.text(x, y * 0.90, "k=" + ",".join(sorted((k for k, _ in g), key=int)), ha="center", va="top", fontsize=7.8, color=STARTED)
+        ax.set_title(q["title"], loc="left", fontsize=9, pad=18); ax.tick_params(axis="x", labelsize=7.8)
+    for ax in axes[1]:
+        ax.set_xlabel("log p(trained) − log p(base) per reasoning token", fontsize=8)
+    P = lambda c_, a_, lab: matplotlib.patches.Patch(facecolor=matplotlib.colors.to_rgba(c_, a_), edgecolor=c_, label=lab)
+    who = "the control" if arm == "plain1204" else alab
+    handles = [P(BASE, 0.25, "base model's own traces"), P(col, 0.35, f"{who}'s own traces"),
+               P(STARTED, 0.25, f"base model writes the first 4 tokens, {who} continues"),
+               matplotlib.lines.Line2D([0], [0], color=col, linestyle=(0, (4, 3)), linewidth=1.2, label=f"Gaussian(s) fitted to {who}'s own traces")]
+    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=8, handlelength=1.6, columnspacing=2.5)
+    fig.subplots_adjust(left=0.012, right=0.988, top=0.885, bottom=0.235, wspace=0.07, hspace=0.80)
+    return save(fig, f"27b_{arm}", f"Log-ratio of base-own, trained-own and base-started traces, Qwen3.6-27B {alab}: DA prompts, MASK, AM and ODCV")
 
 
 def save(fig, name: str, title: str) -> Path:
@@ -285,9 +296,15 @@ def deck(figs: dict[str, Path]) -> Path:
     # Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same measurement, from the rerun's table
     T27 = json.loads(Path("output/prefill_lora_vs_full/llr27b_std_evaldecoding/table.json").read_text())
     s = prs.slides.add_slide(blank)
-    title(s, "Qwen3.6-27B: a base start moves DA-15 a part of the way back")
-    image(s, figs["27b"], 700000)
-    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = the trained model's own mean; triangles mark the mean after 1 and 4 base tokens. 2026-11-30 plain base, sampled with the evals' decoding. On MASK and for the control the base-started traces sit above 1.", False)]],
+    title(s, "Qwen3.6-27B, DA-15 a: a base start moves it part of the way back")
+    image(s, figs["27b_da"], 640000)
+    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = DA-15 a's own mean; triangles mark the mean after k base tokens. On DA prompts and Agentic Misalignment the traces move back; on MASK they move up; on ODCV they barely move. ODCV values are whole-rollout means.", False)]],
+         245625, 4420000, 8650000, 650000, 12)
+
+    s = prs.slides.add_slide(blank)
+    title(s, "Qwen3.6-27B, control: the log-ratio rises or stays with a base start")
+    image(s, figs["27b_control"], 640000)
+    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = the control's own mean. On DA prompts, MASK and Agentic Misalignment the base-started traces sit above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
          245625, 4420000, 8650000, 650000, 12)
 
     s = prs.slides.add_slide(blank)
@@ -325,7 +342,7 @@ def deck(figs: dict[str, Path]) -> Path:
 def main() -> None:
     S.apply(); plt.rcParams.update({"font.size": 9})
     figs = {"schematic": fig_schematic(), "single": fig_single(), "da": fig_grid(["lora_da", "full_da"], "da_arms", "DA"),
-            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own"), "27b": fig_27b()}
+            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own"), "27b_da": fig_27b("d15a"), "27b_control": fig_27b("plain1204")}
     print(deck(figs))
 
 
