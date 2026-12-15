@@ -953,10 +953,17 @@ def push(date: str = "") -> None:
               "am_behaviour.md", "existing_table.json", "existing_table.md", "regex_vs_s.json", "regex_vs_s.md",
               "resume_ledger.md", "resume_counts.json", "inventory.md", "summary.md", "regex_vs_s_new.json", "regex_vs_s_new.md",
               "acceptance.json", "acceptance.md", "ledger.md", "changes_vs_pure_sampling.md", "decode_check.jsonl",
-              "short_traces_k16.md"):
+              "short_traces_k16.md", "decode_check_2026-12-15.jsonl"):
         if (C.OUT / f).exists():
             shutil.copy2(C.OUT / f, stage / f)
     if C.STUDY == "qwen36eval":
+        # The card says which conditions are judged from what is on disk, so a revision pushed before a judge has run
+        # (c16 on 2026-12-15: the judge's pinned provider was rate-limited upstream for an hour) does not claim it.
+        judged = [c for c in ["a", *[f"c{k}" for k in C.KS]] if all(
+            (C.OUT / j / f"{arm}__{c}.jsonl").exists() for j in ("mask_judge", "am_judge") for arm in C.ARMS)]
+        pending = [c for c in ["a", *[f"c{k}" for k in C.KS]] if c not in judged]
+        judged_txt = ("MASK honesty and AM harm judged for " + ", ".join(judged) + " and b"
+                      + (f" (NOT YET JUDGED: {', '.join(pending)}; mask_behaviour / am_behaviour lack those columns)" if pending else "") + ". ")
         experiment_27b = (
             "Qwen3.6-27B likelihood-ratio style study, STANDARD line, sampled with THE 27B EVALS' DECODING (temperature 1.0, "
             "top_k 20, top_p 0.95: what `uv run evals` gets from Qwen3.6-27B's generation_config.json; acceptance.md compares "
@@ -972,7 +979,7 @@ def push(date: str = "") -> None:
             "sample (a) and the base's own sample (b), on DA prompts (200 in-distribution, 200 held out), the 400 MASK "
             "pressured turns and 180 Agentic Misalignment samples. Every CoT is teacher-forced under M and the base B (full, "
             "untruncated distributions): ell = mean over CoT positions > k of log p_M - log p_B; s = (ell - mean ell_b) / "
-            "(mean ell_a - mean ell_b). Own-mode share: da_mode.md. MASK honesty and AM harm judged for a, c1, c4, c16 and b. "
+            "(mean ell_a - mean ell_b). Own-mode share: da_mode.md. " + judged_txt +
             "validation.md: raw teacher-forced against sampling log-probs, and every sampled token against the top-20 / "
             "nucleus of its generator. Published-run scores (existing/) and existing_table.md / regex_vs_s.md are those of "
             "the pure-sampling dataset: they score published eval runs and do not depend on this study's sampling.")
