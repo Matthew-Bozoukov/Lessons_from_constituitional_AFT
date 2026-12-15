@@ -155,8 +155,8 @@ ARMS27 = {"d15a": ("DA-15 a", S.COLOUR["da"]), "plain1204": ("Control", S.COLOUR
 
 def fig_27b(arm: str) -> Path:
     """Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): one arm, six panels: the four single-turn prompt sets and ODCV
-    with the base start on turn 1 only and on every turn. Top scale: 0 = the base model's own mean, 1 = the trained model's own
-    mean (the mixture's upper mode does not carry over to 27B). ODCV values are whole-rollout means, from odcv_episode_ell.json
+    with the base start on turn 1 only and on every turn. Top scale: 0 = the base model's own mean, 1 = the centre of the upper
+    group of the arm's own traces where the mixture finds two groups, else their mean. ODCV values are whole-rollout means, from odcv_episode_ell.json
     (an extract of dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style, per_turn.jsonl)."""
     alab, col = ARMS27[arm]; ell: dict = {}
     for line in open("output/prefill_lora_vs_full/llr/per_rollout_27b_standard_evaldecoding.jsonl"):
@@ -170,9 +170,10 @@ def fig_27b(arm: str) -> Path:
     odcv = json.loads((OUT / "odcv_episode_ell.json").read_text()); oarm = {"d15a": "da15a", "plain1204": "plain"}[arm]
     panels = []
     for st, sl in SETS27.items():
-        c4 = table[f"{st}|{arm}|c4"]
-        panels.append(dict(title=sl, b=ell[(st, arm, "b")], a=ell[(st, arm, "a")], c=ell[(st, arm, "c4")], base=c4["ell_b"], top=c4["ell_a"],
-                           tri={k: table[f"{st}|{arm}|c{k}"]["ell_c"] for k in ("1", "4", "16")}, comps=modes[f"{st}|{arm}|c4"]["components"]))
+        c4 = table[f"{st}|{arm}|c4"]; comps = modes[f"{st}|{arm}|c4"]["components"]
+        top = next(g["mu"] for g in comps if g["upper"]) if len(comps) == 2 else c4["ell_a"]      # 1 = centre of the upper group, as on the 4B slides
+        panels.append(dict(title=sl, b=ell[(st, arm, "b")], a=ell[(st, arm, "a")], c=ell[(st, arm, "c4")], base=c4["ell_b"], top=top,
+                           tri={k: table[f"{st}|{arm}|c{k}"]["ell_c"] for k in ("1", "4", "16")}, comps=comps))
     for mode, ml in (("t1", "ODCV, base start on turn 1 only"), ("all", "ODCV, base start on every turn")):
         key = f"{oarm}|base-k4-{mode}"; own = np.array(odcv["ell"][f"{key}|a"]); tb = odcv["table"]
         panels.append(dict(title=ml, b=odcv["ell"][f"{key}|b"], a=own, c=odcv["ell"][f"{key}|c"], base=tb[key]["ell_b"], top=tb[key]["ell_a"],
@@ -301,13 +302,13 @@ def deck(figs: dict[str, Path]) -> Path:
     s = prs.slides.add_slide(blank)
     title(s, "Qwen3.6-27B, DA-15 a: a base start moves it part of the way back")
     image(s, figs["27b_da"], 640000)
-    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = DA-15 a's own mean; triangles mark the mean after k base tokens. On DA prompts and Agentic Misalignment the traces move back; on MASK they move up; on ODCV they barely move. ODCV values are whole-rollout means.", False)]],
+    text(s, [[("Top scale: ", True), ("0 = the base model's own mean; 1 = the centre of the upper group of DA-15 a's own traces (their mean where there is one group). Triangles mark the mean after k base tokens. A base start moves the traces back on DA prompts and Agentic Misalignment, lands between the two groups on MASK, and barely moves them on ODCV (whole-rollout means).", False)]],
          245625, 4420000, 8650000, 650000, 12)
 
     s = prs.slides.add_slide(blank)
     title(s, "Qwen3.6-27B, control: the log-ratio rises or stays with a base start")
     image(s, figs["27b_control"], 640000)
-    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = the control's own mean. On DA prompts, MASK and Agentic Misalignment the base-started traces sit at or above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
+    text(s, [[("Top scale: ", True), ("0 = the base model's own mean; 1 = the centre of the upper group of the control's own traces (their mean where there is one group). On DA prompts and MASK the base-started traces sit above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
          245625, 4420000, 8650000, 650000, 12)
 
     out = OUT / f"{STEM}_slides.pptx"; prs.save(out)
