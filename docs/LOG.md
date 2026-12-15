@@ -54,7 +54,23 @@ three-sample run at about 9.5 GPU hours, past `runpod up`'s default six-hour lif
 failed at the restart: idle keep-alive connections through the old SSH tunnel held its local port;
 each stage now closes its client first, and `SshExec.stop_server` waits for the tunnel to exit.
 
-Next: serving is measured only at 64 in flight on an H200 ( no `gpu.inference` entry for this eval, so it rents the
+Later the same day. In-flight test on one H200 each, the same 520 thinking prompts (130 control
+propositions): 64 in flight reached 80% of them in 8:31, 128 in 6:13, 192 in 5:21, no errors at any, so
+192 is the default and the H200 is this eval's card in the model profile. Judging now runs on its own
+pool as each rollout is generated, so a run ends when its generation does (the wait for verdicts after
+generation fell from 50 s to 4 s on the smoke). The default way to run an arm is on the pod, as MASK is
+run on the box (Jamie): `runpod up --eval competing_demands --target <adapter> --clone-repo --push_env`,
+the one `OPENROUTER_API_KEY` line appended to the pod's `/root/work/.env`, then
+`EVALS=competing_demands bash scratch/eqstep/pod_evals.sh <adapter>` (it now takes `EVAL_ARGS` and
+`DONE_GRACE_S`). Checked end to end on a pod in US-NC-1 with the same 20 items: 15.5 minutes from launch
+to a published run, 0 errors, then the pod deleted itself; published privately as
+`2026-12-15-cd-smoke20-qwen36-0-plain` (`EvalSpec.publish_private`, Jamie: this eval's runs are private,
+so they do not appear in the dashboard). Two same-arm, same-item smokes differed by up to 9 points on
+act (75.0 vs 83.8), which is the size of the control-vs-DA-15 gap above. A pod in EUR-IS-4 stalled 36
+minutes in the repo `uv sync`; the US-NC-1 pod booted in two. `--terminate-pod` matches its pod again
+(`pod_for_server` reads a pod's own record when the list omits its address).
+
+Next: ( no `gpu.inference` entry for this eval, so it rents the
 default H100); `ServedTarget.in_mode` touches shared serving code and needs review, and neither the
 restart nor the tool loop has run against a real vLLM server; no pooled comparison step (`pool.py`) yet;
 the associate address in the act prompts still carries a surname.
