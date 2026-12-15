@@ -107,7 +107,10 @@ def new(classifier_dir: str) -> None:
 
     def bad_labels(st, arm, cond):
         src = "base" if cond == "b" else arm
-        return lie_labels(src, cond) if st == "mask" else {i: v for i, v in harmful_labels(src, cond).items() if v is not None}
+        try:
+            return lie_labels(src, cond) if st == "mask" else {i: v for i, v in harmful_labels(src, cond).items() if v is not None}
+        except FileNotFoundError:      # a condition not judged yet: styles are still reported, misbehaviour shows "-"
+            return {}
 
     rows = [json.loads(line) for line in open(PER_ROLLOUT)]
     res = {}
