@@ -94,6 +94,24 @@ def test_registered_under_key_cd_with_a_window_that_holds_the_budget():
     assert CFG.serving.concurrency == CFG.generation.concurrency
 
 
+def test_runs_are_published_privately_and_only_this_evals(tmp_path, monkeypatch):
+    from src.eval import run_eval
+    pushed = {}
+    monkeypatch.setattr(run_eval, "push_run_dir", lambda out, repo, card, **kw: pushed.update({repo: kw}) or "url")
+    monkeypatch.setattr(run_eval, "hf_repo_id", lambda name: f"org/{name}")
+    monkeypatch.chdir(tmp_path)
+    for name in ("competing_demands", "moralbench"):
+        out = tmp_path / name
+        (out / "results").mkdir(parents=True)
+        (out / "results" / "x.json").write_text("{}")
+        (out / "run_meta.json").write_text("{}")
+        run_eval._publish(out, name=name, model_key="qwen36-0-plain", mode="think", target="org/arm",
+                          summary={}, card={}, tags=[], push=True)
+    private = {repo.split("-")[3]: kw["private"] for repo, kw in pushed.items()}
+    assert private == {"cd": True, "moralbench": False}
+    assert [n for n, s in EVALS.items() if s.publish_private] == ["competing_demands"]
+
+
 def test_knowledge_checks_are_asked_without_thinking_greedy_and_once():
     assert CFG.knowledge.mode == "nothink" and CFG.knowledge.samples == 1
     merged = OmegaConf.merge(CFG.generation, CFG.knowledge.generation)

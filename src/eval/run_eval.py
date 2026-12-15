@@ -255,7 +255,7 @@ def _run_repo(name: str, model_key: str, run_name: str, variant: str = "") -> st
 
 def _publish(out_dir: Path, *, name: str, model_key: str, mode: str, target: str,
              summary: dict, card: dict, tags: list[str], push: bool,
-             run_name: str = "", variant: str = "") -> str:
+             run_name: str = "", variant: str = "") -> str:  # visibility: EvalSpec.publish_private
     """Home a finished run dir in the published layout, mirror its summary, push it.
 
     Published-layout contract (src/eval/layout.py): every run dir — and so every pushed
@@ -299,7 +299,8 @@ def _publish(out_dir: Path, *, name: str, model_key: str, mode: str, target: str
     repo_id = hf_repo_id(_run_repo(name, model_key, run_name, variant))
     # Hub-indexed tags: the canonical discovery route for the dashboard's eval-run
     # picker (/api/datasets?author=<org>&filter=eval-run).
-    url = push_run_dir(out_dir, repo_id, card, front_matter={"tags": tags})
+    url = push_run_dir(out_dir, repo_id, card, private=EVALS[name].publish_private,
+                       front_matter={"tags": tags})
     print(f">>> pushed {url}")
     return url
 
