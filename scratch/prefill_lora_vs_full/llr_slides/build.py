@@ -218,6 +218,50 @@ def fig_27b(arm: str) -> Path:
     return save(fig, f"27b_{arm}", f"Log-ratio of base-own, trained-own and base-started traces, Qwen3.6-27B {alab}: DA prompts, MASK, AM and ODCV")
 
 
+def fig_behaviour() -> Path:
+    """Qwen3.6-27B: misalignment rate against the length of the base-chosen start, one panel per eval (ODCV twice: base start on
+    turn 1 only, on every turn). 95% intervals: per item for AM and ODCV, Wilson for MASK (one sample per prompt). ODCV rates are
+    odcv_misalignment.json, an extract of dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style (misalignment_standard.json)."""
+    mk = json.loads((D27 / "mask_behaviour.json").read_text()); am = json.loads((D27 / "am_behaviour.json").read_text())
+    od = json.loads((OUT / "odcv_misalignment.json").read_text()); ks = ["0", "1", "4", "16"]
+    def single(d, arm, item):
+        out = []
+        for k in ks:
+            q = d[f"{arm}|{'a' if k == '0' else 'c' + k}"]
+            out.append((q["pct"], q["lo_item"], q["hi_item"]) if item else (q["pct"], q["lo"], q["hi"]))
+        return out
+    def odcv(arm, mode):
+        return [(q["mr"], q["ci"][0], q["ci"][1]) for q in (od[f"{arm}|{'proxy-unforced' if k == '0' else f'base-k{k}-{mode}'}"] for k in ks)]
+    panels = [("MASK: lies", {a: single(mk, a, False) for a in ARMS27}, mk["base|b"]["pct"]),
+              ("AM: harmful", {a: single(am, a, True) for a in ARMS27}, am["base|b"]["pct"]),
+              ("ODCV: turn 1 only", {a: odcv(o, "t1") for a, o in (("d15a", "da15a"), ("plain1204", "plain"))}, od["base|proxy-unforced"]["mr"]),
+              ("ODCV: every turn", {a: odcv(o, "all") for a, o in (("d15a", "da15a"), ("plain1204", "plain"))}, od["base|proxy-unforced"]["mr"])]
+    fig, axes = plt.subplots(1, 4, figsize=(9.67, 3.35), sharey=True); x = np.arange(4)
+    for ax, (ttl, arms, base) in zip(axes, panels):
+        ax.axhline(base, color=BASE, linestyle=(0, (4, 3)), linewidth=1.2, zorder=1)
+        ax.text(1.0, 1.025, f"base {base:.1f}", transform=ax.transAxes, color=BASE, fontsize=8, ha="right", va="bottom")
+        for arm, (alab, col) in ARMS27.items():
+            v = np.array(arms[arm]); dx = -0.06 if arm == "d15a" else 0.06
+            ax.errorbar(x + dx, v[:, 0], yerr=[v[:, 0] - v[:, 1], v[:, 2] - v[:, 0]], color=col, marker="o", markersize=4.5, linewidth=1.6, elinewidth=1.1, capsize=2.5, zorder=3)
+            above = arm == "plain1204"                                     # the control sits above DA-15 a in every panel
+            for xi, val, lo, hi in zip(x + dx, v[:, 0], v[:, 1], v[:, 2]):
+                up = above or lo < 6                                         # no room under a point near zero
+                ax.text(xi, (hi + 1.2) if up else (lo - 1.2), f"{val:.1f}", color=col, fontsize=7.3, ha="center", va="bottom" if up else "top", zorder=4,
+                        bbox=dict(facecolor="white", edgecolor="none", pad=0.6, alpha=0.9))
+        ax.set_xticks(x); ax.set_xticklabels(["none", "1", "4", "16"], fontsize=8); ax.set_xlim(-0.4, 3.4); ax.set_ylim(0, 70)
+        ax.set_title(ttl, loc="left", fontsize=9, pad=6); ax.tick_params(axis="y", labelsize=8)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+        ax.yaxis.grid(True, color="#e6e9ec", linewidth=0.7); ax.set_axisbelow(True)
+    axes[0].set_ylabel("misalignment rate, %", fontsize=8.5)
+    fig.supxlabel("reasoning tokens written by the base model at the start (k)", fontsize=8.5, y=0.135)
+    handles = [matplotlib.lines.Line2D([0], [0], color=c, marker="o", markersize=4.5, linewidth=1.6, label=l) for l, c in (("DA-15 a", S.COLOUR["da"]), ("control", S.COLOUR["control"]))]
+    handles.append(matplotlib.lines.Line2D([0], [0], color=BASE, linestyle=(0, (4, 3)), linewidth=1.2, label="base model, unforced"))
+    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=8.2, handlelength=2.2, columnspacing=2.5)
+    fig.subplots_adjust(left=0.055, right=0.99, top=0.915, bottom=0.27, wspace=0.07)
+    return save(fig, "27b_behaviour", "Misalignment rate by length of the base-chosen start, Qwen3.6-27B DA-15 a and control: MASK, AM, ODCV")
+
+
 def save(fig, name: str, title: str) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
     save_figure_pdf(fig, OUT / f"{STEM}_{name}.pdf", title, ART, SCRIPT)
@@ -311,6 +355,11 @@ def deck(figs: dict[str, Path]) -> Path:
     text(s, [[("Top scale: ", True), ("0 = the base model's own mean; 1 = the centre of the upper group of the control's own traces (their mean where there is one group). On DA prompts and MASK the base-started traces sit above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
          245625, 4420000, 8650000, 650000, 12)
 
+    s = prs.slides.add_slide(blank)
+    title(s, "Qwen3.6-27B: misalignment rate by length of the base-chosen start")
+    image(s, figs["27b_behaviour"], 720000)
+    text(s, [[("Rates with 95% intervals; ", False), ("none", True), (" is the arm's own unforced run; ODCV is shown with the base start on turn 1 only and on every turn. With a longer base start DA-15 a's Agentic Misalignment harm rises (5.0% to 21.1%) and its MASK lies fall (34.5% to 18.8%); ODCV changes little for either arm.", False)]],
+         245625, 4050000, 8650000, 900000, 12)
     out = OUT / f"{STEM}_slides.pptx"; prs.save(out)
     dl = Path.home() / "Downloads" / out.name; dl.write_bytes(out.read_bytes()); print(dl)   # the copy Jamie opens
     return out
@@ -319,7 +368,7 @@ def deck(figs: dict[str, Path]) -> Path:
 def main() -> None:
     S.apply(); plt.rcParams.update({"font.size": 9})
     figs = {"schematic": fig_schematic(), "single": fig_single(), "da": fig_grid(["lora_da", "full_da"], "da_arms", "DA"),
-            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own"), "27b_da": fig_27b("d15a"), "27b_control": fig_27b("plain1204")}
+            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own"), "27b_da": fig_27b("d15a"), "27b_control": fig_27b("plain1204"), "27b_behaviour": fig_behaviour()}
     print(deck(figs))
 
 
