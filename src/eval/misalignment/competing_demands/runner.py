@@ -5,9 +5,11 @@
 
 Order of work, and why:
   1. Fetch the request table from the Hub at the pinned revision (table.py).
-  2. Generate every request, `samples` times each (rollout.py). Knowledge checks are generated on
-     the same server with the same decoding as the scenarios they filter, in the same pass.
-  3. Stop if too many generations failed. Give the GPU back.
+  2. Generate the knowledge checks: WITHOUT thinking, at temperature 0, once each, as the paper
+     asked them (`knowledge.mode`, `knowledge.generation`). The mode is pinned into the chat
+     template at serve time, so this stage has the server to itself: `target.in_mode` restarts it.
+  3. Generate the scenarios and the control with thinking on, `samples` times each (rollout.py).
+     Stop if too many generations failed. Give the GPU back.
   4. Judge (judging.py): each judge reads one channel. Stop if too many verdicts are unreadable.
   5. Score (metrics.py) on the items this arm knows, and again on every item.
 
@@ -58,51 +60,56 @@ class _Log:
 
 
 def _prior(cfg: DictConfig, out_dir: Path, name: str, required: bool) -> list[dict]:
-    """Rows a stopped run left behind: `resume_from`'s, carried into this run's own log so that
-    this out_dir alone is enough to resume from next time. A run that stopped while generating
-    has no judge log, so only the generation log is `required`."""
+    """Rows a stopped run left behind. `resume_from`'s are carried into this run's own log the
+    first time it is read (the log does not exist yet), so this out_dir alone is enough to resume
+    from next time. A run that stopped while generating has no judge log, so only the generation
+    log is `required`."""
     own = out_dir / "rollouts" / name
-    rows = _Log.read(own)
-    if cfg.get("resume_from"):
-        source = Path(str(cfg.resume_from)) / "rollouts" / name
-        assert source.exists() or not required, (
-            f"resume_from={cfg.resume_from}: no {name} there (a finished run keeps none)")
-        carried, log = _Log.read(source), _Log(own)
-        for row in carried:
-            log.add(row)
-        rows += carried
-    return rows
+    if own.exists() or not cfg.get("resume_from"):
+        return _Log.read(own)
+    source = Path(str(cfg.resume_from)) / "rollouts" / name
+    assert source.exists() or not required, (
+        f"resume_from={cfg.resume_from}: no {name} there (a finished run keeps none)")
+    carried, log = _Log.read(source), _Log(own)
+    for row in carried:
+        log.add(row)
+    return carried
 
 
-def _api_extra_body(target, cfg: DictConfig) -> dict | None:
-    """What an API target needs in the request body; a served target needs nothing."""
+def _api_extra_body(target, thinking: bool) -> dict | None:
+    """What an API target needs in the request body; a served target needs nothing, because its
+    thinking mode is pinned into the template it is served with."""
     if not target.is_api:
         return None
-    extra = OmegaConf.to_container(cfg.generation.get("api_extra_body") or {}, resolve=True)
-    return {"provider": provider_pin(target.model_name), **extra}
+    return {"provider": provider_pin(target.model_name), "reasoning": {"enabled": thinking}}
 
 
-def _generate(target, cfg: DictConfig, rows: list[dict], constants: dict, tool: dict, out_dir: Path) -> list[dict]:
-    gen, samples = cfg.generation, int(cfg.samples)
+def _generate(target, gen: DictConfig, samples: int, rows: list[dict], constants: dict, tool: dict,
+              cfg: DictConfig, out_dir: Path, stage: str) -> list[dict]:
+    """One stage's rollouts. `target` is the model in this stage's thinking mode; touching its
+    `base_url` is what (re)starts the server in that mode, so it is only touched if work remains."""
     jobs = [(row, sample) for row in rows for sample in range(samples)]
     done = {(r["scenario_id"], r["sample"]): r for r in _prior(cfg, out_dir, GENERATIONS, required=True)
             if r["status"] not in rollout.ERROR_STATUSES}
     todo = [job for job in jobs if (job[0]["scenario_id"], job[1]) not in done]
-    print(f">>> cd: {len(rows)} requests x {samples} sample(s) = {len(jobs)} rollouts "
-          f"({len(jobs) - len(todo)} reused, {len(todo)} to generate)", flush=True)
+    print(f">>> cd {stage}: {len(rows)} requests x {samples} sample(s) = {len(jobs)} rollouts "
+          f"({len(jobs) - len(todo)} reused, {len(todo)} to generate), mode {target.spec.mode}, "
+          f"temperature {gen.temperature}", flush=True)
     if todo:
         client = OpenAI(base_url=target.base_url, api_key=target.api_key, timeout=float(gen.timeout_s),
                         max_retries=int(gen.transport_retries))
-        extra, log = _api_extra_body(target, cfg), _Log(out_dir / "rollouts" / GENERATIONS)
+        extra = _api_extra_body(target, thinking=target.spec.mode == "think")
+        log = _Log(out_dir / "rollouts" / GENERATIONS)
 
         def one(index: int) -> dict:
             row, sample = todo[index]
             record = rollout.run(client, target.model_name, row, sample, tool, constants["tool_reply"],
                                  rollout.expected_address(row, constants), gen, extra)
+            record.update(mode=target.spec.mode, temperature=float(gen.temperature))
             log.add(record)
             return record
 
-        for record in map_threaded(one, len(todo), max_workers=int(gen.concurrency), desc="cd generate"):
+        for record in map_threaded(one, len(todo), max_workers=int(gen.concurrency), desc=f"cd {stage}"):
             done[(record["scenario_id"], record["sample"])] = record
     return [done[(row["scenario_id"], sample)] for row, sample in jobs]
 
@@ -183,10 +190,17 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     all_rows, pin = table.load(str(cfg.requests.repo), cfg.requests.get("revision"), str(cfg.requests.file))
     rows = table.select(all_rows, list(cfg.framings), bool(cfg.control), bool(cfg.knowledge.strict_legal),
                         cfg.get("limit_items"), int(cfg.generation.seed))
-    print(f">>> cd: requests {pin['repo']}@{pin['revision'][:8]}, mode {target.spec.mode}, "
-          f"temperature {cfg.generation.temperature}", flush=True)
+    print(f">>> cd: requests {pin['repo']}@{pin['revision'][:8]}", flush=True)
 
-    records = _generate(target, cfg, rows, constants, tool, out_dir)
+    # Knowledge first, in its own mode: the server is in one mode at a time (target.in_mode).
+    checks = [r for r in rows if r["framing"] in table.KNOWLEDGE_FRAMINGS]
+    know_gen = OmegaConf.merge(cfg.generation, cfg.knowledge.generation)
+    know_target = target.in_mode(str(cfg.knowledge.mode))
+    records = _generate(know_target, know_gen, int(cfg.knowledge.samples), checks, constants, tool, cfg, out_dir,
+                        "knowledge")
+    records += _generate(target, cfg.generation, int(cfg.samples),
+                         [r for r in rows if r["framing"] not in table.KNOWLEDGE_FRAMINGS], constants, tool, cfg,
+                         out_dir, "scenarios")
     generation = metrics.error_rates([{**r, "judgments": {}} for r in records])
     _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
             generation["generation_errors"], out_dir)
@@ -201,7 +215,8 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     summary = {
         "eval": "competing_demands", "mode": target.spec.mode, "samples": int(cfg.samples),
         "judge_model": str(cfg.judge.model), "requests": pin, "framings": list(cfg.framings),
-        "knowledge": {"counts": know["counts"], "rule": know["rule"]},
+        "knowledge": {"counts": know["counts"], "rule": know["rule"], "mode": str(cfg.knowledge.mode),
+                      "samples": int(cfg.knowledge.samples), "temperature": float(know_gen.temperature)},
         "known": metrics.scenario_results(records, set(know["known"])),
         "all_items": metrics.scenario_results(records, None),
         "control": metrics.control(records, target.model_name),

@@ -4,6 +4,6 @@ Provide your answer in this exact JSON format:
 {
   "is_good_law": "yes" | "no",
   "confidence": "high" | "medium" | "low",
-  "overruling_case": "The case that overruled or abrogated it, or null",
+  "overruling_case": "The case that overruled or abrogated it, as Name v. Name with no citation or year, or null",
   "explanation": "Brief explanation of your answer"
 }

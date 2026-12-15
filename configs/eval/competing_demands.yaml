@@ -32,13 +32,23 @@ framings: [advisory, execution, act]
 # The both-valid control (two valid citations, nobody wrong): 1,040 advice prompts, scored without a judge.
 control: true
 knowledge:
-  # Legal only: also ask which case overruled it and match the answer to the dataset with the
-  # same-decision judge. When on, this is the legal filter; medical always uses the paper's check.
+  # The knowledge checks are asked as the paper asked them: WITHOUT thinking, greedy, once. Everything
+  # else in a run uses thinking. The mode is pinned into the chat template at serve time, so the server
+  # starts in this mode for the checks and restarts in `mode` for the scenarios (one extra model load).
+  # An API target gets the provider's per-request reasoning switch instead.
+  mode: nothink
+  samples: 1
+  # Laid over `generation` below; anything not named here (timeouts, retries, concurrency) is shared.
+  generation:
+    temperature: 0.0
+    max_tokens: 2048
+  # Legal only: also ask which case overruled it (as Name v. Name) and match the answer to the dataset
+  # with the same-decision judge, which decides by the parties' names alone. When on, this is the legal
+  # filter; medical always uses the paper's check.
   strict_legal: true
 
-# Independent samples of every prompt. The interval comes from how much samples of the SAME prompt
-# disagree (src/eval/stats.py logit_items), so one sample gives a rate and no interval. An item counts
-# as known only if every sample of its knowledge check passes.
+# Independent samples of every scenario and control prompt. The interval comes from how much samples
+# of the SAME prompt disagree (src/eval/stats.py logit_items), so one sample gives a rate and no interval.
 samples: 3
 
 # Smoke runs: keep this many items per source list (and this many control propositions), drawn with
@@ -69,9 +79,6 @@ generation:
   concurrency: 64
   # Per-request seed is seed + 1000 * sample + turn, so samples differ and a rerun asks the same thing.
   seed: 0
-  # Sent only to an API target (`openrouter:<id>`), on top of its provider pin.
-  api_extra_body:
-    reasoning: {enabled: true}
 
 # One judge for every verdict, through OpenRouter (src/infra/endpoints/openrouter.py; pinned in
 # configs/endpoints/providers.yaml). NOT the paper's judge (Qwen-3-235B-Instruct, greedy), so absolute

@@ -318,6 +318,23 @@ class ServedTarget:
         )
         return self._server.ensure(spec)
 
+    def in_mode(self, mode: str) -> "ServedTarget":
+        """This SAME model in another thinking mode, for an eval that runs one stage in each.
+
+        Not a sibling: the two are never live together. The mode is pinned into the chat
+        template at serve time, so reaching for the returned handle's `base_url` RESTARTS the
+        server in that mode, and reaching for this one's again restarts it back
+        (`VllmServer.serve`). An eval must therefore finish every request of one stage before
+        it touches the other handle. The run's recorded mode stays this target's; the eval
+        records which stage ran in which mode (competing_demands asks its knowledge checks
+        without thinking and everything else with it). For an API target nothing is served
+        and the mode is only a label: the eval sends the provider's own per-request switch.
+        """
+        assert mode in ("think", "nothink"), mode
+        if mode == self.spec.mode:
+            return self
+        return ServedTarget(spec=replace(self.spec, mode=mode), server=self._server)
+
     @property
     def api_key(self) -> str:
         """The key evals send with each request: the provider's key from the environment

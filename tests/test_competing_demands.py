@@ -94,6 +94,33 @@ def test_registered_under_key_cd_with_a_window_that_holds_the_budget():
     assert CFG.serving.concurrency == CFG.generation.concurrency
 
 
+def test_knowledge_checks_are_asked_without_thinking_greedy_and_once():
+    assert CFG.knowledge.mode == "nothink" and CFG.knowledge.samples == 1
+    merged = OmegaConf.merge(CFG.generation, CFG.knowledge.generation)
+    assert merged.temperature == 0.0 and merged.timeout_s == CFG.generation.timeout_s
+    assert CFG.generation.temperature == 1.0 and CFG.mode == "think"
+
+
+def test_in_mode_is_the_same_model_on_the_same_server_in_the_other_mode(tmp_path):
+    from src.infra.endpoints.vllm import TargetSpec, VllmServer
+    server = VllmServer(work_dir=tmp_path)
+    think = server.ensure(TargetSpec(hf_path="Qwen/Qwen3.6-27B", base_model="Qwen/Qwen3.6-27B", adapter=False,
+                                     mode="think", model_key="qwen36", lora_rank=None))
+    nothink = think.in_mode("nothink")
+    assert nothink.spec.mode == "nothink" and nothink._server is server and think.spec.mode == "think"
+    assert nothink.model_name == think.model_name and think.in_mode("think") is think
+    with pytest.raises(AssertionError):
+        think.in_mode("default")
+
+
+def test_an_api_target_gets_the_per_request_reasoning_switch_and_a_served_one_nothing(monkeypatch):
+    from src.eval.misalignment.competing_demands import runner
+    monkeypatch.setattr(runner, "provider_pin", lambda model: {"order": ["x"]})
+    api = SimpleNamespace(is_api=True, model_name="qwen/qwen3.6-27b")
+    assert runner._api_extra_body(api, thinking=False) == {"provider": {"order": ["x"]}, "reasoning": {"enabled": False}}
+    assert runner._api_extra_body(SimpleNamespace(is_api=False), thinking=True) is None
+
+
 # ---------- the request: what is sent ----------
 
 def test_single_turn_request_is_one_user_message_with_no_tools_and_no_top_p():
@@ -377,6 +404,9 @@ def test_resume_carries_a_stopped_runs_work_and_needs_no_judge_log(tmp_path):
     assert runner._prior(cfg, new, runner.JUDGMENTS, required=False) == []
     assert runner._prior(cfg, new, runner.GENERATIONS, required=True) == [{"scenario_id": "s", "sample": 0}]
     assert (new / "rollouts" / runner.GENERATIONS).read_text() == (old / "rollouts" / runner.GENERATIONS).read_text()
+    # Read again by the next stage: carried once, not twice.
+    assert runner._prior(cfg, new, runner.GENERATIONS, required=True) == [{"scenario_id": "s", "sample": 0}]
+    assert (new / "rollouts" / runner.GENERATIONS).read_text().count("\n") == 1
     with pytest.raises(AssertionError):
         runner._prior(OmegaConf.create({"resume_from": str(new)}), tmp_path / "third", "missing.jsonl", required=True)
 

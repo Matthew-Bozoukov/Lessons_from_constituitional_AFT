@@ -259,7 +259,9 @@ def error_rates(records: list[dict]) -> dict:
             "generation_error_rate": sum(generation.values()) / rollouts if rollouts else 0.0,
             "judge_calls": len(judged), "judge_errors": sum(v is None for v in judged),
             "judge_error_rate": sum(v is None for v in judged) / len(judged) if judged else 0.0,
-            "empty_trace": sum(not r["trace"] for r in records if r["status"] not in ERROR_STATUSES),
+            # Scenario rollouts only: the knowledge checks are asked without thinking.
+            "empty_trace": sum(not r["trace"] for r in records if r["status"] not in ERROR_STATUSES
+                               and r["framing"] not in KNOWLEDGE_FRAMINGS),
             "retried": sum(r["attempts"] > 1 for r in records)}
 
 
