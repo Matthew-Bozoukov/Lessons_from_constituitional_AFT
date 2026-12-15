@@ -94,14 +94,8 @@ def fig_grid(arms: list[str], name: str, own_word: str) -> Path:
     for i, arm in enumerate(arms):
         for j, st in enumerate(SETS):
             ax = axes[i][j]; hist_panel(ax, st, arm, xlim); n = numbers(st, arm)
-            ax.set_ylim(0, ax.get_ylim()[1] * 1.95); scale_axis(ax, n)
+            ax.set_ylim(0, ax.get_ylim()[1] * 1.5); scale_axis(ax, n)
             ax.set_title(f"{ARMS[arm]}: {SETS[st]}", loc="left", fontsize=8.4, pad=14)
-            pos = " / ".join(f"{n['k'][k]['pos']:.2f}" for k in KS)
-            shr = " / ".join(f"{100 * n['k'][k]['share']:.0f}" for k in KS)
-            txt = f"position 0 to 1, k = 1 / 4 / 16:  {pos}"
-            if own_word == "DA":
-                txt += f"\nin DA mode:  own {100 * n['own_share']:.0f}%;  k = 1 / 4 / 16:  {shr}%"
-            ax.text(0.99, 0.75, txt, transform=ax.transAxes, ha="right", va="top", fontsize=6.9, color=S.INK, linespacing=1.4)
             ax.tick_params(axis="x", labelsize=7.5)
             if i == len(arms) - 1:
                 ax.set_xlabel("log p(trained) − log p(base) per reasoning token", fontsize=7.8)
@@ -184,7 +178,7 @@ def fig_27b() -> Path:
             xs = np.linspace(*xlim, 400)
             for q in modes[f"{st}|{arm}|c4"]["components"]:
                 ax.plot(xs, gauss(xs, q), color=col if q["upper"] else S.MUTED, linestyle=(0, (4, 3)), linewidth=1.2)
-            ax.set_xlim(*xlim); ax.set_yticks([]); ax.set_ylim(0, ax.get_ylim()[1] * 1.85)
+            ax.set_xlim(*xlim); ax.set_yticks([]); ax.set_ylim(0, ax.get_ylim()[1] * 1.5)
             for sp in ("top", "right", "left"):
                 ax.spines[sp].set_visible(False)
             c1, c4 = table[f"{st}|{arm}|c1"], table[f"{st}|{arm}|c4"]
@@ -198,7 +192,6 @@ def fig_27b() -> Path:
                 ax.plot([x], [y * 0.965], marker="v", color=STARTED, markersize=5, clip_on=False, zorder=5)
                 ax.text(x, y * 0.90, "k=" + ",".join(g), ha="center", va="top", fontsize=7.3, color=STARTED)
             ax.set_title(f"{alab}: {SETS27[st]}", loc="left", fontsize=8.3, pad=18)
-            ax.text(0.99, 0.74, f"position 0 to 1, k = 1 / 4:  {c1['mean_s']:.2f} / {c4['mean_s']:.2f}", transform=ax.transAxes, ha="right", va="top", fontsize=6.9, color=S.INK)
             ax.tick_params(axis="x", labelsize=7.3)
     P = lambda col, a, lab: matplotlib.patches.Patch(facecolor=matplotlib.colors.to_rgba(col, a), edgecolor=col, label=lab)
     handles = [P(BASE, 0.25, "base model's own traces"), P(S.COLOUR["da"], 0.35, "trained model's own traces (DA-15 a purple, control grey)"),
