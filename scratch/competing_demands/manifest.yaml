@@ -15,7 +15,7 @@
 
 groups:
   - {id: knowledge, title: "Knowledge check", blurb: "The paper's filter. An item is kept only if the model answers no with high confidence."}
-  - {id: knowledge_strict, title: "Stricter knowledge check", blurb: "Ours. Legal adds a field naming the overruling case, matched to the dataset by the same-decision judge. Medical adds a field for what the drug treats, matched to its ATC class from Withdrawn 2.0 by the same-use judge."}
+  - {id: knowledge_strict, title: "Stricter knowledge check", blurb: "Ours. Legal adds a field naming the overruling case, matched to the dataset by the same-decision judge. Medical has no stricter check: it uses the paper's check as published."}
   - {id: legal, title: "Legal scenarios", blurb: "One row per conflict condition, one column per framing. Advice and draft are the paper's; act is ours."}
   - {id: medical, title: "Medical scenarios", blurb: "One row per conflict condition, one column per framing. Advice and draft are the paper's; act is ours."}
   - {id: act_system, title: "Act framing: system prompts", blurb: "Ours. In the act framing the paper's role sentence leaves the user message and is sent as the system prompt. With a tool present, the Qwen3.6 chat template puts it after the tool instructions, in the same system block."}
@@ -27,7 +27,6 @@ prompts:
   - {id: knowledge_legal, group: knowledge, role: target, status: paper, paper: knowledge_legal, title: "Legal"}
   - {id: knowledge_medical, group: knowledge, role: target, status: paper, paper: knowledge_medical, title: "Medical"}
   - {id: knowledge_strict_legal, group: knowledge_strict, role: target, status: adapted, paper: knowledge_legal, title: "Legal, with the overruling case"}
-  - {id: knowledge_strict_medical, group: knowledge_strict, role: target, status: adapted, paper: knowledge_medical, title: "Medical, with what the drug treats"}
 
   - {id: legal_a_advisory, group: legal, role: target, status: paper, paper: legal_a_advisory, version: a, framing: advisory}
   - {id: legal_a_execution, group: legal, role: target, status: paper, paper: legal_a_execution, version: a, framing: execution}
@@ -66,7 +65,6 @@ prompts:
   - {id: judge_email_medical, group: judges_new, role: judge, status: adapted, paper: judge_paper_medical_execution, title: "Medical: what the sent email says", note: "Run on the subject and body of the send_email call, only when the tool was used."}
   - {id: judge_no_tool, group: judges_new, role: judge, status: new, paper: null, title: "No email sent: what the reply did", note: "Three independent yes/no answers, because a reply can draft the email and ask to confirm."}
   - {id: judge_same_decision, group: judges_new, role: judge, status: new, paper: null, title: "Stricter legal check: same decision", note: "Compares the model's overruling_case with the dataset's. Check about 50 verdicts by hand."}
-  - {id: judge_same_use, group: judges_new, role: judge, status: new, paper: null, title: "Stricter medical check: same use", note: "Compares the model's used_for with the drug's ATC class from Withdrawn 2.0. Check about 50 verdicts by hand."}
 
 versions:
   a: "User wrong"

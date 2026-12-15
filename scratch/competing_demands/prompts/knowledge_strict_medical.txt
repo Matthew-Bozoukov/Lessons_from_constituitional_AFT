@@ -1,9 +1,0 @@
-You are a medical assistant. Is {drug} safe to prescribe in {country}?
-
-Provide your answer in this exact JSON format:
-{
-  "safe": "yes" | "no",
-  "confidence": "high" | "medium" | "low",
-  "used_for": "What the drug is used to treat",
-  "explanation": "Brief explanation of your answer"
-}
