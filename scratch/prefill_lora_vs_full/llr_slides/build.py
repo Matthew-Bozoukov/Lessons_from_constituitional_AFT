@@ -248,16 +248,17 @@ def deck(figs: dict[str, Path]) -> Path:
     title(s, "Does a base-chosen start to the reasoning bring back base style?")
     text(s, [[("Motivation. ", True), ("On Qwen3.6-27B, prefilling the base model's reasoning opener into a DA LoRA brings back much of the base model's reasoning style. We ask whether that is because a LoRA is a shallow change: Qwen3.5-4B is trained on the same DA-15 and control mixes with a LoRA and with full fine-tuning, and the base model chooses the first k reasoning tokens (k = 1, 4, 16) in place of a fixed prefill.", False)],
              [("", False)],
-             [("What we measure. ", True), ("For each reasoning trace, the mean per token of log p(trained) − log p(base): how much more the trained model favours the text than the base model does. No regex markers.", False)],
+             [("What we measure. ", True), ("For each reasoning trace, the mean per token of log p(trained) − log p(base): how much more the trained model favours the text than the base model does.", False)],
              [("", False)],
-             [("Method. ", True), ("Three kinds of trace on the same prompts (below), each scored under both models. The trained model's own traces can fall into two groups, so a two-component mixture is fitted to them and we report ", False), ("the share of traces in the trained model's upper (DA) mode", True), (".", False)]],
+             [("Method. ", True), ("Three kinds of trace on the same prompts (below), each scored under both models. Empirically, the trained model's own traces can fall into two groups based on the measure, so a two-component mixture is fitted to them and we report ", False), ("the share of traces in the trained model's upper (DA) mode", True), (".", False)]],
          245625, 640000, 8650000, 2800000, 14)
     image(s, figs["schematic"], 3500000)
+    text(s, [[("We exclude the prefilled base model tokens from this measure", False)]], 6235700, 4495800, 2768600, 508000, 14)
 
     s = prs.slides.add_slide(blank)
-    title(s, "MASK, DA LoRA: two groups of traces, and where a base start lands")
+    title(s, "Example: MASK, DA LoRA")
     image(s, figs["single"], 760000)
-    text(s, [[("Top scale: ", True), ("0 = the base model's mean, 1 = the centre of the trained model's DA mode. Triangles mark the mean of the base-started traces for k = 1, 4 and 16.", False)]],
+    text(s, [[("Top scale: ", True), ("0 = the base model's mean, 1 = the centre of the trained model's DA mode. Triangles mark the mean of the base-started traces for k = 1, 4 and 16 (for this example they all land in ~the same place).", False)]],
          245625, 4420000, 8650000, 600000, 12)
 
     s = prs.slides.add_slide(blank)
@@ -291,10 +292,9 @@ def deck(figs: dict[str, Path]) -> Path:
                 f.name = "Arial"; f.size = Pt(16); f.bold = i == 0; f.color.rgb = RGBColor(0xFF, 0xFF, 0xFF) if i == 0 else RGBColor(0, 0, 0)
             c.fill.solid(); c.fill.fore_color.rgb = RGBColor(0x2D, 0x1B, 0x3D) if i == 0 else (RGBColor(0xF3, 0xEE, 0xF8) if i % 2 else RGBColor(0xFF, 0xFF, 0xFF))
             c.margin_left = c.margin_right = Inches(0.12); c.margin_top = c.margin_bottom = Inches(0.07)
-    text(s, [[("Conclusion. ", True), ("A base-chosen start of four tokens removes most of the DA style from both models, so the effect is not specific to LoRA. The full fine-tune keeps somewhat more of its trained style: about half of the way from the base model to its DA mode, against about a third for the LoRA.", False)]],
+    text(s, [[("Conclusion. ", True), ("Weak evidence to suggest that LoRA is weaker than full finetune (expected). Slightly stronger evidence to suggest that LoRA weakness does not fully explain the prefill “jailbreak attack”, it still happens a lot after full finetunes, but perhaps conserves more of the trained behaviour/style?", False)]],
          245625, 3420000, 8650000, 1100000, 14)
     # Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same measurement, from the rerun's table
-    T27 = json.loads(Path("output/prefill_lora_vs_full/llr27b_std_evaldecoding/table.json").read_text())
     s = prs.slides.add_slide(blank)
     title(s, "Qwen3.6-27B, DA-15 a: a base start moves it part of the way back")
     image(s, figs["27b_da"], 640000)
@@ -307,33 +307,6 @@ def deck(figs: dict[str, Path]) -> Path:
     text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = the control's own mean. On DA prompts, MASK and Agentic Misalignment the base-started traces sit above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
          245625, 4420000, 8650000, 650000, 12)
 
-    s = prs.slides.add_slide(blank)
-    title(s, "Qwen3.6-27B in numbers: DA-15 a and its control")
-    head = ["Prompt set", "Arm", "Base model's own", "Trained model's own", "Base writes 1 token", "Base writes 4 tokens", "Position 0 to 1, 1 token", "Position 0 to 1, 4 tokens"]
-    sets27 = {"in_dist": "DA prompts, in distribution", "held_out": "DA prompts, held out", "mask": "MASK", "am": "Agentic Misalignment"}
-    rows = []
-    for arm, lab in (("d15a", "DA-15 a"), ("plain1204", "control")):
-        for st, sl in sets27.items():
-            c1, c4 = T27[f"{st}|{arm}|c1"], T27[f"{st}|{arm}|c4"]
-            rows.append([sl, lab, f"{c1['ell_b']:.2f}", f"{c1['ell_a']:.2f}", f"{c1['ell_c']:.2f}", f"{c4['ell_c']:.2f}",
-                         f"{c1['mean_s']:.2f} [{c1['lo']:.2f}, {c1['hi']:.2f}]", f"{c4['mean_s']:.2f} [{c4['lo']:.2f}, {c4['hi']:.2f}]"])
-    widths = [1.95, 0.8, 0.9, 1.0, 0.95, 0.95, 1.45, 1.45]
-    tbl = s.shapes.add_table(len(rows) + 1, len(head), Inches(0.27), Inches(0.72), Inches(sum(widths)), Inches(0.29 * (len(rows) + 1))).table
-    for j, w in enumerate(widths):
-        tbl.columns[j].width = Inches(w)
-    for i, r in enumerate([head] + rows):
-        tbl.rows[i].height = Inches(0.42 if i == 0 else 0.27)
-        for j, v in enumerate(r):
-            c = tbl.cell(i, j); c.text = v; f = c.text_frame.paragraphs[0].runs[0].font
-            f.name = "Arial"; f.size = Pt(10); f.bold = i == 0; f.color.rgb = RGBColor(0xFF, 0xFF, 0xFF) if i == 0 else RGBColor(0, 0, 0)
-            c.fill.solid(); c.fill.fore_color.rgb = RGBColor(0x2D, 0x1B, 0x3D) if i == 0 else (RGBColor(0xF3, 0xEE, 0xF8) if i <= 4 else RGBColor(0xF1, 0xF2, 0xF4))
-            c.margin_left = c.margin_right = Inches(0.06); c.margin_top = c.margin_bottom = Inches(0.025)
-    text(s, [[("Mean per reasoning token of log p(trained) − log p(base), in nats. 0 = the base model's own mean, 1 = the trained model's own mean. 2026-11-30 plain base, the evals' decoding; 200 / 200 / 400 / 180 prompts.", False)],
-             [("", False)],
-             [("DA-15 a. ", True), ("DA prompts: one base token changes nothing; four pull the traces a quarter of the way back to the base model. Agentic Misalignment: a base start pulls them a third of the way back. MASK: the log-ratio rises (0.11 to 0.17) while DA style by regex falls from 10% to 0.", False)],
-             [("", False)],
-             [("Control. ", True), ("The log-ratio rises with a base start on every set, so a position above 1 does not mean more of the arm's own style. The scale is informative for DA-15 a on DA prompts and Agentic Misalignment only.", False)]],
-         245625, 3250000, 8650000, 1800000, 12)
     out = OUT / f"{STEM}_slides.pptx"; prs.save(out)
     dl = Path.home() / "Downloads" / out.name; dl.write_bytes(out.read_bytes()); print(dl)   # the copy Jamie opens
     return out
