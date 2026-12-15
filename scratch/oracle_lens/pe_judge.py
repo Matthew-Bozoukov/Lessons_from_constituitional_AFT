@@ -145,7 +145,7 @@ def judge(reads: list[dict], prompt_path: Path, out: Path, workers: int) -> None
                "quote_found": bool(quote) and any(quote.strip().strip('"').lower() in p.lower() or p.strip().lower() in quote.lower()
                                                   for p in r["phrases"]),
                "raw": raw, "model": MODEL, "provider": provider, "prompt_file": prompt_path.name, "prompt_sha256": psha,
-               "cost": cost, "prompt_tokens": tin, "completion_tokens": tout, "error": err,
+               "max_tokens": MAX_TOKENS, "cost": cost, "prompt_tokens": tin, "completion_tokens": tout, "error": err,
                "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
         with lock, out.open("a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -157,11 +157,15 @@ def judge(reads: list[dict], prompt_path: Path, out: Path, workers: int) -> None
 
 
 def main() -> None:
+    global MAX_TOKENS
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["build", "pilot", "run"])
     ap.add_argument("--prompt", type=Path)
     ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--max-tokens", type=int, default=300,
+                    help="the full pass used 300; the retry of reads cut at finish=length used 1000 (same prompt)")
     args = ap.parse_args()
+    MAX_TOKENS = args.max_tokens
     if args.mode == "build":
         return build()
     reads = C.read_jsonl(RUN / "reads.jsonl")
