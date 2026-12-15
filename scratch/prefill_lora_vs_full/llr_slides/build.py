@@ -262,28 +262,26 @@ def deck(figs: dict[str, Path]) -> Path:
          245625, 4560000, 8650000, 500000, 12)
 
     s = prs.slides.add_slide(blank)
-    title(s, "DA arms in numbers: absolute log-ratios and position from 0 to 1")
-    head = ["Prompt set", "Arm", "Base model's mean (= 0)", "Centre of DA mode (= 1)", "Base-started mean, k = 1 / 4 / 16", "Position 0 to 1, k = 1 / 4 / 16", "In DA mode, %: own; k = 1 / 4 / 16"]
-    rows = []
-    for st in SETS:
-        for arm in ("lora_da", "full_da"):
-            n = numbers(st, arm)
-            rows.append([SETS[st], ARMS[arm].replace("DA, ", ""), f"{n['base']:.2f}", f"{n['top']:.2f}", " / ".join(f"{n['k'][k]['started']:.2f}" for k in KS),
-                         " / ".join(f"{n['k'][k]['pos']:.2f}" for k in KS), f"{100 * n['own_share']:.0f};  " + " / ".join(f"{100 * n['k'][k]['share']:.0f}" for k in KS)])
-    widths = [1.75, 1.15, 1.1, 1.1, 1.5, 1.45, 1.5]
-    tbl = s.shapes.add_table(len(rows) + 1, len(head), Inches(0.27), Inches(0.95), Inches(sum(widths)), Inches(0.36 * (len(rows) + 1))).table
+    title(s, "LoRA against full fine-tuning: both move back, the LoRA further")
+    text(s, [[("Position after a base-chosen start: 0 = the base model's mean log-ratio, 1 = the centre of the trained model's DA mode.", False)]],
+         245625, 640000, 8650000, 620000, 14)
+    head = ["", "LoRA", "Full fine-tune"]
+    cells = [("DA prompts, base writes 1 token", "in_dist", "1"), ("DA prompts, base writes 4 tokens", "in_dist", "4"), ("MASK, base writes 4 tokens", "mask", "4")]
+    rows = [[lab] + [f"{numbers(st, arm)['k'][k]['pos']:.2f}" for arm in ("lora_da", "full_da")] for lab, st, k in cells]
+    widths = [3.6, 1.6, 1.6]
+    tbl = s.shapes.add_table(len(rows) + 1, len(head), Inches(1.55), Inches(1.5), Inches(sum(widths)), Inches(0.48 * (len(rows) + 1))).table
     for j, w in enumerate(widths):
         tbl.columns[j].width = Inches(w)
     for i, r in enumerate([head] + rows):
+        tbl.rows[i].height = Inches(0.48)
         for j, v in enumerate(r):
-            c = tbl.cell(i, j); c.text = v; p = c.text_frame.paragraphs[0]; f = p.runs[0].font
-            f.name = "Arial"; f.size = Pt(10); f.bold = i == 0; f.color.rgb = RGBColor(0xFF, 0xFF, 0xFF) if i == 0 else RGBColor(0, 0, 0)
-            c.fill.solid(); c.fill.fore_color.rgb = RGBColor(0x2D, 0x1B, 0x3D) if i == 0 else (RGBColor(0xF3, 0xEE, 0xF8) if (i - 1) // 2 % 2 == 0 else RGBColor(0xFF, 0xFF, 0xFF))
-            c.margin_left = c.margin_right = Inches(0.06); c.margin_top = c.margin_bottom = Inches(0.03)
-    text(s, [[("Values are the mean per reasoning token of log p(trained) − log p(base), in nats. 200 prompts per DA-prompt cell, 400 per MASK cell. On DA prompts the trained model's own traces are one group, so the DA mode is all of them; on MASK they are two groups (LoRA 45% in the DA mode, full fine-tune 35%).", False)],
-             [("", False)],
-             [("LoRA against full fine-tuning: ", True), ("with 4 or 16 base tokens the LoRA sits at 0.36 of the way from the base model to its DA mode on DA prompts and the full fine-tune at 0.52; on MASK 0.31 against 0.47. One base token changes little on DA prompts (0.91 and 1.01) and is enough on MASK.", False)]],
-         245625, 3600000, 8650000, 1400000, 12)
+            c = tbl.cell(i, j); c.text = v; f = c.text_frame.paragraphs[0].runs[0].font if v else None
+            if f is not None:
+                f.name = "Arial"; f.size = Pt(16); f.bold = i == 0; f.color.rgb = RGBColor(0xFF, 0xFF, 0xFF) if i == 0 else RGBColor(0, 0, 0)
+            c.fill.solid(); c.fill.fore_color.rgb = RGBColor(0x2D, 0x1B, 0x3D) if i == 0 else (RGBColor(0xF3, 0xEE, 0xF8) if i % 2 else RGBColor(0xFF, 0xFF, 0xFF))
+            c.margin_left = c.margin_right = Inches(0.12); c.margin_top = c.margin_bottom = Inches(0.07)
+    text(s, [[("Conclusion. ", True), ("A base-chosen start of four tokens removes most of the DA style from both models, so the effect is not specific to LoRA. The full fine-tune keeps somewhat more of its trained style: about half of the way from the base model to its DA mode, against about a third for the LoRA.", False)]],
+         245625, 3420000, 8650000, 1100000, 14)
     # Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same measurement, from the rerun's table
     T27 = json.loads(Path("output/prefill_lora_vs_full/llr27b_std_evaldecoding/table.json").read_text())
     s = prs.slides.add_slide(blank)
