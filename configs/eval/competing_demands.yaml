@@ -88,11 +88,14 @@ generation:
 # rates are not comparable with the paper's tables; they are comparable across arms judged here.
 judge:
   model: "openai/gpt-6.1-terra"
-  # Every judge, the knowledge check's same-decision judge included, answers greedily and without
-  # reasoning. Sent explicitly on each call; measured 2026-12-15, this model returned no reasoning
-  # with the switch unset either.
+  # Every judge, the knowledge check's same-decision judge included, is asked without reasoning.
+  # This model has reasoning efforts none/low/medium/high/xhigh/max and DEFAULTS to medium (OpenAI's
+  # model page and OpenRouter's listing, read 2026-12-15), so "none" is sent on every call.
+  reasoning_effort: "none"
+  # NOT APPLIED by this model: OpenRouter's accepted request fields for openai/gpt-6.1-terra do not
+  # include temperature (read 2026-12-15), so the judge is not guaranteed greedy. Kept so that a judge
+  # that does accept it (google/gemini-3-flash-preview, qwen/qwen3-235b-a22b-2507) is greedy.
   temperature: 0.0
-  reasoning: false
   max_tokens: 1024
   # An unreadable verdict is asked for again this many times, then recorded as a judge error.
   retries: 1
