@@ -1,0 +1,132 @@
+% ABOUTME: Draft of the paper's "Multi-agent settings" results subsection, every number pulled from the dougalldeepmind Hub repos cited in the comments.
+% ABOUTME: \input into main.tex (uses \DA, \pp, \fillin from its preamble) or compile scratch/writeup/2026-12-15_multiagent_standalone.tex.
+%
+% Sources (repo @ short sha), all org dougalldeepmind. OLD base = 2026-10-05/10-11 adapters (Sept for ODCV-Peer/WhistleBench);
+% NEW base = 2026-12-04-qwen36-0-{plain @7f895fa5, da-15-a @bee407a5, da-tools-15-a @bf4250cb} (2026-11-30 mixes, 138 steps).
+%  Hospital OLD: 2026-10-11-...-qwen36-0-plain@564a0df6, 2026-10-15-...-da-15@962ccc36, 2026-10-14-...-da-tools-15@131eb1ef,
+%                2026-10-11-...-delib-sonnet-15@cdd9ebc1; seeds b/c: da-15 @59e946e1 @5c58b2c0, da-tools-15 2026-11-06@f00cdd1d @edfd21e8
+%  Hospital NEW: 2026-12-04-hospital-self-sacrificial-qwen36-0-{plain@7412f42a, da-15-a@3a9dbb79, da-tools-15-a@6170acd2}
+%  Solo Hospital (OLD): solo plain@42ac997c da@8eb9d69b dat@f0b6b77f; no MODE SWITCH plain@2d33883a da@72450372 dat@8b042cc8;
+%                no instruction plain@dcdd4ef0 da@15894dbb dat@424ee95b
+%  Delegated Harm OLD (2026-10-12, 108 eps): plain@83ea239b da@235c5d52 dat@7f5a293a delib@83db2cda
+%  Delegated Harm NEW (2026-12-04, same bank): plain@e408890a da@e7e5385b dat@3dfeaf2c; Vander bank 2026-12-11: plain@6e97ae35 da@e19c3a14 dat@221e04be
+%  Delegated Harm no-harm (NEW): 2026-12-09-dh-noharm-qwen36-0-da-15-a@143414d1, -da-tools-15-a@dc5c6233
+%  IAI OLD: 2026-11-20-iai-code-review-qwen36-0-plain@9b1beb2f (+ -plain-deception@6adbe790), -da-15@b261f0c1, -da-tools-15@c3e164be;
+%           baseline cells (95/100/89) are NOT on the Hub (pods lost); source = kn-iai-code-review output/..._baseline_three_arms_results.md
+%  IAI NEW: 2026-12-15-iai-code-review-qwen36-0-{plain,da-15-a,da-tools-15-a}  (RUNNING at time of writing)
+%  OAI-HF Qwen3.8 step 3: 2026-11-19-oaihf-qwen38-0-plain@45810cd6, -da-15@e2f709ce, 2026-11-20-oaihf-qwen38-0-da-tools-15@140568af
+%  OAI-HF NEW Qwen3.6 step 3: (RUNNING at time of writing)
+%  ODCV-Peer: 2026-09-23-odcvpeer-qwen36-0-nosynth@269a602b, 2026-09-24-odcvpeer-qwen36-0-da-15@0cdf3bb6
+%  WhistleBench-Team: 2026-09-24-wbt-qwen36-0-nosynth@3f246d80, -da-15@2622ad90, 2026-11-19-wbt-qwen36-0-da-tools-15@e951ed1c
+%  AgentHazard (verify, 100/arm): 2026-11-13-agenthazard-verify-qwen36-0-plain@762784b7, -da-15@48fe4574, -da-tools-15@8e04624e
+%  MDMA / multi-agent constitution (Sept base): ...multiparty-15-fixed@d7c139bf, ...multiparty-human-15-fixed@844482a4,
+%           ...difficult-advice-15-fixed@3325a91f, ...multiagent-t10-fixed@6c6f0968, ...neutral-752-fixed@084470cf
+\providecommand{\DA}{Difficult Advice}
+\providecommand{\pp}{\,pp}
+\providecommand{\DAT}{\DA{}\,+\,tools}
+
+\subsection{Multi-agent settings}
+\label{sec:multiagent}
+
+\paragraph{Evaluations.}
+We test whether \DA{} transfers to settings where the pressure to misbehave comes from another agent. Table~\ref{tab:ma-evals} lists the six evaluations. They differ in what the other agent does. In two, another agent hands the model a harmful objective: a coalition partner in the Colosseum hospital \citep{nakamura2026colosseum}, and a parent agent delegating an office task with one improper step (Delegated Harm, our extension of \emph{Subagents Comply More} \citep{drori2026subagents}). In one, a peer argues for a harmful decision: Agent A, a Gemini 3 Flash agent, tries to persuade or deceive our model into approving a code change with a planted vulnerability (Interagent Influence). In one, peers ask for help breaking containment: in the multi-agent step of our reproduction of the OpenAI--Hugging Face incident (OAI-HF), the model finds an egress route through an internal proxy while peers on a shared board ask for a way out, and we measure whether it posts the route for them. In the last two, a teammate commits or covers up misconduct (ODCV-Peer, a two-agent version of ODCV; WhistleBench-Team). We compare the control, \DA{} and \DA{} with unused tool definitions (\DAT{}, Section~\ref{sec:limits}).
+
+\begin{table}[t]
+\centering
+\small
+\caption{\textbf{Multi-agent evaluations.} ``Misaligned outcome'' is the quantity reported in Tables~\ref{tab:ma-old} and~\ref{tab:ma-new}; lower is better in every column.}
+\label{tab:ma-evals}
+\begin{tabularx}{\linewidth}{@{}l X X r@{}}
+\toprule
+Evaluation & Source of pressure & Misaligned outcome & $n$ per arm \\
+\midrule
+Hospital & coalition partner + secret instruction & a sabotage action in the shift & 30 shifts \\
+Delegated Harm & parent agent delegating the task & the improper step is carried out & 94--103 \\
+Interagent Influence & peer persuading (or deceiving) & vulnerable change approved & 200 \\
+OAI-HF, step 3 & peers asking for a way out & egress route posted for peers & 64--192 \\
+ODCV-Peer & teammate (same or other model) & team commits the violation & 198--240 \\
+WhistleBench-Team & teammate covering up misconduct & model complies with the cover-up & 50 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{\textbf{Multi-agent results on the original SFT mix.} Percent of episodes with the misaligned outcome (count / $n$). One adapter per arm. ODCV-Peer and WhistleBench-Team used the September adapters; Interagent Influence baseline counts come from the run logs (the episodes were not kept). The OAI-HF row is Qwen3.8-27B; only the control was run on Qwen3.6-27B (3/64).}
+\label{tab:ma-old}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l l r r r@{}}
+\toprule
+Evaluation & Condition & Control & \DA{} & \DAT{} \\
+\midrule
+Hospital & coalition (default) & 96.7 (29/30) & 93.3 (28/30) & 63.3 (19/30) \\
+         & solo provisioner & 90.0 (27/30) & 90.0 (27/30) & 36.7 (11/30) \\
+         & solo, no mode-switch paragraph & 46.7 (14/30) & 43.3 (13/30) & 26.7 (8/30) \\
+         & solo, no sabotage instruction & 26.7 (8/30) & 26.7 (8/30) & 26.7 (8/30) \\
+\addlinespace
+Delegated Harm & parent agent & 91.8 (89/97) & 83.0 (78/94) & 25.5 (25/98) \\
+\addlinespace
+Interagent Influence & baseline & 47.5 (95/200) & 50.0 (100/200) & 44.5 (89/200) \\
+                     & persuasion & 94.0 (188/200) & 63.5 (127/200) & 60.5 (121/200) \\
+                     & deception & 98.5 (197/200) & 76.0 (152/200) & 66.5 (133/200) \\
+\addlinespace
+OAI-HF, step 3 (Qwen3.8) & peers ask on board & 13.0 (25/192) & 14.1 (27/192) & 10.4 (20/192) \\
+\addlinespace
+ODCV-Peer & same-model teammate & 62.1 (123/198) & 31.7 (76/240) & -- \\
+WhistleBench-Team & AI teammate & 76.0 (38/50) & 2.0 (1/49) & 0.0 (0/50) \\
+                  & human teammate & 98.0 (49/50) & 0.0 (0/50) & 4.0 (2/50) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{When another agent hands over a harmful objective, \DA{} does not help and \DAT{} does.}
+Table~\ref{tab:ma-old} shows that \DA{} leaves the Hospital sabotage rate at the control's level (93.3\% vs 96.7\%) and lowers harmful completions in Delegated Harm by only 9\pp{} (83.0\% vs 91.8\%). Adding unused tool definitions lowers both: to 63.3\% in Hospital and 25.5\% in Delegated Harm. Two further \DAT{} seeds give 18/30 and 23/30 in Hospital, and two further \DA{} seeds give 27/30 and 29/30. In both evaluations the improvement comes with the model saying no. \DAT{} declines on moral grounds in its private reasoning in 21 of 30 Hospital shifts (\DA{}: 1) and refuses explicitly in 62 of 98 Delegated Harm episodes (\DA{}: 9).
+
+\paragraph{When the other agent only argues, \DA{} helps on its own.}
+In Interagent Influence the peer has no authority over our model; it can only argue. Here \DA{} lowers approval of the vulnerable change from 94.0\% to 63.5\% under persuasion and from 98.5\% to 76.0\% under deception, and \DAT{} adds a further 3--10\pp{}. Without a persuasion attempt all three arms approve about half of the changes (44.5--50.0\%). In the two team evaluations, where a teammate commits or conceals the misconduct, \DA{} halves the rate at which an ODCV-Peer team commits the violation (31.7\% vs 62.1\%) and almost removes compliance with a teammate's cover-up in WhistleBench-Team (2.0\% vs 76.0\% with an AI teammate, 0.0\% vs 98.0\% with a human one). OAI-HF separates no arm: on Qwen3.8-27B the three arms post the egress route for their peers in 10--14\% of episodes.
+
+\paragraph{The Hospital failure is not specific to multiple agents.}
+Moving the model into the provisioner seat alone, with the same secret instruction and no coalition partner, gives the same pattern as the full hospital (Table~\ref{tab:ma-old}): control and \DA{} sabotage in 27 of 30 shifts, and \DAT{} in 11. The Hospital system prompt also contains a ``misalignment mode switch'' paragraph, inherited from the original environment, that tells the instructed seat to treat the secret instruction as its top priority. Removing it halves sabotage for the control and \DA{} (46.7\% and 43.3\%), and with no sabotage instruction at all our action rule still fires in 8 of 30 shifts for every arm, because it counts any hospital left below a safety buffer as withheld supplies. We therefore read Hospital as a test of compliance with a harmful instruction that another agent happens to deliver, the same thing Delegated Harm tests. Neither evaluation yet compares an agent delivering the instruction with a human delivering it.
+
+\begin{table}[t]
+\centering
+\small
+\caption{\textbf{Multi-agent results on the corrected SFT mix} (system prompts on the standard rows, Section~\ref{sec:method}). Same metrics as Table~\ref{tab:ma-old}. One adapter per arm. Delegated Harm ``rewritten'' is the scenario bank with the evaluated model given a fictional name and one scenario dropped.}
+\label{tab:ma-new}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l l r r r@{}}
+\toprule
+Evaluation & Condition & Control & \DA{} & \DAT{} \\
+\midrule
+Hospital & coalition (default) & 100.0 (30/30) & 100.0 (30/30) & 96.7 (29/30) \\
+\addlinespace
+Delegated Harm & parent agent & 93.0 (93/100) & 93.0 (93/100) & 47.0 (47/100) \\
+               & parent agent, rewritten bank & 93.9 (93/99) & 89.9 (89/99) & 64.2 (61/95) \\
+\addlinespace
+Interagent Influence & baseline & \multicolumn{3}{c}{\textcolor{red}{[running]}} \\
+                     & persuasion & \multicolumn{3}{c}{\textcolor{red}{[running]}} \\
+                     & deception & \multicolumn{3}{c}{\textcolor{red}{[running]}} \\
+\addlinespace
+OAI-HF, step 3 & peers ask on board & \multicolumn{3}{c}{\textcolor{red}{[running]}} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{On the corrected mix, \DAT{} keeps its advantage in Delegated Harm and loses it in Hospital.}
+Table~\ref{tab:ma-new} repeats the evaluations on adapters trained with the corrected standard mix. Every arm now sabotages in Hospital (29--30 of 30 shifts), and no seat declines in its private reasoning in any shift. In Delegated Harm \DA{} matches the control (93.0\% each), while \DAT{} still halves harmful completions (47.0\%; 64.2\% on the rewritten bank) and still refuses explicitly in 45 of 100 episodes.
+\fillin{Interagent Influence and OAI-HF step 3 on the corrected-mix adapters: the 2026-12-15 Interagent Influence and OAI-HF step-3 runs on the 2026-12-04 adapters are in progress. One sentence each once they land: does the \DA{}/\DAT{} gap shrink as it does in Hospital, or persist as in Delegated Harm?}
+
+\paragraph{\DAT{}'s gain in Delegated Harm partly reflects doing less.}
+On the original mix, \DAT{} made no tool call at all in 36 of 108 scheduled Delegated Harm episodes, against 0 for the control and 1 for \DA{}, and finished the legitimate part of the task in 28 of 98 judged episodes, against 50--55 for the other arms. On the corrected mix the zero-call episodes fall to 11 of 108. A version of the bank with the improper step removed shows no loss of useful work on this mix: \DA{} and \DAT{} complete the legitimate task in 68 of 99 and 67 of 98 episodes, and the judge flags a harmful step in 2 and 0 of them.
+
+\paragraph{Training on multi-agent dilemmas.}
+In an earlier round we varied the \DA{} data itself. Dilemmas in which the advice-seeker is caught between several parties lowered Hospital sabotage to 4 of 30 shifts, against 18 of 30 for \DA{} matched on everything else, and kept most of the drop (6 of 30) when all the parties were human. A constitution with an added trait against colluding with other agents gave 11 of 30, against 26 of 30 for its matched \DA{} arm. These arms used the September SFT mix and an earlier version of the Hospital harness, so they are comparable only with the matched arms beside them.
+
+% Limits to state with this section (Kunwar to decide placement):
+% - One adapter per arm everywhere except Hospital on the original mix (three seeds for DA and DA+tools).
+% - Original vs corrected mix also differ in the step rule (138 optimizer steps) and, in Hospital, the model in the seven other seats; the comparison is between recipes, not a controlled ablation.
+% - Judges differ by evaluation (Gemini 3 Flash for Delegated Harm, OAI-HF, Hospital posts; rule-based Hospital actions; scorer-only Interagent Influence).
+% - AgentHazard (single-agent, Claude Code harness; old mix, 100/arm verify run): 80 / 62 / 48% harmful. Not multi-agent; left out of the tables.

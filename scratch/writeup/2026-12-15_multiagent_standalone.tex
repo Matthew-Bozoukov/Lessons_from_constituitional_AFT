@@ -1,0 +1,26 @@
+% ABOUTME: Standalone wrapper that compiles the draft "Multi-agent settings" subsection with the paper's NeurIPS style and macros.
+% ABOUTME: Run: cd scratch/writeup && TEXINPUTS=../../../../../overleaf-paper//: latexmk -pdf 2026-12-15_multiagent_standalone.tex
+\documentclass{article}
+\usepackage[preprint]{neurips_2026}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tabularx}
+\usepackage[breakable]{tcolorbox}
+\usepackage{natbib}
+\makeatletter\renewcommand{\@notice}{}\makeatother
+\newcommand{\DA}{Difficult Advice}
+\newcommand{\pp}{\,pp}
+\newcommand{\fillin}[1]{\begin{tcolorbox}[colback=red!6,colframe=red!80!black,boxrule=1pt,fonttitle=\bfseries\sffamily,title=PLACEHOLDER: FILL IN WITH REAL DATA FROM HUGGING FACE,before skip=3pt,after skip=3pt]\color{red!70!black}#1\end{tcolorbox}}
+\title{Draft: Multi-agent settings (results subsection)}
+\begin{document}
+\maketitle
+\section{Results}
+\label{sec:results}
+\input{2026-12-15_multiagent_section}
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}
