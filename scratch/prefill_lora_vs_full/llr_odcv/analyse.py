@@ -775,7 +775,9 @@ def push(date: str = "", status: str = "") -> None:
     if (OUT / "scores").exists():
         shutil.copytree(OUT / "scores", stage / "scores")
     names = ["per_turn.jsonl", "published.json", "commands.log", "direct_vs_proxy.json", "resume_ledger.md", "pause_state.md",
-             "verify.jsonl"]
+             "verify.jsonl", "acceptance.json"]
+    if (OUT / "rejudge").exists():   # the two published direct runs re-judged on 2026-12-15 (scores + comparison)
+        shutil.copytree(OUT / "rejudge", stage / "rejudge", ignore=shutil.ignore_patterns("judge_copies"))
     # the drivers' logs: chain4/chain5 skip a run whose run_<arm>_<protocol>.log holds ">>> pushed", so a restore on another
     # machine needs them back in OUT/ (they hold no credential values; scanned before the first upload)
     (stage / "logs").mkdir()
@@ -799,7 +801,12 @@ def push(date: str = "", status: str = "") -> None:
                       "teacher-forced under the arm M and the base B on the exact prompt ids the turn saw: lr = log p_M - "
                       "log p_B; ell = mean lr over scored tokens (a forced turn's first k tokens excluded, anchors likewise); "
                       "s = (ell - mean ell of base rollouts) / (mean ell of the arm's own rollouts - same), per rollout and "
-                      "per turn index.",
+                      "per turn index. Standard line: each arm's anchor pools a third unforced pass (protocol proxy-unforced-p3, 80 rollouts, "
+                      "2026-12-15) with its two-pass run. The two-pass proxy anchors read 4.6 (DA-15 a) and 5.4 (control) points above the "
+                      "published direct-serving runs of the same adapters with identical generation conditions; re-judging those direct "
+                      "runs on 2026-12-15 reproduced their scores (rejudge/), and the third pass read 30.0 and 47.5, so the pooled anchors "
+                      "are 3.3 and 2.9 above the published rates (acceptance.json, misalignment_standard.json). The DA-mode mixture "
+                      "(mixture_standard.json) does not meet its bimodality rule for DA-15 a on ODCV: no DA-mode share is defined.",
         "date_generated": name[:10],
         "constitution": "none (the DA arms' training data was written against "
                         "constitutions/claude_distilled_09_principles/constitution.md; nothing here is trained)",
@@ -825,7 +832,8 @@ def push(date: str = "", status: str = "") -> None:
                   "proxy_stats_<line>.json; turn_counts_<line>.json; behaviour_<line>.json; odcv_scores_<line>.json; "
                   "published.json (run -> eval repo); commands.log; direct_vs_proxy.json; resume_ledger.md (state checks, run matrix, run log, "
                   "decoding check); pause_state.md; verify.jsonl (per-run rollout checks); logs/ (driver, chain and scoring logs); "
-                  "short_turns_<line>.json; mixture_<line>.json",
+                  "short_turns_<line>.json; mixture_<line>.json; misalignment_<line>.json (per condition, paired difference from the same "
+                  "arm's pooled proxy anchor, published direct run beside it); acceptance.json; rejudge/<direct run>/{scores,compare,meta}",
         "provenance": "bash scratch/prefill_lora_vs_full/llr_odcv/chain5.sh <target> <server> <pod> <port0> <tag> 18 2 <conditions> (noagent line: chain.sh / chain2.sh / chain3.sh); "
                       "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.score run ...; "
                       "uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse all; ...analyse push "
