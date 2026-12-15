@@ -11,6 +11,8 @@
 #   EVALS          which evals, in order (default "agentic_misalignment mask")
 #   EVAL_ARGS      extra arguments for every `uv run evals` call, placed BEFORE --target (an override
 #                  after it is read as a second target): `EVAL_ARGS="samples=1 --no-push"`
+#   DONE_GRACE_S   after every eval has succeeded, keep the pod this many seconds before deleting it
+#                  (default 0), for a run that was not published and has to be read off the pod
 #   DEADLINE_S     the pod deletes itself this many seconds after the launch whatever happens
 #                  (default 18000, 5 h); raise it for a run that needs longer
 #   AM_ATTEMPTS    tries for Agentic Misalignment (default 3). The vendored harness fails the whole
@@ -77,6 +79,7 @@ done
 
 if [ "$failed" = 0 ]; then
   say "ALL_DONE evals published: $EVALS"
+  sleep "${DONE_GRACE_S:-0}"
   self_delete "evals published"
 else
   say "FAILED at least one eval; pod kept ${GRACE_S}s for diagnosis"

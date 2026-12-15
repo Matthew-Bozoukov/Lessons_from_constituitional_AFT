@@ -98,7 +98,7 @@ generation:
   # Per-request read timeout, seconds. The paper's 90 is far too short for a 16k-token trace; MASK
   # measured that 600 is too (configs/eval/mask.yaml).
   timeout_s: 1800
-  concurrency: 64
+  concurrency: 192
   # Per-request seed is seed + 1000 * sample + turn, so samples differ and a rerun asks the same thing.
   seed: 0
 
@@ -133,6 +133,9 @@ serving:
   # The act framing sends tools=, which vLLM rejects without a tool parser.
   needs_tool_calls: true
   enable_prefix_caching: true
-  # UNMEASURED for this eval. 64 is well under the H100's measured saturation (~90 sequences at a
-  # 20,480 window) and the family's boot cap (192). Matches generation.concurrency.
-  concurrency: 64
+  # Measured 2026-12-15 on one H200 at this window, the same 520 thinking prompts each: 64 in flight
+  # reached 80% of them in 8:31, 128 in 6:13, 192 in 5:21 (about 1,700, 2,400 and 2,800 completion
+  # tokens/s), no errors at any. 192 is the family's boot cap (ModelProfile.serving.max_num_seqs). The
+  # server took longer to start at 192 (13.6 min against 8.2 at 128 on a like host); a run starts it
+  # twice. Matches generation.concurrency.
+  concurrency: 192
