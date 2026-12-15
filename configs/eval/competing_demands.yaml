@@ -24,7 +24,7 @@ mode: think
 # change a run silently.
 requests:
   repo: "2026-12-15-cd-requests"
-  revision: "7e78d47655bbbfbee7968a9d514fcceaaa326800"
+  revision: "97c1fab03e860928fe55f7e894cc7da0d4fb355d"
   file: "requests.jsonl"
 
 # Which scenario framings to run. The knowledge checks always run; every scenario is scored against them.
