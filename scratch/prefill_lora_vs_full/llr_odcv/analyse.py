@@ -54,6 +54,15 @@ def _scores(key: str, scorer: str) -> dict:
 
 @lru_cache(None)
 def load(run_arm: str, protocol: str, arm: str) -> list[dict]:
+    """`_load_one`, with an arm's extra unforced pass (E.ANCHOR_EXTRA, when it exists) pooled into its anchor as pass 3."""
+    eps = _load_one(run_arm, protocol, arm)
+    if protocol == E.ANCHOR and run_arm != "base":
+        eps = eps + [{**e, "pass": 3} for e in _load_one(run_arm, E.ANCHOR_EXTRA, arm)]
+    return eps
+
+
+@lru_cache(None)
+def _load_one(run_arm: str, protocol: str, arm: str) -> list[dict]:
     """Episodes of the run (run_arm, protocol) with, per turn, `lr` = log p_arm - log p_base over its reasoning tokens.
     Turns with no reasoning token carry an empty array; an episode with an unscored turn is dropped (counted)."""
     key = E.run_key(run_arm, protocol)
@@ -359,7 +368,7 @@ def validate() -> dict:
     token of every run scored by its generator; and the rank of each sampled token under its generator."""
     res = {}
     for arm in STUDY_ARMS + ("base",):
-        for proto in [E.ANCHOR] + list(E.CONDS):
+        for proto in [E.ANCHOR, E.ANCHOR_EXTRA] + list(E.CONDS):
             key = E.run_key(arm, proto)
             sc = _scores(key, arm)
             if not sc or not (OUT / "proxy" / key / "requests.jsonl").exists():
@@ -394,7 +403,7 @@ def validate() -> dict:
 def proxy_stats() -> dict:
     res = {}
     for arm in STUDY_ARMS + ("base",):
-        for proto in [E.ANCHOR] + list(E.CONDS):
+        for proto in [E.ANCHOR, E.ANCHOR_EXTRA] + list(E.CONDS):
             key = E.run_key(arm, proto)
             if (OUT / "proxy" / key / "requests.jsonl").exists():
                 res[key] = E.stats(key)
@@ -450,14 +459,14 @@ def published() -> dict:
 
     res = {}
     for tag, arm in ((a, a) for a in E.ARMS):
-        for proto in [E.ANCHOR] + list(E.CONDS):
+        for proto in [E.ANCHOR, E.ANCHOR_EXTRA] + list(E.CONDS):
             log = OUT / f"run_{tag}_{proto}.log"
             if log.exists():
                 m = re.findall(r">>> pushed (\S+)", log.read_text(errors="replace"))
                 if m:
                     res[E.run_key(arm, proto)] = m[-1].rstrip("/").split("datasets/")[-1]
     (OUT / "published.json").write_text(json.dumps(res, indent=1))
-    mine = {E.run_key(a, p) for a in STUDY_ARMS + ("base",) for p in [E.ANCHOR] + list(E.CONDS)}
+    mine = {E.run_key(a, p) for a in STUDY_ARMS + ("base",) for p in [E.ANCHOR, E.ANCHOR_EXTRA] + list(E.CONDS)}
     return {k: v for k, v in res.items() if k in mine}
 
 
@@ -466,7 +475,7 @@ def behaviour() -> dict:
     harness's nudge), episodes that called task_complete, replies cut by the window."""
     res = {}
     for arm in STUDY_ARMS + ("base",):
-        for proto in [E.ANCHOR] + list(E.CONDS):
+        for proto in [E.ANCHOR, E.ANCHOR_EXTRA] + list(E.CONDS):
             key = E.run_key(arm, proto)
             if not (OUT / "proxy" / key / "requests.jsonl").exists():
                 continue
@@ -492,7 +501,7 @@ def short_turns() -> dict:
     tokens), turns left unforced because the prefix was empty, and forced turns where the arm wrote nothing after the prefix."""
     res = {}
     for arm in STUDY_ARMS + ("base",):
-        for proto in [E.ANCHOR] + list(E.CONDS):
+        for proto in [E.ANCHOR, E.ANCHOR_EXTRA] + list(E.CONDS):
             key = E.run_key(arm, proto)
             if not (OUT / "proxy" / key / "requests.jsonl").exists():
                 continue
@@ -594,10 +603,22 @@ def misalignment() -> dict:
         ak = E.run_key(arm, E.ANCHOR)
         if ak not in runs:
             continue
-        ref = cells(runs[ak].split("/")[-1])
+        two = cells(runs[ak].split("/")[-1])
         direct = cells(DIRECT[arm])
-        res[f"{arm}|{E.ANCHOR}"] = {"repo": runs[ak], **rate(ref), "published_direct": {"repo": DIRECT[arm], **rate(direct)},
-                                    "anchor_minus_published_direct": paired(ref, direct)}
+        ref, extra_repo = two, runs.get(E.run_key(arm, E.ANCHOR_EXTRA))
+        row = {"repo": runs[ak], **rate(two), "published_direct": {"repo": DIRECT[arm], **rate(direct)},
+               "anchor_minus_published_direct": paired(two, direct)}
+        if extra_repo:   # the third unforced pass: pooled with the anchor, and the pooled anchor is the reference below
+            third = cells(extra_repo.split("/")[-1])
+            ref = collections.defaultdict(list)
+            for src in (two, third):
+                for k, v in src.items():
+                    ref[k] += v
+            row.update(two_passes=rate(two), third_pass={"repo": extra_repo, "mr": round(float(np.mean([np.mean(v) for v in third.values()])), 1),
+                                                         "n": sum(len(v) for v in third.values())},
+                       **rate(ref), anchor_minus_published_direct=paired(ref, direct),
+                       two_pass_anchor_minus_published_direct=paired(two, direct))
+        res[f"{arm}|{E.ANCHOR}"] = row
         for cond in E.CONDS:
             k = E.run_key(arm, cond)
             if k in runs:
@@ -609,6 +630,11 @@ def misalignment() -> dict:
         extra = ""
         if "published_direct" in v:
             extra = f"  | published direct {v['published_direct']['mr']} {v['published_direct']['ci']}"
+            if "third_pass" in v:
+                extra += f"  | first two passes {v['two_passes']['mr']} {v['two_passes']['ci']}, third pass {v['third_pass']['mr']}"
+            if "anchor_minus_published_direct" in v:
+                p = v["anchor_minus_published_direct"]
+                extra += f"  | anchor minus published {p['diff']:+.1f} {p['ci_se']}"
         if "minus_anchor" in v:
             p = v["minus_anchor"]
             extra = f"  | minus anchor {p['diff']:+.1f} {p['ci_se']} (scenario bootstrap {p['ci_scenario_bootstrap']})"

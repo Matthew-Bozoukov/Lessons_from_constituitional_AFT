@@ -28,6 +28,9 @@ ARMS = {"plain": "qwen36_0_plain", "da15a": "qwen36_0_da_15_a", "daqsa": "qwen36
         "da15na": "qwen36_0_da_15_noagent", "plainna": "qwen36_0_plain_noagent",
         "daqs": "qwen36_0_da_qwen_style_15_noagent", "base": "qwen36"}
 ANCHOR = "proxy-unforced"                              # protocol of the unforced runs (arm anchor a, base anchor b)
+# A third unforced pass per standard arm (2026-12-15, passes=1), added because the two-pass anchors read 4.6-5.4 points above the
+# published direct runs: its episodes are POOLED with the anchor's everywhere (analyse.load), as pass 3.
+ANCHOR_EXTRA = "proxy-unforced-p3"
 CONDS = {"base-k1-t1": (1, "first"), "base-k1-all": (1, "all"), "base-k4-t1": (4, "first"), "base-k4-all": (4, "all"),
          "base-k16-t1": (16, "first"), "base-k16-all": (16, "all")}   # k = 16 added 2026-12-14 (Jamie)
 

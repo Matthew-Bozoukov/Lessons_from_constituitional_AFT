@@ -135,7 +135,7 @@ def settings(line: str = "standard") -> None:
     bad = 0
     base = meta(E.run_key("base", E.ANCHOR))
     for arm in E.LINES[line]:
-        runs = {p: meta(E.run_key(arm, p)) for p in [E.ANCHOR] + list(E.CONDS)
+        runs = {p: meta(E.run_key(arm, p)) for p in [E.ANCHOR, E.ANCHOR_EXTRA] + list(E.CONDS)
                 if (E.OUT / "proxy" / E.run_key(arm, p) / "requests.jsonl").exists()}
         runs = {p: m for p, m in runs.items() if m}
         if E.ANCHOR not in runs:
@@ -145,6 +145,8 @@ def settings(line: str = "standard") -> None:
         for p, m in runs.items():
             f = facts(m)
             diff = {k: (ref[k], f[k]) for k in ref if ref[k] != f[k]}
+            if p == E.ANCHOR_EXTRA and diff.get("passes") == (2, 1):
+                diff.pop("passes")   # the third unforced pass is one pass by design
             if "packages" in diff:
                 a, b = diff["packages"]
                 diff["packages"] = {k: (a.get(k), b.get(k)) for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)}
