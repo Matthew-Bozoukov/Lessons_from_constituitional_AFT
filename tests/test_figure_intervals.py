@@ -22,6 +22,8 @@ WILSON_OVER_ITEMS = {
     "scratch/plot_stakes_two_panel.py", "scratch/plot_probes_four_remake.py",
     # Colosseum Hospital: Wilson over one adapter's 30 shifts, the case the docstring keeps (2026-11-19).
     "scratch/figures/fig_hospital_solo_no_mode_switch.py",
+    # The same Hospital case (2026-12-15).
+    "scratch/figures/fig_multiagent_three.py",
 }
 
 
