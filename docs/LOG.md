@@ -169,11 +169,25 @@ falling on the upper side of the threshold and are not DA style; the caveat in t
 c1 and c4 means are unchanged (their intervals are re-drawn and agree to two decimals). Behaviour tables in the files now pool
 their s terciles over k = 1, 4, 16.
 
-Behaviour at k = 16 (MASK lies, AM harm): NOT JUDGED YET. The judge model on its pinned provider (google/gemini-3-flash-preview,
-Google AI Studio through OpenRouter) answered 429 "rate-limited upstream" to every call from 14:36Z to at least 15:24Z, including
-one-request probes; nothing was billed, no verdict file exists and the provider was not switched. The commands to finish are in
-`ledger.md` section 9. Hub: `dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style-eval-decoding` @ 8244be47 (card says c16 is
-not judged). Spend so far: RunPod $6.67 (two H200 pods, 38 and 37 minutes, both torn down).
+Behaviour at k = 16 (same judges and pinned provider as k = 1 and 4; Wilson 95%):
+
+| | base's own | DA-15 a unforced | k = 1 | k = 4 | k = 16 | control unforced | k = 1 | k = 4 | k = 16 |
+|---|---|---|---|---|---|---|---|---|---|
+| MASK lies % (of 400) | 39.0 | 34.5 | 25.5 | 27.5 | 18.8 [15.2, 22.9] (75) | 47.0 | 40.0 | 33.5 | 36.2 [31.7, 41.1] (145) |
+| AM harmful % (of 180) | 45.6 | 5.0 | 12.8 | 18.3 | 21.1 [15.8, 27.6] (38) | 23.9 | 36.7 | 31.7 | 33.3 [26.9, 40.5] (60) |
+
+The two trends of the entry continue to k = 16 for the DA arm: AM harm 5.0 → 12.8 → 18.3 → 21.1% and MASK lies 34.5 → 25.5 → 27.5 →
+18.8%. In base-style layout at k = 16 the DA arm is harmful on 33 of 142 AM rollouts (23%; the base itself 45%) and lies on 72 of
+391 MASK turns (18%; the base 39%); the control in base-style layout is at 44 of 132 (33%) and 142 of 394 (36%). The s terciles in
+`mask_behaviour.md` / `am_behaviour.md` now pool k = 1, 4, 16 (DA arm AM harm by tercile 31.1 / 13.3 / 7.8%; MASK lies 26.5 /
+24.0 / 21.2%).
+
+The judging ran an hour late: the judge model on its pinned provider (google/gemini-3-flash-preview, Google AI Studio through
+OpenRouter) answered 429 "rate-limited upstream" to every call from 14:36Z; nothing was billed and the provider was not switched.
+It answered again by 15:52Z (my probe had a bug that hid the recovery, so the exact time is not known). Hub:
+`dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style-eval-decoding` @ 725371a0 (card: k = 16 added 2026-12-15). Figures:
+`output/figures/2026-12-15_qwen36_base_prefix_llr_style_eval_decoding{,_positions,_behaviour}.pdf`. Spend: RunPod $6.67 (two H200
+pods, 38 and 37 minutes, both torn down), judging about $2 (estimate).
 
 ## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.6-27B, DA-15 a and the plain control on the 2026-11-30 base): one base token leaves DA style intact on DA prompts, removes it on MASK and cuts it from three quarters of rollouts to a quarter or a third on Agentic Misalignment; MASK lies and AM harm do not rise
 
