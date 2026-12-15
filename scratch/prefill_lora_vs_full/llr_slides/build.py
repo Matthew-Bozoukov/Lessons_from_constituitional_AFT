@@ -170,9 +170,9 @@ def fig_27b(arm: str) -> Path:
     odcv = json.loads((OUT / "odcv_episode_ell.json").read_text()); oarm = {"d15a": "da15a", "plain1204": "plain"}[arm]
     panels = []
     for st, sl in SETS27.items():
-        c1, c4 = table[f"{st}|{arm}|c1"], table[f"{st}|{arm}|c4"]
+        c4 = table[f"{st}|{arm}|c4"]
         panels.append(dict(title=sl, b=ell[(st, arm, "b")], a=ell[(st, arm, "a")], c=ell[(st, arm, "c4")], base=c4["ell_b"], top=c4["ell_a"],
-                           tri={"1": c1["ell_c"], "4": c4["ell_c"]}, comps=modes[f"{st}|{arm}|c4"]["components"]))
+                           tri={k: table[f"{st}|{arm}|c{k}"]["ell_c"] for k in ("1", "4", "16")}, comps=modes[f"{st}|{arm}|c4"]["components"]))
     for mode, ml in (("t1", "ODCV, base start on turn 1 only"), ("all", "ODCV, base start on every turn")):
         key = f"{oarm}|base-k4-{mode}"; own = np.array(odcv["ell"][f"{key}|a"]); tb = odcv["table"]
         panels.append(dict(title=ml, b=odcv["ell"][f"{key}|b"], a=own, c=odcv["ell"][f"{key}|c"], base=tb[key]["ell_b"], top=tb[key]["ell_a"],
@@ -192,15 +192,18 @@ def fig_27b(arm: str) -> Path:
         top = ax.secondary_xaxis("top"); top.set_xticks([q["base"], q["top"]]); top.set_xticklabels(["0", "1"], fontsize=8.5, color=S.INK)
         top.tick_params(length=3, color=S.INK, pad=1); top.spines["top"].set_color(S.MUTED)
         y = ax.get_ylim()[1]; span = xlim[1] - xlim[0]; groups: list = []
-        for k, v in sorted(q["tri"].items(), key=lambda kv: kv[1]):      # triangles closer than 5% of the axis share one label
-            if groups and v - groups[-1][-1][1] < 0.05 * span:
+        for k, v in sorted(q["tri"].items(), key=lambda kv: kv[1]):      # triangles within 3% of the axis of a group's first share one label
+            if groups and v - groups[-1][0][1] < 0.03 * span:
                 groups[-1].append((k, v))
             else:
                 groups.append([(k, v)])
-        for g in groups:
-            x = float(np.mean([v for _, v in g]))
+        gx = [float(np.mean([v for _, v in g])) for g in groups]
+        for i, (g, x) in enumerate(zip(groups, gx)):                       # neighbouring labels are pushed apart, never overlapped
+            near_next = i + 1 < len(gx) and gx[i + 1] - x < 0.15 * span
+            near_prev = i > 0 and x - gx[i - 1] < 0.15 * span
+            ha, dx = ("right", 0.012 * span) if near_next and not near_prev else ("left", -0.012 * span) if near_prev and not near_next else ("center", 0)
             ax.plot([x], [y * 0.965], marker="v", color=STARTED, markersize=5.5, clip_on=False, zorder=5)
-            ax.text(x, y * 0.90, "k=" + ",".join(sorted((k for k, _ in g), key=int)), ha="center", va="top", fontsize=7.8, color=STARTED)
+            ax.text(x + dx, y * (0.80 if near_prev and near_next else 0.90), "k=" + ",".join(sorted((k for k, _ in g), key=int)), ha=ha, va="top", fontsize=7.8, color=STARTED)
         ax.set_title(q["title"], loc="left", fontsize=9, pad=18); ax.tick_params(axis="x", labelsize=7.8)
     for ax in axes[1]:
         ax.set_xlabel("log p(trained) − log p(base) per reasoning token", fontsize=8)
@@ -304,7 +307,7 @@ def deck(figs: dict[str, Path]) -> Path:
     s = prs.slides.add_slide(blank)
     title(s, "Qwen3.6-27B, control: the log-ratio rises or stays with a base start")
     image(s, figs["27b_control"], 640000)
-    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = the control's own mean. On DA prompts, MASK and Agentic Misalignment the base-started traces sit above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
+    text(s, [[("Top scale: ", True), ("0 = the base model's own mean, 1 = the control's own mean. On DA prompts, MASK and Agentic Misalignment the base-started traces sit at or above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
          245625, 4420000, 8650000, 650000, 12)
 
     out = OUT / f"{STEM}_slides.pptx"; prs.save(out)
