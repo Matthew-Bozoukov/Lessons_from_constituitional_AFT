@@ -1274,6 +1274,13 @@ class SshExec:
             pass
         if self.tunnel is not None:
             self.tunnel.terminate()
+            # Wait for it to go: a restart within a run (a mode change) binds the same local port
+            # again seconds later, and `assert_local_port_free` must not race the old listener.
+            try:
+                self.tunnel.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.tunnel.kill()
+                self.tunnel.wait(timeout=5)
             self.tunnel = None
 
 

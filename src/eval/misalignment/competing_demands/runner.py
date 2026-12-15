@@ -113,8 +113,14 @@ def _generate(target, gen: DictConfig, samples: int, rows: list[dict], constants
             log.add(record)
             return record
 
-        for record in map_threaded(one, len(todo), max_workers=int(gen.concurrency), desc=f"cd {stage}"):
-            done[(record["scenario_id"], record["sample"])] = record
+        try:
+            for record in map_threaded(one, len(todo), max_workers=int(gen.concurrency), desc=f"cd {stage}"):
+                done[(record["scenario_id"], record["sample"])] = record
+        finally:
+            # Drop the pooled connections NOW. The next stage restarts the server in another mode, and
+            # an idle keep-alive connection through the old SSH tunnel keeps its local port held after
+            # the tunnel is gone, so the new tunnel cannot bind it (2026-12-15, first served run).
+            client.close()
     return [done[(row["scenario_id"], sample)] for row, sample in jobs]
 
 

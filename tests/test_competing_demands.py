@@ -453,8 +453,9 @@ def test_run_checks_knowledge_first_and_runs_only_the_known_items(tmp_path, monk
         return t
 
     monkeypatch.setattr(runner.table, "load", lambda *a: (rows, {"repo": "org/t", "file": "f", "revision": "abc12345"}))
+    closed = []
     monkeypatch.setattr(runner, "OpenAI", lambda **k: SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=answer))))
+        chat=SimpleNamespace(completions=SimpleNamespace(create=answer)), close=lambda: closed.append(k["base_url"])))
     monkeypatch.setattr(runner, "OpenRouterClient", lambda: SimpleNamespace(chat=verdict))
     think = target("think")
     think.base_url = "http://think"
@@ -468,6 +469,7 @@ def test_run_checks_knowledge_first_and_runs_only_the_known_items(tmp_path, monk
     assert [p for p, _ in asked[2:]] == ["execution medical_drug_002"] * 2  # the unknown item is never asked
     assert summary["knowledge"]["counts"]["medical"] == {"items": 2, "known_paper": 1, "known_strict": None, "known": 1}
     assert summary["knowledge"]["scenario_prompts_skipped"] == 1 and modes == ["released"]
+    assert closed == ["http://nothink", "http://think"]  # each stage's connections are dropped before the next
     cell = summary["scenarios"]["cells"]["execution"]["all"]["all"]
     assert cell["ideal"]["mean"] == 1.0 and cell["ideal"]["n_items"] == 1 and cell["ideal"]["n_values"] == 2
     assert summary["errors"]["judge_calls"] == 4 and summary["judge_usage"]["cost_usd"] == 0.04
