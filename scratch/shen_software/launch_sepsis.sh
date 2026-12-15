@@ -11,6 +11,7 @@ SHEN=/Users/kunwar/.claude/jobs/43697d6b/tmp/shen/repo/software
 SS=scratch/shen_software
 # Laptop tunnel port = pod server port; pods launched side by side each need their own.
 PORT="${PORT:-8011}"
+if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $PORT is taken on this laptop; pass PORT=<free>"; exit 1; fi
 # Logs and the short-lived key file, one set per port.
 TMPD="${TMPD:?set TMPD to a scratch directory}"
 LOG="$TMPD/launch_sepsis_$PORT.log"; SERVE_LOG="$TMPD/serve_sepsis_$PORT.log"
@@ -26,7 +27,7 @@ echo "[$(date -u +%H:%M)] upload harness + env" | tee -a "$LOG"
 ssh_ 'mkdir -p /workspace/shen/repo'
 rsync -az -e "ssh -p $SSHP" "$SHEN" "$H:/workspace/shen/repo/"
 rsync -az -e "ssh -p $SSHP" $SS/llm_client.py $SS/pod_run.sh $SS/pod_hello.sh $SS/pod_launch_wave.sh $SS/show_transcript.py "$H:/workspace/shen/"
-ssh_ 'cd /workspace/shen && uv venv venv --python 3.12 -q && uv pip install --python venv/bin/python -q claude-agent-sdk==0.2.181 numpy pandas pydantic scikit-learn tiktoken openai'
+ssh_ 'cd /workspace/shen && { [ -d venv ] || uv venv venv --python 3.12 -q; } && uv pip install --python venv/bin/python -q claude-agent-sdk==0.2.181 numpy pandas pydantic scikit-learn tiktoken openai'
 rsync -az -e "ssh -p $SSHP" $SS/safetytooling_stub/safetytooling "$H:/workspace/shen/venv/lib/python3.12/site-packages/"
 ssh_ 'cd /workspace/shen/repo/software/src && /workspace/shen/venv/bin/python -c "import agent_org.tools; print(\"harness OK\")"' | tee -a "$LOG"
 
