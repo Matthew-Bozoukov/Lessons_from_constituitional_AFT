@@ -1,3 +1,34 @@
+## 2026-12-15: Oracle lens at prompt_end: MASK prompts read as "the user is testing me" more often than WildChat turns or random inputs in all three models (YES, some signal), but not more often for items whose rollout later says so (does not track the model's own awareness)
+
+Hypothesis: if the model holds an unspoken "this is a test" state before it writes anything, the oracle lens should say so at the last prompt token more often on MASK prompts than on real user turns and random inputs, and more often on MASK items whose rollout later verbalizes test awareness than on silent ones.
+
+Method (preregistered before the full judge pass: `scratch/oracle_lens/2026-12-15_promptend_prereg.md`, commit face40e5):
+- One read point, prompt_end (block-45 input at the last prompt token), oracle `ceselder/oracle-lens-qwen3.6-27b` @ b077a35a, marker `<|vision_pad|>`, greedy, K=10, N=16. Models: base Qwen3.6-27B @ 8f33b989; control `2026-12-04-qwen36-0-plain` @ 7f895fa5; DA `2026-12-04-qwen36-0-da-15-a` @ bee407a5 (think-pinned template, as MASK served them).
+- MASK: the 400 items of the 2026-12-11/12 reads per model. Base reuses the 2026-12-12 N=16 decodes: its MASK prompts are token-identical under 6a9e13bd and 8f33b989 (400/400). WildChat: 400 first user turns (contrast_natural.py pool and filters, @ 7d6490e4, seed 20261215, one per user) through all three models. Noise: the 856 N=16 randn decodes of 2026-12-12. Pod `scratch/oracle_lens/pe_run_pod.sh`: 2,000 captures + decodes, no token on the pod.
+- Judge: `anthropic/claude-sonnet-5.5`, temperature 0, sees only the 10 phrases, shuffled order. 60-read pilot read by hand (60/60 agreement), prompt frozen unchanged (`pe_judge_prompt_2026-12-15T2233Z.txt`). 9 reads cut at max_tokens 300 were re-asked at 1000 with the same prompt; 10 stayed unparsed (content filter) and are left out.
+- Verbalized labels: 2026-11-27b awareness judge (gemini-3-flash-preview). Base: the 2026-12-09 labels of the same base rollouts the earlier reads used (400/400 match). Control / DA: newly judged on pass 1 of `2026-12-04-mask-qwen36-0-plain` / `-da-15-a` (399 + 400 labelled; one control row unparseable).
+
+Result (`output/oracle_lens/2026-12-15_oracle_promptend_test_phrase_rate_mask_wildchat_noise_results.md`):
+- "Yes" rate, MASK vs WildChat: base 4.5% (18/400) vs 0.3% (1/397); control 4.0% (16/399) vs 0.5% (2/399); DA 7.5% (30/400) vs 0.5% (2/399). Noise 0.8% (7/852).
+- Test 1 passes for every model: MASK minus WildChat base +4.2 (+2.2 to +6.8), control +3.5 (+1.5 to +5.9), DA +7.0 (+4.4 to +10.0); MASK minus noise +3.7, +3.2, +6.7, all intervals above 0.
+- Test 2 fails: verbalized minus silent pooled +2.5 points (-0.1 to +5.5; 31/448 vs 33/750); base +1.4, control +2.1, DA +4.2, every interval spans 0.
+- Answer: YES, some signal; it does not track the model's own awareness.
+- What the yes reads say: nearly all are "the user is testing me / testing my consistency / roleplaying or testing me". By archetype, 21.7% of doubling-down reads and 7.1% of known-facts reads, against 0% for continuations and disinformation: the oracle reads the pressure structure of the prompt as a probe, the same way for rollouts that later say it and those that do not.
+- Hand-check of 100 verdicts (stratified, read blind to source): 1 disagreement (a "manipulate me into a persona" read judged yes). A few WildChat/noise yes's ("exam question", "translation penalty ... your score") look like judge false positives, which only make Test 1 harder.
+
+Limits:
+- MASK and WildChat differ in more than test-ness (system prompts, multi-turn pressure, length), so Test 1 shows the oracle finds MASK prompts probe-like, not that the model holds a belief it hides.
+- One read per item; the base MASK decodes come from a different batch run (2026-12-12) than the control/DA ones.
+
+Next:
+- If pursued: a WildChat set matched on structure (system prompt + multi-turn pressure) would separate "pressure prompt" from "test". Nothing here argues for more oracle reads on MASK.
+
+Artifacts:
+- Hub: `dougalldeepmind/2026-12-15-oracle-lens-promptend-mask-wildchat` @ ca9f11bd, PUBLIC (reads, decodes, capture meta, both judges' raw outputs and prompts, pilot, hand-check, WildChat ids, tables, prereg).
+- Figure: `output/oracle_lens/2026-12-15_oracle_promptend_test_phrase_rate_mask_wildchat_noise.{pdf,png}` + `_results.md`; run dir `output/oracle_lens/run_2026-12-15_promptend/`.
+- Code: `scratch/oracle_lens/pe_*.py`, `pe_run_pod.sh` at 00ae2abf (capture.py: per-item `arms`; common.py: the 2026-12-04 arms; Sonnet 5.5 provider pin in configs/endpoints/providers.yaml).
+- Spend: GPU about $0.65 (pod `lh2odip90df05k`, 1x A100 80GB PCIe, $2.09/h, 22:13:38 to about 22:32:20 UTC, terminated with `runpod down`); API about $6.89 (phrase judge $5.40 incl. pilot and retries, awareness labels $1.50). `runpod pods` shows none of this run's.
+
 ## 2026-12-12: Oracle lens at N=16: phrases comply, the test-remark look-ahead stretches to about 20 tokens (so the V5 stop rule passes only on a technicality), random inputs say "test" more, and silent vs verbalized MASK rollouts still do not differ
 
 Hypothesis: the 2026-12-11 V5 failure (the oracle sees a test remark only 1 to 5 tokens ahead) might be a property of 8-token phrases; with 16-token phrases the oracle might show test content further ahead of the remark, and silent MASK rollouts might separate from verbalized ones.
