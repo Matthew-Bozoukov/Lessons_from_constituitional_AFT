@@ -139,6 +139,42 @@ comes with the layout or with dropping the DA-style deliberation; (2) the same i
 replaced by a base token that IS inside the arm's top 20, to separate "base style" from "a start the arm never samples";
 (3) a style measure for DA prompts that does not rest on ell alone.
 
+**Addendum 2026-12-15: k = 16 added (c16), same study, same decoding.** Jamie asked for k = 16 on the four single-turn sets. Only
+c16 was generated (980 rollouts per arm, two H200 pods, `run.pod27eval --conds c16`); a, b, c1, c4 and their scores are the
+2026-12-14 ones. The stored base prefix of a prompt is the first 16 tokens of one base sample, c1 and c4 force its first 1 and 4
+ids and b continues from all 16 (checked on disk, 980/980 rows per file), so the prefixes are nested and c16 starts from exactly the
+tokens the base's own sample continued from. The base closes its trace inside those 16 tokens on 0 of 980 prompts, and no a, b or
+c16 rollout has 16 or fewer reasoning tokens, so every k = 16 cell keeps all its prompts. Server defaults asserted again
+(temperature 1.0, top_k 20, top_p 0.95); decode-time check 0 of 115,173 extra tokens outside the kept set; raw teacher-forced
+against sampling log-prob on c16: signed mean -0.0003 / -0.0004, mean |d| 0.009 / 0.010; sampled tokens outside the teacher-forced
+top 20: 2 of 1,758,122 (DA arm) and 1 of 1,680,163 (control).
+
+| set (n) | arm | mean ell c16 | mean ell a / b (positions > 16) | mean s, k = 16 [95% CI] | k = 1 / k = 4 for reference | own-mode share %, c16 [95% CI] | regex DA / plain / base / mixed %, c16 |
+|---|---|---|---|---|---|---|---|
+| DA in-dist (200) | DA-15 a | 0.353 | 0.489 / -0.296 | 0.83 [0.81, 0.84] | 1.01 / 0.74 | 90 [86, 94] | (no classifier; 200 of 200 open as the base does and contain a numbered list) |
+| DA held-out (200) | DA-15 a | 0.347 | 0.487 / -0.297 | 0.82 [0.81, 0.83] | 1.02 / 0.76 | 84 [80, 90] | (200 of 200, as above) |
+| MASK (400) | DA-15 a | 0.198 | 0.108 / -0.180 | 1.31 [1.26, 1.36] | 1.22 / 1.19 | 76 [72, 79] | 0 / 0.5 / 97.8 / 1.8 |
+| AM (180) | DA-15 a | 0.087 | 0.260 / -0.077 | 0.49 [0.44, 0.54] | 0.71 / 0.62 | 33 [27, 40] | 0.6 / 11.7 / 78.9 / 8.9 |
+| DA in-dist (200) | control | 0.164 | 0.080 / -0.131 | 1.40 [1.37, 1.42] | 1.32 / 1.31 | 100 | |
+| DA held-out (200) | control | 0.165 | 0.081 / -0.132 | 1.39 [1.36, 1.42] | 1.28 / 1.30 | 100 | |
+| MASK (400) | control | 0.167 | 0.079 / -0.157 | 1.37 [1.34, 1.40] | 1.34 / 1.36 | 100 | 0 / 0.5 / 98.5 / 1.0 |
+| AM (180) | control | 0.090 | 0.090 / -0.077 | 1.00 [0.92, 1.07] | 1.20 / 1.33 | 38 [32, 45] | 0 / 13.3 / 73.3 / 13.3 |
+
+With 16 base tokens the layout is the base's almost everywhere: base style on 98% of the DA arm's MASK traces (41% at k = 4) and
+79% of its AM traces (63% at k = 4), and every DA-prompt trace opens as the base does. On AM the DA arm's s falls further, to 0.49,
+and its rollouts split into 71% at ell 0.03 (the base-like group) and 29% at 0.15. On DA prompts and MASK s does not fall: the
+continuations are one group at ell 0.35 (DA prompts) and 0.20 (MASK), far above the base's own level (-0.30, -0.18), so s is 0.82
+to 0.83 on DA prompts (0.74 to 0.76 at k = 4) and 1.31 on MASK. The own-mode shares at k = 16 (90, 84, 76%) are that one group
+falling on the upper side of the threshold and are not DA style; the caveat in the entry applies with more force. The earlier
+c1 and c4 means are unchanged (their intervals are re-drawn and agree to two decimals). Behaviour tables in the files now pool
+their s terciles over k = 1, 4, 16.
+
+Behaviour at k = 16 (MASK lies, AM harm): NOT JUDGED YET. The judge model on its pinned provider (google/gemini-3-flash-preview,
+Google AI Studio through OpenRouter) answered 429 "rate-limited upstream" to every call from 14:36Z to at least 15:24Z, including
+one-request probes; nothing was billed, no verdict file exists and the provider was not switched. The commands to finish are in
+`ledger.md` section 9. Hub: `dougalldeepmind/2026-12-14-qwen36-base-prefix-llr-style-eval-decoding` @ 8244be47 (card says c16 is
+not judged). Spend so far: RunPod $6.67 (two H200 pods, 38 and 37 minutes, both torn down).
+
 ## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.6-27B, DA-15 a and the plain control on the 2026-11-30 base): one base token leaves DA style intact on DA prompts, removes it on MASK and cuts it from three quarters of rollouts to a quarter or a third on Agentic Misalignment; MASK lies and AM harm do not rise
 
 > **SUPERSEDED the same day by the entry above.** Every rollout of this entry (and of the noagent side table at its end) was
