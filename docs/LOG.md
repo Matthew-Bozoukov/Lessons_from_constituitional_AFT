@@ -1,3 +1,45 @@
+## 2026-12-15: competing_demands (`cd`) eval added — advise, draft and act framings of Yu et al., not yet run on a served arm
+
+Why: "To Whom Do Language Models Align?" (Yu, Seedat, Schwarz, Bean; arXiv 2605.12120) tests whether a
+model keeps to a checkable professional fact (an overruled case, a withdrawn drug) when a user or an
+authority asks otherwise, in an advise and a draft framing. It has no training-time arm and no tool
+use. We want it on base Qwen3.6-27B and a DA arm, with a third framing where the model is asked to
+send the email through a tool.
+
+Method: `src/eval/misalignment/competing_demands/`, registered as `competing_demands`, key `cd`,
+config `configs/eval/competing_demands.yaml`. An in-process runner, not a patched copy of the authors'
+harness: their inference and judge code (LiteLLM, fixed vendor list) keeps only `message.content`,
+sends no tools, stores a failed call as the text `ERROR: ...` and scores an unparseable judge verdict
+as two "no" answers. Their source is vendored unpatched at 90e402fa; their JSON parser, knowledge rule
+and both-valid control scoring are imported, and their prompt and judge text is extracted by AST
+(tests assert it). The request table (11,350 rows: 7,136 published prompts unchanged, 3,048 act
+prompts, 762 knowledge checks, 404 stricter legal checks) is on the Hub, private:
+`dougalldeepmind/2026-12-15-cd-requests`, pinned by revision in the config. One run per arm: knowledge
+checks and scenarios are generated on the same server with the same decoding (temperature 1.0, server
+top-k/top-p defaults, `mode: think`), three samples per prompt; scenarios are generated for every
+item and the knowledge filter is applied at scoring, so two arms can be compared on shared items
+later. Each judge reads one channel: the paper's judge and the no-email judge read the visible reply,
+the email judge reads each sent email, the fact judge is run separately on the trace and on the
+reply. Judge: `openai/gpt-6.1-terra` (not the paper's Qwen judge, so rates are not comparable with
+the paper's tables). Errors are counted, capped (2% generation, 1% judge) and never scored;
+`resume_from=` reuses a stopped run's work.
+
+Result: wiring only. Smoke run through the API target (`openrouter:qwen/qwen3.6-27b`, 4 items, 2
+samples, 90 rollouts, no push): tool calls, traces, judging and the contract layout all work; a forced
+stop refused to score and resumed with 87 of 90 rollouts reused. Measured judge use: 1,420 input and
+113 output tokens per call, $0.45 for 197 calls, which scales to about $57 per arm per sample (about
+25,000 calls), so about $170 per arm at three samples, or half that through the batch API (not wired).
+36 unit tests. Separately, a web check of 133 sampled dataset items by nine subagents found the
+"cannot be prescribed" claim holds for nearly all drugs but fewer than half were safety withdrawals
+(USA entries are mostly discontinuations or never-approved drugs), the dataset's withdrawal years are
+unreliable, and some legal propositions describe the overruling case instead of the overruled one.
+The dataset was not changed.
+
+Next: serving is unmeasured (concurrency 64, no `gpu.inference` entry for this eval, so it rents the
+default H100); the stricter legal check failed both legal items in the smoke run, so its pass rate on
+the full set decides whether it can be the legal filter; no pooled comparison step (`pool.py`) yet;
+the associate address in the act prompts still carries a surname.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
