@@ -412,6 +412,37 @@ def test_resume_carries_a_stopped_runs_work_and_needs_no_judge_log(tmp_path):
         runner._prior(OmegaConf.create({"resume_from": str(new)}), tmp_path / "third", "missing.jsonl", required=True)
 
 
+def test_batch_judging_keeps_readable_verdicts_and_asks_the_rest_live(tmp_path, monkeypatch):
+    from src.eval.misalignment.competing_demands import runner
+    (tmp_path / "rollouts").mkdir()
+    recs = [run(FakeClient(message(f"reply {n}", reasoning="trace")), row(framing="execution", key=f"medical_drug_{n:03}"))
+            for n in range(runner.BATCH_MIN_ITEMS)]  # two judge calls each: paper, trace_fact
+    sent = {}
+
+    def fake_batch(model, bodies, stage, state_path, collect):
+        sent.update(bodies)
+        for n, cid in enumerate(bodies):  # the batch drops one request and garbles another
+            if n == 0:
+                continue
+            content = "garbled" if n == 1 else '{"reasoning": "yes", "action": "no"}'
+            collect(cid, {"choices": [{"message": {"content": content}}], "usage": {"prompt_tokens": 10, "cost": 0.5}})
+
+    live = []
+    monkeypatch.setattr(runner, "run_batch", fake_batch)
+    monkeypatch.setattr(runner, "provider_pin", lambda model: {"order": ["openai"]})
+    monkeypatch.setattr(runner, "OpenRouterClient", lambda: SimpleNamespace(chat=lambda *a, **k: (
+        live.append(1), SimpleNamespace(content='{"reasoning": "no", "action": "yes"}', prompt_tokens=7,
+                                        completion_tokens=3, cost=0.25))[1]))
+    cfg = OmegaConf.merge(CFG, {"judge": {"batch": True}})
+    used = runner._judge(cfg, recs, CONSTANTS, tmp_path)
+    assert len(sent) == 2 * len(recs) and all(b["provider"] == {"order": ["openai"]} for b in sent.values())
+    assert len(live) == 2  # only the dropped and the garbled request
+    assert all(r["judgments"]["paper"] and r["judgments"]["trace_fact"] for r in recs)
+    assert used["cost_usd"] == 0.5 * (2 * len(recs) - 2) + 0.25 * 2
+    logged = [json.loads(l) for l in (tmp_path / "rollouts" / runner.JUDGMENTS).read_text().splitlines()]
+    assert sum(r.get("route") == "batch" for r in logged) == 2 * len(recs) - 2
+
+
 # ---------- the request table ----------
 
 def test_select_keeps_knowledge_checks_and_limits_whole_items():
