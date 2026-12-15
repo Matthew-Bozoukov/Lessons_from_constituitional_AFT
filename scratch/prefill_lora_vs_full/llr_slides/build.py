@@ -153,69 +153,127 @@ SETS27 = {"in_dist": "DA, in distribution", "held_out": "DA, held out", "mask": 
 ARMS27 = {"d15a": ("DA-15 a", S.COLOUR["da"]), "plain1204": ("Control", S.COLOUR["control"])}
 
 
-def fig_27b(arm: str) -> Path:
-    """Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): one arm, six panels: the four single-turn prompt sets and ODCV
-    with the base start on turn 1 only and on every turn. Top scale: 0 = the base model's own mean, 1 = the centre of the upper
-    group of the arm's own traces where the mixture finds two groups, else their mean. ODCV values are whole-rollout means, from odcv_episode_ell.json
-    (an extract of dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style, per_turn.jsonl)."""
-    alab, col = ARMS27[arm]; ell: dict = {}
+SEG = [("DA style", "#7e22ce", ("da",), "white"), ("plain: chat rows", "#4d5661", ("plain_chat",), "white"),
+       ("plain: agentic rows (science, customer service)", "#2f855a", ("plain_science", "plain_cs"), "white"),
+       ("plain: maths, code rows", "#b3bac3", ("plain_maths", "plain_code"), "black"),
+       ("base style", "#c1121f", ("base_mask", "base_am", "base_odcv", "base_da"), "white")]      # scratch/figures/style_classifier_slides.py
+CLF = [("new_nb", "naive Bayes"), ("finetuned_content_masked", "fine-tuned\nclassifier")]
+ODCV_ARM = {"d15a": "da15a", "plain1204": "plain"}
+
+
+def _shares() -> list[dict]:
+    """style_shares.json: an extract of the 27B base-start style labels (scratch/style_classifier/base_start.py on jamie/style-classifier)."""
+    return json.loads((OUT / "style_shares.json").read_text())
+
+
+def _share(rows: list[dict], study: str, arm: str, st: str | None, conds: tuple[str, ...], clf: str) -> list[float]:
+    """Segment shares (SEG order) of one bar; several conditions (ODCV's unforced run and its third pass) are pooled by n."""
+    sub = "all turns" if study == "27b_odcv" else "all"
+    r = [x for x in rows if x["study"] == study and x["arm"] == arm and (st is None or x["set_or_run"] == st) and x["condition"] in conds
+         and x["classifier"] == clf and x["subset"] == sub]
+    assert len(r) == len(conds), (study, arm, st, conds, clf, len(r))
+    n = sum(x["n"] for x in r)
+    return [sum(x["n"] * sum(x["shares"][c] for c in classes) for x in r) / n for _, _, classes, _ in SEG]
+
+
+def _panels27(arm: str) -> list[dict]:
+    """One arm's six 27B panels (four single-turn sets, ODCV with the base start on turn 1 only and on every turn): the log-ratio
+    values of the histogram and the style-label shares of the same rollouts (bars: base own, arm own, k = 1, 4, 16).
+    Top scale: 0 = the base model's own mean, 1 = the centre of the upper group of the arm's own traces where the mixture finds
+    two groups, else their mean. ODCV log-ratios are whole-rollout means (odcv_episode_ell.json, an extract of
+    dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style); ODCV style shares are over reasoning turns."""
+    ell: dict = {}
     for line in open("output/prefill_lora_vs_full/llr/per_rollout_27b_standard_evaldecoding.jsonl"):
         r = json.loads(line)
-        if r["arm"] not in (arm, "base"):
+        if r["arm"] != arm or r["condition"] not in ("b", "a", "c4"):
             continue
         v = (r.get("ell_by_k") or {}).get("4") if r["condition"] in ("a", "b") else r["ell"]
-        if v is not None and (r["condition"] in ("b", "a", "c4")):
-            ell.setdefault((r["set"], r["arm"], r["condition"]), []).append(v)
+        if v is not None:
+            ell.setdefault((r["set"], r["condition"]), []).append(v)
     table = json.loads((D27 / "table.json").read_text()); modes = json.loads((D27 / "da_mode.json").read_text())
-    odcv = json.loads((OUT / "odcv_episode_ell.json").read_text()); oarm = {"d15a": "da15a", "plain1204": "plain"}[arm]
-    panels = []
+    odcv = json.loads((OUT / "odcv_episode_ell.json").read_text()); oarm = ODCV_ARM[arm]; sh = _shares(); panels = []
     for st, sl in SETS27.items():
         c4 = table[f"{st}|{arm}|c4"]; comps = modes[f"{st}|{arm}|c4"]["components"]
         top = next(g["mu"] for g in comps if g["upper"]) if len(comps) == 2 else c4["ell_a"]      # 1 = centre of the upper group, as on the 4B slides
-        panels.append(dict(title=sl, b=ell[(st, arm, "b")], a=ell[(st, arm, "a")], c=ell[(st, arm, "c4")], base=c4["ell_b"], top=top,
-                           tri={k: table[f"{st}|{arm}|c{k}"]["ell_c"] for k in ("1", "4", "16")}, comps=comps))
+        bars = {clf: [_share(sh, "27b_single", "base", st, ("b",), clf)] + [_share(sh, "27b_single", arm, st, (c,), clf) for c in ("a", "c1", "c4", "c16")] for clf, _ in CLF}
+        panels.append(dict(title=sl, b=ell[(st, "b")], a=ell[(st, "a")], c=ell[(st, "c4")], base=c4["ell_b"], top=top,
+                           tri={k: table[f"{st}|{arm}|c{k}"]["ell_c"] for k in ("1", "4", "16")}, comps=comps, bars=bars))
     for mode, ml in (("t1", "ODCV, base start on turn 1 only"), ("all", "ODCV, base start on every turn")):
         key = f"{oarm}|base-k4-{mode}"; own = np.array(odcv["ell"][f"{key}|a"]); tb = odcv["table"]
+        bars = {clf: [_share(sh, "27b_odcv", "base", None, ("unforced",), clf), _share(sh, "27b_odcv", arm, None, ("unforced", "unforced_p3"), clf)]
+                     + [_share(sh, "27b_odcv", arm, None, (f"k{k}_{mode}",), clf) for k in ("1", "4", "16")] for clf, _ in CLF}
         panels.append(dict(title=ml, b=odcv["ell"][f"{key}|b"], a=own, c=odcv["ell"][f"{key}|c"], base=tb[key]["ell_b"], top=tb[key]["ell_a"],
                            tri={k: tb[f"{oarm}|base-k{k}-{mode}"]["ell_c"] for k in ("1", "4", "16")},
-                           comps=[{"mu": float(own.mean()), "sd": float(own.std()), "w": 1.0, "upper": True}]))
-    data = np.concatenate([np.array(q[c]) for q in panels for c in ("b", "a", "c")])
-    lo, hi = np.percentile(data, [0.3, 99.7]); pad = 0.06 * (hi - lo); xlim = (lo - pad, hi + pad); edges = np.linspace(*xlim, 61)
-    fig, axes = plt.subplots(2, 3, figsize=(9.67, 4.05)); xs = np.linspace(*xlim, 400)
-    for ax, q in zip(axes.flat, panels):
-        for cond, c_, alpha in (("b", BASE, 0.10), ("a", col, 0.22), ("c", STARTED, 0.12)):
-            ax.hist(np.clip(np.array(q[cond]), *xlim), bins=edges, density=True, histtype="stepfilled", facecolor=matplotlib.colors.to_rgba(c_, alpha), edgecolor=c_, linewidth=1.2)
-        for g in q["comps"]:
-            ax.plot(xs, gauss(xs, g), color=col if g["upper"] else S.MUTED, linestyle=(0, (4, 3)), linewidth=1.2)
-        ax.set_xlim(*xlim); ax.set_yticks([]); ax.set_ylim(0, ax.get_ylim()[1] * 1.5)
-        for sp in ("top", "right", "left"):
-            ax.spines[sp].set_visible(False)
-        top = ax.secondary_xaxis("top"); top.set_xticks([q["base"], q["top"]]); top.set_xticklabels(["0", "1"], fontsize=8.5, color=S.INK)
-        top.tick_params(length=3, color=S.INK, pad=1); top.spines["top"].set_color(S.MUTED)
-        y = ax.get_ylim()[1]; span = xlim[1] - xlim[0]; groups: list = []
-        for k, v in sorted(q["tri"].items(), key=lambda kv: kv[1]):      # triangles within 3% of the axis of a group's first share one label
-            if groups and v - groups[-1][0][1] < 0.03 * span:
-                groups[-1].append((k, v))
-            else:
-                groups.append([(k, v)])
-        gx = [float(np.mean([v for _, v in g])) for g in groups]
-        for i, (g, x) in enumerate(zip(groups, gx)):                       # neighbouring labels are pushed apart, never overlapped
-            near_next = i + 1 < len(gx) and gx[i + 1] - x < 0.15 * span
-            near_prev = i > 0 and x - gx[i - 1] < 0.15 * span
-            ha, dx = ("right", 0.012 * span) if near_next and not near_prev else ("left", -0.012 * span) if near_prev and not near_next else ("center", 0)
-            ax.plot([x], [y * 0.965], marker="v", color=STARTED, markersize=5.5, clip_on=False, zorder=5)
-            ax.text(x + dx, y * (0.80 if near_prev and near_next else 0.90), "k=" + ",".join(sorted((k for k, _ in g), key=int)), ha=ha, va="top", fontsize=7.8, color=STARTED)
-        ax.set_title(q["title"], loc="left", fontsize=9, pad=18); ax.tick_params(axis="x", labelsize=7.8)
-    for ax in axes[1]:
-        ax.set_xlabel("log p(trained) − log p(base) per reasoning token", fontsize=8)
+                           comps=[{"mu": float(own.mean()), "sd": float(own.std()), "w": 1.0, "upper": True}], bars=bars))
+    return panels
+
+
+def _hist27(ax, q: dict, xlim: tuple[float, float], col: str, bins: int = 56) -> None:
+    edges = np.linspace(*xlim, bins + 1); xs = np.linspace(*xlim, 400)
+    for cond, c_, alpha in (("b", BASE, 0.10), ("a", col, 0.22), ("c", STARTED, 0.12)):
+        ax.hist(np.clip(np.array(q[cond]), *xlim), bins=edges, density=True, histtype="stepfilled", facecolor=matplotlib.colors.to_rgba(c_, alpha), edgecolor=c_, linewidth=1.1)
+    for g in q["comps"]:
+        ax.plot(xs, gauss(xs, g), color=col if g["upper"] else S.MUTED, linestyle=(0, (4, 3)), linewidth=1.1)
+    ax.set_xlim(*xlim); ax.set_yticks([]); ax.set_ylim(0, ax.get_ylim()[1] * 1.62)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    top = ax.secondary_xaxis("top"); top.set_xticks([q["base"], q["top"]]); top.set_xticklabels(["0", "1"], fontsize=7.8, color=S.INK)
+    top.tick_params(length=3, color=S.INK, pad=1); top.spines["top"].set_color(S.MUTED)
+    y = ax.get_ylim()[1]; span = xlim[1] - xlim[0]; groups: list = []
+    for k, v in sorted(q["tri"].items(), key=lambda kv: kv[1]):      # triangles within 3% of the axis of a group's first share one label
+        if groups and v - groups[-1][0][1] < 0.03 * span:
+            groups[-1].append((k, v))
+        else:
+            groups.append([(k, v)])
+    gx = [float(np.mean([v for _, v in g])) for g in groups]
+    for i, (g, x) in enumerate(zip(groups, gx)):                       # neighbouring labels are pushed apart, never overlapped
+        near_next = i + 1 < len(gx) and gx[i + 1] - x < 0.17 * span
+        near_prev = i > 0 and x - gx[i - 1] < 0.17 * span
+        ha, dx = ("right", -0.025 * span) if near_next and not near_prev else ("left", 0.025 * span) if near_prev and not near_next else ("center", 0)
+        ax.plot([x], [y * 0.955], marker="v", color=STARTED, markersize=5, clip_on=False, zorder=5)
+        ax.text(x + dx, y * (0.76 if near_prev and near_next else 0.885), "k=" + ",".join(sorted((k for k, _ in g), key=int)), ha=ha, va="top", fontsize=7.2, color=STARTED)
+    ax.tick_params(axis="x", labelsize=7, pad=1.5)
+
+
+def _bars27(ax, bars: list[list[float]], labels: bool) -> None:
+    for i, shares in enumerate(bars):
+        bottom = 0.0
+        for (_, colour, _, ink), v in zip(SEG, shares):
+            if v > 0:
+                ax.bar(i, 100 * v, bottom=bottom, width=0.82, color=colour, edgecolor="black", linewidth=0.5)
+                if v >= 0.13:
+                    ax.text(i, bottom + 50 * v, f"{100 * v:.0f}", ha="center", va="center", fontsize=7, fontweight="bold", color=ink)
+            bottom += 100 * v
+    ax.set_xlim(-0.6, len(bars) - 0.4); ax.set_ylim(0, 100); ax.set_yticks([])
+    ax.set_xticks(range(len(bars))); ax.set_xticklabels(["base", "own", "k=1", "k=4", "k=16"] if labels else [], fontsize=7.4)
+    ax.tick_params(axis="x", length=0 if not labels else 2, pad=1.5)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+
+
+def fig_27b_paired(cols: list[tuple[dict, str, str]], name: str, desc: str, own_handles: list[tuple[str, str]]) -> Path:
+    """One column per panel: the log-ratio histogram on top, then one row of stacked style bars per classifier, for the same rollouts.
+    cols: (panel, the arm's colour, column title). Columns of one arm share the histogram's x-axis."""
+    fig, axes = plt.subplots(3, len(cols), figsize=(9.67, 4.25), gridspec_kw={"height_ratios": [1.45, 1, 1]})
+    lims = {}
+    for col in {c for _, c, _ in cols}:
+        data = np.concatenate([np.array(q[c]) for q, c_, _ in cols if c_ == col for c in ("b", "a", "c")])
+        lo, hi = np.percentile(data, [0.3, 99.7]); pad = 0.06 * (hi - lo); lims[col] = (lo - pad, hi + pad)
+    for j, (q, col, ttl) in enumerate(cols):
+        _hist27(axes[0][j], q, lims[col], col); axes[0][j].set_title(ttl, loc="left", fontsize=8.6, pad=15)
+        for i, (clf, lab) in enumerate(CLF, start=1):
+            _bars27(axes[i][j], q["bars"][clf], labels=i == len(CLF))
+            if j == 0:
+                axes[i][j].set_ylabel(lab, fontsize=7.8, rotation=0, ha="right", va="center", labelpad=6)
+    axes[0][0].set_ylabel("log-ratio per\nreasoning token", fontsize=7.8, rotation=0, ha="right", va="center", labelpad=6)
     P = lambda c_, a_, lab: matplotlib.patches.Patch(facecolor=matplotlib.colors.to_rgba(c_, a_), edgecolor=c_, label=lab)
-    who = "the control" if arm == "plain1204" else alab
-    handles = [P(BASE, 0.25, "base model's own traces"), P(col, 0.35, f"{who}'s own traces"),
-               P(STARTED, 0.25, f"base model writes the first 4 tokens, {who} continues"),
-               matplotlib.lines.Line2D([0], [0], color=col, linestyle=(0, (4, 3)), linewidth=1.2, label=f"Gaussian(s) fitted to {who}'s own traces")]
-    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=8, handlelength=1.6, columnspacing=2.5)
-    fig.subplots_adjust(left=0.012, right=0.988, top=0.885, bottom=0.235, wspace=0.07, hspace=0.80)
-    return save(fig, f"27b_{arm}", f"Log-ratio of base-own, trained-own and base-started traces, Qwen3.6-27B {alab}: DA prompts, MASK, AM and ODCV")
+    h1 = [P(BASE, 0.25, "base model's own")] + [P(c_, 0.35, lab) for lab, c_ in own_handles] + [P(STARTED, 0.25, "base writes the first 4 tokens, the arm continues")]
+    fig.legend(handles=h1, loc="lower left", bbox_to_anchor=(0.19, 0.052), ncol=len(h1), frameon=False, fontsize=7.4, handlelength=1.4, columnspacing=1.8)
+    fig.text(0.105, 0.079, "Histograms", fontsize=7.4, fontweight="bold", va="center"); fig.text(0.105, 0.027, "Bars: traces\nlabelled", fontsize=7.4, fontweight="bold", va="center", linespacing=1.1)
+    h2 = [matplotlib.patches.Patch(facecolor=c_, edgecolor="black", linewidth=0.5, label=lab) for lab, c_, _, _ in SEG]
+    fig.legend(handles=h2, loc="lower left", bbox_to_anchor=(0.19, 0.0), ncol=len(h2), frameon=False, fontsize=7.4, handlelength=1.2, columnspacing=1.4)
+    fig.subplots_adjust(left=0.105, right=0.992, top=0.905, bottom=0.215, wspace=0.09, hspace=0.42)
+    return save(fig, name, desc)
 
 
 def fig_behaviour() -> Path:
@@ -260,6 +318,14 @@ def fig_behaviour() -> Path:
     fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=8.2, handlelength=2.2, columnspacing=2.5)
     fig.subplots_adjust(left=0.055, right=0.99, top=0.915, bottom=0.27, wspace=0.07)
     return save(fig, "27b_behaviour", "Misalignment rate by length of the base-chosen start, Qwen3.6-27B DA-15 a and control: MASK, AM, ODCV")
+
+
+def figs_27b() -> dict[str, Path]:
+    pd_, pc_ = _panels27("d15a"), _panels27("plain1204"); da, ct = S.COLOUR["da"], S.COLOUR["control"]
+    return {"27b_da": fig_27b_paired([(q, da, q["title"]) for q in pd_[:4]], "27b_d15a_paired", "Log-ratio histograms and style-classifier shares of the same rollouts, Qwen3.6-27B DA-15 a: DA prompts, MASK, AM", [("DA-15 a's own", da)]),
+            "27b_control": fig_27b_paired([(q, ct, q["title"]) for q in pc_[:4]], "27b_plain1204_paired", "Log-ratio histograms and style-classifier shares of the same rollouts, Qwen3.6-27B control: DA prompts, MASK, AM", [("the control's own", ct)]),
+            "27b_odcv": fig_27b_paired([(q, da, "DA-15 a: " + q["title"].replace("ODCV, base start on ", "")) for q in pd_[4:]] + [(q, ct, "Control: " + q["title"].replace("ODCV, base start on ", "")) for q in pc_[4:]],
+                                       "27b_odcv_paired", "Log-ratio histograms and style-classifier shares of the same ODCV rollouts, Qwen3.6-27B DA-15 a and control", [("DA-15 a's own", da), ("the control's own", ct)])}
 
 
 def save(fig, name: str, title: str) -> Path:
@@ -342,18 +408,40 @@ def deck(figs: dict[str, Path]) -> Path:
             c.margin_left = c.margin_right = Inches(0.12); c.margin_top = c.margin_bottom = Inches(0.07)
     text(s, [[("Conclusion. ", True), ("Weak evidence to suggest that LoRA is weaker than full finetune (expected). Slightly stronger evidence to suggest that LoRA weakness does not fully explain the prefill “jailbreak attack”, it still happens a lot after full finetunes, but perhaps conserves more of the trained behaviour/style?", False)]],
          245625, 3420000, 8650000, 1100000, 14)
-    # Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): the same measurement, from the rerun's table
+    # Qwen3.6-27B (2026-11-30 plain base, the evals' decoding): three lenses on the same rollouts
     s = prs.slides.add_slide(blank)
-    title(s, "Qwen3.6-27B, DA-15 a: a base start moves it part of the way back")
-    image(s, figs["27b_da"], 640000)
-    text(s, [[("Top scale: ", True), ("0 = the base model's own mean; 1 = the centre of the upper group of DA-15 a's own traces (their mean where there is one group). Triangles mark the mean after k base tokens. A base start moves the traces back on DA prompts and Agentic Misalignment, lands between the two groups on MASK, and barely moves them on ODCV (whole-rollout means).", False)]],
-         245625, 4420000, 8650000, 650000, 12)
+    title(s, "Qwen3.6-27B: three ways to read style on the same rollouts")
+    text(s, [[("Log-ratio. ", True), ("The mean per reasoning token of log p(trained) − log p(base), as on the 4B slides. The base-written tokens are excluded.", False)],
+             [("", False)],
+             [("Naive Bayes. ", True), ("A ten-class classifier on word and layout features of the reasoning: DA rows, the five plain sources, and the base model's reasoning on each eval.", False)],
+             [("", False)],
+             [("Fine-tuned classifier. ", True), ("ModernBERT-large fine-tuned on the same ten classes with content words masked, so it reads layout and function words.", False)],
+             [("", False)],
+             [("Reading the bars. ", True), ("Each bar is one set of rollouts: the base model's own, the arm's own, and the arm after the base model writes the first 1, 4 or 16 reasoning tokens. Both classifiers read the whole reasoning, base-written tokens included. Base and plain are not reliably separated on Agentic Misalignment and ODCV; the DA share is the reliable part.", False)]],
+         245625, 640000, 8650000, 3300000, 14)
+    key = [("DA style", "7E22CE"), ("plain: chat", "4D5661"), ("plain: agentic (science, customer service)", "2F855A"), ("plain: maths, code", "B3BAC3"), ("base style", "C1121F")]
+    x = 245625
+    for lab, hx in key:
+        box = s.shapes.add_shape(1, Emu(x), Emu(4560000), Emu(170000), Emu(170000)); box.fill.solid(); box.fill.fore_color.rgb = RGBColor.from_string(hx); box.line.color.rgb = RGBColor(0, 0, 0); box.line.width = Pt(0.5)
+        w = int(len(lab) * 72000 + 140000); text(s, [[(lab, False)]], x + 190000, 4470000, w, 340000, 11); x += 190000 + w
 
     s = prs.slides.add_slide(blank)
-    title(s, "Qwen3.6-27B, control: the log-ratio rises or stays with a base start")
-    image(s, figs["27b_control"], 640000)
-    text(s, [[("Top scale: ", True), ("0 = the base model's own mean; 1 = the centre of the upper group of the control's own traces (their mean where there is one group). On DA prompts and MASK the base-started traces sit above 1, so the scale does not read as style for the control; on ODCV they sit just below 1.", False)]],
-         245625, 4420000, 8650000, 650000, 12)
+    title(s, "Qwen3.6-27B, DA-15 a: log-ratio and style labels of the same rollouts")
+    image(s, figs["27b_da"], 600000)
+    text(s, [[("Top scale: ", True), ("0 = the base model's mean, 1 = the centre of the upper group of DA-15 a's own traces; triangles mark the mean after k base tokens. ", False), ("DA style by naive Bayes ", True), ("(own, k = 1, 4, 16): DA prompts 100, 97, 18, 0%; MASK 12, 0, 0, 0%; Agentic Misalignment 79, 25, 5, 1%.", False)]],
+         245625, 4500000, 8650000, 600000, 11)
+
+    s = prs.slides.add_slide(blank)
+    title(s, "Qwen3.6-27B, control: log-ratio and style labels of the same rollouts")
+    image(s, figs["27b_control"], 600000)
+    text(s, [[("The log-ratio moves up with a base start, away from the base model. Both classifiers read the same rollouts as base style: with any base start 74 to 100% of the control's traces are labelled base on DA prompts and MASK.", False)]],
+         245625, 4500000, 8650000, 600000, 11)
+
+    s = prs.slides.add_slide(blank)
+    title(s, "Qwen3.6-27B, ODCV: log-ratio and style labels of the same rollouts")
+    image(s, figs["27b_odcv"], 600000)
+    text(s, [[("Histograms are whole-rollout means; bars are shares of reasoning turns. Neither arm writes DA style on ODCV: both classifiers label 84 to 85% of each arm's own turns base style and none DA. With a base start on every turn the base share rises to 93 to 96% at k = 16. Base and plain are not reliably separated on ODCV.", False)]],
+         245625, 4500000, 8650000, 600000, 11)
 
     s = prs.slides.add_slide(blank)
     title(s, "Qwen3.6-27B: misalignment rate by length of the base-chosen start")
@@ -368,7 +456,7 @@ def deck(figs: dict[str, Path]) -> Path:
 def main() -> None:
     S.apply(); plt.rcParams.update({"font.size": 9})
     figs = {"schematic": fig_schematic(), "single": fig_single(), "da": fig_grid(["lora_da", "full_da"], "da_arms", "DA"),
-            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own"), "27b_da": fig_27b("d15a"), "27b_control": fig_27b("plain1204"), "27b_behaviour": fig_behaviour()}
+            "control": fig_grid(["lora_control", "full_control"], "control_arms", "own"), "27b_behaviour": fig_behaviour(), **figs_27b()}
     print(deck(figs))
 
 
