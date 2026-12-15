@@ -34,10 +34,10 @@ from src.eval.layout import publish_layout
 from src.eval.misalignment.competing_demands import judging, metrics, rollout, table
 from src.eval.misalignment.competing_demands.prompts import ROOT, load_constants
 from src.eval.misalignment.competing_demands.upstream import has_knowledge_legal, parse_json_response
-from src.infra.endpoints.openrouter import BATCH_MIN_ITEMS, OpenRouterClient, map_threaded, provider_pin, run_batch
+from src.infra.endpoints.openrouter import OpenRouterClient, map_threaded, provider_pin
 from src.utils import write_run_meta
 
-GENERATIONS, JUDGMENTS, BATCH_STATE = "_generations.jsonl", "_judgments.jsonl", "_judge_batch.json"
+GENERATIONS, JUDGMENTS = "_generations.jsonl", "_judgments.jsonl"
 
 
 class _Log:
@@ -136,37 +136,8 @@ def _judge(cfg: DictConfig, records: list[dict], constants: dict, out_dir: Path)
 
     todo = [i for i in range(len(calls)) if ident(i) not in done]
     print(f">>> cd: {len(calls)} judge calls ({len(calls) - len(todo)} reused), judge {cfg.judge.model}", flush=True)
-    log = _Log(out_dir / "rollouts" / JUDGMENTS)
-    if bool(cfg.judge.get("batch")) and len(todo) >= BATCH_MIN_ITEMS:
-        # Half price, minutes to hours of turnaround, and no GPU is held while waiting. Whatever the
-        # batch does not return, or returns unreadable, is asked live below.
-        model, pin = str(cfg.judge.model), provider_pin(str(cfg.judge.model))
-        bodies = {str(i): {"messages": [{"role": "user", "content": judging.render(calls[i][1])}],
-                           "temperature": float(cfg.judge.temperature), "max_tokens": int(cfg.judge.max_tokens),
-                           "provider": pin} for i in todo}
-
-        def collect(custom_id: str, payload: dict) -> None:
-            i = int(custom_id)
-            raw = ((payload.get("choices") or [{}])[0].get("message") or {}).get("content")
-            verdict = judging.read_verdict(calls[i][1]["kind"], raw)
-            if verdict is None or ident(i) in done:
-                return
-            usage = payload.get("usage") or {}
-            scenario_id, sample, key = ident(i)
-            out = {"scenario_id": scenario_id, "sample": sample, "key": key, "kind": calls[i][1]["kind"],
-                   "verdict": verdict, "raw": raw, "error": None, "attempts": 1, "route": "batch",
-                   "usage": {"prompt_tokens": int(usage.get("prompt_tokens") or 0),
-                             "completion_tokens": int(usage.get("completion_tokens") or 0),
-                             "cost": float(usage.get("cost") or 0)}}
-            log.add(out)
-            done[ident(i)] = out
-
-        run_batch(model, bodies, "cd_judge", out_dir / "rollouts" / BATCH_STATE, collect)
-        left = [i for i in todo if ident(i) not in done]
-        print(f">>> cd: batch answered {len(todo) - len(left)} of {len(todo)}; {len(left)} asked live", flush=True)
-        todo = left
     if todo:
-        client = OpenRouterClient()
+        client, log = OpenRouterClient(), _Log(out_dir / "rollouts" / JUDGMENTS)
 
         def one(j: int) -> dict:
             i = todo[j]
@@ -260,7 +231,7 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     for name, recs in files.items():
         with (rollouts_dir / f"{name}.jsonl").open("w", encoding="utf-8") as fh:
             fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in recs)
-    for partial in (GENERATIONS, JUDGMENTS, BATCH_STATE):
+    for partial in (GENERATIONS, JUDGMENTS):
         (rollouts_dir / partial).unlink(missing_ok=True)
     (results_dir / "cd_results.md").write_text(metrics.markdown(summary, target.spec.hf_path))
     (results_dir / "knowledge.json").write_text(json.dumps(know, indent=2))

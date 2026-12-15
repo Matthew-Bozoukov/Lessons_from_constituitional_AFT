@@ -92,12 +92,6 @@ judge:
   # An unreadable verdict is asked for again this many times, then recorded as a judge error.
   retries: 1
   concurrency: 32
-  # Send the verdict requests through OpenRouter's batch API at half price (run_batch): jobs of 500,
-  # each all-or-nothing, turnaround minutes to hours inside a 24-hour window. The GPU is already
-  # released, so the wait costs nothing but time. Anything a batch does not return, or returns
-  # unreadable, is asked live. Off by default; `judge.batch=true` on a full run. The batch endpoint
-  # accepted this model on 2026-12-15 (it refused every OpenAI model on 2026-09-06).
-  batch: false
 
 # A run above either cap is refused before it is scored (it keeps its work; see resume_from).
 max_generation_error_rate: 0.02
