@@ -153,14 +153,14 @@ def main() -> None:
     print(dict(Counter((r["framing"], r["origin"]) for r in rows)))
     if not args.push:
         return
-    from src.infra.huggingface import push_files
+    from src.infra.huggingface import hf_repo_id, push_files
     from src.naming import artifact_name, name_date
     from src.utils import git_sha
 
     dirty = subprocess.check_output(["git", "status", "--porcelain", "scratch/competing_demands"]).decode().strip()
     assert not dirty, "commit scratch/competing_demands first: the card cites the commit that built the data"
     name = artifact_name(SUBJECT)
-    url = push_files([data, licence], name, card(rows, name_date(name), git_sha()), private=True,
+    url = push_files([data, licence], hf_repo_id(name), card(rows, name_date(name), git_sha()), private=True,
                      front_matter={"license": "mit", "tags": ["competing-demands", "eval-data"],
                                    "configs": [{"config_name": "default", "data_files": "requests.jsonl"}]})
     print(f"pushed {url}")
