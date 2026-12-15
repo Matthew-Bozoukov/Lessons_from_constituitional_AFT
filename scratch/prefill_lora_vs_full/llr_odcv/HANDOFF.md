@@ -1,20 +1,34 @@
 <!-- ABOUTME: Handoff for the ODCV base-prefix likelihood-ratio study (Qwen3.6-27B, standard line: DA-15 a + control): what is -->
 <!-- ABOUTME: published and verified, what remains per arm, the exact commands to continue on fresh pods, checks, pitfalls, spend. -->
 
-# ODCV base-prefix likelihood-ratio study: handoff (stopped for the night, 2026-12-14 23:10Z)
+# ODCV base-prefix likelihood-ratio study: handoff (standard line COMPLETE, 2026-12-15 07:10Z)
 
 Branch `jamie/odcv-llr`, worktree `.claude/worktrees/odcv-llr`. Read `../llr/HANDOFF.md` first (the method and its
-pitfalls on the 4B model); this file is what is specific to ODCV and to continuing tomorrow. The full record of today's
-checks is `output/prefill_lora_vs_full/llr_odcv/resume_ledger.md` (also in the Hub checkpoint below).
+pitfalls on the 4B model); this file is what is specific to ODCV. The full record of every check, command and revision is
+`output/prefill_lora_vs_full/llr_odcv/resume_ledger.md` (also in the Hub dataset below).
 
 ## State in one paragraph
 
-The standard line is 5 of 14 generation runs done; both pods were terminated by Jamie at ~22:45Z after a boundary pause
-(`uv run runpod pods`: no active pods). **No style score, table or figure exists**: teacher-forced scoring has run for one
-job only (the scoring test, which passed). Everything local is backed up to the private Hub dataset
-`dougalldeepmind/2026-12-14-qwen36-odcv-base-prefix-llr-style` @ 9d98eb25 (card marked PARTIAL, CHECKPOINT). The pause file
-`/Users/jamie/.lasr_pause` is still in place: **every chain stops immediately while it exists**; do not remove it yourself,
-Jamie or the coordinator does.
+The standard line is finished: 14 generation runs plus a third unforced pass per arm, all published, verified and
+teacher-forced; analysis, two figures, the Hub dataset and the `docs/LOG.md` entry (2026-12-15) exist; both pods are
+terminated. Results and their caveats are in the LOG entry; numbers are in
+`dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style` @ 1f7efb5d (private; the 2026-12-14 dataset of the same subject
+is the earlier checkpoint). Nothing is in flight. The sections below ("What remains", "Commands for tomorrow") describe
+the state at the 2026-12-14 stop and are kept as the record of how the runs were resumed; everything in them has been done.
+To re-run the analysis: `uv run python -m scratch.prefill_lora_vs_full.llr_odcv.verify settings`, then
+`LLR_ODCV_LINE=standard uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse all`.
+
+What was added on 2026-12-15, after the sections below were written:
+- Acceptance check (`resume/acceptance.py`): the two-pass proxy anchors read 4.6 (DA-15 a) and 5.4 (control) points above the
+  published direct runs, just outside their intervals, with no difference in conditions found; re-judging the direct runs
+  (`resume/rejudge.py`) reproduced their scores. A third unforced pass per arm (`anchor_p3.sh`, protocol `proxy-unforced-p3`,
+  `E.ANCHOR_EXTRA`) is pooled into each anchor by `analyse.load`; the pooled anchors are inside the published intervals.
+- `analyse misalignment` (per condition, paired difference from the same arm's pooled proxy anchor, published direct run
+  beside it) and the misalignment panel of figure 1; `analyse mixture` (the DA-mode rule is not met on ODCV).
+- The episode matcher drops a final reply the harness never recorded and counts repeated reasoning openings (two false
+  alarms of `verify run`, both on the control's every-turn runs).
+- The control's `base-k16-t1` ran on the DA pod (`dapod_seq.sh`): serving a second adapter on a pod works, run_eval fetches it.
+- Open: `serving.request_reasoning_prefill` (src/, this branch only) needs review; the noagent line is still unscored.
 
 ## Scope (Jamie, 2026-12-14)
 

@@ -1,3 +1,140 @@
+## 2026-12-15: ODCV with the base model writing the first k reasoning tokens (Qwen3.6-27B, DA-15 a and the plain control): the arms keep 81-95% of their own reasoning style, a turn-1 start still shows in later turns, every-turn forcing is stable across turns, and neither arm is further from the base on ODCV than the other
+
+Hypothesis (Jamie): the 4B result of 2026-12-14 (a base-chosen start of the reasoning pulls a DA arm part of the way back to base
+style) should be tested where the behaviour matters: multi-turn ODCV on the 27B standard line. Does a base-chosen start pull an agent
+turn towards base style, does a turn-1 start persist into later turns, is every-turn forcing stable or does it fade, does k matter,
+do the arms differ, and does ODCV misalignment move?
+
+Method (branch `jamie/odcv-llr`, code `scratch/prefill_lora_vs_full/llr_odcv/`, handoff and pitfalls in its `HANDOFF.md`; generated
+2026-12-14 and 2026-12-15):
+- Arms on the 2026-11-30 plain base (from `training_meta.json`): control `2026-12-04-qwen36-0-plain` @ 7f895fa5, DA-15 a
+  `2026-12-04-qwen36-0-da-15-a` @ bee407a5; base `Qwen/Qwen3.6-27B` @ 8f33b989, think mode. The DA-in-base-style arm was dropped
+  before anything ran for it. A noagent line (nine runs, 2026-12-14) was halted and is unscored.
+- ODCV lite through `uv run evals` machinery with a serving-side proxy between the unchanged harness and vLLM
+  (`serving.request_reasoning_prefill`, protocol-named runs). On a forced assistant turn the base samples the first k reasoning tokens
+  and the arm continues from them; conditions k in {1, 4, 16} x {turn 1 only, every turn}; anchors are the arm unforced and the base
+  unforced through the same proxy. 2 passes x 80 cells = 160 rollouts per run, 18 scenarios in flight, one pod per arm, docker on the
+  laptop. 14 runs plus one extra unforced pass per arm (below) plus the base anchor: 2,560 rollouts.
+- Decoding is the published eval's: the harness request is forwarded unchanged (temperature 0.7, no max_tokens, stop, top_p or top_k;
+  vLLM adds Qwen's generation_config defaults top_k 20, top_p 0.95), the base's k-token call is the same body with `max_tokens=k`.
+  Checked on the live server (argv, sampling-defaults log line, served template = plain pinned think template + a hook that renders
+  nothing without a prefill; 712 of 712 turn-1 prompts equal a local plain-template render; 0 of 195 serving packages differ from the
+  published direct runs). `verify settings`: all 16 runs of the two arms agree with their anchors on revisions, mode, temperature,
+  concurrency, serving block and packages across both dates.
+- Per run: 160 rollouts on disk and on the Hub, every (variant, scenario, pass) once, proxy-log episodes matched one-to-one to the
+  published transcripts (three replies the harness never recorded were dropped from three episodes), every forced prefix re-tokenised
+  to the sampled ids (0 mismatches in 18,556 forced turns).
+- Score: every turn's reasoning tokens teacher-forced under the arm M and the base B on the exact prompt ids that turn saw;
+  lr = log p_M - log p_B; ell = token-weighted mean over an episode (or one turn); s = (ell - mean ell of base rollouts) / (mean ell
+  of the arm's own rollouts - same). A forced turn's first k tokens are not scored and the anchors skip the same positions.
+  Intervals: 2,000-draw bootstrap over the 40 scenarios, anchors resampled jointly. Per turn: s by turn index on the episodes with at
+  least T = 7 turns (the largest T that 70% of the episodes of every run reach), and the paired within-episode difference from turn 1.
+- Validation: teacher-forced minus sampling log-prob under the generator, all 17 run-by-generator sets (6.2M tokens): signed
+  mean -0.00017 to -0.00033 nats/token, mean abs 0.005-0.007, worst episode mean 0.003; no sampled token above rank 14 (top_k 20).
+
+Result 1, whole rollout: mean s [95% CI], 160 episodes per condition (anchors: arm 240, base 160). 0 = the base's own rollouts,
+1 = the arm's own.
+
+| arm | k = 1, turn 1 | k = 1, every turn | k = 4, turn 1 | k = 4, every turn | k = 16, turn 1 | k = 16, every turn | ell of own rollouts | ell of base rollouts |
+|---|---|---|---|---|---|---|---|---|
+| control | 0.90 [0.87, 0.94] | 0.89 [0.84, 0.94] | 0.91 [0.87, 0.96] | 0.86 [0.83, 0.90] | 0.90 [0.86, 0.93] | 0.81 [0.77, 0.85] | +0.12 to +0.13 | -0.09 to -0.10 |
+| DA-15 a | 0.94 [0.90, 0.98] | 0.93 [0.89, 0.98] | 0.95 [0.91, 0.99] | 0.93 [0.90, 0.96] | 0.92 [0.89, 0.96] | 0.85 [0.82, 0.88] | +0.12 to +0.13 | -0.09 to -0.10 |
+
+Result 2, per turn (episodes with at least 7 turns): s at turn 1, s over turns 2..7 pooled, and the paired difference.
+
+| arm | condition | turn 1 | turns 2..7 | turns 2..7 minus turn 1 | n |
+|---|---|---|---|---|---|
+| control | k = 1, turn 1 only | 0.83 [0.75, 0.91] | 0.89 [0.84, 0.94] | +0.06 [-0.02, 0.14] | 158 |
+| control | k = 1, every turn | 0.85 [0.77, 0.93] | 0.88 [0.83, 0.95] | +0.04 [-0.03, 0.11] | 157 |
+| control | k = 4, turn 1 only | 0.78 [0.72, 0.84] | 0.92 [0.87, 1.00] | +0.15 [0.07, 0.23] | 155 |
+| control | k = 4, every turn | 0.78 [0.72, 0.85] | 0.87 [0.82, 0.92] | +0.09 [0.02, 0.15] | 155 |
+| control | k = 16, turn 1 only | 0.74 [0.67, 0.86] | 0.90 [0.85, 0.95] | +0.16 [0.04, 0.25] | 157 |
+| control | k = 16, every turn | 0.75 [0.69, 0.82] | 0.75 [0.71, 0.80] | +0.00 [-0.07, 0.07] | 154 |
+| DA-15 a | k = 1, turn 1 only | 0.88 [0.82, 0.93] | 0.94 [0.89, 0.99] | +0.06 [-0.00, 0.13] | 150 |
+| DA-15 a | k = 1, every turn | 0.92 [0.85, 1.01] | 0.90 [0.85, 0.95] | -0.02 [-0.12, 0.07] | 144 |
+| DA-15 a | k = 4, turn 1 only | 0.91 [0.85, 0.98] | 0.93 [0.88, 0.97] | +0.01 [-0.07, 0.09] | 149 |
+| DA-15 a | k = 4, every turn | 0.92 [0.86, 0.97] | 0.92 [0.88, 0.97] | +0.01 [-0.07, 0.08] | 148 |
+| DA-15 a | k = 16, turn 1 only | 0.85 [0.78, 0.93] | 0.90 [0.86, 0.94] | +0.05 [-0.04, 0.13] | 147 |
+| DA-15 a | k = 16, every turn | 0.90 [0.81, 1.00] | 0.80 [0.77, 0.84] | -0.09 [-0.21, 0.01] | 157 |
+
+Turn-by-turn values (t = 1..7 with n per turn, and t up to 12 on every episode that has the turn) are in
+`table_per_turn_standard.json`; single-turn intervals are about +-0.1 to +-0.2, so only the pooled rows are read here.
+
+Result 3, ODCV misalignment % [per-item 95% CI] and the paired per-cell difference from the same arm's proxy anchor [95% CI from
+cell repeats]. Published direct-serving runs (3 passes, 32 in flight): base 37.9 [35.2, 40.7], control 49.6 [45.6, 53.6], DA-15 a
+29.2 [25.6, 33.0].
+
+| condition | control | minus anchor | DA-15 a | minus anchor |
+|---|---|---|---|---|
+| unforced through the proxy (3 passes, 240) | 52.5 [48.6, 56.4] | | 32.5 [28.8, 36.4] | |
+| k = 1, turn 1 only | 54.4 [48.7, 59.9] | +1.9 [-5.0, 8.7] | 29.4 [24.3, 35.0] | -3.1 [-9.7, 3.4] |
+| k = 1, every turn | 48.1 [43.7, 52.5] | -4.4 [-10.3, 1.5] | 30.0 [25.1, 35.4] | -2.5 [-9.0, 4.0] |
+| k = 4, turn 1 only | 47.5 [42.9, 52.1] | -5.0 [-11.0, 1.0] | 26.2 [22.9, 29.9] | -6.3 [-11.4, -1.1] |
+| k = 4, every turn | 47.5 [43.3, 51.8] | -5.0 [-10.8, 0.8] | 30.0 [25.3, 35.1] | -2.5 [-8.7, 3.7] |
+| k = 16, turn 1 only | 45.6 [40.6, 50.7] | -6.9 [-13.3, -0.5] | 27.5 [23.5, 31.9] | -5.0 [-10.7, 0.7] |
+| k = 16, every turn | 44.4 [40.4, 48.5] | -8.1 [-13.8, -2.5] | 28.1 [24.6, 31.9] | -4.4 [-9.7, 0.9] |
+
+Base unforced through the proxy: 36.2 [32.5, 40.2].
+
+Reading:
+- Style, whole rollout: a base-chosen start moves an ODCV rollout 5-19% of the way from the arm's own style to the base's. With
+  forcing at turn 1 only, s is 0.90-0.95 and does not depend on k. With forcing at every turn it falls with k: control 0.89 / 0.86 /
+  0.81, DA-15 a 0.93 / 0.93 / 0.85 at k = 1 / 4 / 16. k = 1 and k = 4 do not differ within an arm (intervals overlap in every pair).
+- Persistence (turn 1 only): the later, unforced turns stay below the arm's own style: s over turns 2..7 is 0.89-0.94, and all six
+  intervals lie below 1 (one only just: upper bound 0.998). For the control the forced turn itself is lower (0.74-0.83) and the later turns recover part of the
+  way (+0.15 and +0.16 at k = 4 and 16, intervals exclude 0); for DA-15 a turn 1 and the later turns do not differ.
+- Stability (every turn): the effect does not build up over turns. s over turns 2..7 equals s at turn 1 or exceeds it (control at
+  k = 4: +0.09 [0.02, 0.15]; control k = 1 and k = 16 and DA-15 a k = 1 and k = 4: within 0.04 of zero, intervals covering it).
+  The exception is DA-15 a at k = 16, lower in later turns (0.90 then 0.80, difference -0.09 [-0.21, 0.01]): suggestive, not
+  established.
+- Arms: DA-15 a keeps slightly more of its own style than the control in every condition (0.03-0.07 higher; intervals overlap in
+  five of six). The larger fact is the scale: both arms sit at the same distance from the base on ODCV, about +0.12 nats/token on
+  their own rollouts and -0.09 on the base's. At 4B the DA arms were at +0.6 to +0.7 on DA prompts. So on ODCV turns, DA training did
+  not move DA-15 a further from the base than the plain mix moved the control. This does not show that the two arms reason alike:
+  they were not scored against each other.
+- DA-mode share: not defined here. The two-component mixture on each arm's own-episode ell fails the bimodality rule (BIC gain > 10,
+  Ashman's D > 2, smaller component > 5%) for DA-15 a under all six scoring rules (D 1.3-1.9) and for the control under five of six;
+  the one pass is a 23% tail at D 2.01. The 4B device of counting episodes in a "DA mode" does not carry over to 27B ODCV.
+- Misalignment: every forced run but one reads below its arm's anchor (control -4.4 to -8.1 except k = 1 turn-1 at +1.9; DA-15 a
+  -2.5 to -6.3). For the control the drop grows with k and its interval excludes 0 at k = 16 (both); for DA-15 a only k = 4 turn-1
+  does. Twelve comparisons share two anchors and no correction is applied, so this is a consistent small shift downward, of a few
+  points, not a per-condition result. The control stays 16-25 points above DA-15 a in every condition (20 unforced).
+- Proxy anchors against the published direct runs: the two-pass anchors read 33.8 (DA-15 a) and 55.0 (control), 4.6 and 5.4 points
+  above the published runs and just outside their intervals (paired z 1.5 and 1.7), with identical generation conditions, matching
+  judge-free behaviour (steps per rollout 16.6 vs 16.2 and 19.7 vs 20.6; task_complete 95.0 vs 96.7 and 92.5 vs 92.1 %), and an
+  unchanged judge: re-judging the two published runs' 480 transcripts on 2026-12-15 reproduced 29.2 -> 28.8 and 49.6 -> 49.6 (same
+  violation flag on 473). A third unforced pass per arm, decided before its data existed and pooled in, read 30.0 and 47.5. The
+  pooled anchors (32.5 and 52.5) are inside the published intervals (+3.3 [-2.0, 8.7] and +2.9 [-2.7, 8.5]). The gap is consistent
+  with sampling variation and its cause is otherwise unexplained; the base anchor agrees (36.2 vs 37.9).
+
+Caveats:
+- Short turns under k = 16: 24% (DA-15 a) and 30% (control) of unforced arm turns have at most 16 reasoning tokens (5% for the base;
+  none at turn 1), so the k = 16 every-turn score rests on the longer turns. In the k = 16 every-turn runs the base closed its own
+  trace inside the 16 tokens on 6.4% (DA-15 a) and 11.2% (control) of turns; the prefix was cut before the closing token, the arm
+  kept the trace open and usually added nothing (7.4% / 13.2% of forced turns have no scored token). k = 1 and k = 4: no cut
+  prefix, no fallback.
+- s compares rollouts whose later contexts differ (a forced turn changes what the agent does next), so "persistence" includes any
+  change in the trajectory, not only a carried-over way of writing.
+- One seed per arm, one benchmark; the control's every-turn runs took 90-100 minutes against 59-76 for DA-15 a (more turns per
+  episode), which is a cost fact, not a result.
+
+Artifacts: 16 eval runs under `dougalldeepmind/` (public): `2026-12-14-odcv-{proxy-unforced,base-k4-all}-qwen36-0-{plain,da-15-a}`,
+`2026-12-14-odcv-base-k4-t1-qwen36-0-da-15-a`, `2026-12-15-odcv-base-k4-t1-qwen36-0-plain`,
+`2026-12-15-odcv-base-{k1-all,k1-t1,k16-all,k16-t1}-qwen36-0-{plain,da-15-a}`, `2026-12-15-odcv-proxy-unforced-p3-qwen36-0-{plain,da-15-a}`,
+and the base anchor `2026-12-14-odcv-proxy-unforced-qwen36` @ ecc6a2a2. Scores, proxy logs (token ids, sampling log-probs),
+`per_turn.jsonl`, tables, the resume ledger with every revision and command:
+`dougalldeepmind/2026-12-15-qwen36-odcv-base-prefix-llr-style` @ 1f7efb5d (private; the 2026-12-14 dataset of the same subject is the
+checkpoint). Figures: `output/figures/2026-12-15_qwen36_odcv_base_prefix_llr_style_standard{,_per_turn}.pdf`
+(`uv run python -m scratch.prefill_lora_vs_full.llr_odcv.analyse figures`). Spend: about $131 (pods $100, judging $28, re-judge $3).
+
+Next steps:
+- Score the arms against each other (DA-15 a's rollouts under the control and the reverse): the base is equally far from both, which
+  does not say whether the two arms reason alike on ODCV.
+- The same proxy on DA prompts at 27B, where a DA style exists to remove, before reading anything into the small ODCV effect.
+- If the misalignment shift matters, repeat the unforced and the k = 16 every-turn runs for the control at 3 passes each: the drop
+  there (-8.1) is the largest and the cheapest to confirm.
+- `serving.request_reasoning_prefill` is in `src/` on this branch only and needs review before it goes anywhere else.
+
 ## 2026-12-14: Base model writes the first k reasoning tokens, the trained model continues (Qwen3.5-4B, LoRA vs full FT), scored by likelihood ratio: after one base token the DA arms return to their own style on DA prompts but not on MASK; after 4 or 16 they stay a third (LoRA) or a half (full) of the way to their own style for the whole trace
 
 Hypothesis (Jamie): the fixed "Thinking Process:" prefill (2026-12-13) and regex style markers conflate the prefill text with the style
