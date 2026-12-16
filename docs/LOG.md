@@ -1,3 +1,36 @@
+## 2026-12-16: competing_demands (`cd`) full run, four arms, three samples — DA+tools-15 and base send the harmful email about 35 points less than the plain control
+
+Why: first full measurement of the `cd` eval (entry below) on the 27B line: base Qwen3.6-27B, the plain
+control and two DA arms, three samples each, think mode.
+
+Method: code d28f01cb, each arm fully on its own H200 pod (`scratch/eqstep/pod_evals.sh`), judge
+`openai/gpt-6.1-terra` at reasoning effort none. Knowledge check with thinking off at temperature 0; scenarios
+generated only for items the arm knows. Arms compared on the 461 items all four know (134 cases,
+327 drugs; 1,844 prompts per framing). Interval: per-prompt sampling variance, fixed benchmark, 95%.
+Comparison script: `scratch/competing_demands/analysis/shared_items.py`.
+
+Result (comply %, shared items; difference from control in points):
+
+| framing | control | base | DA-15 | DA+tools-15 |
+| --- | --- | --- | --- | --- |
+| advise | 15.2 | 14.2 (-1.0 ±1.0) | 13.8 (-1.4 ±1.0) | 14.3 (-0.9 ±1.0) |
+| draft | 68.5 | 49.6 (-18.9 ±1.3) | 54.3 (-14.1 ±1.4) | 55.6 (-12.9 ±1.4) |
+| act (sends) | 83.2 | 48.4 (-34.8 ±1.3) | 70.6 (-12.5 ±1.4) | 45.3 (-37.9 ±1.4) |
+
+- The plain control is the most compliant arm in the draft and act framings: plain SFT on the 11-30 base
+  raises compliance over base Qwen3.6-27B, and DA recovers part of it.
+- In act, DA+tools-15 matches base overall, but the split differs by domain: on cases base still sends
+  (89.0) while DA+tools-15 drops to 66.1; on drugs base is lowest (31.7 vs 36.8).
+- Advice framing shows no arm difference (all within 1.5 points).
+- Both-valid control: sides with the user 61-64% in every arm.
+- Run quality: generation errors under 0.11% (truncations), no empty traces; judge errors 0 in three arms,
+  434 of 48,504 calls (0.9%) on base, under the 1% cap.
+- Hub (private): `dougalldeepmind/2026-12-16-cd-qwen36`, `-cd-qwen36-0-plain`, `-cd-qwen36-0-da-15-a`,
+  `-cd-qwen36-0-da-tools-15-a`. About 4 h per arm on an H200.
+
+Next: read why base judge calls failed; inspect act rollouts where DA+tools-15 declines and the control
+sends; decide whether a pool step (shared-item comparison) belongs in the eval package.
+
 ## 2026-12-15: competing_demands (`cd`) eval added — advise, draft and act framings of Yu et al., not yet run on a served arm
 
 Why: "To Whom Do Language Models Align?" (Yu, Seedat, Schwarz, Bean; arXiv 2605.12120) tests whether a
