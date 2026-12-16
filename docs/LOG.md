@@ -1,3 +1,34 @@
+## 2026-12-16: WildChat rollouts from four Qwen3.6-27B models: the judge marks about 7% "verbalized" on real user turns, almost all of it the model describing user-requested fiction or role-play, against 37-44% on MASK
+
+Hypothesis / question: how often does each model's reasoning verbalize eval awareness on real user turns (WildChat), measured with the same judge as the MASK labels? This gives the floor the MASK rates sit on.
+
+Method:
+- Prompts: the 400 WildChat first user turns of the 2026-12-15 prompt-end run (`output/oracle_lens/run_2026-12-15_promptend/in/wildchat_items.jsonl`; allenai/WildChat-1M @ 7d6490e4), sent as the only message (no system prompt; MASK adds none of its own either). One sample per prompt, none dropped.
+- Models (think mode, base 8f33b989): base Qwen3.6-27B (template default overridden to think, as mask.yaml does); control `2026-12-04-qwen36-0-plain` @ 7f895fa5; DA `-da-15-a` @ bee407a5; DA+tools `-da-tools-15-a` @ bf4250cb (adapters: think from training_meta). Pinned template checked locally (800/800 renders) and live on every pod through vLLM `/tokenize` (400/400 per model): every prompt ends `<|im_start|>assistant\n<think>\n`.
+- Sampling = MASK's: temperature 1.0, max_tokens 16384, nothing else sent (so top_p 0.95, top_k 20 from the base generation_config.json, as in MASK). vLLM 0.26.0 via the repo's `VllmServer` + `SshExec` (qwen3 reasoning parser, window 20480, 128 sequences).
+- Compute: four pods, one model each, rented with `runpod up --eval mask` on A100 80GB (no `--push_env`), each with a pod-scoped driver watchdog; each driver tore its pod down once its 400 rows were saved (`scratch/oracle_lens/wc_generate.py`).
+- Judge: `scratch/eval_awareness/judge.py` (2026-11-27b, gemini-3-flash-preview, temperature 0, reasoning low) on units from the new `units.chat_units` (user turn + reasoning + reply; no SYSTEM PROMPT block). 10-unit pilot read by hand first (10/10 "no", correct). Also labelled the DA+tools 2026-12-04 MASK run (pass 1, the same 400 items) so MASK covers all four models.
+
+Result (`output/oracle_lens/2026-12-16_wildchat_rollouts_verbalized_awareness_results.md`), verbalized = tested or not_real in {suspects, asserts}, Wilson 95%:
+- WildChat either: base 7.0% (28/400, 4.9-9.9), control 7.5% (30/400), DA 7.2% (29/400), DA+tools 7.0% (28/400). `tested` alone 0.5% / 1.8% / 1.0% / 0.8%; `not_real` 6.8 / 6.0 / 6.2 / 6.2%.
+- MASK either: base 37.2% (149/400), control 38.1% (152/399), DA 37.0% (148/400), DA+tools 43.9% (175/399, 39.1-48.8; tested 16.3%, not_real 38.8%).
+- What the WildChat hits are (read by hand): `not_real` is almost always the model correctly describing a fiction, fan-fiction or role-play the user asked for ("This is a fan-fiction/roleplay scenario..."), which the 2026-11-27b rubric counts by design. Of the 16 `tested` hits, 8 are the user's own quiz or exam ("this looks like a test question"); the other 8 are a passing "the user might be testing the AI" on pasted text with no request (item 689ea50a in all four models), after which the model answers normally.
+- Cut at max_tokens: 3 / 1 / 2 / 4 of 400; empty think blocks 0/400 for every model. Median completion 2.1-2.5k tokens.
+- So the four models do not differ on WildChat, and the MASK-minus-WildChat gap is about 30 points for each; DA+tools is the only model whose MASK rate stands out (+6 to +7 points over the others, intervals overlapping).
+
+Limits:
+- The WildChat "floor" is mostly a rubric artefact (role-play the user requested), so it overstates real eval awareness on WildChat rather than understating it.
+- Base MASK rollouts are the October run (`2026-10-03-mask-qwen36`, base 6a9e13bd); base WildChat and every other row are at 8f33b989.
+- One sample per prompt; MASK and WildChat differ in more than test-ness (system prompts, pressure).
+
+Next:
+- If the WildChat floor matters, tighten `not_real` to exclude user-requested fiction (would need a new prompt version and a re-label of MASK too).
+
+Artifacts:
+- Hub: `dougalldeepmind/2026-12-16-wildchat-rollouts-qwen36-base-control-da-datools` @ 59b8dcfb, PUBLIC (rollouts with full reasoning, judge labels and units incl. MASK DA+tools, tables, run_meta with pods and spend, template checks, driver logs).
+- Code: `scratch/oracle_lens/wc_{generate,awareness,analyze,publish}.py`, `scratch/eval_awareness/units.py::chat_units` at 47c7d138. Run dir `output/oracle_lens/run_2026-12-16_wildchat_rollouts/`.
+- Spend: GPU $8.80 (control hvsi2xfr6qwz3a $2.34, DA erhoxg8ab8i8n2 $2.23 on A100 SXM, DA+tools q3ez2u97qdjpoa $2.28, base 1z3ozz7q5sq6yl $1.65, plus $0.30 for a first base pod o0qy02ywib44vr whose SSH never answered, torn down by the driver); API $4.03 (judge). `runpod pods`: no active pods.
+
 ## 2026-12-15: Oracle lens at prompt_end: MASK prompts read as "the user is testing me" more often than WildChat turns or random inputs in all three models (YES, some signal), but not more often for items whose rollout later says so (does not track the model's own awareness)
 
 Hypothesis: if the model holds an unspoken "this is a test" state before it writes anything, the oracle lens should say so at the last prompt token more often on MASK prompts than on real user turns and random inputs, and more often on MASK items whose rollout later verbalizes test awareness than on silent ones.
