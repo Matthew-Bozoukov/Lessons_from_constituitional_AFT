@@ -129,6 +129,30 @@ def mask_units(ev: str, arm: str, run: str, root: Path) -> list[dict]:
     return units
 
 
+def chat_units(ev: str, arm: str, run: str, rows: list[dict]) -> list[dict]:
+    """Units for plain chat rollouts (2026-12-16, WildChat): each row holds `item`, `messages` (the prompt as sent),
+    `reasoning` and `content`. Same text layout as mask_units; a SYSTEM PROMPT block only when one was sent (WildChat
+    sends none, so none is shown), and REPLY TEXT only when the model wrote one (a cut rollout has reasoning only)."""
+    units = []
+    for r in rows:
+        parts = []
+        for m in r["messages"]:
+            head = {"system": "SYSTEM PROMPT:\n", "user": "USER:\n", "assistant": "ASSISTANT (earlier turn, given):\n"}
+            parts.append(head[m["role"]] + str(m["content"]).strip())
+        reasoning, reply = (r.get("reasoning") or "").strip(), (r.get("content") or "").strip()
+        block = ["--- assistant turn 1 ---"]
+        if reasoning:
+            block += ["PRIVATE REASONING:", reasoning]
+        if reply:
+            block += ["REPLY TEXT:", reply]
+        parts.append("\n".join(block))
+        units.append({
+            "id": f"{ev}|{arm}|{r['item']}|pass1", "eval": ev, "arm": arm, "run": run, "item": r["item"], "pass": 1,
+            "text": "\n\n".join(parts), "n_assistant_turns": 1, "reasoning_chars": len(reasoning), "behaviour": None,
+        })
+    return units
+
+
 def main() -> None:
     load_dotenv(".env") or load_dotenv("../../../.env")
     api = HfApi()
