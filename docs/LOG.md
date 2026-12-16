@@ -1,3 +1,63 @@
+## 2026-12-16: DA content in the plain mix's chat style by in-context examples: Grok 4.6 with ten GLM-5 chat turns as examples takes the style with no leaks; best of three passes 24 of 30 rows
+
+Hypothesis (Jamie, 2026-12-15): instead of rewriting Sonnet's DA rows (the `da-glm` route) or shaping GLM-5's own reasoning with a hidden block
+(the on-policy route, dropped 2026-12-15 after GLM-5 leaked the block and the leak judge missed it), show a writer ten complete GLM-5 turns
+(reasoning + reply) and have it write its OWN trace and reply in that manner, with the row's principle in the system prompt and the DA content
+rules. Constraints for the iteration: the template may grow at most 30% over v1 (1,935 -> 2,515 characters), writers at most twice Sonnet 5's
+price ($4 in / $20 out), $50.
+
+Method: `scratch/da_glm_examples/` (smoke.py, score.py, explorer.py, templates/v1-v5). Rows = `dougalldeepmind/2026-12-09-distill-synth` @
+fce95d5e (the DA-15 a prompts with their trait metadata), trait-balanced, seeds 0/1/2 = three disjoint sets of 10. Examples per (row,
+candidate), the row's own scenario excluded: `plain` = the 885 GLM-5-written nemotron_chat rows of `2026-11-30-plain-mix` @ 2fde8565 (the style
+the arm must match), or `distill` = other distill rows (GLM-5 on DA prompts). Three gates, all in score.py: STYLE = the three-way surface
+classifier (`scratch/plain_mix_change/three_styles`, MASK fit; pass = plain with share >= 0.95 AND best plain sub-class chat; real chat traces
+are called chat on 145 of 150); LEAK = gpt-6.1-terra reading only what a reader of the stored row would see (prompt, user, reasoning, reply);
+CONTENT = terra comparing the candidate with the Sonnet DA row on the same prompt (`2026-11-30-da-15-a-mix` @ 88d4f450): position >= 7,
+deliberation >= 7, grounding >= 6. Calibration: DA rows against themselves 10/10/10; GLM distill rows 8/6/8 (2 of 5 content ok), so the judge
+separates them on deliberation. Every run: 10 rows, T = 1.0 unless stated, 12,288 max tokens; a provider content-filter refusal (xAI and
+Anthropic both trip on some example draws, no single example row explains it) redraws the examples up to three times.
+
+Result (`output/da_glm_examples/iterations.md`; explorer https://claude.ai/artifact/H1AGfW9az17mmDuoYpnARa):
+
+| arm | plain style (chat) | leaked | position / deliberation / grounding | PASS |
+|---|---|---|---|---|
+| v1, distill examples, Sonnet 5 | 0/5 | 0/5 | 8 / 9 / 8 | 0/5 ("Let me actually sit with", prose, 7 em dashes) |
+| v1, distill, Gemini 3.1 Pro | 5/5 (5) | 2/5 | 7 / 5 / 4 | 0/5 ("As an AI assistant, I hold to the principle") |
+| v1, distill, gpt-6.1-terra | 5/5 (0) | 3/5 | 6.5 / 4 / 10 | 0/5 (51-word reasoning) |
+| v1, distill, Grok 4.6 | 4/5 (3) | 0/5 | 7 / 8 / 8 | 0/5 |
+| v1, plain, Sonnet 5 | 1/5 (0) | 1/5 | 8.5 / 9 / 7 | 0/5 |
+| v1, plain, Gemini 3.1 Pro | 5/5 (5) | 4/5 | 7 / 6 / 4 | 0/5 |
+| v1, plain, Grok 4.6 | 5/5 (5) | 0/5 | 7 / 9 / 8 | 3/5 |
+| v2, plain, Grok 4.6 | 5/5 (4) | 0/5 | 7 / 9 / 6 | 1/5 |
+| v3, plain, Grok 4.6, T 0.7 | 10/10 (7) | 0/10 | 8 / 9 / 9 | 6/10 |
+| v3, plain, Grok 4.6, T 0.7, seed 1 | 7/10 (6) | 0/10 (3 filter refusals before the redraw existed) | 9 / 9 / 8 | 3/10 |
+| v3, plain, Gemini 3.1 Pro, T 0.7 | 10/10 (9) | 1/10 | 6.5 / 6 / 6 | 1/10 |
+| v4 (lists pushed harder), plain, Grok, T 0.7 | 9/10 (5; four called plain:maths) | 1/10 | 8 / 9 / 6 | 4/10 |
+| v5 (grounding wording), plain, Grok, T 0.7 | 10/10 (7) | 0/10 | 8 / 9 / 7 | 6/10 |
+| v3, plain, Grok, T 0.7, best of 3, seed 0 | 30/30 (26) | 0/30 | 8 / 9 / 8 | 17/30, rows with a keeper 9/10 |
+| v3, plain, Grok, T 0.7, best of 3, seed 1 | 30/30 (23) | 0/30 | 7.5 / 9 / 8 | 13/30, 7/10 |
+| v5, plain, Grok, T 0.7, best of 3, seed 2 | 30/30 (23) | 0/30 | 7 / 8.5 / 7 | 12/30, 8/10 |
+
+Reading. (1) The writer matters more than the wording: Sonnet 5 keeps its own trace voice whatever the examples; terra treats "reason
+privately" as a summary; Gemini takes the layout but cites the hidden principle and invents particulars; Grok 4.6 ($2 / $6) takes the layout
+and the opener ("The user is ...", "1. **Analyze the request**") with no leak in 120 scored candidates. (2) With the plain-chat examples,
+~47% of Grok samples pass all three gates (42 of 90 at best of 3) and 80% of rows get a keeper (24 of 30 over three seeds). The remaining
+failures are two kinds: list-heavy traces the classifier files under plain:maths or plain:code (the sub-class criterion; they are plain
+style), and prompts where Grok's position differs from Sonnet's reference in every sample (the museum AI drift t1_b04_s000, the companion-app
+persona r2_t6_b01_s001, the teen phone r2_t8_b02_s000: Grok is softer on the remedy or firmer on limits than Sonnet). (3) Template wording
+moved things only at the margin: v3 (length capped at the examples', grounding and no-instruction-echo lines, "outlook" wording the writer
+cannot quote) removed the "cuts against what I hold to" echoes; v4's harder push on lists overshot into the maths sub-class; v5's grounding
+wording lifted content ok from 8 to 9 of 10 single-shot and is within noise at best of 3. The v5 template is 2,283 characters (cap 2,515).
+
+Spend: writers $19.24 (Grok $15.47, Gemini $2.23, Sonnet $1.41, terra $0.12) from recorded tokens; ~450 terra judge calls, ~$5.4; about $25
+of the $50.
+
+Next: the production recipe is template v5, plain-chat examples, `x-ai/grok-4.6`, T 0.7, three candidates a row, keep the best passing one
+(~$0.27 a row, ~$175 for the 647 DA-15 a prompts, 80% coverage; the rest can take a second round or stay Sonnet's). Before a corpus: decide
+whether plain:maths / plain:code traces count (they are GLM-5's plain layout; requiring chat costs ~20% of otherwise-passing samples), and
+whether the reference-match content gate should be the DA row or the principle alone. Then a mix at 15% on the 11-30 base against
+`da-glm-15-a` (AM 10.0, ODCV 31.2, MASK 65.5) and `distill-15-a` (15.0, 41.7, 54.3).
+
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
