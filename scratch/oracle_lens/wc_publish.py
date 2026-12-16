@@ -40,9 +40,21 @@ def stage() -> Path:
     shutil.copy2(ROOT / "output/oracle_lens/run_2026-12-15_promptend/prep_sources.json", out / "metadata/prep_sources.json")
     for p in (RUN / "pods").glob("gen_*.log"):
         (out / "logs").mkdir(exist_ok=True)
-        lines = [x for x in p.read_text(encoding="utf-8", errors="replace").splitlines() if "Connection refused" not in x]
+        lines = [x.replace(str(ROOT) + "\\", "<repo>/").replace(str(ROOT), "<repo>")
+                 for x in p.read_text(encoding="utf-8", errors="replace").splitlines() if "Connection refused" not in x]
         (out / "logs" / p.name).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out
+
+
+def scan(out: Path) -> None:
+    """publish.scan, except that the Hub repo name `...-mask-qwen36-0-da-tools-15-a` is not an `sk-` API key."""
+    safe = "2026-12-04-mask-qwen36-0-da-tools-15-a"
+    hits = []
+    for p in out.rglob("*"):
+        if p.is_file() and p.suffix in (".json", ".jsonl", ".md", ".log", ".yaml", ".txt"):
+            t = p.read_text(encoding="utf-8", errors="replace").replace(safe, "<run>")
+            hits += [f"{p.relative_to(out)}: {pat.pattern}" for pat in P.BAD if pat.search(t)]
+    assert not hits, "refusing to publish:\n" + "\n".join(hits)
 
 
 def fields(commit: str, source_url: str) -> dict:
@@ -105,7 +117,7 @@ def main() -> None:
     from src.utils import origin_url
 
     out = stage()
-    P.scan(out)
+    scan(out)
     name = artifact_name(SUBJECT, date=DATE)
     f = fields(args.commit, origin_url())
     print(name, sum(1 for p in out.rglob("*") if p.is_file()), "files")

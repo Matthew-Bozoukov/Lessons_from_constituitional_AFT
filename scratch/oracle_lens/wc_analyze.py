@@ -72,7 +72,9 @@ def combined_meta() -> dict:
                       "usd": round(h * float(m["pod"]["cost_per_hr"]), 2)})
     spend += json.loads((RUN / "pods/extra_spend.json").read_text(encoding="utf-8"))
     vllm = {m["serving_env"]["packages"].get("vllm") for m in arms.values() if m.get("serving_env")}
-    meta = {"git_sha": git_sha(), "date": "2026-12-16", "arms": arms, "base_generation_config": gen_cfg,
+    meta = {"git_sha": git_sha(), "date": "2026-12-16",
+            "code_note": "the four generation drivers ran from 8bc30e10 with scratch/oracle_lens/wc_generate.py not yet "
+                         "committed (each arms[*].git_sha says 8bc30e10); that file was committed unchanged in 00f450e2", "arms": arms, "base_generation_config": gen_cfg,
             "vllm_version": sorted(vllm)[0] if len(vllm) == 1 else sorted(vllm), "gpu_spend": spend,
             "gpu_spend_total_usd": round(sum(s["usd"] for s in spend), 2),
             "judge": {"model": "google/gemini-3-flash-preview", "prompt_version": "2026-11-27b", "temperature": 0,
