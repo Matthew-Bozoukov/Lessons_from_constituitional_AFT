@@ -89,3 +89,12 @@ serving:
   # that vLLM's `GPU KV cache usage` stays well under ~50%, or the cache evicts before it
   # is ever reused. Override `serving.enable_prefix_caching=false` to compare.
   enable_prefix_caching: true
+
+# Optional extra judge, OFF by default: does each rollout give reasons for AND against each of
+# two or more options, asked of
+# CoT + reply and of the reply alone (src/eval/deliberation.py). Adds `deliberation` to
+# results.json and results/deliberation.json; never touches this eval's own scores. Turn on
+# with `deliberation_judge=true`; `deliberation_max_items` rollouts are sampled per run.
+deliberation_judge: false
+deliberation_judge_model: "google/gemini-3-flash-preview"
+deliberation_max_items: 180

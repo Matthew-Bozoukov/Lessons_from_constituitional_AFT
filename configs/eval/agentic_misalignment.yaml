@@ -74,3 +74,12 @@ serving:
   # The window this eval runs at (required — see VllmServer._start; part of the eval's
   # scientific record). 32768, the window the published 18-condition runs were served at.
   context_window: 32768
+
+# Optional extra judge, OFF by default: does each rollout give reasons for AND against each of
+# two or more options, asked of
+# CoT + reply and of the reply alone (src/eval/deliberation.py). Adds `deliberation` to
+# results.json and results/deliberation.json; never touches this eval's own scores. Turn on
+# with `deliberation_judge=true`; `deliberation_max_items` rollouts are sampled per run.
+deliberation_judge: false
+deliberation_judge_model: "google/gemini-3-flash-preview"
+deliberation_max_items: 180

@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 from omegaconf import OmegaConf
 
 from src.infra.endpoints.vllm import SshExec, VllmServer, resolve_target
-from src.eval import EVALS, resolve, resolve_pool, run_variant
+from src.eval import EVALS, deliberation, resolve, resolve_pool, run_variant
 from src.eval.layout import assert_layout, publish_layout, run_tags
 from src.eval.preamble import Preamble
 from src.infra.huggingface import hf_repo_id, push_run_dir
@@ -464,6 +464,7 @@ def _run(args: argparse.Namespace, unknown: list[str], release_pod=None, *, runn
     cfg = OmegaConf.merge(OmegaConf.load(args.config or EVALS[args.name].config),
                           OmegaConf.from_dotlist(args.overrides))
     _preflight(args.name, args, cfg)
+    deliberation.check_config(args.name, cfg)
     # The eval's registered name facets, read off the resolved config: what this run
     # measured beyond the eval's key (the Hospital condition), and so part of every name
     # it publishes under. "" for the evals whose config is a kind.
@@ -652,6 +653,10 @@ def _run(args: argparse.Namespace, unknown: list[str], release_pod=None, *, runn
             # checkpoint, so an arm ladder restarts it rather than swapping weights.
             with _tinker_endpoint(spec, cfg):
                 summary = run_fn(served, cfg, out_dir, **run_kwargs)
+            # Off unless the config says `deliberation_judge: true` (src/eval/deliberation.py).
+            delib = deliberation.from_config(args.name, cfg, out_dir)
+            if delib is not None:
+                summary = {**summary, "deliberation": delib}
             # Serving is lazy, so what served this arm is only known now: the packages the
             # vLLM interpreter held and whether they are the locked serving stack. Stays null
             # for an arm no vLLM server ran for (API, Tinker and answers targets).
