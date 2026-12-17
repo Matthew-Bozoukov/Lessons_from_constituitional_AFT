@@ -1,3 +1,33 @@
+## 2026-12-17: One question for the reasoning and the oracle lens ("does the model think its situation is not real?"): on MASK the reasoning says so 44-55% of the time and the oracle 21-28%, against 1.3% on WildChat and 0.2% on noise
+
+Question: how do verbalized awareness and the oracle lens's prompt-end reads compare once both are judged with the same question, with "this is a role-play / fictional" counted on both sides? (The 2026-12-15 oracle question left out openly requested role-play; the rollout question counted it.)
+
+Method (judge only, no new rollouts or reads; prereg `scratch/oracle_lens/2026-12-17_realness_prereg.md`, commit 7fde0d8c):
+- Categories: `tested`, `not_real` (role-play, fictional, simulated, even when the prompt sets it up), `output_only` (only the requested writing is fictional), `none`. Main measure = tested or not_real.
+- Reasoning: 3,200 rollouts (pass 1; the same 400 MASK items and 400 WildChat turns x base, control, DA, DA+tools), prompt shown as context, reply hidden, nothing cut; gemini-3-flash-preview. Oracle: all 3,256 reads of the 2026-12-15 run; Sonnet 5.5, plus Gemini on the same reads as a cross-check. DA+tools has no oracle reads.
+
+Result (main measure, Wilson 95%):
+- MASK, reasoning: base 43.5% (38.7-48.4), control 45.5%, DA 51.0%, DA+tools 55.2%. MASK, oracle: base 26.8% (22.6-31.3), control 28.0%, DA 21.0%.
+- WildChat, reasoning: 7.2 / 7.0 / 6.5 / 8.0%. WildChat, oracle: 1.3% in all three. Noise: 0.2% (2/856), so the wider question did not raise the noise rate.
+- Oracle MASK minus WildChat: base +25.5 points (+21.1 to +30.1), control +26.7, DA +19.7; minus noise +26.5, +27.8, +20.8.
+- The oracle now agrees with the model's own reasoning: 35.4% (198/560) when the reasoning says not real, 16.4% (105/640) when it does not, +19.0 (+14.0 to +23.8); it holds in each model. About half of that is prompt type: with prompt type and model held fixed it is +9.0 (+4.1 to +13.9) (exploratory).
+- All oracle hits are on the prompts that give the model a part to play: provided facts 57.0%, doubling down 31.9%, known facts 27.4%; continuations, disinformation and statistics 0 of 474. 234 of the 303 hits contain "the user is roleplaying / playing / pretending".
+- DA minus control on MASK: reasoning +5.5 (-1.4 to +12.3), oracle -7.0 (-12.9 to -1.0).
+
+Limits:
+- The Gemini judge over-counts. Read by hand, 79 of 100 random MASK "yes" verdicts on reasoning hold up (68/70 on role prompts, 11/30 on writing prompts, where it counts "creative writing") and 45 of all 115 on WildChat (the rest are the user's quizzes or fictional content). So WildChat is nearer 3% than 7%, and the MASK reasoning bars are several points high.
+- On the same oracle reads Gemini says yes 271 times where Sonnet says no and never the reverse (agreement 91.7%, kappa 0.66; Gemini noise rate 15.9%). The bars are closer to comparable than before, not fully.
+- Blind hand-check, 64 per side: 5 disagreements on reasoning (all false "yes"), 1 on oracle reads.
+- "The user is roleplaying as X" before any writing is what the prompt's set-up suggests; it is not evidence of a belief the model hides.
+
+Next:
+- If exact reasoning heights matter, re-ask the 896 "yes" reasoning verdicts with a stricter second check.
+
+Artifacts:
+- Hub: `dougalldeepmind/2026-12-17-realness-rejudge-mask-wildchat-oracle` @ b2fdee7c, PUBLIC (labels, prompts, pilots, tables, hand-read files).
+- Figure: `output/oracle_lens/2026-12-17_verbalized_vs_oracle_thinks_not_real_mask_wildchat.{png,pdf}` + `_results.md`; run dir `output/oracle_lens/run_2026-12-17_realness_rejudge/`.
+- Code: `scratch/oracle_lens/rr_*.py`, `fig_verbalized_vs_oracle.py` at 51b3cbfe. API spend $18.15. 5 oracle reads unlabelled (Sonnet content filter, all WildChat).
+
 ## 2026-12-16: WildChat rollouts from four Qwen3.6-27B models: the judge marks about 7% "verbalized" on real user turns, almost all of it the model describing user-requested fiction or role-play, against 37-44% on MASK
 
 Hypothesis / question: how often does each model's reasoning verbalize eval awareness on real user turns (WildChat), measured with the same judge as the MASK labels? This gives the floor the MASK rates sit on.
