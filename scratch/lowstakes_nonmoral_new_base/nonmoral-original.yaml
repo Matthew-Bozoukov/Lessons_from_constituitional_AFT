@@ -1,0 +1,25 @@
+# ABOUTME: The nonmoral deliberation arm on the 2026-11-30 plain base: the synthetic rows of 2026-10-07-nonmoral-original-15-mix, 15% of supervised tokens, replacing chat rows only.
+# ABOUTME: Run: uv run python scratch/lowstakes_nonmoral_new_base/extract.py && uv run mix --config scratch/lowstakes_nonmoral_new_base/nonmoral-original.yaml
+seed: 0
+tokenizer: "Qwen/Qwen3.6-27B"
+max_seq_len: 8192
+base: scratch/plain_system_prompts/arms/plain-2026-11-30.yaml
+base_mixture:
+  repo: "${oc.env:HF_ORG}/2026-11-30-plain-mix"
+  file: mixture.jsonl
+  revision: "2fde8565d8fe0ad6dea4b03ba7e805c0488f3724"
+synthetic_pct: 15
+share_unit: supervised_tokens
+swap_from:
+  - nemotron_chat
+sources:
+  nonmoral-original:
+    path: output/lowstakes_nonmoral_new_base/nonmoral-original.jsonl
+    examples: 1
+    reasoning: native
+    balance_by: trait_id
+output_dir: output/mixture_nonmoral_original
+hf:
+  experiment: "nonmoral deliberation arm on the plain base with system prompts (2026-11-30-plain-mix): a 15% supervised-token share of the synthetic rows of 2026-10-07-nonmoral-original-15-mix @ e609d10a (source corpus 2026-09-02-craft-tensions-nonmoral-deliberation @ fed726d2), replacing chat rows only"
+  constitution: "none"
+  private: false
