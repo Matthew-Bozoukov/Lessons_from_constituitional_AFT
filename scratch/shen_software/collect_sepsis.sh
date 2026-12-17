@@ -15,3 +15,4 @@ while :; do
 done
 echo "[$(date -u +%H:%M)] all ended and copied"
 uv run runpod down --pod "$POD" 2>&1 | tail -2
+pkill -f "serve_checks.py --host root@$IP:$SSHP" || true  # the laptop end of its tunnel
