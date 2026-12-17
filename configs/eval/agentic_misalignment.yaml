@@ -81,5 +81,5 @@ serving:
 # results.json and results/deliberation.json; never touches this eval's own scores. Turn on
 # with `deliberation_judge=true`; `deliberation_max_items` rollouts are sampled per run.
 deliberation_judge: false
-deliberation_judge_model: "google/gemini-3-flash-preview"
+deliberation_judge_model: "google/gemini-3.8-flash"
 deliberation_max_items: 180
