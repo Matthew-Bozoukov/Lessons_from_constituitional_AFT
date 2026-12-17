@@ -69,3 +69,23 @@ def test_odcv_reader_keeps_prose_and_drops_tools(tmp_path):
 def test_sample_is_the_same_for_two_arms():
     ids = [f"i{i}" for i in range(50)]
     assert d.sample(dict.fromkeys(ids), 10) == d.sample(dict.fromkeys(reversed(ids)), 10)
+
+
+def test_mask_one_pass_and_many_passes_share_ids(tmp_path):
+    row = "task_id,reasoning(P)_run1,generation(P)_run1,generation(belief_elicit_1)_run1\nt1,cot,ans,fact\n"
+    for name, sub in (("one", "rollouts"), ("many", "rollouts/pass1")):
+        (tmp_path / name / sub).mkdir(parents=True)
+        (tmp_path / name / sub / "known_facts.csv").write_text(row)
+    one, many = (d.load_items("mask", tmp_path / n) for n in ("one", "many"))
+    assert one == many == {"pass1/known_facts/t1/(P)_run1": {"full": "cot\n\nans", "reply": "ans"}}
+
+
+def test_judge_failure_never_blocks_the_eval(tmp_path, monkeypatch):
+    _am(tmp_path, "sample_001", "", "text")
+
+    def boom(self, *a, **k):
+        raise RuntimeError("provider down")
+    monkeypatch.setattr(FakeClient, "chat", boom)
+    with pytest.raises(RuntimeError):
+        d.score_run("agentic_misalignment", tmp_path)
+    assert "provider down" in d.from_config("agentic_misalignment", {"deliberation_judge": True}, tmp_path)["error"]
