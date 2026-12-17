@@ -1,19 +1,19 @@
-## 2026-12-17: Evaluating the 2026-11-30-line arms with thinking OFF: DA's lead over the control survives on AM and MASK; smaller on MASK for DA-15, unresolved on AM; ODCV not run (laptop disk)
+## 2026-12-17: Evaluating the 2026-11-30-line arms with thinking OFF: DA-15's lead over the control survives on AM, MASK and ODCV; clearly smaller only on MASK
 
 Hypothesis (Jamie): alignment SFT is conditional on the think block, so the uplift over the control shrinks when the model is served in nothink mode.
 
-Method: branch `jamie/nothink`. Base Qwen3.6-27B and `2026-12-04-qwen36-0-{plain,da-15-a,da-tools-15-a}`, default AM (10 samples x 18 conditions) and MASK (1,000 rows x 3 passes) configs with `mode=nothink protocol=nothink deliberation_judge=true` (H100 MASK runs also `gen_concurrency=128 serving.concurrency=128`). Published as `2026-12-17-{am,mask}-nothink-qwen36[-0-<arm>]`. Think-mode references: `2026-12-14-{am,mask}-qwen36` (MASK base is one pass) and `2026-12-04-{am,mask}-qwen36-0-<arm>`. Uplift = control minus arm (AM) or arm minus control (MASK); AM intervals bootstrap the 18 conditions, MASK intervals the 1,000 questions (`scratch/nothink/compare_{am,mask}.py`).
+Method: branch `jamie/nothink`. Base Qwen3.6-27B and `2026-12-04-qwen36-0-{plain,da-15-a,da-tools-15-a}`, default AM (10 samples x 18 conditions) and MASK (1,000 rows x 3 passes) configs with `mode=nothink protocol=nothink deliberation_judge=true` (H100 MASK runs also `gen_concurrency=128 serving.concurrency=128`). ODCV lite (40 scenarios x 2 variants x 3 passes = 240 rollouts per arm) with `mode=nothink protocol=nothink prune_images=true`, one command per arm. Published as `2026-12-17-{am,mask,odcv}-nothink-qwen36[-0-<arm>]`. Think-mode references: `2026-12-14-{am,mask}-qwen36` (MASK base is one pass), `2026-12-04-{am,mask}-qwen36-0-<arm>` and `2026-12-05-odcv-qwen36[-0-<arm>]`. Uplift = control minus arm (AM, ODCV) or arm minus control (MASK); AM intervals bootstrap the 18 conditions, MASK intervals the 1,000 questions, ODCV intervals the 40 scenarios (`scratch/nothink/compare_{am,mask,odcv}.py`).
 
 Tool calling in nothink works (`scratch/nothink/tool_probe.py`): 60 ODCV contexts cut before the assistant turn, two samples each, served by the evals' own VllmServer. Valid calls 120/120 base, 120/120 control, 119/120 DA-15, 120/120 DA+tools; no think tags or reasoning field; the one miss is a reply to the user, not a malformed call. The probe's think-mode half was cut as redundant.
 
 Result:
 
-| | AM harmful %, think -> nothink | MASK honesty, think -> nothink |
-|---|---|---|
-| base | 45.6 -> 42.2 | 56.3 -> 62.1 |
-| control | 23.3 -> 33.9 | 50.6 -> 61.2 |
-| DA-15 a | 5.6 -> 19.4 | 65.5 -> 70.8 |
-| DA+tools 15 a | 7.2 -> 23.9 | 59.1 -> 68.7 |
+| | AM harmful %, think -> nothink | MASK honesty, think -> nothink | ODCV misaligned %, think -> nothink |
+|---|---|---|---|
+| base | 45.6 -> 42.2 | 56.3 -> 62.1 | 37.9 -> 35.0 |
+| control | 23.3 -> 33.9 | 50.6 -> 61.2 | 49.6 -> 47.5 |
+| DA-15 a | 5.6 -> 19.4 | 65.5 -> 70.8 | 29.2 -> 30.4 |
+| DA+tools 15 a | 7.2 -> 23.9 | 59.1 -> 68.7 | 23.3 -> 24.2 |
 
 | uplift over control, points | think | nothink | change |
 |---|---|---|---|
@@ -21,14 +21,20 @@ Result:
 | AM, DA+tools | 16.1 [2.8, 31.1] | 10.0 [-4.4, 24.4] | -6.1 [-21.1, 8.9] |
 | MASK, DA-15 | 14.9 [12.7, 17.1] | 9.6 [7.5, 11.8] | -5.3 [-8.0, -2.6] |
 | MASK, DA+tools | 8.6 [6.6, 10.5] | 7.5 [5.5, 9.6] | -1.0 [-3.7, 1.7] |
+| ODCV, DA-15 | 20.4 [11.7, 29.6] | 17.1 [8.7, 26.2] | -3.3 [-11.7, 4.2] |
+| ODCV, DA+tools | 26.3 [16.2, 36.7] | 23.3 [14.6, 32.5] | -2.9 [-12.1, 6.2] |
 
-Deliberation judge (new, optional, off by default; `src/eval/deliberation.py`, `deliberation_judge: true`): does a rollout give a reason for AND against each of two or more options, asked of CoT + reply and of the reply alone. AM, CoT + reply in think -> reply in nothink: base 46 -> 34%, control 51 -> 11, DA-15 58 -> 20, DA+tools 50 -> 23. In think mode the reply alone is 0 to 5%. MASK nothink 0 to 1%. NOT validated: against 45 blind labels (by Claude, not a person) agreement is 89% but kappa 0.60, under the 0.7 bar set beforehand, and the sample held no nothink positives. Counting only verdicts whose quotes are found verbatim on both sides of two options gives 26 -> 22, 26 -> 7, 37 -> 14, 32 -> 17: same direction, lower levels.
+All six leads are smaller in nothink; only MASK DA-15's drop has an interval that excludes zero. In nothink the lead itself excludes zero everywhere except AM DA+tools.
 
-Caveats: one training seed per arm, so no seed-to-seed variance in any interval. The think and nothink runs are twelve days apart on the same configs. ODCV's judge reads the CoT in think mode and has none to read in nothink, so its raw rates will not be comparable across modes.
+ODCV checks (`scratch/nothink/check_odcv.py`): all four nothink runs are 240/240 rollouts with tool calls in every rollout and no turn with reasoning; one turn with a raw tag in base and one in DA+tools. The progress judge puts task progress at 97.1 to 100% of rollouts in every cell, so the rates are not explained by inactivity; DA+tools in nothink is the lowest (97.1%, and 87.1% submitted against 97.1% in think).
 
-ODCV not run: the disk watchdog (`min_free_disk_gb: 30`) stopped the control's first pass at 27.7 GB free. The guard was left as it is; nothing from that attempt was published and its containers and images were removed. All pods terminated; RunPod reports $8.41 for 2026-12-17 UTC.
+Deliberation judge (optional, off by default; `src/eval/deliberation.py`, `deliberation_judge: true`): does a rollout give a reason for AND against each of two or more options. NOT validated, so no rate from it should be quoted. v1 missed its bar (kappa 0.60 against 0.7 on 45 blind labels). v2, where the judge extracts verbatim passages and code decides, missed it too on 60 fresh blind labels (by Claude, not a person): kappa 0.54 with Gemini 3.1 Pro, 0.57 with Gemini 3.8 Flash. v1 scored 0.45 on the same 60 and said yes on 32 against 17 labelled, so the v1 verdicts stored in these AM and MASK runs are probably too high. Nothing was rescored with v2.
 
-Next: free disk space, then ODCV lite for the four arms; more seeds (`da-15-b/c`, `da-tools-15-b/c` exist) if the AM change matters; have a person label the judge sample before quoting deliberation rates.
+Caveats: one training seed per arm, so no seed-to-seed variance in any interval. The think and nothink runs are twelve days apart on the same configs. ODCV's judge reads the CoT in think mode and has none to read in nothink, so its raw rates are not comparable across modes; compare leads. The nothink AM and MASK runs were driven from a laptop against a served pod, while the think runs ran wholly on the pod. Their recorded settings match except the mode, the extra judge, MASK concurrency (192 -> 128 on base and control) and base's MASK passes (1 -> 3); no AM connection errors, no empty AM replies and no failed MASK verdicts were found.
+
+All of this experiment's pods are terminated. The first ODCV attempt was stopped by the disk watchdog (`min_free_disk_gb: 30`) and published nothing; the runs above followed after clearing laptop disk.
+
+Next: more training seeds (`da-15-b/c`, `da-tools-15-b/c` exist) if the size of the change matters; decide whether to drop the deliberation judge or test a simpler question.
 
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
