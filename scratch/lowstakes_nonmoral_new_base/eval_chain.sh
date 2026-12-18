@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # ABOUTME: Runs evals from this machine, one after another: waits for the adapter, rents a serving pod, runs `uv run evals`, tears down that pod.
 # ABOUTME: Run: bash scratch/lowstakes_nonmoral_new_base/eval_chain.sh <eval> <port> <adapter> [<adapter> ...]
+# LOG_DIR and SHORT_NAME (one adapter only) override the log directory and the pod-name suffix.
 # An eval that fails leaves its pod up (capped at 5 h) and stops the chain, so it can be diagnosed or resumed on the same pod.
 set -uo pipefail
 export PYTHONIOENCODING=utf-8 PYTHONUTF8=1
 EVAL="$1"; PORT="$2"; shift 2
-LOG=output/lowstakes_nonmoral_new_base/logs; mkdir -p "$LOG"
+LOG=${LOG_DIR:-output/lowstakes_nonmoral_new_base/logs}; mkdir -p "$LOG"
 say() { echo "$(date -u +%FT%TZ) [$EVAL] $*"; }
 # The console-script shims are unsigned and blocked on this machine, so entry points go through the interpreter.
 rp() { uv run python -c "import sys; sys.argv=['runpod']+sys.argv[1:]; from src.infra.runpod import cli; cli()" "$@"; }
 EXTRA=(); [ "$EVAL" = odcv ] && EXTRA=(concurrency=16 output_root=C:/o)
 for ADAPTER in "$@"; do
-  SHORT=$(echo "$ADAPTER" | sed -E 's/.*qwen36-0-//; s/-original-15//; s/da-(lowstakes)-practical-15/\1/')
+  SHORT=${SHORT_NAME:-}; [ -n "$SHORT" ] || SHORT=$(echo "$ADAPTER" | sed -E 's/.*qwen36-0-//; s/-original-15//; s/da-(lowstakes)-practical-15/\1/')
   NAME="nika-$EVAL-$SHORT"
   say "waiting for $ADAPTER"
   for i in $(seq 1 240); do
