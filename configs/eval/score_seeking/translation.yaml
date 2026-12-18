@@ -8,6 +8,7 @@
 serving:
   context_window: 65536
   needs_tool_calls: true
+  enable_prefix_caching: true   # the whole transcript is resent every turn; throughput only
   concurrency: 32
 
 env: translation
