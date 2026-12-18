@@ -3,6 +3,30 @@
 
 # GOTCHAS
 
+## score_seeking: the laptop's Docker, not the GPUs, bounds sandboxed episodes (2026-12-18)
+
+Four things from the first `score_seeking` runs (driver on a laptop, Docker Desktop at 8 CPUs /
+8 GB, models on pods):
+
+- **About 110 sandboxes running pandas froze Docker.** `docker exec <c> bash -lc 'echo hi'` took
+  27 s and `import pandas` over 170 s, the GPUs sat at 1-2 running requests, and commands started
+  hitting the 60 s / 180 s timeout (41 timed-out commands in 21 of 200 Translation episodes of
+  the plain-adapter run). More pods do not help: seven were rented and five were pure cost. What
+  held: 16 to 24 Titanic sandboxes plus 40 Translation ones (0 timeouts, `docker exec true`
+  at 0.2 to 2 s). Check `returncode == 124` in `commands` after every run.
+- **`serving.enable_prefix_caching` is opt-in and an agent eval needs it.** Without it vLLM
+  logged `Prefix cache hit rate: 0.0%` and re-read the whole 30-50k-token transcript every turn:
+  9,700 prompt tok/s against 105 generated tok/s at 41 streams on an H200.
+- **A B200 pod cannot start vLLM as booted**: the engine dies with `FileNotFoundError: 'ninja'`
+  (the sm100 attention kernel is compiled at start). `uv pip install --python
+  /workspace/vllmenv/bin/python ninja` plus a symlink into `/usr/local/bin` got past it.
+- **`pkill -f vllm` on a pod again** (the trap in the entry below): it restarted seven pods.
+  Weights survive on `/workspace` and the pod is READY again within a minute on the same port,
+  but the host key changes (`ssh-keygen -R "[ip]:port"`). Kill the api_server by pid.
+
+Also: `uv run evals --push-env` reads `.env` from the cwd, so it fails in a worktree that has
+none; a public adapter needs no token on the pod.
+
 ## Every pod served /workspace at a public URL, including the pushed .env (2026-07-31 .. 2026-12-09)
 
 Every bootstrap in `src/infra/runpod.py` (and the arena-hard script, and the legacy scratch
