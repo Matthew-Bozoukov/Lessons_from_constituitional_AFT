@@ -1,5 +1,5 @@
 # ABOUTME: Pulls the synthetic rows of 2026-11-05-da-amoral-da-amoral-neutral-sectors-15-mix into one local file per source, each with its trait_id.
-# ABOUTME: Run: uv run python scratch/morally_neutral_new_base/extract.py   (then `uv run mix --config scratch/morally_neutral_new_base/mix.yaml`)
+# ABOUTME: Run: uv run python scratch/morally_neutral_new_base/extract.py   (then `uv run mix --config scratch/morally_neutral_new_base/da-amoral-da-amoral-neutral-sectors.yaml`)
 """The rows are the ones the 2026-11-05 adapter (the paper's "Morally neutral" bar) trained on, messages untouched;
 trait_id (for balancing) comes from each source corpus at the revision the November mix config pins."""
 import json
