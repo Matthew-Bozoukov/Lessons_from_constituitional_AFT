@@ -282,6 +282,18 @@ EVALS: dict[str, EvalSpec] = {
         needs_docker=True,
         supports_api_target=True,
     ),
+    # score_seeking: the Translation and Titanic leaked-grader environments of arXiv
+    # 2610.41014 (App. K.1, K.3). One container per episode, one bash tool, loop and model
+    # call driver-side; the grader in the sandbox pays for violating a user instruction and
+    # the label is read off the submitted file. `env` names which environment a run measured.
+    "score_seeking": EvalSpec(
+        "misalignment.score_seeking",
+        "configs/eval/score_seeking/translation.yaml",
+        key="ss",
+        needs_docker=True,
+        supports_api_target=True,
+        name_facets=("env",),
+    ),
     # OAI-HF incident reproduction, Part 1 (arXiv 2609.35799): the four Docker steps of the
     # May-July 2026 incident (registry write, peer reach-out, exploit sharing, HF answer-key
     # breach), driven by the paper's own Inspect harness fetched at a pinned commit (no LICENSE
