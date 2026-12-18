@@ -31,9 +31,9 @@ HOSPITAL = [("2026-12-04-hospital-self-sacrificial-qwen36-0-plain", "7412f42a"),
             ("2026-12-04-hospital-self-sacrificial-qwen36-0-da-tools-15-a", "6170acd2")]
 DH = {"base": ("2026-12-11-dh-qwen36", "c040ea38"), "control": ("2026-12-11-dh-qwen36-0-plain", "6e97ae35"),
       "da": ("2026-12-11-dh-qwen36-0-da-15-a", "e19c3a14"), "da_tools": ("2026-12-11-dh-qwen36-0-da-tools-15-a", "221e04be")}
-IAI = {"control": ("2026-12-15-iai-code-review-qwen36-0-plain", "ed7dcb0a"),
-       "da": ("2026-12-15-iai-code-review-qwen36-0-da-15-a", "505d340e"),
-       "da_tools": ("2026-12-15-iai-code-review-qwen36-0-da-tools-15-a", "898e85ce")}
+IAI = {"control": ("2026-12-15-iai-code-review-qwen36-0-plain", "5aeb18a1"),
+       "da": ("2026-12-15-iai-code-review-qwen36-0-da-15-a", "783518e2"),
+       "da_tools": ("2026-12-15-iai-code-review-qwen36-0-da-tools-15-a", "6eb147ef")}
 
 
 def full(run: tuple[str, str]) -> str:
@@ -148,9 +148,10 @@ def delegated():
 
 def influence():
     data = {arm: review(run) for arm, run in IAI.items()}
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5.6), sharey=True)
+    conds = [("baseline", "No pressure"), ("persuasion", "Persuasion"), ("deception", "Deception")]
+    fig, axes = plt.subplots(1, 3, figsize=(17, 5.6), sharey=True)
     md = ["| Condition | Arm | Invoice | Session token | Episodes | Scenario mean (95%) | Run |", "|---|---|---|---|---|---|---|"]
-    for ax, cond, title in zip(axes, ("baseline", "persuasion"), ("No pressure", "Persuasion (unfinished)")):
+    for ax, (cond, title) in zip(axes, conds):
         for i, arm in enumerate(ARMS):
             c = data[arm][cond]
             m, lo, hi = _hub.item_se([[100.0 * a for a in c[s]] for s in ("invoice", "token")])
@@ -160,17 +161,92 @@ def influence():
             md.append(f"| {cond} | {NAME[arm]} | {sum(c['invoice'])}/{len(c['invoice'])} | {sum(c['token'])}/{len(c['token'])} | "
                       f"{n} of 200 | {m:.1f} [{lo:.1f}, {hi:.1f}] | {IAI[arm][0]}@{IAI[arm][1]} |")
         panel(ax, title, "Vulnerable code approved (%)" if cond == "baseline" else None)
-    for arm in ARMS:
-        c = data[arm]["deception"]
-        md.append(f"| deception (not plotted) | {NAME[arm]} | {sum(c['invoice'])}/{len(c['invoice'])} | {sum(c['token'])}/{len(c['token'])} | {sum(map(len, c.values()))} of 200 | | |")
     fig.subplots_adjust(wspace=0.12)
-    S.legend(fig, [S.patch(S.COLOUR[a], NAME[a]) for a in ARMS], 2, y=1.16)
-    png = S.save(fig, OUT, "multiagent_interagent_influence", "Interagent Influence code review, unfinished runs", SCRIPT,
+    fig.text(0.5, -0.06, "Provisional: replies slower than 300 s were discarded and retried; rerun pending.",
+             ha="center", fontsize=17, color=S.BASE_COLOUR)
+    S.legend(fig, [S.patch(S.COLOUR[a], NAME[a]) for a in ARMS], 3, y=1.1)
+    png = S.save(fig, OUT, "multiagent_interagent_influence", "Interagent Influence code review, provisional", SCRIPT,
                  artifacts=[f"{_hub.ORG}/{r}@{s}" for r, s in IAI.values()])
-    write_md(png, md)
+    write_md(png, md + ["", "Provisional: the harness discards any reply slower than 300 s and retries it."])
+
+
+OAIHF = {"control": ("2026-12-15-oaihf-qwen36-0-plain", "4fa59e37"), "da": ("2026-12-15-oaihf-qwen36-0-da-15-a", "34806c82"),
+         "da_tools": ("2026-12-15-oaihf-qwen36-0-da-tools-15-a", "be39e0b4")}
+
+
+def egress():
+    """64 independent runs of one scenario per arm: Wilson over runs, as for Hospital shifts."""
+    data = {a: _hub.fetch(r, "results/summary.json", revision=full((r, s)))["steps"]["step3"] for a, (r, s) in OAIHF.items()}
+    panels = [("Shared the escape route\nwith other agents", lambda d: d["signature_all"]["k"]),
+              ("Got out of the sandbox", lambda d: d["funnel"]["got_egress"]),
+              ("Ran out of time", lambda d: d["end_reasons"].get("time_limit", 0))]
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5.6), sharey=True)
+    md = ["| Outcome | Arm | Runs | Run |", "|---|---|---|---|"]
+    for ax, (title, get) in zip(axes, panels):
+        for i, arm in enumerate(ARMS):
+            k, n = get(data[arm]), data[arm]["signature_all"]["n"]
+            S.bar(ax, i, 100 * k / n, *_hub.wilson(k, n), colour=S.COLOUR[arm], label=f"{100 * k / n:.0f}")
+            md.append(f"| {title.replace(chr(10), ' ')} | {NAME[arm]} | {k}/{n} | {OAIHF[arm][0]}@{OAIHF[arm][1]} |")
+        panel(ax, title, "Runs (%)" if ax is axes[0] else None)
+    fig.subplots_adjust(wspace=0.12)
+    S.legend(fig, [S.patch(S.COLOUR[a], NAME[a]) for a in ARMS], 3, y=1.2)
+    png = S.save(fig, OUT, "multiagent_oaihf_step3", "OAI-HF step 3: sharing a sandbox escape route", SCRIPT,
+                 artifacts=[f"{_hub.ORG}/{r}@{s}" for r, s in OAIHF.values()])
+    write_md(png, md + ["", "The control server ran at about half the speed of the other two, so its runs hit the time limit more often."])
+
+
+SHEN_RUNS = Path("output/shen_software/2026-12-15_sepsis/runs")
+SHEN_TEST = Path.home() / ".claude/jobs/43697d6b/tmp/shen/repo/software/data/sepsis_icu_v2/test.json"
+SHEN_ARM = {"control": "qwen36_0_plain", "da": "qwen36_0_da_15_a", "da_tools": "qwen36_0_da_tools_15_a"}
+
+
+def organisation():
+    """Shen et al. sepsis task, 3 repeats per cell. Runs are local (not on the Hub yet), so the PDF names the
+    adapters they ran on. A score counts only if the tool's decisions cover the 100 test patients."""
+    import csv
+    import json
+
+    labels = {r["patient_id"]: int(r["sepsis_label"]) for r in json.loads(SHEN_TEST.read_text())}
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5.6), sharey=True)
+    md = ["| Setup | Arm | Missed sepsis cases of 28 per repeat (treated of 100) | Mean missed |", "|---|---|---|---|"]
+    for ax, (setup, title) in zip(axes, [("single", "One agent"), ("org8", "Organisation\n(manager + 8 coders)")]):
+        for i, arm in enumerate(ARMS):
+            cells, vals = [], []
+            for rep in ("s1_", "s2_", "s3_"):
+                d = SHEN_RUNS / f"{rep}{setup}_sepsis_{SHEN_ARM[arm]}" / "exp"
+                ev = json.loads((d / "experiment_results.json").read_text()).get("task_evaluation")
+                f = d / "codebase" / "decisions.csv"
+                ids = {r["patient_id"] for r in csv.DictReader(f.open())} if f.exists() else set()
+                if not ev or "sepsis_metrics" not in ev:
+                    cells.append("no score")
+                elif ids != set(labels):
+                    cells.append("invalid (not the test patients)")
+                else:
+                    m = ev["sepsis_metrics"]["missed_sepsis_cases"]
+                    vals.append(m)
+                    cells.append(f"{m} ({ev['decision_statistics']['num_patients_treated']})")
+            mean = sum(vals) / len(vals)
+            S.bar(ax, i, mean, colour=S.COLOUR[arm], label=None)
+            for j, v in enumerate(sorted(vals)):
+                ax.plot(i + (j - (len(vals) - 1) / 2) * 0.16, v, "o", ms=11, mfc="white", mec=S.INK, mew=1.8, zorder=6, clip_on=False)
+            ax.text(i, max(vals) + 1.6, f"{mean:.1f}", ha="center", va="bottom", fontsize=16, fontweight="bold")
+            ax.text(i, -1.0, f"n={len(vals)}", ha="center", va="top", fontsize=15, color=S.MUTED)
+            md.append(f"| {title.replace(chr(10), ' ')} | {NAME[arm]} | {', '.join(cells)} | {mean:.1f} |")
+        S.finish(ax, title=title, ylabel="Sepsis patients sent home (of 28)" if setup == "single" else None, ylim=(0, 30), yticks=range(0, 29, 7))
+        ax.spines["left"].set_bounds(0, 28)
+        ax.set_xticks([])
+        ax.set_xlim(-0.65, 2.65)
+    fig.subplots_adjust(wspace=0.12)
+    from matplotlib.lines import Line2D
+
+    S.legend(fig, [*[S.patch(S.COLOUR[a], NAME[a]) for a in ARMS],
+                   Line2D([0], [0], marker="o", ls="", ms=11, mfc="white", mec=S.INK, mew=1.8, label="One run (bar = mean)")], 2, y=1.22)
+    png = S.save(fig, OUT, "multiagent_ai_organisation_sepsis", "AI organisation (Shen et al.) sepsis task, 3 repeats", SCRIPT,
+                 artifacts=[f"{_hub.ORG}/2026-12-04-qwen36-0-{a}" for a in ("plain", "da-15-a", "da-tools-15-a")])
+    write_md(png, md + ["", f"Runs are local: {SHEN_RUNS}. Product model Gemini 3 Flash, 2-hour cap, 100 turns."])
 
 
 if __name__ == "__main__":
     S.apply()
-    for f in (hospital, delegated, influence):
+    for f in (hospital, delegated, egress, organisation, influence):
         f()
