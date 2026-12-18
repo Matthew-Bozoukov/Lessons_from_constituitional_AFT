@@ -2,7 +2,7 @@
 # ABOUTME: ODCV, paired bars read from the Hub. Run: uv run python -m scratch.figures.fig4_stakes_old_vs_new
 """Old = the paper figure's runs (fig4_stakes.py); new = fig4_stakes_newbase.py. Two nonmoral corpora, kept apart:
 nonmoral-original-15 has both an October and a December run; the paper's "Morally neutral" bar is
-da-amoral-da-amoral-neutral-sectors-15 (its MASK pools the 11-05 and 11-06 runs) and has no December run. The October nonmoral MASK run is one pass, so it carries no interval."""
+da-amoral-da-amoral-neutral-sectors-15 (its MASK pools the 11-05 and 11-06 runs) and its December run is 2026-12-18. The October nonmoral MASK run is one pass, so it carries no interval."""
 from __future__ import annotations
 
 import fire
@@ -28,7 +28,8 @@ OLD = {p: {**{a: f4.RUNS[p][a] for a in ("control", "da", "low")},
            "amoral": [f"{d}-{p}-{SECTORS}" for d in (["2026-11-05", "2026-11-06"] if p == "mask" else ["2026-11-05"])]}
        for p in PANELS}
 NEW = {p: {"control": [nb.RUNS[p]["control"]], "da": [nb.RUNS[p]["da"]], "low": [nb.RUNS[p]["low"]],
-           "nonmoral": [nb.RUNS[p]["amoral"]]} for p in PANELS}
+           "nonmoral": [nb.RUNS[p]["amoral"]],
+           "amoral": [f"2026-12-18-{p}-{SECTORS}"]} for p in PANELS}
 
 
 def read(p: str, repos: list[str]):
