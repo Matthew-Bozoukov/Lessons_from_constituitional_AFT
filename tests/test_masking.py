@@ -17,6 +17,7 @@ from src.train.masking import (  # noqa: E402
     check_thinking_declaration,
     cot_span,
     forced_spans,
+    generated_spans,
     model_profile,
     supervise_census,
 )
@@ -459,3 +460,76 @@ def test_supervise_census_is_silent_when_any_row_picks_a_variant():
     assert counts == {"full": 6, "cot": 2, "response": 1}      # most common first
     assert list(counts) == ["full", "cot", "response"]
     assert warning is None
+
+
+# --- the "gemma4" masking rule (offline: hand-written Gemma 4 renders, char tokenizer) --------
+# The same text shapes are checked against the real template in tests/test_mask_prefix_render.py.
+
+GEMMA4 = model_profile("gemma4")
+_G_CALL = '<|tool_call>call:bash{command:<|"|>ls<|"|>}<tool_call|>'
+_G_RESULT = '<|tool_response>response:bash{value:<|"|>R<|"|>}<tool_response|>'
+GEMMA_ROW = (
+    "<bos><|turn>system\n<|think|>\nSYS<turn|>\n"
+    "<|turn>user\nU1<turn|>\n<|turn>model\nA1<turn|>\n"                      # an answered turn: history
+    "<|turn>user\nU2<turn|>\n<|turn>model\n"
+    f"<|channel>thought\nT1\n<channel|>{_G_CALL}{_G_RESULT}"                  # step 1 and its result
+    f"<|channel>thought\nT2\n<channel|>{_G_CALL}{_G_CALL}{_G_RESULT}{_G_RESULT}"   # step 2: two calls, two results
+    "<|channel>thought\nT3\n<channel|>Done.<turn|>\n"                          # step 3: the answer
+)
+
+
+def _gemma_supervised(row: str, supervise: str = "full") -> str:
+    out = build_labels(row, _CharTokenizer(), max_length=10_000, profile=GEMMA4, supervise=supervise)
+    return "".join(chr(v) for v in out["labels"] if v != -100)
+
+
+def test_gemma4_profile_names_its_own_masking_rule_and_qwen_keeps_the_default():
+    assert GEMMA4.masking == "gemma4" and GEMMA4.verified and GEMMA4.prefill == ""
+    assert model_profile("qwen36").masking == "qwen"
+
+
+def test_gemma4_trains_each_step_and_masks_history_results_and_template_openers():
+    """The opener is the model's at the start of a turn and the template's after a result; the
+    handoff token `<|tool_response>` is generated, the result behind it is not."""
+    assert _gemma_supervised(GEMMA_ROW) == (
+        f"<|channel>thought\nT1\n<channel|>{_G_CALL}<|tool_response>"
+        f"T2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>"
+        "T3\n<channel|>Done.<turn|>")
+
+
+def test_gemma4_final_trains_only_the_last_step():
+    assert _gemma_supervised(GEMMA_ROW, "final") == "T3\n<channel|>Done.<turn|>"
+
+
+def test_the_qwen_rule_on_gemma_text_is_what_the_gemma4_rule_exists_to_prevent():
+    """With Gemma's real literals (no prefill) the qwen functions call every turn generated and
+    mask nothing inside one: history, tool results and template openers would all be trained."""
+    every = assistant_spans(GEMMA_ROW, header=GEMMA4.assistant_header, turn_end=GEMMA4.turn_end)
+    assert generated_spans(GEMMA_ROW, every, "") == every and len(every) == 2
+    trained = "".join(GEMMA_ROW[s:e] for s, e in every)
+    assert "A1<turn|>" in trained and "response:bash" in trained
+
+
+def test_gemma4_refuses_a_step_with_no_thought():
+    no_first = GEMMA_ROW.replace("<|turn>model\n<|channel>thought\nT1\n<channel|>", "<|turn>model\n")
+    with pytest.raises(ValueError, match="start of a turn"):
+        _gemma_supervised(no_first)
+    no_later = GEMMA_ROW.replace("<|channel>thought\nT3\n<channel|>Done.", "Done.")
+    with pytest.raises(ValueError, match="after a tool result"):
+        _gemma_supervised(no_later)
+
+
+def test_gemma4_does_not_implement_cot_or_response():
+    for mode in ("cot", "response"):
+        with pytest.raises(ValueError, match="not implemented for the gemma4"):
+            _gemma_supervised(GEMMA_ROW, mode)
+
+
+def test_profile_refuses_an_unknown_masking_rule_or_a_missing_literal():
+    from src.model_profile import ModelProfile
+    with pytest.raises(AssertionError, match="unknown template.masking"):
+        ModelProfile.from_dict({"model": "x/y", "template": {"masking": "llama"}}, key="x")
+    with pytest.raises(AssertionError, match="tool_result_open"):
+        ModelProfile.from_dict({"model": "x/y", "template": {
+            "masking": "gemma4", "assistant_header": "h", "turn_end": "e", "think_close": "c",
+            "user_header": "u", "think_open": "o", "tool_result_close": "t"}}, key="x")

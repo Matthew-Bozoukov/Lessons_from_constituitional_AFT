@@ -47,7 +47,7 @@ from src.train.launch import (  # noqa: E402
     wandb_preflight,
     write_back_pins,
 )
-from src.train.mask_gate import gate_generation_boundary  # noqa: E402
+from src.train.mask_gate import gate_think_census  # noqa: E402
 from src.model_profile import pinned_revision, render_chat, train_memory_entry  # noqa: E402
 from src.naming import (  # noqa: E402
     check_hub_name, derive_artifact_name_from_legacy, legacy_subject, mix_subject_from,
@@ -572,13 +572,14 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # (Orthogonal to the per-row `supervise` field below, which chooses which TURNS are
     # targets at all -- the rule then decides which of a target's tokens count.)
     # A row's optional `supervise` field must be consumed here -- remove_columns
-    # discards it right after. Absent or null trains every turn. It is read BEFORE the
-    # gate because the gate has to verify the mask this run will actually build: a
-    # "cot" row checked as "all" would leave the arm's own code path unverified.
+    # discards it right after. Absent or null trains every turn.
     modes = (list(ds["supervise"]) if "supervise" in ds.column_names
              else ["full"] * len(ds))
-    gate_generation_boundary(ds["text"], tokenizer, max_len, profile, thinking,
-                             supervise=modes)
+    # The launch-time gate is on the DATA: does every turn the model generates carry a think
+    # block. Whether the masking code marks the right tokens is a property of the code and is
+    # tested, not re-checked per run (tests/test_mask_prefix_render.py renders the inference
+    # prompt before every step for each family; tests/test_mask_gate.py covers the mechanics).
+    gate_think_census(ds["text"], profile, thinking)
     if "supervise" in ds.column_names:
         print(f">>> supervise in THIS selection: "
               f"{dict(Counter(supervise_mode(m) for m in modes).most_common())}")

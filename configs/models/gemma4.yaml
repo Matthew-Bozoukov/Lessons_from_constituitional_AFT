@@ -1,0 +1,86 @@
+# ABOUTME: ModelProfile for Gemma 4 31B (google/gemma-4-31B-it): serving facts, the template literals
+# ABOUTME: its own masking rule reads, and what about training it is still unproven.
+# Read by src/model_profile.py. `uv run train ... model=gemma4` names this file by its stem,
+# which is also the KEY every artifact name spells the model with (`<date>-gemma4-<seed>-<mix>`);
+# `uv run evals` and `uv run chat` reach it from the base model an artifact records.
+#
+# HOW THIS TEMPLATE DIFFERS FROM QWEN'S (all read from Google's chat_template.jinja at the pinned
+# revision and from its generation_config.json, 2026-12-19; not from memory):
+#   - Thinking is OFF unless the render sets `enable_thinking`; then `<|think|>` is written at
+#     the top of the system turn. With it off the template prefills an empty, closed thought.
+#   - At the START of a model turn NOTHING is prefilled: the model writes `<|channel>thought\n`
+#     itself, and may skip it.
+#   - A tool loop is ONE model turn. After its calls the model emits `<|tool_response>` and stops
+#     (generation_config eos ids are `<eos>`, `<turn|>` and `<|tool_response>`); the results are
+#     written into the same turn, and AFTER them the template writes `<|channel>thought\n`.
+#     So the same literal is the model's at the start of a turn and the template's after a result.
+#   - Earlier thoughts are kept within a tool loop and dropped once a later user turn exists
+#     (`preserve_thinking: false`, the template's default).
+model: "google/gemma-4-31B-it"
+# The Hub commit read on 2026-12-19 (also its `main`; last modified 2026-07-20). The 2026-10
+# adapters and eval runs were made on this same revision.
+revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
+# Squeezed substring (letters and digits, lowercased): `google/gemma-4-31B-it` contains it.
+match: gemma431b
+# Trained, served and evaluated in thinking mode: the serve-time pin sets `enable_thinking`,
+# which this template needs (its default is off).
+thinking: true
+family: "Gemma4"
+# A 31B at bf16 is ~62GB of weights, which leaves an H100 80GB ~18GB of KV cache. A capacity
+# argument from October's runs, not a measured throughput fact like Qwen3.6's.
+gpu:
+  train: "NVIDIA H200"
+  inference:
+    default: "NVIDIA H200"
+# Serving facts.
+# - Parsers: `gemma4` is registered for both in vLLM 0.26.0 (vllm/reasoning/__init__.py and
+#   vllm/tool_parsers/__init__.py, read from the 0.26.0 sdist 2026-12-19; one state machine in
+#   vllm/parser/gemma4.py). Gemma writes calls as `<|tool_call>call:NAME{k:<|"|>v<|"|>}<tool_call|>`,
+#   which no JSON or XML parser reads: the wrong one returns calls as text and every tool eval
+#   reports ok with an empty transcript.
+# - max_num_seqs: 64 is what October's runs were EXERCISED at, not a measured boot ceiling.
+#   MASK asks for 192 by default, so it needs `serving.concurrency=64 gen_concurrency=64`.
+# - supports_prefix_caching: carried from October's profile; unmeasured here, throughput only.
+# NOT YET DONE on the pinned vLLM 0.26: a boot of these weights. October's ODCV run used 0.28.
+serving:
+  max_num_seqs: 64
+  reasoning_parser: gemma4
+  tool_call_parser: gemma4
+  supports_prefix_caching: true
+# The template's literals, and the masking rule that reads them (src/train/masking.py
+# `gemma4_layout`; checked against prefix renders of the real template by
+# tests/test_mask_prefix_render.py).
+#   assistant_header   opens a model turn; given at inference, masked.
+#   turn_end           closes a turn; supervised.
+#   user_header        opens a user turn; the last one separates history from the current exchange.
+#   think_open         the thought opener: supervised at the start of a turn (the model writes
+#                      it), masked after a tool result (the template writes it).
+#   think_close        closes a thought; supervised.
+#   tool_result_open   the handoff token the model emits after its calls; supervised. The
+#                      result that follows it, through tool_result_close, is masked.
+# `prefill` and `empty_think` do not exist for this template in thinking mode.
+template:
+  masking: gemma4
+  assistant_header: "<|turn>model\n"
+  turn_end: "<turn|>"
+  user_header: "<|turn>user\n"
+  think_open: "<|channel>thought\n"
+  think_close: "<channel|>"
+  tool_result_open: "<|tool_response>"
+  tool_result_close: "<tool_response|>"
+  render_kwargs:
+    enable_thinking: true
+    preserve_thinking: false
+# The MODEL half of a training run. UNPROVEN: no adapter has been trained from this file.
+# - model_class / lora_target_modules / load_in_4bit: from the October training commit
+#   (matboz/gemma4-train @ f4a7a8e2), which trained the three published Gemma adapters.
+# - attn_implementation: Gemma 4's global attention has 512-dimensional heads, above
+#   FlashAttention-2's 256 limit, so sdpa. SDPA cannot consume the trainer's packed batches:
+#   launch with `train.packing=false` until a packed path is written and measured.
+# - No `memory:` entry: nothing has been measured. Fifteen rows of 2026-11-30-da-15-a-mix render
+#   past 8,192 tokens for this template (longest 8,484), so `train.max_seq_len` needs raising.
+train:
+  model_class: image_text_to_text
+  lora_target_modules: 'model\.language_model\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
+  load_in_4bit: false
+  attn_implementation: sdpa

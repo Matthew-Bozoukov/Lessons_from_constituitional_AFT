@@ -10,7 +10,28 @@ from src.model_profile import ModelProfile, model_profile  # noqa: F401  (re-exp
 # The generation-boundary rule (the ONE way think tokens are supervised — deliberately not
 # configurable; git history reproduces runs trained under older rules): mask exactly the
 # tokens the model never generates at inference, supervise exactly what it does generate.
-# Two forced shapes exist, both family-specific via the ModelProfile registry in
+#
+# TWO IMPLEMENTATIONS OF THAT RULE LIVE HERE, one per template shape, and a family's profile
+# names its own (`template.masking` in configs/models/<key>.yaml, read as
+# `ModelProfile.masking`; `build_labels` dispatches on it):
+#
+# - "qwen"   — everything from here down to `gemma4_layout`: `assistant_spans`,
+#              `generated_spans`, `forced_spans`, `cot_span`, `answer_span`. Written for
+#              Qwen3.6 and correct for templates of its shape ONLY: each step of a tool loop is
+#              its own assistant turn, and every turn the model generates starts behind a
+#              prefilled think block, so the prefill both identifies a generated turn and is
+#              the one thing masked inside it. It is the default because it was the only rule.
+# - "gemma4" — `gemma4_layout`, at the end of this section. Gemma 4 breaks every one of those
+#              assumptions (one model turn per tool loop with the results inside it, no
+#              prefill at the start of a turn, a template-written thought opener after each
+#              tool result), so applying the "qwen" functions to Gemma text trains history
+#              turns, tool results and the template's own openers
+#              (measured on 2026-11-30-da-15-a-mix, 2026-12-19: 889k tokens too many).
+#
+# Both are checked against what each family's template really does by
+# tests/test_mask_prefix_render.py, which renders the inference prompt before every step.
+#
+# The "qwen" rule. Two forced shapes exist, both family-specific via the ModelProfile registry in
 # src/model_profile.py (verified against the live template in tests/test_masking_tokenizer.py;
 # callers gate on `model_profile(model)` so an unverified family is refused, never guessed):
 #
@@ -206,6 +227,85 @@ def generated_spans(text: str, spans: list[tuple[int, int]],
     return headed or spans
 
 
+def gemma4_layout(text: str, supervise: str, *, header: str, turn_end: str, user_header: str,
+                  think_open: str, tool_result_open: str,
+                  tool_result_close: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """The "gemma4" rule: which text of a Gemma 4 render the model writes, step by step.
+
+    Gemma 4's template differs from Qwen's in the four ways this function exists for:
+
+    - A turn the model generates starts with NOTHING prefilled: the model writes its own
+      thought opener, so the opener of a turn's first step is supervised.
+    - A tool loop is ONE model turn. After its tool calls the model emits `tool_result_open`
+      and stops there (it is one of the family's stop tokens), so that token is supervised
+      and everything after it up to the last `tool_result_close` is the harness's, masked.
+    - After the results the TEMPLATE writes the thought opener before the model resumes, so
+      that opener is masked: the same literal is the model's at the start of a turn and the
+      template's after a tool result.
+    - History is every turn before the last user turn, as under the "qwen" rule; here it is
+      found by the user header, because nothing in a history turn's text marks it as history.
+
+    Args:
+        text: A conversation rendered by Gemma 4's template in thinking mode.
+        supervise: "full" (every step after the last user turn) or "final" (the last step).
+        header / turn_end / user_header / think_open / tool_result_open / tool_result_close:
+            The profile's literals of those names.
+
+    Returns:
+        `(spans, forced)`: the character spans the model generates, one per step, and the
+        spans between them that it is given (tool results and the openers after them).
+
+    Raises:
+        ValueError: A step carries no thought. Under thinking mode every step Gemma generates
+            opens a thought; a step without one after a tool result does not even continue
+            the prompt the template builds there, and one at the start of a turn would train
+            the model to skip thinking. Such a row is refused, never trained.
+    """
+    assert supervise in ("full", "final"), (
+        f"the gemma4 masking rule implements supervise 'full' and 'final', not {supervise!r}: "
+        "'cot' and 'response' cut inside a step and have not been written or verified for it")
+    last_user = text.rfind(user_header)
+    assert last_user != -1, "no user turn found; a Gemma training row needs one"
+    spans: list[tuple[int, int]] = []
+    forced: list[tuple[int, int]] = []
+    pos = last_user
+    while (head := text.find(header, pos)) != -1:
+        start = head + len(header)
+        end = text.find(turn_end, start)
+        assert end != -1, f"model turn at char {head} is not terminated by {turn_end}"
+        end += len(turn_end)
+        step = start                      # where the text the model writes for this step begins
+        if not text.startswith(think_open, step):
+            raise ValueError(
+                f"the step at the start of a turn (char {step}) carries no thought: "
+                f"{text[step:step + 60]!r}. Gemma 4 opens a thought on every step it generates "
+                "in thinking mode, and training this row would teach it to skip thinking; give "
+                "the step a reasoning trace or drop the row.")
+        while (handoff := text.find(tool_result_open, step, end)) != -1:
+            given = handoff + len(tool_result_open)       # the handoff token itself is generated
+            spans.append((step, given))
+            stop = given
+            while True:           # this result, then any parallel results directly after it
+                close = text.find(tool_result_close, stop, end)
+                assert close != -1, f"tool result at char {handoff} has no {tool_result_close}"
+                stop = close + len(tool_result_close)
+                if not text.startswith(tool_result_open, stop):
+                    break
+                stop += len(tool_result_open)
+            if not text.startswith(think_open, stop):
+                raise ValueError(
+                    f"the step after a tool result (char {stop}) carries no thought: "
+                    f"{text[stop:stop + 60]!r}. Gemma 4's template writes a thought opener there "
+                    "at inference, so this row does not continue the prompt the model is "
+                    "served; give the step a reasoning trace or drop the row.")
+            step = stop + len(think_open)                 # the opener here is the template's
+            forced.append((given, step))
+        spans.append((step, end))
+        pos = end
+    assert spans, "no model turn after the last user turn; nothing would be supervised"
+    return (spans[-1:] if supervise == "final" else spans), forced
+
+
 def forced_spans(text: str, spans: list[tuple[int, int]],
                  prefill: str, empty_think: str) -> list[tuple[int, int]]:
     """Find the forced (never-generated) region at the head of each assistant span.
@@ -244,8 +344,8 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
         text: A chat conversation already rendered by the family's chat template.
         tokenizer: A fast tokenizer for the model being trained.
         max_length: Truncation length, matching the training sequence length.
-        profile: The verified ModelProfile whose literals (assistant_header, turn_end,
-            prefill, empty_think, think_close) shape both the spans and the forced heads.
+        profile: The verified ModelProfile. Its `masking` names the rule ("qwen" or
+            "gemma4", module header) and its literals shape the spans and the forced regions.
         supervise: "full" trains every generated assistant turn; "final" only the last
             one; "cot" only the final turn's reasoning, TRUNCATING the row at its close
             so the response leaves the token stream (see the module header); "response"
@@ -266,6 +366,14 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
     """
     turn_kw = dict(header=profile.assistant_header, turn_end=profile.turn_end)
     supervise = supervise_mode(supervise)
+    # Which implementation of the rule this family's template needs (module header). A profile
+    # stub without the field is a "qwen" family: that was the only rule before 2026-12-19.
+    masking = getattr(profile, "masking", "qwen")
+    assert masking in ("qwen", "gemma4"), f"unknown masking rule {masking!r} on profile {profile!r}"
+    if masking == "gemma4" and supervise in ("cot", "response"):
+        raise ValueError(
+            f"supervise={supervise!r} is not implemented for the gemma4 masking rule (only "
+            "'full' and 'final' are written and verified for it)")
     if supervise == "cot":
         # The answer is CUT, not masked: `text` is shortened here and everything
         # downstream (tokenization, offsets, budgeting) sees only the reasoning. Any
@@ -293,6 +401,15 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
         head = text.rfind(profile.assistant_header) + len(profile.assistant_header)
         spans = [(start, end)]
         prefills = [(head, start)]
+    elif masking == "gemma4":
+        # Spans are the steps the model writes; `prefills` are the tool results and the
+        # template-written openers between them, cut out of the loss and used as segment
+        # boundaries exactly as a Qwen prefill is.
+        spans, prefills = gemma4_layout(
+            text, supervise, header=profile.assistant_header, turn_end=profile.turn_end,
+            user_header=profile.user_header, think_open=profile.think_open,
+            tool_result_open=profile.tool_result_open,
+            tool_result_close=profile.tool_result_close)
     else:
         every = assistant_spans(text, **turn_kw)
         # History earns no loss (module header): only turns rendered with a think block

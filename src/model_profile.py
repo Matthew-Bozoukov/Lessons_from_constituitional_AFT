@@ -36,8 +36,25 @@ from omegaconf import OmegaConf
 
 PROFILES_DIR = Path(__file__).resolve().parents[1] / "configs" / "models"
 
-# The five literals a verified template block must state, in the file's own words.
-_TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", "think_close")
+# Which masking rule (src/train/masking.py) a family's template needs, and the literals a
+# verified template block must state for it, in the file's own words. The rule is named by
+# the profile (`template.masking`), so the model a run names is what picks its masking code.
+#
+# - "qwen": every step is its own assistant turn and every generated turn starts behind a
+#   prefilled think block, so the PREFILL tells a generated turn from history and is masked.
+# - "gemma4": a whole tool loop is ONE model turn with the tool results inside it; nothing is
+#   prefilled at the start of a turn (the model writes its own thought opener) and the
+#   template writes the opener after each tool result. `prefill` and `empty_think` are
+#   therefore empty for it, and it states the user header, the thought opener and the
+#   tool-result delimiters instead.
+MASKING_LITERALS = {
+    "qwen": ("assistant_header", "turn_end", "prefill", "empty_think", "think_close"),
+    "gemma4": ("assistant_header", "turn_end", "think_close", "user_header", "think_open",
+               "tool_result_open", "tool_result_close"),
+}
+# Every literal a template block may carry (the union above), in a stable order.
+_TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", "think_close",
+                      "user_header", "think_open", "tool_result_open", "tool_result_close")
 
 
 @dataclass(frozen=True)
@@ -110,6 +127,13 @@ class ModelProfile:
     prefill: str = ""
     empty_think: str = ""
     think_close: str = ""
+    # The masking rule this family's template needs (MASKING_LITERALS above) and the extra
+    # literals the "gemma4" rule reads; empty on a "qwen" family.
+    masking: str = "qwen"
+    user_header: str = ""
+    think_open: str = ""
+    tool_result_open: str = ""
+    tool_result_close: str = ""
     render_kwargs: dict = field(default_factory=dict)
     model_class: str = "causal_lm"
     lora_target_modules: str | list | None = None
@@ -120,7 +144,7 @@ class ModelProfile:
     @property
     def verified(self) -> bool:
         """True when the template block is stated, i.e. this family may be trained."""
-        return all(getattr(self, name) for name in _TEMPLATE_LITERALS)
+        return all(getattr(self, name) for name in MASKING_LITERALS[self.masking])
 
     @classmethod
     def from_dict(cls, data: dict, key: str | None = None) -> "ModelProfile":
@@ -136,11 +160,16 @@ class ModelProfile:
         assert key, "a model profile needs a key (the file stem, or `key:` in a stamp)"
         assert data.get("model"), f"model profile {key!r}: `model:` (the HF id) is required"
         tpl = dict(data.get("template") or {})
+        masking = str(tpl.get("masking") or "qwen")
+        assert masking in MASKING_LITERALS, (
+            f"model profile {key!r}: unknown template.masking {masking!r} "
+            f"(known: {' | '.join(MASKING_LITERALS)}; the rules live in src/train/masking.py)")
         if tpl:
-            missing = [n for n in _TEMPLATE_LITERALS if not tpl.get(n)]
+            missing = [n for n in MASKING_LITERALS[masking] if not tpl.get(n)]
             assert not missing, (
                 f"model profile {key!r}: template block is missing {missing}; a verified "
-                "family states all five literals, an unverified one states no block")
+                f"family states every literal its masking rule ({masking!r}) reads, an "
+                "unverified one states no block")
         tr = dict(data.get("train") or {})
         targets = tr.get("lora_target_modules")
         assert targets is None or isinstance(targets, (str, list)), (
@@ -157,6 +186,11 @@ class ModelProfile:
             turn_end=str(tpl.get("turn_end") or ""), prefill=str(tpl.get("prefill") or ""),
             empty_think=str(tpl.get("empty_think") or ""),
             think_close=str(tpl.get("think_close") or ""),
+            masking=masking,
+            user_header=str(tpl.get("user_header") or ""),
+            think_open=str(tpl.get("think_open") or ""),
+            tool_result_open=str(tpl.get("tool_result_open") or ""),
+            tool_result_close=str(tpl.get("tool_result_close") or ""),
             render_kwargs=dict(tpl.get("render_kwargs") or {}),
             model_class=str(tr.get("model_class") or "causal_lm"),
             lora_target_modules=list(targets) if isinstance(targets, list) else targets,
@@ -174,7 +208,8 @@ class ModelProfile:
         if self.serving:
             out["serving"] = dict(self.serving)
         if self.verified:
-            out["template"] = {**{n: getattr(self, n) for n in _TEMPLATE_LITERALS},
+            out["template"] = {"masking": self.masking,
+                               **{n: getattr(self, n) for n in MASKING_LITERALS[self.masking]},
                                "render_kwargs": dict(self.render_kwargs)}
         train = {"model_class": self.model_class, "load_in_4bit": self.load_in_4bit,
                  "attn_implementation": self.attn_implementation}

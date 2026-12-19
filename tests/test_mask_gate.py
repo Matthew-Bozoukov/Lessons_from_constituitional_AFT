@@ -228,3 +228,21 @@ def test_gate_stratifies_across_three_modes():
     assert 100 in picked and 101 in picked, "both minority modes must be sampled"
     gate_generation_boundary(rows, _Tok(), max_length=10_000,
                              profile=QWEN36_PROFILE, thinking=True, supervise=modes)
+
+
+def test_the_launch_gate_is_the_census_alone_and_never_builds_a_mask(monkeypatch):
+    """train_lora.py calls `gate_think_census`: a data check. The mask is tested, not re-checked
+    per run, so the launch gate must not touch `build_labels` or a tokenizer."""
+    import src.train.masking as masking
+    from src.train.mask_gate import gate_think_census
+    monkeypatch.setattr(masking, "build_labels", lambda *a, **k: pytest.fail("the launch gate built a mask"))
+    census = gate_think_census([THINK_ROW], QWEN36_PROFILE, thinking=True)
+    assert census["real"] == 1 and census["absent_current"] == 0
+    with pytest.raises(AssertionError, match="NO think"):
+        gate_think_census([NOTHINK_ROW], QWEN36_PROFILE, thinking=True)
+
+
+def test_the_census_is_skipped_for_a_family_on_another_masking_rule():
+    from src.train.mask_gate import gate_think_census
+    assert gate_think_census(["<|turn>user\nq<turn|>\n<|turn>model\na<turn|>\n"],
+                             model_profile("gemma4"), thinking=True) == {}
