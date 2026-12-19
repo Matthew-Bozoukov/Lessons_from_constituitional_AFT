@@ -618,3 +618,13 @@ def test_resume_after_the_min_rows_gate_with_a_lowered_gate_publishes_without_re
     manifest = pipeline.run(cfg, resume=str(run_dir))
     assert manifest["status"] == "complete" and manifest["filter"]["survivors"] == 2
     assert client.generated == generated_before
+
+
+def test_serving_provider_is_compared_by_letters_and_digits():
+    """OpenRouter spells the pin slug "z-ai" as "Z.AI"; a different host still stops the run."""
+    record = {"id": "0", "messages": [{"role": "user", "content": "hi"}]}
+    result = ChatResult(content="<think>\nx\n</think>\n\nfine", prompt_tokens=1, completion_tokens=1,
+                        finish_reason="stop", provider="Z.AI", cost=0.0)
+    assert pipeline._completion(result, record, host="z-ai", templated=True)["content"] == "fine"
+    with pytest.raises(RuntimeError, match="Unexpected serving provider"):
+        pipeline._completion(result, record, host="alibaba", templated=True)
