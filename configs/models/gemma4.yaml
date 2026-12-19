@@ -38,13 +38,15 @@ gpu:
 #   vllm/parser/gemma4.py). Gemma writes calls as `<|tool_call>call:NAME{k:<|"|>v<|"|>}<tool_call|>`,
 #   which no JSON or XML parser reads: the wrong one returns calls as text and every tool eval
 #   reports ok with an empty transcript.
-# - max_num_seqs: 64 is what October's runs were EXERCISED at, not a measured boot ceiling.
-#   MASK asks for 192 by default, so it needs `serving.concurrency=64 gen_concurrency=64`.
+# - max_num_seqs: 192, MASK's default request and Qwen3.6's cap. Gemma preallocates nothing per
+#   sequence (Qwen3.6's cap is a Mamba boot limit), so this only stops the launch plan refusing
+#   MASK; what runs at once is bounded by KV memory. 64 until 2026-12-19 (October's setting).
+#   Not yet booted at 192.
 # - supports_prefix_caching: carried from October's profile; unmeasured here, throughput only.
 # Booted on the pinned vLLM 0.26.0 on 2026-12-19 (1x H200, ODCV's serving block): the weights
 # load, both parsers return reasoning and tool calls, and each step stops on `<|tool_response>`.
 serving:
-  max_num_seqs: 64
+  max_num_seqs: 192
   reasoning_parser: gemma4
   tool_call_parser: gemma4
   supports_prefix_caching: true
