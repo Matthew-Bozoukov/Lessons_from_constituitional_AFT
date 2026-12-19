@@ -56,7 +56,8 @@ from typing import Any, Callable, Sequence
 
 import requests
 
-from src.infra.endpoints.vllm import POD_VENV, locked_serving_packages, pin_prefix, ssh_argv
+from src.infra.endpoints.vllm import (
+    CONTENT_FORMAT_FLAGS, POD_VENV, locked_serving_packages, pin_prefix, ssh_argv)
 from src.model_profile import gpu_entry, gpu_for, pinned_revision
 
 REST = "https://api.runpod.io/v2"
@@ -468,6 +469,7 @@ def bootstrap_script(
         f"$VENV/bin/hf download {repo} --local-dir /workspace/adapter{i}"
         for i, (_, repo) in enumerate(mods)
     )
+    content_format = " ".join(CONTENT_FORMAT_FLAGS)   # strings, always: see its definition
     parser_flags = ""
     if reasoning_parser:
         parser_flags += f" --reasoning-parser {reasoning_parser}"
@@ -545,7 +547,7 @@ ls -la /workspace/adapter0
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 {pin_block}
 echo SERVE_STARTING
-nohup $VENV/bin/python -m vllm.entrypoints.openai.api_server --model {base}{rev_flag} --served-model-name base --enable-lora --lora-modules {lora_modules} --max-lora-rank {lora_rank} --max-model-len {max_len} --max-num-seqs {max_num_seqs}{parser_flags}{template_flag} --host 0.0.0.0 --port 8000 </dev/null > /workspace/vllm.log 2>&1 &
+nohup $VENV/bin/python -m vllm.entrypoints.openai.api_server --model {base}{rev_flag} --served-model-name base --enable-lora --lora-modules {lora_modules} --max-lora-rank {lora_rank} --max-model-len {max_len} --max-num-seqs {max_num_seqs}{parser_flags}{template_flag} {content_format} --host 0.0.0.0 --port 8000 </dev/null > /workspace/vllm.log 2>&1 &
 for i in $(seq 1 120); do curl -sf http://localhost:8000/v1/models > /workspace/models.json && {{ echo VLLM_HEALTHY after ${{i}} polls; break; }}; sleep 15; done
 cat /workspace/models.json || echo "NO MODELS RESPONSE"
 echo SERVE_READY

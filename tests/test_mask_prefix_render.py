@@ -148,3 +148,18 @@ def test_the_tokens_before_a_step_are_the_tokens_the_server_sends(family):
     for k, i in zip(starts, assistant):
         prompt = render_chat(tok, messages[:i], tools, render_kwargs=profile.render_kwargs, add_generation_prompt=True)
         assert out["input_ids"][:k] == tok(prompt, add_special_tokens=False)["input_ids"]
+
+
+def test_gemma_writes_list_content_differently_which_is_why_every_server_gets_strings(family):
+    """Training renders string content. Left to itself vLLM hands a template that accepts both
+    forms a list of parts, and Gemma 4's template then adds a space after the system message: a
+    prompt training never rendered (measured live 2026-12-19). `CONTENT_FORMAT_FLAGS` makes every
+    server pass strings; this records the reason, and that Qwen3.6 renders both forms alike."""
+    profile, tok, _ = family
+    tools, messages = ROWS["tool loop of three steps"]
+    assert messages[0]["role"] == "system"
+    as_parts = [m if m["role"] == "tool" or m.get("content") is None
+                else {**m, "content": [{"type": "text", "text": m["content"]}]} for m in messages]
+    kwargs = dict(render_kwargs=profile.render_kwargs, add_generation_prompt=False)
+    same = render_chat(tok, messages, tools, **kwargs) == render_chat(tok, as_parts, tools, **kwargs)
+    assert same == (profile.key != "gemma4")

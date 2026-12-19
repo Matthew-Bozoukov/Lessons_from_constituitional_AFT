@@ -88,3 +88,29 @@ def test_rope_scaling_is_explicit_yarn_and_bounds_the_window():
         plan_serving(facts, {"context_window": 32768}, "m", "think")["hf_overrides"]
         is None
     )
+
+
+@pytest.mark.parametrize("model", ["Qwen/Qwen3.6-27B", "google/gemma-4-31B-it"])
+def test_every_server_is_started_with_string_content(model, tmp_path, monkeypatch):
+    """No profile states it and no launch argument chooses it: the flag is in every launch."""
+    from src.infra.endpoints import vllm
+
+    class Exec:
+        python_argv = ["python"]
+        endpoint_host = "127.0.0.1"
+
+        def start_server(self, argv, env):
+            self.argv = argv
+
+        def installed_packages(self):
+            return ()
+
+    monkeypatch.setattr(vllm, "native_context_window", lambda *a, **k: 131072)
+    monkeypatch.setattr(vllm, "serving_env_record", lambda *a: {"differs": [], "where": "x", "packages": {}})
+    monkeypatch.setattr(vllm.VllmServer, "_pinned_template_path", lambda self, *a, **k: "t.jinja")
+    monkeypatch.setattr(vllm.VllmServer, "_wait_healthy", lambda self: None)
+    server = vllm.VllmServer(tmp_path, executor=Exec(), serve_requirements={"context_window": 16384})
+    server._start(_spec_from_files(model, None, None), None)
+    argv = server.executor.argv
+    at = argv.index("--chat-template-content-format")
+    assert argv[at + 1] == "string" and argv.count("--chat-template-content-format") == 1

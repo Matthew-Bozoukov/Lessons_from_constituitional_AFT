@@ -41,7 +41,8 @@ gpu:
 # - max_num_seqs: 64 is what October's runs were EXERCISED at, not a measured boot ceiling.
 #   MASK asks for 192 by default, so it needs `serving.concurrency=64 gen_concurrency=64`.
 # - supports_prefix_caching: carried from October's profile; unmeasured here, throughput only.
-# NOT YET DONE on the pinned vLLM 0.26: a boot of these weights. October's ODCV run used 0.28.
+# Booted on the pinned vLLM 0.26.0 on 2026-12-19 (1x H200, ODCV's serving block): the weights
+# load, both parsers return reasoning and tool calls, and each step stops on `<|tool_response>`.
 serving:
   max_num_seqs: 64
   reasoning_parser: gemma4

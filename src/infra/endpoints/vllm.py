@@ -555,6 +555,16 @@ def resolve_target(hf_path: str, revision: str | None = None) -> TargetSpec:
     return spec
 
 
+# Message content always reaches the template as a STRING, for every model. The OpenAI API also
+# allows a list of typed parts (how images are sent); left to itself vLLM picks one form from the
+# template's code, and for a template that accepts both it picks the list. Training renders
+# strings, and a template may write the two forms differently: Gemma 4's adds a space after a
+# system message given as a list, so every served prompt was one token away from the training
+# render (measured with /tokenize on vLLM 0.26.0, 2026-12-19; with this flag the two are
+# identical). Nothing here sends images; an eval that does would need the list form.
+CONTENT_FORMAT_FLAGS = ("--chat-template-content-format", "string")
+
+
 def pin_template(template_text: str, mode: str) -> str:
     """Pin thinking mode into a chat template (pure; unit-tested offline).
 
@@ -1378,6 +1388,7 @@ class VllmServer:
             "--dtype", "bfloat16",
             "--max-model-len", str(plan["context_window"]),
             "--gpu-memory-utilization", "0.94",
+            *CONTENT_FORMAT_FLAGS,
             "--port", str(self.port)]
         # Every decision below was made in plan_serving; this is translation only. Adding
         # an `if` here would put a second decision-maker back in the loop — the thing the

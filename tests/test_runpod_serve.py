@@ -35,6 +35,7 @@ def test_bootstrap_validates_and_serves_every_module_once():
     )
     assert "--reasoning-parser qwen3" in serve and "--tool-call-parser" not in serve
     assert "--chat-template /workspace/chat_template.jinja" in serve
+    assert "--chat-template-content-format string" in serve     # strings, for every model
     assert "set enable_thinking = true" in s and "set preserve_thinking = false" in s
     assert s.count("hf download LASR-Callum/") == 2
 
@@ -42,7 +43,7 @@ def test_bootstrap_validates_and_serves_every_module_once():
 def test_bootstrap_without_mode_or_parsers_pins_nothing():
     s = script(mode="", reasoning_parser=None)
     runpod.validate_bootstrap(s)
-    assert "--chat-template" not in s and "--reasoning-parser" not in s
+    assert "--chat-template " not in s and "--reasoning-parser" not in s
 
 
 def test_bootstrap_keeps_the_token_out_of_xtrace_and_is_credential_free_without_one():
