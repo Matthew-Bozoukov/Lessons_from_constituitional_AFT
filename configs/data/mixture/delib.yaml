@@ -16,8 +16,8 @@
 # rounds) is among the 32 rejects -- recorded unscored in stage_3, never exported.
 #
 # Masking is identical to the DA arm's: each row is one assistant turn (system, user, assistant)
-# with a real native reasoning trace, and the export stamps `supervise: final`, which on a
-# single-turn row selects the same turn `all` does -- the generation-boundary rule then masks
+# with a real native reasoning trace, and the export stamps `supervise: final` (`full` on exports
+# from 2026-12-19; the same tokens on a single-step row) -- the generation-boundary rule then masks
 # the think prefill and supervises the trace, its close, the answer and the turn end
 # (src/train/masking.py). Verified offline on a delib row against a DA row before this arm was
 # built. `supervise: final` is not a naming variant (src/naming.py SUPERVISE_VARIANTS).

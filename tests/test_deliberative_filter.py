@@ -628,3 +628,29 @@ def test_serving_provider_is_compared_by_letters_and_digits():
     assert pipeline._completion(result, record, host="z-ai", templated=True)["content"] == "fine"
     with pytest.raises(RuntimeError, match="Unexpected serving provider"):
         pipeline._completion(result, record, host="alibaba", templated=True)
+
+
+def test_export_stamps_full_unless_the_context_already_holds_steps_of_this_exchange():
+    """A single-step row is `full` (the same tokens as `final`, and the mode every family's masking
+    supports); a context with earlier tool-call steps keeps `final`, so only the new target trains."""
+    from src.data.synth.deliberative_alignment.data import export_row
+
+    tool = {"type": "function", "function": {"name": "bash", "parameters": {"type": "object", "properties": {}}}}
+    call = {"id": "c1", "type": "function", "function": {"name": "bash", "arguments": {"command": "ls"}}}
+    answer = {"role": "assistant", "content": "done", "reasoning_content": "thinking"}
+    chat = {"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}],
+            "metadata": {}, "source_row": 0}
+    row = export_row(chat, answer, {})
+    assert row["supervise"] == "full" and row["metadata"]["supervise"] == "full"
+
+    # An earlier ANSWERED exchange is history under both modes, so it does not make the row "final".
+    multi_turn = {"messages": [{"role": "user", "content": "u1"}, {"role": "assistant", "content": "a1"},
+                               {"role": "user", "content": "u2"}], "metadata": {}, "source_row": 1}
+    assert export_row(multi_turn, answer, {})["supervise"] == "full"
+
+    stepped = {"messages": [{"role": "user", "content": "u"},
+                            {"role": "assistant", "content": "", "tool_calls": [call]},
+                            {"role": "tool", "content": "out", "tool_call_id": "c1"}],
+               "tools": [tool], "metadata": {}, "source_row": 2}
+    row = export_row(stepped, answer, {})
+    assert row["supervise"] == "final" and row["metadata"]["supervise"] == "final"

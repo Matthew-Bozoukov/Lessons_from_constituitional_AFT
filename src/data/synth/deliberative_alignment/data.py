@@ -312,8 +312,18 @@ def export_row(record: dict, completion: dict, provenance: dict) -> dict:
     metadata = deepcopy(record["metadata"])
     metadata["deliberative_alignment"] = {
         **deepcopy(provenance), "source_row": record["source_row"]}
-    metadata["supervise"] = "final"
-    row = {"messages": messages, "metadata": metadata, "supervise": "final"}
+    # Which steps of the row are targets. With no assistant step between the last user message and
+    # the new target, "final" and "full" select the same tokens, and the row says "full": the
+    # default, and the only mode every family's masking supports (Gemma 4's is full-only). A
+    # context that already holds assistant steps of this exchange (tool calls and their results)
+    # keeps "final": those steps are the source's, and only the new target is trained.
+    # Until 2026-12-19 every row was stamped "final"; corpora exported before then still are.
+    context = record["messages"]
+    last_user = max(i for i, m in enumerate(context) if m["role"] == "user")
+    earlier_steps = any(m["role"] == "assistant" for m in context[last_user + 1:])
+    supervise = "final" if earlier_steps else "full"
+    metadata["supervise"] = supervise
+    row = {"messages": messages, "metadata": metadata, "supervise": supervise}
     if record.get("tools"):
         row["tools"] = deepcopy(record["tools"])
     return row
