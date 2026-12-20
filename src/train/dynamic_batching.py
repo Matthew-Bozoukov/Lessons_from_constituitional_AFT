@@ -288,6 +288,34 @@ def token_mean_loss(logits, labels, token_total: int, positions=None, segments=N
     return per_token.sum() / token_total
 
 
+def drop_nonfinite_gradients(parameters) -> bool:
+    """Clear EVERY gradient when any one holds a NaN or an infinity; True when it did.
+
+    One non-finite element is enough to destroy a run: gradient clipping scales every gradient by
+    max_norm / total_norm, a NaN norm makes that factor NaN, and the next optimizer step writes NaN
+    into every weight. Gemma 4 does this about once in a few hundred steps under bf16 autocast (two
+    of four runs on 2026-12-20; docs/LOG.md), because its backward pass amplifies bf16 rounding by
+    orders of magnitude. With the gradients set to None the optimizer skips the step: no update, no
+    momentum change, the schedule moves on. The caller counts and bounds the skips.
+    """
+    import torch
+
+    held = [p for p in parameters if p.grad is not None]
+    if all(bool(torch.isfinite(p.grad).all()) for p in held):
+        return False
+    for p in held:
+        p.grad = None
+    return True
+
+
+def nonfinite_parameters(named_parameters) -> list[str]:
+    """Names of the trainable parameters holding a NaN or an infinity (an adapter with any is not pushed)."""
+    import torch
+
+    return [name for name, p in named_parameters
+            if p.requires_grad and not bool(torch.isfinite(p.detach()).all())]
+
+
 def seq_mean_token_mean_loss(logits, labels, global_batch: int, positions=None, segments=None):
     """Per-example weighted causal-LM loss, invariant to micro-batch grouping.
 

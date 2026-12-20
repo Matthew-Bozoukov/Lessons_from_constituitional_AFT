@@ -25,6 +25,8 @@ from trl import SFTConfig, SFTTrainer
 
 from src.train.dynamic_batching import (  # noqa: E402
     apply_per_layer_attention,
+    drop_nonfinite_gradients,
+    nonfinite_parameters,
     StepPlan,
     plan_micro_batches,
     plan_packs,
@@ -140,8 +142,12 @@ class DynamicBatchTrainer(SFTTrainer):
 
     def __init__(self, *args, token_budget: int, global_batch: int,
                  pad_token_id: int, packing: bool = False, loss_agg: str = "token_mean",
-                 step_plan: StepPlan | None = None, **kwargs):
+                 step_plan: StepPlan | None = None, max_skipped_steps: int = 0, **kwargs):
         super().__init__(*args, **kwargs)
+        # Optimizer steps skipped because their gradient was not finite (drop_nonfinite_gradients),
+        # as 1-based step numbers; stamped into training_meta. More than the limit ends the run.
+        self.skipped_steps: list[int] = []
+        self._max_skipped_steps = int(max_skipped_steps)
         self._token_budget = int(token_budget)
         self._global_batch = int(global_batch)
         self._pad_token_id = int(pad_token_id)
@@ -252,6 +258,18 @@ class DynamicBatchTrainer(SFTTrainer):
                 # and only the final pass's backward triggers the all-reduce.
                 self.accelerator.backward(loss)
             total = loss.detach() if total is None else total + loss.detach()
+        # After the last backward every rank holds the same all-reduced gradients, so every rank
+        # reaches the same verdict here with no communication.
+        if drop_nonfinite_gradients(model.parameters()):
+            self.skipped_steps.append(int(self.state.global_step) + 1)
+            print(f">>> NON-FINITE GRADIENT at optimizer step {self.skipped_steps[-1]}: step skipped "
+                  f"(no update); {len(self.skipped_steps)} skipped so far, limit {self._max_skipped_steps}",
+                  flush=True)
+            assert len(self.skipped_steps) <= self._max_skipped_steps, (
+                f"{len(self.skipped_steps)} optimizer steps had a non-finite gradient "
+                f"(steps {self.skipped_steps}), over train.max_skipped_steps={self._max_skipped_steps}: "
+                "this is no longer an occasional rounding event, so the run stops rather than train on "
+                "what is left")
         return total
 
 
@@ -866,6 +884,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         packing=packing,
         loss_agg=loss_agg,
         step_plan=step_plan,
+        max_skipped_steps=int(cfg.train.get("max_skipped_steps", 0)),
     )
 
     # One provenance stamp for every artifact this run publishes. Assembled AFTER every
@@ -919,6 +938,16 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
 
     print(">>> starting training")
     trainer.train(resume_from_checkpoint=resume_ckpt)
+
+    # Two control runs pushed adapters whose every weight was NaN on 2026-12-20: the loss log filters
+    # NaN, so nothing else stops a dead run from being saved, pushed and evaluated.
+    broken = nonfinite_parameters(trainer.model.named_parameters())
+    assert not broken, (
+        f"{len(broken)} trained tensors hold NaN or infinity (first: {broken[:3]}); nothing is saved "
+        "or pushed. The log's first `grad_norm: nan` line is the step it happened at.")
+    training_meta["skipped_steps"] = list(trainer.skipped_steps)
+    if is_main and trainer.skipped_steps:
+        print(f">>> skipped optimizer steps (non-finite gradient): {trainer.skipped_steps}")
 
     adapter_dir = out_dir / "adapter"
     trainer.save_model(str(adapter_dir))
