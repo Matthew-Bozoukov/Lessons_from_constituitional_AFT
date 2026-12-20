@@ -433,3 +433,66 @@ def route_step(lengths: list[int], token_budget: int, world_size: int,
             f"{len(lengths)} examples in {len(passes)} passes; use fewer GPUs "
             "for this step size")
     return plans
+
+
+def apply_per_layer_attention(model, per_layer: dict) -> dict:
+    """Run some layer types under another attention backend, WITH the mask that backend reads.
+
+    transformers picks one backend per model: every attention layer looks its function up by
+    `config._attn_implementation`, and the model builds its masks once per forward in that
+    backend's form. For a packed row a FlashAttention model builds NO mask (the varlen kernel
+    takes boundaries from the position ids), so a layer merely switched to sdpa would run plain
+    causal attention over the whole pack and read every earlier example. That is what
+    matboz/gemma4-train f4a7a8e2 did to Gemma 4's 10 global layers. Here each moved layer type
+    gets its own config copy AND its mask rebuilt in its own backend's form, where
+    transformers derives the block-diagonal mask from the restarting position ids.
+
+    Packed rows only: the caller passes no 2D attention mask, and a padded batch is refused.
+
+    Args:
+        model: The loaded model, before LoRA wraps it; its text decoder has `layer_types`.
+        per_layer: `{layer_type: backend}`, e.g. `{"full_attention": "sdpa"}`.
+
+    Returns:
+        `{backend: number of layers moved to it}`.
+    """
+    import copy
+
+    from transformers.masking_utils import create_causal_mask, create_sliding_window_causal_mask
+
+    text_cfg = model.config.get_text_config()
+    layer_types = list(text_cfg.layer_types)
+    decoder = model.model.language_model if hasattr(model.model, "language_model") else model.model
+    build = {"full_attention": create_causal_mask, "sliding_attention": create_sliding_window_causal_mask}
+    assert set(per_layer) <= set(build), f"attn_per_layer_type names unknown layer types: {sorted(set(per_layer) - set(build))}"
+    mask_cfg, moved = {}, {}
+    for layer_type, impl in per_layer.items():
+        mask_cfg[layer_type] = copy.copy(text_cfg)
+        mask_cfg[layer_type]._attn_implementation = impl
+    for idx, layer in enumerate(decoder.layers):
+        impl = per_layer.get(layer_types[idx])
+        if impl:
+            layer.self_attn.config = mask_cfg[layer_types[idx]]
+            moved[impl] = moved.get(impl, 0) + 1
+    assert moved, f"attn_per_layer_type {per_layer} matched no layer; this checkpoint has {sorted(set(layer_types))}"
+
+    def rebuild_masks(_module, args, kwargs):
+        masks = kwargs.get("attention_mask")
+        assert masks is None or isinstance(masks, dict), (
+            "attn_per_layer_type is for packed rows, which carry no 2D attention mask; this batch has one")
+        embeds = kwargs.get("inputs_embeds")
+        if embeds is None:     # called with token ids: the mask code only reads shape, dtype and device
+            ids = kwargs["input_ids"] if kwargs.get("input_ids") is not None else args[0]
+            embeds = _module.get_input_embeddings().weight.new_empty((*ids.shape, 1))
+        common = dict(inputs_embeds=embeds, attention_mask=None, past_key_values=None,
+                      position_ids=kwargs.get("position_ids"))
+        if masks is None:      # a text-only model: the decoder would build every mask itself, in ONE backend's form
+            masks = {layer_type: build[layer_type](config=text_cfg, **common) for layer_type in set(layer_types)}
+        masks = dict(masks)
+        for layer_type in per_layer:
+            masks[layer_type] = build[layer_type](config=mask_cfg[layer_type], **common)
+        kwargs["attention_mask"] = masks
+        return args, kwargs
+
+    decoder.register_forward_pre_hook(rebuild_masks, with_kwargs=True)
+    return moved

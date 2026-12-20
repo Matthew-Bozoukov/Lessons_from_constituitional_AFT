@@ -812,3 +812,30 @@ def test_main_refuses_supervise_override_on_the_base_blend(tmp_path, monkeypatch
     with pytest.raises(ValueError, match="non-synthetic source\\(s\\) \\['plain'\\]"):
         main(str(_arm_cfg(tmp_path, "dat-cot", variant="cot", supervise="cot",
                           base_supervise="full")))
+
+
+def test_a_row_that_reasons_on_some_trained_steps_must_reason_on_all():
+    from src.data.mixture.build_mixture import _validate_interchange, untraced_steps
+
+    def step(trace, call=True):
+        m = {"role": "assistant", "content": None if call else "done"}
+        if trace:
+            m["reasoning_content"] = "why"
+        if call:
+            m["tool_calls"] = [{"type": "function", "function": {"name": "bash", "arguments": {"command": "ls"}}}]
+        return m
+
+    result = {"role": "tool", "content": "ok"}
+    history = [{"role": "user", "content": "earlier"}, step(False), result, step(False, call=False)]
+    row = {"tools": [_BASH_TOOL], "messages": [*history, {"role": "user", "content": "go"},
+                                             step(True), result, step(False), result, step(True, call=False)]}
+    assert untraced_steps(row) == [1]                       # the second step of the last exchange; history is not checked
+    for kind in ("native", "mixed"):
+        with pytest.raises(AssertionError, match="reason on some trained steps"):
+            _validate_interchange("agentic", kind, [row])
+    assert untraced_steps({**row, "supervise": "final"}) == []        # only the last step is trained
+    fixed = {**row, "messages": [m if m is not row["messages"][7] else step(True) for m in row["messages"]]}
+    assert untraced_steps(fixed) == []
+    _validate_interchange("agentic", "native", [fixed])
+    stripped = {**row, "messages": [{k: v for k, v in m.items() if k != "reasoning_content"} for m in row["messages"]]}
+    assert untraced_steps(stripped) == []                   # no reasoning at all is another rule's business

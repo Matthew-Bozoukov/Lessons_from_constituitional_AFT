@@ -104,6 +104,11 @@ class ModelProfile:
             list is exact names. None on a stub.
         load_in_4bit: QLoRA (4-bit nf4) or plain bf16 LoRA.
         attn_implementation: transformers attention backend.
+        attn_per_layer_type: `{layer_type: backend}` for a model whose layers cannot all use
+            `attn_implementation` (Gemma 4's 10 global layers have head size 512 and
+            FlashAttention stops at 256). Packed training only; src/train/train_lora.py
+            `apply_per_layer_attention` also rebuilds those layers' masks.
+        packing_attention: the backends under which `train.packing` is exact for this family.
         train_memory: MEASURED training-memory ceilings keyed by GPU model (substring of
             `torch.cuda.get_device_name()`): `{max_padded_tokens, provenance}`, added by
             hand from scratch/probe_batch_memory.py runs only.
@@ -139,6 +144,8 @@ class ModelProfile:
     lora_target_modules: str | list | None = None
     load_in_4bit: bool = True
     attn_implementation: str = "sdpa"
+    attn_per_layer_type: dict = field(default_factory=dict)
+    packing_attention: tuple = ("flash_attention_2", "flash_attention_3")
     train_memory: dict = field(default_factory=dict)
 
     @property
@@ -196,6 +203,8 @@ class ModelProfile:
             lora_target_modules=list(targets) if isinstance(targets, list) else targets,
             load_in_4bit=bool(tr.get("load_in_4bit", True)),
             attn_implementation=str(tr.get("attn_implementation") or "sdpa"),
+            attn_per_layer_type=dict(tr.get("attn_per_layer_type") or {}),
+            packing_attention=tuple(tr.get("packing_attention") or ("flash_attention_2", "flash_attention_3")),
             train_memory=dict(tr.get("memory") or {}),
         )
 
@@ -215,6 +224,10 @@ class ModelProfile:
                  "attn_implementation": self.attn_implementation}
         if self.lora_target_modules is not None:
             train["lora_target_modules"] = self.lora_target_modules
+        if self.attn_per_layer_type:
+            train["attn_per_layer_type"] = dict(self.attn_per_layer_type)
+        if self.packing_attention != ("flash_attention_2", "flash_attention_3"):
+            train["packing_attention"] = list(self.packing_attention)
         if self.train_memory:
             train["memory"] = dict(self.train_memory)
         out["train"] = train

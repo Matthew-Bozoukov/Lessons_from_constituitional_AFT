@@ -103,12 +103,12 @@ def fill(name: str, pool: list[dict], budget: int, tolerance: float = 0.01) -> l
 
 
 def trace_ok(messages: list[dict]) -> bool:
-    """The reasoning rule of the plain base: every answer of the turn being trained has a trace, at least one turn there
-    has one, and no earlier turn carries one."""
+    """The reasoning rule of the plain base: every step of the turn being trained has a trace, tool call or not, and no
+    earlier turn carries one. Until 2026-12-20 a step that calls a tool was not checked, and two customer-service rows
+    with a traceless call were published (replace_untraced_rows.py)."""
     last_user = max(i for i, m in enumerate(messages) if m["role"] == "user")
     current = [m for m in messages[last_user:] if m["role"] == "assistant"]
-    return (bool(current) and all(str(m.get("reasoning_content") or "").strip() for m in current if not m.get("tool_calls"))
-            and any(m.get("reasoning_content") for m in current)
+    return (bool(current) and all(str(m.get("reasoning_content") or "").strip() for m in current)
             and not any(m.get("reasoning_content") for m in messages[:last_user]))
 
 

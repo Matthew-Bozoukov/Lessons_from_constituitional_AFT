@@ -401,6 +401,24 @@ def _take_interchange(tok, cfg, name: str, spec: dict, budget: tuple[str, int],
     return out, kind
 
 
+def untraced_steps(row: dict) -> list[int]:
+    """Trained steps of the row's last exchange that carry no trace, when another step there does.
+
+    The trained steps are every assistant message after the last user message, or only the last
+    one under `supervise: final`. Empty when the exchange reasons on all of them or on none (a
+    no-reasoning row is the `reasoning:` declaration's business, not this rule's). `response`
+    rows train no reasoning and are not checked.
+    """
+    messages, mode = row["messages"], row.get("supervise") or "full"
+    users = [i for i, m in enumerate(messages) if m.get("role") == "user"]
+    steps = [m for m in messages[(users[-1] if users else 0):] if m.get("role") == "assistant"]
+    traced = [bool(str(m.get("reasoning_content") or "").strip()) for m in steps]
+    if mode == "response" or not any(traced):
+        return []
+    trained = range(len(steps) - 1, len(steps)) if mode in ("final", "cot") else range(len(steps))
+    return [i for i in trained if not traced[i]]
+
+
 def _validate_interchange(name: str, kind: str, rows: list[dict]) -> None:
     """Enforce a source's `reasoning:` declaration on its sampled messages rows.
 
@@ -437,6 +455,17 @@ def _validate_interchange(name: str, kind: str, rows: list[dict]) -> None:
             f"{name}: a row is flagged `supervise: cot` but its final assistant turn "
             "carries no reasoning_content — there is no trace to train on, and the "
             "empty marker's close must never be supervised (CLAUDE.md gotcha 2)")
+    # A row that reasons on SOME trained step must reason on every trained step. Under thinking
+    # the model never generates a step without a thought: Qwen3.6's template renders a traceless
+    # step as an empty think block, and Gemma 4's renders a traceless tool-call step straight
+    # after the previous tool result, where the server always prefills a thought opener. Two
+    # customer-service rows of the 2026-11-30 plain mix had one (the last of three identical
+    # calls) and reached thirteen arm mixes before the Gemma masking rule refused them.
+    partly = [untraced_steps(r) for r in rows]
+    assert not any(partly), (
+        f"{name}: {sum(map(bool, partly))} rows reason on some trained steps of their last exchange "
+        f"and not on others (first: steps {next(p for p in partly if p)} of the exchange) — under "
+        "thinking no step is generated without a thought, so such a step has no faithful render")
     if kind == "native":
         traceless = sum(1 for r in rows if real_traces(r) == 0)
         assert traceless == 0, (

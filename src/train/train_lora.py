@@ -24,6 +24,7 @@ from transformers import (
 from trl import SFTConfig, SFTTrainer
 
 from src.train.dynamic_batching import (  # noqa: E402
+    apply_per_layer_attention,
     StepPlan,
     plan_micro_batches,
     plan_packs,
@@ -634,14 +635,21 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     device_map = {"": local_rank} if world_size > 1 else "auto"
     # The attention backend is the family's fact (configs/models/<key>.yaml
     # `train.attn_implementation`; `train.attn_implementation` in a recipe is a retired key).
-    # Packing REQUIRES a varlen-aware backend — under sdpa a packed row is one causal sequence
-    # and every example reads its neighbours — so it is refused with anything else.
+    # Packing needs every layer to respect the pack boundaries, and which backends do is a
+    # fact about the family (`train.packing_attention`): FlashAttention's varlen kernel by
+    # default; another backend only where it has been measured exact for this architecture.
     attn_impl = str(profile.attn_implementation)
     packing = bool(cfg.train.get("packing", False))
-    if packing and attn_impl not in ("flash_attention_2", "flash_attention_3"):
+    if packing and attn_impl not in profile.packing_attention:
         raise ValueError(
-            f"train.packing needs varlen attention (flash_attention_2/3), not {attn_impl!r}: "
-            "sdpa would let packed examples attend to each other")
+            f"train.packing is not verified exact for {profile.key} under {attn_impl!r} "
+            f"(configs/models/{profile.key}.yaml train.packing_attention: "
+            f"{list(profile.packing_attention)}): train padded, or measure it first "
+            "(scratch/gemma_pack_check/check.py)")
+    if profile.attn_per_layer_type and not packing:
+        raise ValueError(
+            "train.attn_per_layer_type is for packed training only: a padded batch's 2D "
+            "mask is not rebuilt per layer. Train padded under one backend instead.")
     if packing and profile.family == "Qwen3.6":
         # The gated-delta layers' short causal conv (kernel 4) respects pack boundaries only
         # through the fused kernel's `seq_idx`; the torch fallback runs straight across them and
@@ -664,6 +672,10 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         device_map=device_map,
         attn_implementation=attn_impl,
     )
+    if profile.attn_per_layer_type:
+        moved = apply_per_layer_attention(model, dict(profile.attn_per_layer_type))
+        print(f">>> per-layer attention: {attn_impl} by default, "
+              + ", ".join(f"{n} layers on {impl}" for impl, n in sorted(moved.items())))
     model.config.use_cache = False
     if smoke:
         names = [n for n, _ in model.named_modules()]
@@ -820,7 +832,9 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         # Never packed: without the fla kernels Qwen3.6's gated-delta layers leak
         # recurrent state across packed examples. Dynamic batching pads instead.
         packing=False,
-        max_steps=2 if smoke else -1,
+        # `train.max_steps=N` stops a run after N optimizer steps of its full plan (schedule and
+        # step composition unchanged): for timing and loss comparisons, with `push=false`.
+        max_steps=2 if smoke else int(cfg.train.get("max_steps") or -1),
         # `wandb=true` and not --smoke, preflighted above; nothing else ever reports.
         report_to=report_to,
         # The W&B run IS the adapter: same name, so the curve and the artifact line up.
