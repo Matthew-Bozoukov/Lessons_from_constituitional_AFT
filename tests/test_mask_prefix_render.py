@@ -163,3 +163,26 @@ def test_gemma_writes_list_content_differently_which_is_why_every_server_gets_st
     kwargs = dict(render_kwargs=profile.render_kwargs, add_generation_prompt=False)
     same = render_chat(tok, messages, tools, **kwargs) == render_chat(tok, as_parts, tools, **kwargs)
     assert same == (profile.key != "gemma4")
+
+
+def test_training_text_and_the_served_prompt_come_from_the_same_edited_template(family):
+    """A family's template edits reach training through `render_chat` and serving through
+    `pin_template`; the two must give the same prompt before every step, and Gemma 4's edit
+    must leave no newline before a thought close anywhere."""
+    from src.infra.endpoints.vllm import pin_template
+    from src.model_profile import TEMPLATE_EDITS, _message_for_template
+
+    profile, tok, _ = family
+    tools, messages = ROWS["tool loop of three steps"]
+    served_template = pin_template(tok.chat_template, "think", profile.template_edits)
+    full = render_chat(tok, messages, tools, render_kwargs=profile.render_kwargs)
+    if profile.key == "gemma4":
+        assert profile.template_edits and "\n<channel|>" not in full and full.count("<channel|>") == 3
+    for i, m in enumerate(messages):
+        if m["role"] != "assistant":
+            continue
+        trained = render_chat(tok, messages[:i], tools, render_kwargs=profile.render_kwargs, add_generation_prompt=True)
+        served = tok.apply_chat_template([_message_for_template(x) for x in messages[:i]], tools=tools,
+                                         chat_template=served_template, add_generation_prompt=True, tokenize=False,
+                                         **{k: v for k, v in profile.render_kwargs.items() if k != TEMPLATE_EDITS})
+        assert served == trained

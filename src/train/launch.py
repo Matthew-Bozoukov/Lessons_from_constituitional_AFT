@@ -217,6 +217,23 @@ def resolve_model(cfg) -> tuple[ModelProfile, str]:
     return profile, model_id
 
 
+def apply_template_edits_arg(cfg, profile: ModelProfile) -> ModelProfile:
+    """`template_edits=false` at launch: train on the model's own template, unedited.
+
+    An ABLATION of a family's template edits, not an arm. The run stamps the profile it
+    rendered with, so the eval serves the adapter without the edits too. It must be named by
+    hand (`hf_repo=`), because the built name would be the proper arm's.
+    """
+    value = cfg.get("template_edits", True)
+    assert isinstance(value, bool), f"template_edits is true or false, not {value!r}"
+    if value or not profile.template_edits:
+        return profile
+    assert cfg.get("hf_repo"), (
+        "template_edits=false trains an ablation: name it with `hf_repo=<date>-<model>-<seed>-<mix>-ablation-...` "
+        "so it cannot be taken for the arm")
+    return profile.without_template_edits()
+
+
 def apply_profile_recipe(cfg, profile: ModelProfile, overrides=()) -> dict:
     """Give the recipe this family's own defaults, under any launch argument.
 

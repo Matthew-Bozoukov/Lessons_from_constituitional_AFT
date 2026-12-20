@@ -57,6 +57,30 @@ _TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", 
                       "user_header", "think_open", "tool_result_open", "tool_result_close")
 
 
+# A profile may state exact-text edits to its model's chat template (`template.edits`), for a
+# place where the template re-renders text in a form the model itself does not write. They ride
+# in `render_kwargs` under this key, so every caller of `render_chat` applies them with no change
+# at the call site; serving applies the same edits through `pin_template`.
+TEMPLATE_EDITS = "template_edits"
+
+
+def edit_template(template: str, edits) -> str:
+    """Apply a profile's edits to a chat template. Each `find` must occur EXACTLY once: a
+    template revision that moves the text fails here, never serves the unedited form."""
+    for find, replace in edits or ():
+        assert template.count(find) == 1, (
+            f"template edit {find!r} occurs {template.count(find)} times in this chat template, not once: "
+            "the template changed (check the profile's `revision` pin) or the edit is stale")
+        template = template.replace(find, replace)
+    return template
+
+
+def _template_edits(block) -> tuple:
+    edits = tuple((str(e["find"]), str(e["replace"])) for e in (block or ()))
+    assert all(find and find != replace for find, replace in edits), "a template edit needs a `find` that differs from its `replace`"
+    return edits
+
+
 # The recipe keys a profile may give its own default for: facts about the model, not hyperparameters.
 RECIPE_KEYS = ("max_seq_len", "packing")
 
@@ -102,7 +126,8 @@ class ModelProfile:
         empty_think: The full literal a no-reasoning assistant turn carries; masked whole.
         think_close: The literal that closes a reasoning block. Supervised, and the cut
             point for `supervise: "cot"`.
-        render_kwargs: Extra chat-template kwargs for rendering TRAINING data (none for
+        render_kwargs: Extra chat-template kwargs for rendering TRAINING data, plus the family's
+            template edits under `TEMPLATE_EDITS` when it states any (none for
             Qwen3.6: its template's default already renders reasoning only from the last
             user message onwards, as it is served). Rendering itself goes through
             `render_chat` below — the ONE place stored messages become a family's
@@ -167,6 +192,16 @@ class ModelProfile:
     train_memory: dict = field(default_factory=dict)
 
     @property
+    def template_edits(self) -> tuple:
+        """`((find, replace), ...)`: this family's edits to its chat template, or empty."""
+        return tuple(self.render_kwargs.get(TEMPLATE_EDITS) or ())
+
+    def without_template_edits(self) -> "ModelProfile":
+        """This profile rendering with the model's own template, unedited (an ablation's launch)."""
+        from dataclasses import replace
+        return replace(self, render_kwargs={k: v for k, v in self.render_kwargs.items() if k != TEMPLATE_EDITS})
+
+    @property
     def verified(self) -> bool:
         """True when the template block is stated, i.e. this family may be trained."""
         return all(getattr(self, name) for name in MASKING_LITERALS[self.masking])
@@ -216,7 +251,8 @@ class ModelProfile:
             think_open=str(tpl.get("think_open") or ""),
             tool_result_open=str(tpl.get("tool_result_open") or ""),
             tool_result_close=str(tpl.get("tool_result_close") or ""),
-            render_kwargs=dict(tpl.get("render_kwargs") or {}),
+            render_kwargs={**dict(tpl.get("render_kwargs") or {}),
+                           **({TEMPLATE_EDITS: _template_edits(tpl["edits"])} if tpl.get("edits") else {})},
             model_class=str(tr.get("model_class") or "causal_lm"),
             lora_target_modules=list(targets) if isinstance(targets, list) else targets,
             load_in_4bit=bool(tr.get("load_in_4bit", True)),
@@ -238,7 +274,9 @@ class ModelProfile:
         if self.verified:
             out["template"] = {"masking": self.masking,
                                **{n: getattr(self, n) for n in MASKING_LITERALS[self.masking]},
-                               "render_kwargs": dict(self.render_kwargs)}
+                               "render_kwargs": {k: v for k, v in self.render_kwargs.items() if k != TEMPLATE_EDITS}}
+            if self.template_edits:
+                out["template"]["edits"] = [{"find": f, "replace": r} for f, r in self.template_edits]
         train = {"model_class": self.model_class, "load_in_4bit": self.load_in_4bit,
                  "attn_implementation": self.attn_implementation}
         if self.lora_target_modules is not None:
@@ -479,6 +517,9 @@ def render_chat(tokenizer, messages: list[dict], tools: list[dict] | None = None
     """
     msgs = [_message_for_template(m) for m in messages]
     kwargs = dict(render_kwargs)
+    edits = kwargs.pop(TEMPLATE_EDITS, None)
+    if edits:
+        kwargs["chat_template"] = edit_template(tokenizer.chat_template, edits)
     if isinstance(tools, str):
         tools = json.loads(tools)
     if tools:

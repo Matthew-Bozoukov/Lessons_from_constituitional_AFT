@@ -184,7 +184,7 @@ def main():
         record["vllm_version"] = requests.get(f"{root}/version", timeout=30).json()
         print(f">>> server up: {record['vllm_version']}")
         tok = AutoTokenizer.from_pretrained(TARGET, revision=spec.base_revision)
-        pinned = pin_template(tok.chat_template, spec.mode)
+        pinned = pin_template(tok.chat_template, spec.mode, spec.template_edits)   # the family's template edits included
 
         print("\nA. Prompt parity (served /tokenize ids vs the local render)")
         record["parity"], prompts = [], {}

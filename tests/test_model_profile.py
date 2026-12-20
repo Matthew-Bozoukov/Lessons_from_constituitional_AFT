@@ -106,3 +106,24 @@ def test_a_legacy_one_card_inference_entry_still_serves_and_a_mapping_needs_a_de
         _gpu_lookup(nodefault, "inference", "mask")
     # to_dict/from_dict carries the mapping verbatim, so a stamped profile keeps it.
     assert ModelProfile.from_dict(keyed.to_dict()) == keyed
+
+
+def test_a_profile_may_edit_its_template_and_every_edit_must_match_exactly_once():
+    from src.model_profile import TEMPLATE_EDITS, ModelProfile, edit_template, model_profile
+
+    gemma, qwen = model_profile("gemma4"), model_profile("qwen36")
+    assert qwen.template_edits == () and TEMPLATE_EDITS not in qwen.render_kwargs
+    (find, replace), = gemma.template_edits
+    assert "\\n<channel|>" in find and "\\n<channel|>" not in replace
+    template = "{{- " + find + " -}}"
+    assert edit_template(template, gemma.template_edits) == "{{- " + replace + " -}}"
+    for broken in ("no such line", template + template):          # moved, or duplicated
+        with pytest.raises(AssertionError, match="not once"):
+            edit_template(broken, gemma.template_edits)
+    # The edits ride in render_kwargs so every render applies them, and are stamped as `template.edits`.
+    stamped = gemma.to_dict()["template"]
+    assert stamped["edits"] == [{"find": find, "replace": replace}] and TEMPLATE_EDITS not in stamped["render_kwargs"]
+    assert ModelProfile.from_dict(gemma.to_dict()).render_kwargs == gemma.render_kwargs
+    stock = gemma.without_template_edits()
+    assert stock.template_edits == () and "edits" not in stock.to_dict()["template"]
+    assert ModelProfile.from_dict(stock.to_dict()).template_edits == ()

@@ -57,7 +57,7 @@ from typing import Any, Callable, Sequence
 import requests
 
 from src.infra.endpoints.vllm import (
-    CONTENT_FORMAT_FLAGS, POD_VENV, locked_serving_packages, pin_prefix, ssh_argv)
+    CONTENT_FORMAT_FLAGS, POD_VENV, _full_model_template_edits, locked_serving_packages, pin_prefix, ssh_argv)
 from src.model_profile import gpu_entry, gpu_for, pinned_revision
 
 REST = "https://api.runpod.io/v2"
@@ -489,6 +489,9 @@ def bootstrap_script(
     pin_block, template_flag = "", ""
     if mode:
         prefix = pin_prefix(mode)          # canonical; repr() below handles the escaping
+        # The family's template edits (ModelProfile.template_edits), applied on the pod the way
+        # vllm.pin_template applies them here: each must match exactly once.
+        edits = list(_full_model_template_edits(base))
         pin_block = (
             "$VENV/bin/python - <<'PYEOF'\n"
             "import pathlib\n"
@@ -496,6 +499,9 @@ def bootstrap_script(
             f"tok = AutoTokenizer.from_pretrained('{base}', revision={rev!r}, trust_remote_code=True)\n"
             "t = tok.chat_template\n"
             "assert t, 'no chat_template on the tokenizer'\n"
+            f"for find, replace in {edits!r}:\n"
+            "    assert t.count(find) == 1, ('template edit does not match exactly once', find, t.count(find))\n"
+            "    t = t.replace(find, replace)\n"
             f"pinned = {prefix!r} + t\n"
             "pathlib.Path('/workspace/chat_template.jinja').write_text(pinned)\n"
             "print('PINNED_TEMPLATE_CHARS', len(pinned))\n"

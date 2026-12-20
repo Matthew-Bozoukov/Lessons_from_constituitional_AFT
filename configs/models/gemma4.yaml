@@ -62,8 +62,23 @@ serving:
 #   tool_result_open   the handoff token the model emits after its calls; supervised. The
 #                      result that follows it, through tool_result_close, is masked.
 # `prefill` and `empty_think` do not exist for this template in thinking mode.
+#
+# edits: exact-text changes to Google's template, applied wherever a conversation is rendered
+# (training, mix token counts, the served template); each `find` must occur exactly once.
+# - The newline before `<channel|>`. The template writes a stored thought as
+#   `thought\n<text>\n<channel|>`. Base Gemma closes a thought straight after its last word
+#   unless an earlier thought in view was given that newline: on the first thought of a turn
+#   the newline has log-probability -15.2 and the close token is the model's top choice in 86
+#   of 89 contexts; with the newline removed everywhere, 0 of 356 sampled later thoughts end in
+#   one, against 354 of 356 with it (docs/LOG.md 2026-12-20). vLLM strips the newline from the
+#   reasoning it returns, so only the template ever put it there. The thought is also trimmed:
+#   vLLM strips whitespace from both ends of every thought it returns, so a served thought never
+#   carries any, and 13 rows of each 2026-11-30 mix store a thought that ends in a newline.
 template:
   masking: gemma4
+  edits:
+    - find: "'<|channel>thought\\n' + thinking_text + '\\n<channel|>'"
+      replace: "'<|channel>thought\\n' + (thinking_text | trim) + '<channel|>'"
   assistant_header: "<|turn>model\n"
   turn_end: "<turn|>"
   user_header: "<|turn>user\n"

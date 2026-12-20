@@ -114,3 +114,53 @@ def test_every_server_is_started_with_string_content(model, tmp_path, monkeypatc
     argv = server.executor.argv
     at = argv.index("--chat-template-content-format")
     assert argv[at + 1] == "string" and argv.count("--chat-template-content-format") == 1
+
+
+def test_template_edits_are_inferred_from_the_artifact_like_the_mode():
+    from src.model_profile import model_profile
+
+    gemma = model_profile("gemma4")
+    assert _spec_from_files("google/gemma-4-31B-it", None, None).template_edits == gemma.template_edits != ()
+    assert _spec_from_files("Qwen/Qwen3.6-27B", None, None).template_edits == ()
+    adapter = {"base_model_name_or_path": "google/gemma-4-31B-it", "r": 64}
+    meta = lambda profile: {"thinking": True, "train_config": {"profile": profile.to_dict()}}   # noqa: E731
+    trained_with = _spec_from_files("o/2026-12-20-gemma4-0-plain", adapter, meta(gemma))
+    assert trained_with.template_edits == gemma.template_edits
+    # An adapter trained on the stock template (an ablation, or one from before the family had
+    # edits) is served on the stock template, whatever the profile says today.
+    stock = _spec_from_files("o/2026-12-20-gemma4-0-plain-ablation-newline-kept", adapter, meta(gemma.without_template_edits()))
+    assert stock.template_edits == ()
+    assert _spec_from_files("o/2026-10-09-gemma4-0-plain", adapter, {"thinking": True}).template_edits == ()
+
+
+def test_a_change_of_template_edits_restarts_the_server(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from src.infra.endpoints import vllm
+    from src.model_profile import model_profile
+
+    starts = []
+
+    class Exec:
+        python_argv = ["python"]
+        endpoint_host = "127.0.0.1"
+
+        def check_port(self):
+            pass
+
+        def stop_server(self):
+            pass
+
+    server = vllm.VllmServer(tmp_path, executor=Exec(), serve_requirements={"context_window": 16384})
+
+    def fake_start(spec, adapter_dir):
+        starts.append(spec.template_edits)
+        server.base_model, server.mode, server.running = spec.base_model, spec.mode, True
+        server.base_revision, server.template_edits = spec.base_revision, spec.template_edits
+
+    monkeypatch.setattr(server, "_start", fake_start)
+    spec = _spec_from_files("google/gemma-4-31B-it", None, None)
+    server.serve(spec)
+    server.serve(spec)
+    server.serve(replace(spec, template_edits=()))
+    assert starts == [model_profile("gemma4").template_edits, ()]

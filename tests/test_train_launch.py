@@ -255,3 +255,19 @@ def test_a_family_gives_its_own_defaults_for_the_model_fact_recipe_keys_and_a_la
     bad["train"]["recipe"] = {"lr": 1e-5}
     with pytest.raises(AssertionError, match="may default only"):
         ModelProfile.from_dict(bad)
+
+
+def test_template_edits_false_trains_the_stock_template_and_must_be_named_by_hand():
+    from src.model_profile import model_profile
+    from src.train.launch import apply_template_edits_arg
+
+    gemma = model_profile("gemma4")
+    cfg = OmegaConf.load(RECIPE)
+    assert apply_template_edits_arg(cfg, gemma) is gemma                       # the default: edits on
+    cfg.template_edits = False
+    with pytest.raises(AssertionError, match="ablation"):
+        apply_template_edits_arg(cfg, gemma)
+    cfg.hf_repo = "2026-12-20-gemma4-0-plain-ablation-newline-kept"
+    stock = apply_template_edits_arg(cfg, gemma)
+    assert stock.template_edits == () and gemma.template_edits != ()
+    assert apply_template_edits_arg(cfg, model_profile("qwen36")).template_edits == ()   # nothing to switch off
