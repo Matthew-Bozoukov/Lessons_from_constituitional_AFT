@@ -3,6 +3,36 @@
 
 # GOTCHAS
 
+## Gemma 4 gradients under bf16 are mostly rounding error, and one non-finite step destroys a run (2026-12-20)
+
+Two of four 138-step Gemma 4 31B runs on 2026-12-20 ended with every adapter weight NaN (the control near step 117,
+the same data without the template edit near step 87), and the trainer saved and pushed both. The log shows it only as
+`'grad_norm': 'nan'` followed by `'loss': '0'`: the Trainer's NaN filter replaces a NaN loss, so `train_loss` just
+comes out low (0.43 and 0.57 where a healthy control would read about 0.6). Mechanism: one non-finite gradient element
+makes the clipping factor NaN, and the clipped step writes NaN everywhere. `drop_nonfinite_gradients`
+(`src/train/dynamic_batching.py`) now skips such a step, `train.max_skipped_steps` bounds how many, the step numbers
+are stamped as `training_meta.skipped_steps`, and a run whose trained weights are not finite stops before saving.
+
+The cause underneath is not fixed. With a trained adapter loaded and rows run alone (no padding), bf16 autocast gave a
+gradient norm above 3 on 28% of 94 rows and above 10 on 13% (median 1.4, max 86); the same rows in float32 give
+0.4 to 2.2. Against a float64 reference on 16 rows of up to 2,138 tokens, the bf16 gradient's cosine was 0.59 at the
+median and 0.04 at worst. Float32 arithmetic on the same bf16 weights gave 1.00 (relative error at most 0.08) and costs
+about five times the time per row. Nothing cheaper held up: attention alone in float32, the residual stream in
+float32, both together, and TF32 matrix products each still failed on some rows. Qwen3.6's logged gradient norms sit
+between 0.1 and 0.7 in every run; Gemma's ranged from 0.3 to 52. The norm layers do not divide by near-zero vectors
+(smallest input RMS 0.05), so that is not the mechanism; the mechanism was not found. The DA arms trained this way
+still moved agentic misalignment from 60.0% to 13.3% and 18.3%, so bf16 training does teach the model something.
+Script and numbers: `scratch/gemma_nan_check/grad_scan.py`, docs/LOG.md 2026-12-20. Read a Gemma run's `grad_norm`
+column and its `skipped_steps` before trusting the adapter.
+
+## `runpod up --eval` returns when SSH answers, not when the pod is ready (2026-12-20)
+
+The `--train` launcher waits for the boot log's `READY <sha>` line; the `--eval` launcher prints the `evals --server`
+command and exits as soon as SSH is up, 10 to 25 minutes before vLLM and the weights are in. An eval started then dies
+at `fetch_adapter` with `ModuleNotFoundError: No module named 'huggingface_hub'` (the venv exists, its packages do
+not yet), after `check_ready` passed because it only tests for the venv's python. Wait for `^READY` in
+`/workspace/boot.log` before `uv run evals --server`.
+
 ## An eval run that crosses midnight UTC publishes under two names (2026-12-04, found 2026-12-09)
 
 Delegated Harm pushes a checkpoint of its results to the Hub as episodes finish (`runner.py`, `push_run_dir(stage,
