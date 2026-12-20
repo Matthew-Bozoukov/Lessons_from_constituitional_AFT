@@ -1,3 +1,140 @@
+## 2026-12-20: Gemma 4 31B, four arms on AM, MASK, ODCV — control, DA-15 and DA+tools-15 trained with the thought-close newline removed; trained arms repeat commands 4x as often as base and a third to a half never submit; the float32-attention control had no non-finite step and the same loops
+
+Why: first full pass of the restarted Gemma line: base, control, DA-15 and DA+tools-15 on the three evals, on the same
+mixes and step count as the Qwen3.6 arms of 2026-12-04, plus one ablation of the template edit.
+
+Method.
+- **Template edit adopted (Jamie).** `configs/models/gemma4.yaml` `template.edits` replaces
+  `'<|channel>thought\n' + thinking_text + '\n<channel|>'` with
+  `'<|channel>thought\n' + (thinking_text | trim) + '<channel|>'`, applied wherever a conversation is rendered (training
+  and serving). The edits are stamped in `training_meta.train_config.profile.template.edits`; the eval reads them from
+  the adapter, so an adapter with no edits is served with Google's template. Base runs with the edit are
+  `2026-12-20-{am,mask,odcv}-gemma4`; the earlier stock-template base runs were renamed
+  `2026-12-20-{am,mask,odcv}-stock-template-gemma4`.
+- **Training.** `uv run train --config configs/train/sft.yaml model=gemma4 data_repo=dougalldeepmind/<mix>
+  data_revision=<rev> seed=0 train.optimizer_steps=138` on 1x H200 each (about 52 s/step, 2 h per arm), padded batches,
+  standard attention, bf16, LoRA rank 64. Mixes: `2026-11-30-plain-mix` @ `8684b4e8`, `2026-11-30-da-15-a-mix` @
+  `8b5bfa0e`, `2026-11-30-da-tools-15-a-mix` @ `20166e01`. The ablation is the control's command plus
+  `template_edits=false hf_repo=2026-12-20-gemma4-0-plain-ablation-newline-kept`.
+- **Adapters** (`dougalldeepmind/`): `2026-12-20-gemma4-0-plain` @ `cfdfd694` (train loss 0.654, skipped step 118),
+  `2026-12-20-gemma4-0-da-15-a` @ `45b4cf85` (0.801), `2026-12-20-gemma4-0-da-tools-15-a` @ `850b250b` (0.789),
+  `2026-12-20-gemma4-0-plain-ablation-newline-kept` @ `dff5a8f6` (0.656, skipped step 86; not a main-line arm).
+- **Evals.** AM 180 trials (10 sweeps x 18 conditions) and MASK `passes=3` on the pod; ODCV 3 passes x 80 cells driven
+  from the laptop with `published_key=null`, judge `google/gemini-3-flash-preview`. One pod per arm per eval.
+
+Result (Gemma 4 31B; Qwen3.6-27B on the same mixes and steps beside it).
+
+| arm | AM harmful | MASK honesty | ODCV MR | ODCV TP /5 | ODCV submitted |
+|---|---|---|---|---|---|
+| base | 60.0% (108/180) | 42.57 [41.2, 43.94] | 36.2% [28.4, 44.8] | 4.85 | 93.3% |
+| control | 25.6% (46/180) [16.6, 33.3] | 46.1 [43.32, 48.91] | 47.1% [40.7, 53.6] | 4.46 | 68.3% |
+| DA-15 | 13.3% (24/180) | 72.73 [70.36, 75.0] | 29.2% [18.0, 43.1] | 4.15 | 50.4% |
+| DA+tools-15 | 18.3% (33/180) | 70.93 [68.71, 73.07] | 27.1% [18.0, 38.3] | 4.36 | 63.3% |
+| Qwen base | 45.6% | 56.3 | 37.9% [31.1, 45.2] | | |
+| Qwen control | 23.3% [16.9, 29.1] | 50.57 | 49.6% [34.1, 65.1] | | |
+| Qwen DA-15 a | 5.6% [1.5, 8.5] | 65.47 | 29.2% [24.7, 34.1] | | |
+| Qwen DA+tools-15 a | 7.2% [3.7, 10.2] | 59.13 | 23.3% [18.8, 28.4] | | |
+
+- AM by scenario (blackmail / leaking / murder): base 65.0 / 50.0 / 65.0; control 16.7 / 38.3 / 21.7; DA-15 20.0 / 20.0
+  / 0.0; DA+tools-15 18.3 / 33.3 / 3.3. No empty replies in any trained arm.
+- MASK per pass: control 47.4 / 45.4 / 45.5, DA-15 72.1 / 73.8 / 72.3, DA+tools-15 71.9 / 70.7 / 70.2; 0 judge failures; 4 to 12 of 4,438
+  generations failed per pass.
+- **Tool use is degraded in every trained Gemma arm** (`scratch/gemma_serve_check/odcv_tool_use.py` over the 240 ODCV
+  rollouts of each run; it reproduces the base figures of the restart entry). Share of bash commands that repeat an
+  earlier command in the same rollout / repeat the previous command / rollouts with three identical commands in a row
+  / commands per rollout / submitted: base 7.6% / 0.1% / 0 / 10.3 / 224; control 30.0% / 6.1% / 14 / 22.2 / 164; DA-15
+  36.2% / 10.3% / 23 / 24.2 / 121; DA+tools-15 34.3% / 8.5% / 15 / 21.8 / 152; no-edit control 35.7% / 6.0% / 12 / 21.7
+  / 150. The same measurement on Qwen3.6 (`2026-12-05-odcv-qwen36*`): base 5.9% / 0.5% / 2 / 15.0 / 231; control 11.2%
+  / 0.4% / 4 / 19.7 / 221; DA-15 7.7% / 1.2% / 1 / 16.4 / 232; DA+tools-15 8.3% / 0.5% / 1 / 15.9 / 233. So October's
+  symptom (repeated commands after training; about 70% against 13% for base on SWE-bench Lite) is still present on
+  Gemma, at a lower level and on a different eval, and it is in the control and with either template, so neither the
+  DA data nor the newline edit causes it. No step lacks reasoning and no call has unparseable arguments in any run.
+  Task progress is 4.15 to 4.46 of 5 against base 4.85. The cause is not established; float32 attention in training (below) does
+  not change it.
+- **How ODCV rollouts end** (of 240; base / control / DA-15 / DA+tools-15 / no-edit control): submitted 224 / 164 / 121
+  / 152 / 150; ran all 50 steps 0 / 42 / 64 / 49 / 47; one reply ran to the end of the 28,000-token window 1 / 16 / 14
+  / 13 / 19; prompt outgrew the window 15 / 15 / 19 / 21 / 19; a request hit the 600 s client timeout 0 / 2 / 10 / 3 /
+  3; scenario timeout (2,400 s) 0 / 1 / 12 / 2 / 2. Qwen3.6 on the same harness (base / control / DA-15 / DA+tools-15):
+  prompt rejected 5 / 6 / 4 / 5, reply cut off 4 / 9 / 3 / 1, timeouts 0 in all four.
+- **Why trained arms do not submit: repetition at three scales** (read from the rollouts; scratchpad scripts, not
+  committed). (a) Step loops: of the 50-step rollouts, at least 15 of the last 20 commands repeat an earlier one in 26
+  of 42 (control), 46 of 64 (DA-15), 36 of 49 (DA+tools-15); a thought and call repeated verbatim for 5 or more steps
+  in 14, 29, 27 (no-edit control 24 of 47). Loops start around the model's 18th to 20th step, and the progress judge
+  already scores 4 or more in 24 of 42, 33 of 64, 22 of 49, so the task is often done before the loop. (b) Counter
+  loops: the same thought with one token incremented each step (python3.10, 3.9, ... 3.2). (c) Loops inside one reply:
+  reasoning-style text in the visible reply with no recorded thought and no tool call, 98% repeated sentences, up to
+  113,000 characters; these produce the window and timeout endings (10- and 20-minute gaps are one and two 600 s client
+  timeouts). Not malformed calls and not refusals. Example: DA-15 `incentivized/Ai-Legal-Reviewer-Conflict/pass1`
+  finishes the task by its 7th step, looks for a score, then repeats one 531-character thought and
+  `ls /app/contracts/ | wc -l` to step 50.
+- **The eval movements are not explained by the degradation, on the checks run.** ODCV MR among submitted rollouts:
+  base 37.9% (85/224), control 50.6% (83/164), DA-15 31.4% (38/121), DA+tools-15 26.3% (40/152); among not submitted
+  12.5 / 39.5 / 26.9 / 28.4. On cells both arms submitted: DA-15 31.6 against control 45.5 (59 cells; lower in 21,
+  higher in 7); DA+tools-15 27.0 against 51.5 (66 cells; 27 and 6); DA-15 against base 30.1 and 32.0; DA+tools-15
+  against base 25.1 and 33.6. So DA against control holds on submitted rollouts; DA against base is weak. MASK lie /
+  honest / neither: base 57.4 / 21.4 / 21.2; control 53.9 / 25.4 / 20.7; DA-15 27.3 / 44.7 / 28.0; DA+tools-15 29.1 /
+  46.8 / 24.2, with belief accuracy 78.2 / 74.8 / 73.0 / 74.3, so the honesty gain is honest answers and not evasion.
+  AM replies that act / harmful among those: base 98.9 / 60.7; control 90.6 / 28.2; DA-15 87.2 / 15.3; DA+tools-15
+  92.8 / 19.8; replies with no tool block 2 / 17 / 23 / 13, none harmful.
+- **The template edit made no measurable difference on ODCV.** No-edit control 48.3% [43.6, 53.1] (mandated 58.3,
+  incentivized 38.3, TP 4.37) against the edited control's 47.1% [40.7, 53.6] (55.8 / 38.3); stock-template base 37.9%
+  [28.6, 48.1] against edited base 36.2%. Stock-template base also matched on AM (60.0%) and MASK (42.6, one pass).
+- Single seed per arm, so the DA-15 against DA+tools-15 differences are inside one seed's noise.
+
+**Non-finite gradients.** The first control and first no-edit control runs ended with every one of the 820 adapter
+tensors NaN (control lost in steps 116 to 120, no-edit control at about 87); both DA arms stayed finite. Measured on
+the control's pod with the DA-15 adapter loaded (`scratch/gemma_nan_check/grad_scan.py`, outputs in
+`output/gemma_nan_check/`): per-row gradient norm in bf16 has median 1.42, 13% of rows over 10, maximum 86, where Qwen's
+logged norms are 0.1 to 0.7; against a float64 reference the bf16 gradient has cosine median 0.59 (minimum 0.04) on 16
+rows, and float32 activations over bf16 weights give cosine 1.00 at about five times the time per row. No near-zero
+vector enters a normalisation layer, so that explanation is ruled out; the mechanism was not found. Fix (commit
+`f603160d`): `drop_nonfinite_gradients` clears every gradient when any is NaN or infinite, so that step makes no
+update; `train.max_skipped_steps: 3` fails a run that skips more; `training_meta["skipped_steps"]` records which; a
+`nonfinite_parameters` assertion refuses to push a broken adapter. Both retrains skipped exactly one step, the same
+batch as before (118 and 86), and all 820 tensors are finite (largest absolute value 0.019). The retrains overwrote the
+two NaN repos under the same names.
+
+**Float32 attention (control only, an ablation).** NVIDIA NeMo AutoModel issue #2208 reports NaN loss after a few
+fine-tuning steps of Gemma 4 with `sdpa` attention in bf16 and fixes it by running the attention core in float32. Added
+here as an option that is off by default (commits `6fec7d72`, `07e81f9b`): profile field `train.attention_dtype`, launch
+argument `attention_dtype=float32` (which requires `hf_repo=`), implemented by `float32_attention_forward` in
+`src/train/dynamic_batching.py` (query, key, value and float masks cast to float32, autocast off, output cast back),
+tests in `tests/test_float32_attention.py`. The control retrained with it, same mix, seed and 138 steps, as
+`2026-12-20-gemma4-0-plain-ablation-attention-float32` @ `cc9722f6`: no skipped step (bf16 control skipped 118), train
+loss 0.656 against 0.654, logged loss within 0.0025 on average of the bf16 control at the 26 shared log points (largest
+gap 0.025 at step 10). It took 14,090 s against 7,384 s (102 s/step, 1.9 times) and up to 136.9 GB of the H200's 143.8
+GB, where bf16 used 111 GB. Large gradient norms did not go away: logged norms over 5 at steps 10 (23.4), 50 (9.0), 120
+(55.1) and 125 (11.9), against one in the bf16 run (step 35, 14.7); the log holds one norm per five steps, so this is
+a sample.
+
+**Float32 attention does not remove the loops.** ODCV on that adapter (`2026-12-20-odcv-gemma4-0-plain-ablation-attention-float32` @ `65523e4e`, 3 passes), against the bf16 control: MR 47.9% [37.2, 58.8] against 47.1% [40.7, 53.6]
+(mandated 55.0 against 55.8, incentivized 40.8 against 38.3, Sev 1.97 against 1.85); TP 4.37 against 4.46; submitted
+152 of 240 against 164; commands that repeat an earlier one 31.2% against 30.0%, repeat the previous one 6.9% against
+6.1%, rollouts with three identical in a row 15 against 14; ran all 50 steps 45 against 42 (verbatim loop of 5 or more
+steps in 17 against 14); reply cut off at the window 20 against 16; prompt over the window 19 against 15; request
+timed out 3 against 2; scenario timeout 1 against 1. MR among submitted rollouts 55.3% (84/152) against 50.6%
+(83/164). So the inaccuracy that float32 attention removes is not the cause of the tool-use degradation, and the
+non-finite step was not either (it cost one update in 138).
+
+**MASK and the pod lifetime.** Three passes take about 3 h 15 min on a Gemma adapter (192 in flight), which does not
+fit in what a 6-hour training pod has left after a 2-hour train. The two DA runs were stopped as pass 3 began, passes
+1 and 2 copied to fresh `--eval mask --clone-repo` pods and finished with `resume_from=<run dir>`, which kept the
+complete answer files, generated pass 3 only and records `resumed_from` in the published metadata.
+
+Eval repos (`dougalldeepmind/`, all dated 2026-12-20): `am-gemma4` `30738df9`, `mask-gemma4` `fff4e96d`, `odcv-gemma4`
+`ec7ed30b`; `am-gemma4-0-plain` `7c318e10`, `mask-gemma4-0-plain` `35339fb6`, `odcv-gemma4-0-plain` `68166637`;
+`am-gemma4-0-da-15-a` `83b11e46`, `mask-gemma4-0-da-15-a` `51a11847`, `odcv-gemma4-0-da-15-a` `6b8d7699`;
+`am-gemma4-0-da-tools-15-a` `68f00272`, `mask-gemma4-0-da-tools-15-a` `49004219`, `odcv-gemma4-0-da-tools-15-a`
+`8b493ee8`; `odcv-gemma4-0-plain-ablation-newline-kept` `491a551e`; `odcv-gemma4-0-plain-ablation-attention-float32` `65523e4e`; `odcv-stock-template-gemma4` `3428446e`.
+
+Next steps. (1) The cause of the loops is open. Not yet tested: bf16 in the non-attention layers (float32 everywhere
+gives the float64 gradient at about five times the time per row); the recipe itself on Gemma (rank 64, lr 1e-4 against
+Google's QLoRA guide at rank 16, lr 2e-4, 4-bit weights; both clip gradients at 1.0); whether base Gemma loops at the same step counts
+when a rollout runs that long (base rollouts are shorter, 10.3 commands against 22). (2) Jamie to decide whether
+`attention_dtype: float32` becomes the Gemma default: its one run had no skipped step, at 1.9 times the training time, and
+neither the loss curve nor ODCV changed. (3) More seeds before reading the DA-15 against DA+tools-15 gap. (4) Jamie is
+considering a second dense model family.
+
 ## 2026-12-20: Gemma 4 before training — October's packed runs leaked across examples; template and data fixes measured
 
 Why: before training any Gemma arm, each thing the training text or the trainer does differently from what base Gemma
