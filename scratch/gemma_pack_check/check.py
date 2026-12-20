@@ -329,6 +329,7 @@ def pairwise(n: int = 5, lo: int = 300, hi: int = 2000, full_precision: bool = T
 
 VARIANTS = {
     "padded": ({}, ["train.packing=false"]),
+    "padded_attn32": ({"attention_dtype": "float32"}, ["train.packing=false"]),
     "packed_sdpa": ({"packing_attention": ("sdpa",)}, ["train.packing=true"]),
     "packed_flash": ({"attn_implementation": "flash_attention_2", "attn_per_layer_type": {"full_attention": "sdpa"}}, ["train.packing=true"]),
 }

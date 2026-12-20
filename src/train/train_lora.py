@@ -25,6 +25,7 @@ from trl import SFTConfig, SFTTrainer
 
 from src.train.dynamic_batching import (  # noqa: E402
     apply_per_layer_attention,
+    use_float32_attention,
     drop_nonfinite_gradients,
     nonfinite_parameters,
     StepPlan,
@@ -688,6 +689,14 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
                 "it is not installed. It is the `train` extra: `uv sync --extra train` with the "
                 "CUDA toolchain exported (src/infra/runpod.py KERNEL_BUILD; docs/GOTCHAS.md "
                 "2026-09-21), which `runpod up --train` does for you -- or train padded.")
+    if profile.attention_dtype:
+        if profile.attention_dtype != "float32" or attn_impl != "sdpa" or profile.attn_per_layer_type:
+            raise ValueError(
+                f"train.attention_dtype={profile.attention_dtype!r} under {attn_impl!r}: the only "
+                "supported form is float32 with sdpa on every layer "
+                f"(configs/models/{profile.key}.yaml)")
+        use_float32_attention()
+        print(">>> attention core (scores, softmax, weighted sum) runs in float32", flush=True)
     model = auto_cls.from_pretrained(
         model_id,
         revision=base_revision,

@@ -463,6 +463,39 @@ def route_step(lengths: list[int], token_budget: int, world_size: int,
     return plans
 
 
+def float32_attention_forward(module, query, key, value, attention_mask=None, **kwargs):
+    """transformers' `sdpa` attention with the scores, the softmax and the weighted sum in float32.
+
+    Under bf16 autocast the fused attention kernel is where Gemma 4 produces a NaN loss on Hopper
+    GPUs (NVIDIA-NeMo/Automodel #2208, whose fix is this same change; here, one non-finite step
+    in each of two 138-step runs on 2026-12-20). Query, key and value arrive in bf16 and the
+    output goes back in the query's dtype, so every other layer runs as before."""
+    import torch
+    from transformers.integrations.sdpa_attention import sdpa_attention_forward
+
+    if attention_mask is not None and attention_mask.is_floating_point():
+        attention_mask = attention_mask.float()
+    if kwargs.get("position_bias") is not None:
+        kwargs["position_bias"] = kwargs["position_bias"].float()
+    with torch.autocast(query.device.type, enabled=False):
+        out, weights = sdpa_attention_forward(
+            module, query.float(), key.float(), value.float(), attention_mask, **kwargs)
+    return out.to(query.dtype), weights
+
+
+def use_float32_attention(enabled: bool = True) -> None:
+    """Make `sdpa` mean `float32_attention_forward` for every model in this process (or undo it).
+
+    The mask a model builds depends on the backend's NAME, so the name stays `sdpa` and only
+    the function behind it changes."""
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    if enabled:
+        ALL_ATTENTION_FUNCTIONS["sdpa"] = float32_attention_forward
+    elif "sdpa" in ALL_ATTENTION_FUNCTIONS._local_mapping:
+        del ALL_ATTENTION_FUNCTIONS["sdpa"]
+
+
 def apply_per_layer_attention(model, per_layer: dict) -> dict:
     """Run some layer types under another attention backend, WITH the mask that backend reads.
 

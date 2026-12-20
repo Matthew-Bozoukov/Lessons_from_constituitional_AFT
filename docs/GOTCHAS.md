@@ -3,6 +3,20 @@
 
 # GOTCHAS
 
+## MASK with three passes does not fit on a training pod's remaining lifetime; move it with `resume_from` (2026-12-20)
+
+A pod lives six hours (`max_hours` in `src/infra/runpod.py`: in-pod self-destruct plus the local watchdog). Three MASK
+passes on a Gemma 4 31B adapter took about 3 h 15 min (60 to 65 min of generation per pass at 192 in flight; pass k is
+judged while pass k+1 generates). After a 2-hour train plus AM on the same pod, pass 3 would have ended after the pod
+deleted itself, and an unpublished MASK run is lost with the pod. Do not raise the cap. Either rent a separate
+`--eval mask --target <adapter> --clone-repo` pod for MASK from the start, or move a run that is already under way:
+stop it by pid once a pass has written its six answer files, copy `run_meta.json` and
+`mask_work/pass<k>/data/responses` for the finished passes to the new pod, and launch
+`uv run evals --target <adapter> --name mask passes=3 resume_from=<copied run dir>`. The resumed run asserts the same
+target, revision, mode and drawn rows, keeps the complete answer files, generates only the missing passes, judges
+again, and records `resumed_from` in the published metadata. Leave out a half-written pass and that pass's `evaluated`
+and `metrics` folders when copying.
+
 ## Gemma 4 gradients under bf16 are mostly rounding error, and one non-finite step destroys a run (2026-12-20)
 
 Two of four 138-step Gemma 4 31B runs on 2026-12-20 ended with every adapter weight NaN (the control near step 117,
