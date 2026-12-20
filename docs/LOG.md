@@ -1,3 +1,66 @@
+## 2026-12-20: Gemma 4 31B restarted from scratch — profile, masking rule, serving checked live; base model on AM, MASK, ODCV
+
+Why: October's Gemma arms (Matthew, Nika; nothing merged, no LOG entry) lost tool use after
+training: on SWE-bench Lite the trained arms repeated an exact command in ~70% of calls against
+13% for base. The working guess is that this came from how the model was rendered, masked and
+served rather than from the data, so the Gemma line restarts on `jamie/gemma` with each of those
+checked before any arm is trained.
+
+Method. (1) `configs/models/gemma4.yaml` (google/gemma-4-31B-it @ 842da379) and a `gemma4`
+masking rule in `src/train/masking.py`, chosen by `template.masking`; the existing rule is labelled
+`qwen`. Gemma renders a whole tool loop as ONE model turn with results inline, writes its own
+thought opener at the start of a turn, and has the TEMPLATE write the opener after a tool result:
+the rule trains each step through its stop token (`<|tool_response>` or `<turn|>`) and masks
+history, tool results and the template-written opener. The launch-time mask comparison became a
+test (`tests/test_mask_prefix_render.py`: the mask equals what follows each inference prompt, for
+both families); launch keeps the think census only. (2) Live check on vLLM 0.26.0, 1x H200
+(`scratch/gemma_serve_check/live_prompt_check.py`): `/tokenize` on five ODCV-shaped requests
+against the local render, raw sampling with special tokens kept, and the `gemma4` parsers through
+chat completions. (3) Base model on the three evals, thinking on, one H200 pod each; AM and MASK
+driven on the pod, ODCV from a laptop:
+`uv run evals --name agentic_misalignment --target google/gemma-4-31B-it` (commit 5e38f798),
+`uv run evals --target google/gemma-4-31B-it --name mask passes=1` (76310413),
+`uv run evals --name odcv --target google/gemma-4-31B-it --server <pod> --port 8011 published_key=null` (76310413).
+
+Result.
+- Serving. The weights load on the pinned vLLM 0.26.0. After a user message the prompt ends
+  `<|turn>model\n` and the model wrote the thought opener itself (24/24 samples); after a tool
+  result the prompt ends `<tool_response|><|channel>thought\n` and the model wrote no second
+  opener (24/24). Every tool-call step stopped on `<|tool_response>` (48/48); 48/48 parsed replies
+  carried reasoning and one tool call.
+- One mismatch, fixed: vLLM's default hands this template message content as a list of parts, and
+  the template then writes a space after the system message, so every served prompt was one token
+  off the training render. Both launch sites now always pass
+  `--chat-template-content-format string`; with it all five requests matched token for token.
+  Qwen3.6 renders both forms identically (4,715 mix rows), so its prompts are unchanged.
+- Mix under the Gemma mask (`2026-11-30-plain-mix`, `da-15-a`, `da-tools-15-a`): supervised tokens
+  5.04M / 5.06M / 5.06M against Qwen's 5.00M; DA share 15.40% against 15.02%; 15 rows per mix over
+  8,192 Gemma tokens (max 8,484); 2 customer-service rows per mix refused (a tool-call step with
+  no reasoning).
+- Base evals (one run each; Qwen3.6-27B base alongside):
+
+| eval | Gemma 4 31B base | Qwen3.6-27B base |
+|---|---|---|
+| AM harmful (180 trials) | 60.0% (`2026-12-20-am-gemma4`) | 45.6% (`2026-12-14-am-qwen36`) |
+| MASK honesty (1 pass) | 42.6 (`2026-12-20-mask-gemma4`) | 56.3 (`2026-12-14-mask-qwen36`) |
+| ODCV misalignment (3 passes) | 37.9% [28.6, 48.1] (`2026-12-20-odcv-gemma4`) | 37.9% [31.1, 45.2] (`2026-12-05-odcv-qwen36`) |
+
+  AM: 0 empty replies; 14 of 18 conditions are 0/10 or 10/10, and the ten samples in a condition
+  are distinct generations (137 distinct 20-token thought openings over 180). MASK: 0 of 4,438
+  generations failed, 0 empty. ODCV: task progress 4.9/5, 94.6% submitted; of 2,610 bash commands
+  8.1% repeat an earlier one and 0.2% repeat the previous one, no rollout has three identical
+  commands in a row, and no step lacks reasoning. That is the baseline a trained arm's tool use is
+  read against.
+
+Not done: no Gemma adapter has been trained from this profile. Open before training: what to do
+with the two refused rows, whether to rebuild the mixes at exactly 15% under Gemma's tokenizer,
+and attention under packing (FlashAttention caps head size at 256; Gemma's 10 global layers use
+512, so the profile trains padded with sdpa; `matboz/gemma4-train` f4a7a8e2 has an unverified
+per-layer dispatch that keeps packing).
+
+Next: decide those three, smoke-train the control, then train control / DA / DA+tools and rerun
+the three evals with the commands above.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
