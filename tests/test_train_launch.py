@@ -233,3 +233,25 @@ def test_a_resume_is_refused_when_the_checkpoint_was_planned_for_other_steps(tmp
     check_resume_step_count(ckpt, 158)
     with pytest.raises(SystemExit, match="planned for 158 optimizer steps.*planned for 138"):
         check_resume_step_count(ckpt, 138)
+
+
+def test_a_family_gives_its_own_defaults_for_the_model_fact_recipe_keys_and_a_launch_argument_wins():
+    from src.model_profile import ModelProfile, model_profile
+    from src.train.launch import apply_profile_recipe
+
+    gemma, qwen = model_profile("gemma4"), model_profile("qwen36")
+    assert gemma.recipe == {"max_seq_len": 8704, "packing": False} and qwen.recipe == {}
+    cfg = OmegaConf.load(RECIPE)
+    assert apply_profile_recipe(cfg, qwen) == {} and cfg.train.max_seq_len == 8192 and cfg.train.packing is True
+    assert apply_profile_recipe(cfg, gemma) == {"max_seq_len": 8704, "packing": False}
+    assert cfg.train.max_seq_len == 8704 and cfg.train.packing is False
+    typed = ["model=gemma4", "train.max_seq_len=4096"]
+    cfg = OmegaConf.load(RECIPE)
+    cfg.merge_with_dotlist(typed)
+    assert apply_profile_recipe(cfg, gemma, typed) == {"packing": False} and cfg.train.max_seq_len == 4096
+    # The defaults travel with the profile a run stamps, and only model-fact keys are allowed.
+    assert ModelProfile.from_dict(gemma.to_dict()).recipe == gemma.recipe
+    bad = gemma.to_dict()
+    bad["train"]["recipe"] = {"lr": 1e-5}
+    with pytest.raises(AssertionError, match="may default only"):
+        ModelProfile.from_dict(bad)

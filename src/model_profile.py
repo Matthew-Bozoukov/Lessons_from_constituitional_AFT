@@ -57,6 +57,19 @@ _TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", 
                       "user_header", "think_open", "tool_result_open", "tool_result_close")
 
 
+# The recipe keys a profile may give its own default for: facts about the model, not hyperparameters.
+RECIPE_KEYS = ("max_seq_len", "packing")
+
+
+def _recipe(block, key: str) -> dict:
+    out = dict(block or {})
+    unknown = sorted(set(out) - set(RECIPE_KEYS))
+    assert not unknown, (
+        f"configs/models/{key}.yaml train.recipe names {unknown}; a profile may default only "
+        f"{list(RECIPE_KEYS)} — every other recipe key is one value for all models (configs/train/sft.yaml)")
+    return out
+
+
 @dataclass(frozen=True)
 class ModelProfile:
     """How one model family is named, recognised, served, rendered, masked and trained.
@@ -109,6 +122,10 @@ class ModelProfile:
             FlashAttention stops at 256). Packed training only; src/train/train_lora.py
             `apply_per_layer_attention` also rebuilds those layers' masks.
         packing_attention: the backends under which `train.packing` is exact for this family.
+        recipe: this family's defaults for the recipe keys that are facts about the MODEL
+            (`RECIPE_KEYS`): how long the mixes' rows are under its tokenizer, and whether its
+            backend packs. A launch argument still wins (src/train/launch.py
+            `apply_profile_recipe`); every other recipe key stays one value for all models.
         train_memory: MEASURED training-memory ceilings keyed by GPU model (substring of
             `torch.cuda.get_device_name()`): `{max_padded_tokens, provenance}`, added by
             hand from scratch/probe_batch_memory.py runs only.
@@ -146,6 +163,7 @@ class ModelProfile:
     attn_implementation: str = "sdpa"
     attn_per_layer_type: dict = field(default_factory=dict)
     packing_attention: tuple = ("flash_attention_2", "flash_attention_3")
+    recipe: dict = field(default_factory=dict)
     train_memory: dict = field(default_factory=dict)
 
     @property
@@ -205,6 +223,7 @@ class ModelProfile:
             attn_implementation=str(tr.get("attn_implementation") or "sdpa"),
             attn_per_layer_type=dict(tr.get("attn_per_layer_type") or {}),
             packing_attention=tuple(tr.get("packing_attention") or ("flash_attention_2", "flash_attention_3")),
+            recipe=_recipe(tr.get("recipe"), str(data.get("key") or data.get("model"))),
             train_memory=dict(tr.get("memory") or {}),
         )
 
@@ -228,6 +247,8 @@ class ModelProfile:
             train["attn_per_layer_type"] = dict(self.attn_per_layer_type)
         if self.packing_attention != ("flash_attention_2", "flash_attention_3"):
             train["packing_attention"] = list(self.packing_attention)
+        if self.recipe:
+            train["recipe"] = dict(self.recipe)
         if self.train_memory:
             train["memory"] = dict(self.train_memory)
         out["train"] = train

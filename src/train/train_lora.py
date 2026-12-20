@@ -43,6 +43,7 @@ from src.train.launch import (  # noqa: E402
     push_adapter,
     recipe_name,
     require_launch_args,
+    apply_profile_recipe,
     resolve_model,
     resolve_thinking,
     wandb_preflight,
@@ -390,6 +391,9 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # `model=` is a profile key, an HF id or a path; a stamped train_config.yaml carries
     # the profile it ran with and that wins (src/train/launch.py resolve_model).
     profile, model_id = resolve_model(cfg)
+    family_defaults = apply_profile_recipe(cfg, profile, overrides)
+    if family_defaults and is_main:
+        print(f">>> {profile.key} recipe defaults (configs/models/{profile.key}.yaml train.recipe): {family_defaults}")
 
     # --- data: from the HF dataset repo, pinned to the exact revision it resolves to ---
     from src.infra.huggingface import resolve_dataset

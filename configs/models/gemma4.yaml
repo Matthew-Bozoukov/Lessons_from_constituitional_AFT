@@ -74,16 +74,27 @@ template:
   render_kwargs:
     enable_thinking: true
     preserve_thinking: false
-# The MODEL half of a training run. UNPROVEN: no adapter has been trained from this file.
+# The MODEL half of a training run. No adapter has been trained from this file; ten optimizer
+# steps of the control run have (2026-12-20, 1x H200, scratch/gemma_pack_check/check.py).
 # - model_class / lora_target_modules / load_in_4bit: from the October training commit
 #   (matboz/gemma4-train @ f4a7a8e2), which trained the three published Gemma adapters.
-# - attn_implementation: Gemma 4's global attention has 512-dimensional heads, above
-#   FlashAttention-2's 256 limit, so sdpa. SDPA cannot consume the trainer's packed batches:
-#   launch with `train.packing=false` until a packed path is written and measured.
-# - No `memory:` entry: nothing has been measured. Fifteen rows of 2026-11-30-da-15-a-mix render
-#   past 8,192 tokens for this template (longest 8,484), so `train.max_seq_len` needs raising.
+# - attn_implementation: standard attention on every layer, padded batches (Jamie, 2026-12-20).
+#   Gemma 4's 10 global layers have 512-dimensional heads, above FlashAttention's 256. Measured
+#   on the control run: padded 51.3 s/step; packed with FlashAttention on the 50 sliding layers
+#   (`attn_per_layer_type: {full_attention: sdpa}` under `flash_attention_2`) 50.9, no faster;
+#   packed with standard attention everywhere 67.8. All three are the same computation
+#   (docs/LOG.md 2026-12-20), so the one with no custom attention code is used.
+# - recipe: this family's defaults for two recipe keys; a launch argument still wins.
+#   max_seq_len: fifteen rows of each 2026-11-30 mix are longer than the recipe's 8,192 under
+#   this tokenizer (longest 8,484) and would lose their endings. packing: standard attention is
+#   not in `packing_attention`, so the recipe's `packing: true` would be refused.
+# - No `memory:` entry: peak 105 GiB of an H200's 143 at the default budget (the longest row);
+#   a larger budget has not been probed.
 train:
   model_class: image_text_to_text
   lora_target_modules: 'model\.language_model\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
   load_in_4bit: false
   attn_implementation: sdpa
+  recipe:
+    max_seq_len: 8704
+    packing: false

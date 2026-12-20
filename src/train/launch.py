@@ -217,6 +217,25 @@ def resolve_model(cfg) -> tuple[ModelProfile, str]:
     return profile, model_id
 
 
+def apply_profile_recipe(cfg, profile: ModelProfile, overrides=()) -> dict:
+    """Give the recipe this family's own defaults, under any launch argument.
+
+    The recipe is one file for every model, and two of its keys are facts about the model
+    (`ModelProfile.recipe`): Gemma 4's tokenizer makes fifteen rows of the mixes longer than the
+    recipe's 8,192, and its attention backend does not pack. A `train.<key>=` typed at launch
+    wins. A stamped train_config.yaml already holds the values its run used, so re-applying
+    them changes nothing.
+
+    Returns:
+        `{key: value}` for the defaults that were applied.
+    """
+    typed = {str(o).split("=", 1)[0] for o in overrides}
+    applied = {k: v for k, v in profile.recipe.items() if f"train.{k}" not in typed}
+    for k, v in applied.items():
+        cfg.train[k] = v
+    return applied
+
+
 def wandb_preflight(enabled: bool, env=None) -> str:
     """Refuse a W&B run that would die after the model loads; return the reporter line.
 
