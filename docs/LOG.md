@@ -1,3 +1,57 @@
+## 2026-12-20: Gemma 4 before training — October's packed runs leaked across examples; template and data fixes measured
+
+Why: before training any Gemma arm, each thing the training text or the trainer does differently from what base Gemma
+does was measured, and the October training code was checked for a defect that could explain its trained arms losing
+tool use.
+
+Method and result.
+- **October's packing leaked.** `matboz/gemma4-train` f4a7a8e2 (the commit both October adapters trained at, with
+  `train.packing=true`, transformers 5.14.1 as now) ran Gemma's 50 sliding layers under FlashAttention and switched its
+  10 global layers (head size 512, over FlashAttention's 256) to standard attention by giving them a config copy. That
+  changes the function those layers call, not the mask they are handed, and a FlashAttention-configured model builds no
+  mask for a packed row. On the real weights (5 rows packed into 5,421 tokens, `scratch/gemma_pack_check/check.py
+  equality`): the first example is at noise level and every later one moves almost as far as with no boundaries at all
+  (mean logit difference 0.98-1.41 against 1.10-1.60; top token changed at 6-21% of positions against 9-25%). So each
+  example was trained while reading the unrelated examples packed before it. Fix:
+  `src/train/dynamic_batching.py::apply_per_layer_attention` also rebuilds the moved layers' mask; with it, and with
+  standard attention on every layer (transformers derives the block mask from the restarting position ids, no custom
+  code), every example is at noise level (mean 0.07-0.15, top token changed at 0.4-2.1%, the same as the first example,
+  which nothing can leak into). Unit-tested on a tiny random Gemma-shaped model (`tests/test_per_layer_attention.py`).
+- **Packed and padded are the same computation in float32.** Three rows, LoRA gradient at fixed weights
+  (`check.py pairwise --float32_only`): loss 1.20514 for alone, padded batch and packed alike; padded against packed
+  gradients differ by 0.7%, a row alone against either by 4-5%, one long row with no boundaries by 71-81%.
+- **In bf16 no two ways of running a step give the same gradient.** Five rows at LoRA initialisation: the same way twice
+  0.6-1.5%; a row alone against the same row with one pad token 64% (0.6% in float32); padded batch against packed
+  standard attention 24%, against packed FlashAttention 38-40%. Against the float32 gradient: packed FlashAttention
+  39-42%, padded 54%, packed standard attention 60%, a row alone 72%. Each is repeatable; the differences are rounding
+  in different attention code paths. Measured at initialisation only, where the gradient is small.
+- **Ten real optimizer steps, 16 examples each, 1x H200** (`check.py train`, LoRA dropout 0, same seed and step plan):
+  padded 51.3 s/step, packed standard attention 67.8, packed FlashAttention 50.9; peak memory 104-105 GiB each. Loss at
+  steps 1 and 2 (identical weights) 1.024 and 1.060 in all three; by step 10, 0.790 / 0.783 / 0.815. One logged gradient
+  norm of 268 at step 1 under FlashAttention (1.3 in the other two) was not reproduced in the five-row check and is
+  unexplained.
+- **Two rows with a traceless tool-call step replaced in 14 published mixes** (the nine `2026-11-30` plain / da /
+  da-tools mixes; `2026-12-07` da-qwen-15, delib-15, delib-sonnet-15-a/b/c), in place, every other line byte-identical
+  (`scratch/plain_system_prompts/replace_untraced_rows.py`; each card names the previous revision). The plain build's
+  reasoning rule only checked steps without a tool call; it and the mix builder (`untraced_steps`) now require a trace on
+  every trained step. 14 other mixes holding the same rows were left as they are, at Jamie's choice.
+- **Base Gemma's own formats, on vLLM 0.26.0** (`scratch/gemma_serve_check/format_probes.py`). Tool-call arguments:
+  alphabetical in 96 of 96 calls over eight tools, which is how the template renders them. Newline before the thought
+  close: the template writes one after every stored thought; base Gemma, on the first thought of a turn, gives it
+  log-probability -15.2 and the close token is its top choice in 86 of 89 contexts. With the template's newline in
+  earlier thoughts, 354 of 356 sampled next thoughts end in one; with it removed, 0 of 356, and thought length and the
+  following tool call are unchanged. Scored two by two (534 sampled steps, 97,658 tokens): text written after newline
+  history is +0.0075 nats/token likelier under it, text written after no-newline history -0.0064, so the model follows
+  the form it is shown and prefers neither.
+
+Decisions (Jamie): Gemma trains on the same mixes as Qwen at the row-replaced revisions (plain `8684b4e8`, da-15-a
+`8b5bfa0e`, da-tools-15-a `20166e01`), accepting 5.04M supervised tokens and a 15.4% DA share under Gemma's count; 138
+steps; one adapter per arm; alphabetical arguments as rendered.
+
+Not decided: whether to train and serve with the template's newline before `<channel|>` removed (a find-and-replace in
+the profile, applied wherever a conversation is rendered); which of padded or packed-with-FlashAttention to train with.
+No Gemma adapter has been trained.
+
 ## 2026-12-20: Gemma 4 31B restarted from scratch — profile, masking rule, serving checked live; base model on AM, MASK, ODCV
 
 Why: October's Gemma arms (Matthew, Nika; nothing merged, no LOG entry) lost tool use after

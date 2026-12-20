@@ -832,8 +832,9 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         # Never packed: without the fla kernels Qwen3.6's gated-delta layers leak
         # recurrent state across packed examples. Dynamic batching pads instead.
         packing=False,
-        # `train.max_steps=N` stops a run after N optimizer steps of its full plan (schedule and
-        # step composition unchanged): for timing and loss comparisons, with `push=false`.
+        # `train.max_steps=N` stops a run after N optimizer steps. Each step holds the examples the
+        # full plan gives it, but the learning-rate schedule is laid out over N steps, so this is
+        # for timing and loss comparisons (with `push=false`), not a shorter real run.
         max_steps=2 if smoke else int(cfg.train.get("max_steps") or -1),
         # `wandb=true` and not --smoke, preflighted above; nothing else ever reports.
         report_to=report_to,

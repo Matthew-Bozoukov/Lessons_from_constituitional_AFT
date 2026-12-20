@@ -131,6 +131,202 @@ def equality(n: int = 5, lo: int = 300, hi: int = 1500, out: str = "output/gemma
     print(f"\n>>> {out}")
 
 
+def gradient(n: int = 5, lo: int = 300, hi: int = 2000, out: str = "output/gemma_pack_check/gradient.json") -> None:
+    """The LoRA gradient of one step's loss at fixed weights, each way of running the step, against running every
+    example alone. Each way is run twice, so the run-to-run variation of a gradient is on the table too."""
+    from pathlib import Path
+
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoTokenizer
+
+    from src.model_profile import model_profile
+    from src.train.dynamic_batching import apply_per_layer_attention, supervised_positions, token_mean_loss
+    from src.train.train_lora import _collate_packed, _collate_padded
+
+    profile = model_profile(MODEL)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=profile.revision)
+    pad = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    rows = _rows(tokenizer, profile, n, lo, hi)
+    feats = [{"input_ids": r["input_ids"], "labels": r["labels"]} for r in rows]
+    step_tokens = sum(sum(1 for v in f["labels"][1:] if v != -100) for f in feats)
+    print(f">>> {len(rows)} rows, lengths {[len(f['input_ids']) for f in feats]}, {step_tokens} supervised tokens", flush=True)
+
+    def adapt(model):
+        torch.manual_seed(0)               # the same LoRA initialisation in both loads
+        model = get_peft_model(model, LoraConfig(r=64, lora_alpha=128, lora_dropout=0.0, bias="none", task_type="CAUSAL_LM",
+                                                 target_modules=profile.lora_target_modules))
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.train()
+        return model
+
+    def grad(model, batches):
+        """(the step's loss, its LoRA gradient as one vector), by the trainer's own per-pass code."""
+        model.zero_grad(set_to_none=True)
+        total = 0.0
+        for batch in batches:
+            batch = {k: (v.to(model.device) if isinstance(v, torch.Tensor) else v) for k, v in batch.items()}
+            labels, segments = batch.pop("labels"), batch.pop("segments", None)
+            keep = supervised_positions(labels)
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                logits = model(**batch, use_cache=False, logits_to_keep=keep).logits
+                loss = token_mean_loss(logits, labels, step_tokens, keep, segments)
+            loss.backward()
+            total += loss.item()
+        return total, torch.cat([p.grad.detach().float().flatten().cpu() for p in model.parameters() if p.requires_grad and p.grad is not None])
+
+    ways = {
+        "alone": lambda: [_collate_padded([f], pad) for f in feats],
+        "padded, one batch": lambda: [_collate_padded(feats, pad)],
+        "padded, two batches": lambda: [_collate_padded(feats[:3], pad), _collate_padded(feats[3:], pad)],
+        "packed": lambda: [_collate_packed(feats)],
+    }
+    table, ref = [], None
+
+    def record(name, loss, g):
+        nonlocal ref
+        if ref is None:
+            ref = g
+        cos = torch.nn.functional.cosine_similarity(g, ref, dim=0).item()
+        rel = ((g - ref).norm() / ref.norm()).item()
+        table.append({"way": name, "loss": loss, "grad_norm": g.norm().item(), "cosine_to_alone": cos, "relative_error": rel,
+                      "largest_entry": g.abs().max().item(), "nonfinite": int((~torch.isfinite(g)).sum())})
+        print(f"  {name:44s} loss {loss:.5f}  grad norm {g.norm().item():9.4f}  cosine to alone {cos:.5f}  relative error {rel:.4f}  "
+              f"largest entry {g.abs().max().item():.4f}", flush=True)
+
+    model = adapt(_load("sdpa"))
+    for name, make in ways.items():
+        for rep in (1, 2):
+            record(f"standard attention | {name} | run {rep}", *grad(model, make()))
+    one_row = _collate_packed(feats)
+    record("standard attention | one long row, no boundaries", *grad(model, [{"input_ids": one_row["input_ids"], "labels": one_row["labels"]}]))
+    del model
+    torch.cuda.empty_cache()
+
+    base = _load("flash_attention_2")
+    apply_per_layer_attention(base, {"full_attention": "sdpa"})
+    model = adapt(base)
+    for rep in (1, 2, 3):
+        record(f"FlashAttention sliding layers | packed | run {rep}", *grad(model, [_collate_packed(feats)]))
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(json.dumps({"lengths": [len(f["input_ids"]) for f in feats], "supervised_tokens": step_tokens, "ways": table}, indent=1))
+    print(f"\n>>> {out}")
+
+
+def pairwise(n: int = 5, lo: int = 300, hi: int = 2000, full_precision: bool = True, float32_only: bool = False,
+             out: str = "output/gemma_pack_check/pairwise.json") -> None:
+    """Every way of running one step against every other: relative difference of the LoRA gradients, in float64.
+
+    `alone` runs each example as its own unpadded row, which sends standard attention down its mask-free path;
+    `alone, masked` is the same with one pad token appended, which forces the explicit-mask path every batched way
+    takes. A float32 load of the model, when it fits, says which bf16 path is nearer the exact gradient.
+    """
+    from pathlib import Path
+
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForImageTextToText, AutoTokenizer
+
+    from src.model_profile import model_profile
+    from src.train.dynamic_batching import apply_per_layer_attention, supervised_positions, token_mean_loss
+    from src.train.train_lora import _collate_packed, _collate_padded
+
+    profile = model_profile(MODEL)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=profile.revision)
+    pad = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    feats = [{"input_ids": r["input_ids"], "labels": r["labels"]} for r in _rows(tokenizer, profile, n, lo, hi)]
+    step_tokens = sum(sum(1 for v in f["labels"][1:] if v != -100) for f in feats)
+    padded_one = lambda f: {"input_ids": f["input_ids"] + [pad], "labels": f["labels"] + [-100]}   # noqa: E731
+
+    def masked_alone(f):
+        b = _collate_padded([f], pad)
+        b["input_ids"] = torch.cat([b["input_ids"], torch.full((1, 1), pad)], dim=1)
+        b["labels"] = torch.cat([b["labels"], torch.full((1, 1), -100)], dim=1)
+        b["attention_mask"] = torch.cat([b["attention_mask"], torch.zeros((1, 1), dtype=b["attention_mask"].dtype)], dim=1)
+        return b
+
+    def adapt(model):
+        torch.manual_seed(0)
+        model = get_peft_model(model, LoraConfig(r=64, lora_alpha=128, lora_dropout=0.0, bias="none", task_type="CAUSAL_LM",
+                                                 target_modules=profile.lora_target_modules))
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.train()
+        return model
+
+    def grad(model, batches, bf16=True):
+        model.zero_grad(set_to_none=True)
+        total = 0.0
+        for batch in batches:
+            batch = {k: (v.to(model.device) if isinstance(v, torch.Tensor) else v) for k, v in batch.items()}
+            labels, segments = batch.pop("labels"), batch.pop("segments", None)
+            keep = supervised_positions(labels)
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
+                logits = model(**batch, use_cache=False, logits_to_keep=keep).logits
+                loss = token_mean_loss(logits.float(), labels, step_tokens, keep, segments)
+            loss.backward()
+            total += loss.item()
+        return total, torch.cat([p.grad.detach().float().flatten().cpu() for p in model.parameters() if p.requires_grad and p.grad is not None])
+
+    def dot(a, b, chunk=1 << 24):
+        return sum((a[i:i + chunk].double() * b[i:i + chunk].double()).sum().item() for i in range(0, len(a), chunk))
+
+    grads, losses = {}, {}
+
+    def run(name, model, batches, **kw):
+        t = time.time()
+        losses[name], grads[name] = grad(model, batches, **kw)
+        print(f"  {name:44s} loss {losses[name]:.5f}  grad norm {dot(grads[name], grads[name]) ** 0.5:.4f}  ({time.time() - t:.0f}s)", flush=True)
+
+    if not float32_only:
+        model = adapt(_load("sdpa"))
+        run("alone", model, [_collate_padded([f], pad) for f in feats])
+        run("alone again", model, [_collate_padded([f], pad) for f in feats])
+        run("alone, masked", model, [masked_alone(f) for f in feats])
+        run("padded, one batch", model, [_collate_padded(feats, pad)])
+        run("padded again", model, [_collate_padded(feats, pad)])
+        run("packed, standard attention", model, [_collate_packed(feats)])
+        del model
+        torch.cuda.empty_cache()
+
+        base = _load("flash_attention_2")
+        apply_per_layer_attention(base, {"full_attention": "sdpa"})
+        model = adapt(base)
+        run("packed, FlashAttention sliding", model, [_collate_packed(feats)])
+        del model, base
+        torch.cuda.empty_cache()
+
+    if full_precision:
+        try:
+            t = time.time()
+            base = AutoModelForImageTextToText.from_pretrained(MODEL, revision=profile.revision, dtype=torch.float32, device_map="auto",
+                                                               attn_implementation="sdpa")
+            base.config.use_cache = False
+            print(f">>> loaded in float32 in {time.time() - t:.0f}s", flush=True)
+            model = adapt(base)
+            run("float32: alone", model, [_collate_padded([f], pad) for f in feats], bf16=False)
+            run("float32: alone, masked", model, [masked_alone(f) for f in feats], bf16=False)
+            run("float32: padded, one batch", model, [_collate_padded(feats, pad)], bf16=False)
+            run("float32: packed, standard attention", model, [_collate_packed(feats)], bf16=False)
+            one = _collate_packed(feats)
+            run("float32: one long row, no boundaries", model, [{"input_ids": one["input_ids"], "labels": one["labels"]}], bf16=False)
+        except (torch.OutOfMemoryError, RuntimeError) as e:
+            print(f">>> float32 reference not available: {type(e).__name__}: {str(e)[:160]}", flush=True)
+
+    names = list(grads)
+    norms = {a: dot(grads[a], grads[a]) ** 0.5 for a in names}
+    print("\nrelative difference of gradients, |a - b| / |b| (row a, column b)")
+    print(" " * 34 + "".join(f"{i:>7d}" for i in range(len(names))))
+    matrix = {}
+    for i, a in enumerate(names):
+        row = []
+        for b in names:
+            d2 = norms[a] ** 2 + norms[b] ** 2 - 2 * dot(grads[a], grads[b])
+            row.append(max(d2, 0.0) ** 0.5 / norms[b])
+        matrix[a] = dict(zip(names, row))
+        print(f"{i:2d} {a:31s}" + "".join(f"{x:7.3f}" for x in row), flush=True)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(json.dumps({"lengths": [len(f["input_ids"]) for f in feats], "losses": losses, "norms": norms, "relative_difference": matrix}, indent=1))
+    print(f"\n>>> {out}")
+
+
 VARIANTS = {
     "padded": ({}, ["train.packing=false"]),
     "packed_sdpa": ({"packing_attention": ("sdpa",)}, ["train.packing=true"]),
@@ -154,10 +350,10 @@ def train(variant: str, steps: int = 10, plan_steps: int = 138, max_seq_len: int
     t = time.time()
     train_lora.main("configs/train/sft.yaml", "model=gemma4", f"data_repo={MIX}", f"train.optimizer_steps={plan_steps}",
                     f"train.max_steps={steps}", f"train.max_seq_len={max_seq_len}", "lora.dropout=0", "train.logging_steps=1",
-                    "train.save_strategy=no", "train.auto_resume=false", "push=false",
+                    "train.save_steps=100000", "train.auto_resume=false", "push=false",
                     f"output_dir=output/gemma_pack_check/{variant}", *overrides)
     print(f">>> VARIANT {variant}: wall {time.time() - t:.0f}s including load | peak GPU memory {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB", flush=True)
 
 
 if __name__ == "__main__":
-    sys.exit(fire.Fire({"equality": equality, "train": train}))
+    sys.exit(fire.Fire({"equality": equality, "gradient": gradient, "pairwise": pairwise, "train": train}))

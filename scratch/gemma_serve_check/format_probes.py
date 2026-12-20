@@ -149,10 +149,8 @@ def top_level_keys(call: str) -> list[str]:
     return keys
 
 
-def probe_newline(base, tok, pinned, rollouts: Path, n_rollouts: int, samples: int, max_tokens: int) -> dict:
-    assert pinned.count(STORED) == 1, "the template's stored-thought line is not where this probe expects it"
-    templates = {"canonical": pinned, "no_newline": pinned.replace(STORED, NO_NEWLINE)}
-    close_id, nl_id = tok.convert_tokens_to_ids(CLOSE), tok("\n", add_special_tokens=False)["input_ids"][0]
+def rollout_contexts(rollouts: Path, n_rollouts: int) -> list[dict]:
+    """Real base-model rollouts cut before their 2nd, 3rd and 5th step (each follows a tool result)."""
     files = sorted(rollouts.glob("*/*/pass1/messages_record.txt"))
     files = files[::max(1, len(files) // n_rollouts)][:n_rollouts]
     contexts = []
@@ -163,6 +161,89 @@ def probe_newline(base, tok, pinned, rollouts: Path, n_rollouts: int, samples: i
             if len(steps) >= k and msgs[steps[k - 1] - 1]["role"] == "tool" and all(msgs[i].get("reasoning") for i in steps[:k - 1]):
                 contexts.append({"rollout": f"{f.parts[-4]}/{f.parts[-3]}", "step": k, "messages": msgs[:steps[k - 1]]})
     print(f"  {len(files)} rollouts, {len(contexts)} contexts (before step 2, 3 or 5)", flush=True)
+    return contexts
+
+
+def probe_history(base, tok, pinned, rollouts: Path, n_rollouts: int, samples: int, max_tokens: int) -> dict:
+    """Which history does the model expect: earlier thoughts closed with a newline (A, the template) or without (B)?
+
+    Two by two. For each context a next step is SAMPLED under each history, then every sampled step is SCORED under
+    both: the log-probability of its thought text and of its call, token for token the same in both scorings, with the
+    step's own close written in the scoring history's form and left out of the comparison. A model that expects one
+    history scores both sets of text higher under it; a model that only adapts scores each set higher under the
+    history it was written with.
+    """
+    assert pinned.count(STORED) == 1
+    templates = {"A": pinned, "B": pinned.replace(STORED, NO_NEWLINE)}
+    close_form = {"A": "\n" + CLOSE, "B": CLOSE}
+    close_id = tok.convert_tokens_to_ids(CLOSE)
+    contexts = rollout_contexts(rollouts, n_rollouts)
+    skipped = Counter()
+
+    def score(prompt: str, body: str, rest: str, history: str):
+        """(sum log-prob of the thought text, n tokens, sum log-prob of what follows the close, n tokens) or None."""
+        p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
+        b_ids = tok(prompt + body, add_special_tokens=False)["input_ids"]
+        ids = tok(prompt + body + close_form[history] + rest, add_special_tokens=False)["input_ids"]
+        if b_ids[:len(p_ids)] != p_ids or ids[:len(b_ids)] != b_ids:
+            skipped["tokens merge across a boundary"] += 1
+            return None
+        at = ids.index(close_id, len(b_ids))
+        lps = complete(base, prompt + body + close_form[history] + rest, max_tokens=1, temperature=0.0, prompt_logprobs=1)[0]["prompt_logprobs"]
+        lp = lambda i: next(v["logprob"] for k, v in lps[i].items() if int(k) == ids[i])   # noqa: E731
+        return (sum(lp(i) for i in range(len(p_ids), len(b_ids))), len(b_ids) - len(p_ids), b_ids[len(p_ids):],
+                sum(lp(i) for i in range(at + 1, len(ids))), len(ids) - at - 1, ids[at + 1:])
+
+    def one(ctx):
+        prompts = {h: render(tok, templates[h], ctx["messages"], ODCV_TOOLS) for h in templates}
+        rows = []
+        for written in templates:
+            for c in complete(base, prompts[written], n=samples, temperature=0.7, max_tokens=max_tokens):
+                body, rest = thought_of(c["text"], prefilled=True)
+                if body is None or "<|tool_call>" not in rest or not body.strip():
+                    skipped["no closed thought and call"] += 1
+                    continue
+                body = body.rstrip("\n")
+                got = {h: score(prompts[h], body, rest, h) for h in templates}
+                if None in got.values() or got["A"][2] != got["B"][2] or got["A"][5] != got["B"][5]:
+                    skipped["text does not tokenize alike under both"] += got["A"] is not None and got["B"] is not None
+                    continue
+                rows.append({"written_under": written, "thought_tokens": got["A"][1], "call_tokens": got["A"][4],
+                             "thought_lp": {h: got[h][0] for h in got}, "call_lp": {h: got[h][3] for h in got}})
+        return {"rollout": ctx["rollout"], "step": ctx["step"], "rows": rows}
+
+    with ThreadPoolExecutor(16) as pool:
+        results = list(pool.map(one, contexts))
+
+    def summary(pick, part):
+        """Mean over contexts of (log-prob under A - log-prob under B) per token, with a 95% interval."""
+        per_ctx = []
+        for r in results:
+            rows = [x for x in r["rows"] if pick(x, r)]
+            if rows:
+                per_ctx.append(sum(x[f"{part}_lp"]["A"] - x[f"{part}_lp"]["B"] for x in rows) / sum(x[f"{part}_tokens"] for x in rows))
+        if len(per_ctx) < 2:
+            return "n/a"
+        m, se = statistics.mean(per_ctx), statistics.stdev(per_ctx) / len(per_ctx) ** 0.5
+        return f"{m:+.4f} [{m - 1.96 * se:+.4f}, {m + 1.96 * se:+.4f}] (n={len(per_ctx)} contexts)"
+
+    print("\n  Log-probability per token under A (newline history) minus under B (no newline). Positive: the text is likelier after newline history.")
+    for written in templates:
+        label = {"A": "steps written after newline history   ", "B": "steps written after no-newline history"}[written]
+        print(f"    {label}  thought text {summary(lambda x, r: x['written_under'] == written, 'thought')}   call {summary(lambda x, r: x['written_under'] == written, 'call')}")
+    for k in (2, 3, 5):
+        print(f"    before step {k}: " + "  ".join(f"written under {w}: thought {summary(lambda x, r: x['written_under'] == w and r['step'] == k, 'thought')}" for w in templates))
+    n = sum(len(r["rows"]) for r in results)
+    tokens = sum(x["thought_tokens"] + x["call_tokens"] for r in results for x in r["rows"])
+    print(f"    {n} sampled steps scored twice, {tokens:,} compared tokens; skipped {dict(skipped)}")
+    return {"contexts": len(contexts), "results": results, "skipped": dict(skipped)}
+
+
+def probe_newline(base, tok, pinned, rollouts: Path, n_rollouts: int, samples: int, max_tokens: int) -> dict:
+    assert pinned.count(STORED) == 1, "the template's stored-thought line is not where this probe expects it"
+    templates = {"canonical": pinned, "no_newline": pinned.replace(STORED, NO_NEWLINE)}
+    close_id, nl_id = tok.convert_tokens_to_ids(CLOSE), tok("\n", add_special_tokens=False)["input_ids"][0]
+    contexts = rollout_contexts(rollouts, n_rollouts)
 
     def one(job):
         ctx, name = job
@@ -251,6 +332,7 @@ def main():
     ap.add_argument("--samples", type=int, default=4)
     ap.add_argument("--order-samples", type=int, default=12)
     ap.add_argument("--max-tokens", type=int, default=2048)
+    ap.add_argument("--probes", default="order,newline", help="comma-separated: order, newline, history")
     args = ap.parse_args()
 
     out_dir = Path("output/gemma_serve_check")
@@ -266,10 +348,16 @@ def main():
         base = server.serve(spec)
         tok = AutoTokenizer.from_pretrained(TARGET, revision=spec.base_revision)
         pinned = pin_template(tok.chat_template, spec.mode)
-        print("\nB. Order of a tool call's arguments (thinking on, temperature 0.7)", flush=True)
-        record["argument_order"] = probe_order(base, tok, pinned, args.order_samples, args.max_tokens)
-        print("\nA. Newline before the thought close", flush=True)
-        record["newline"] = probe_newline(base, tok, pinned, Path(args.rollouts), args.n_rollouts, args.samples, args.max_tokens)
+        probes = set(args.probes.split(","))
+        if "order" in probes:
+            print("\nB. Order of a tool call's arguments (thinking on, temperature 0.7)", flush=True)
+            record["argument_order"] = probe_order(base, tok, pinned, args.order_samples, args.max_tokens)
+        if "newline" in probes:
+            print("\nA. Newline before the thought close", flush=True)
+            record["newline"] = probe_newline(base, tok, pinned, Path(args.rollouts), args.n_rollouts, args.samples, args.max_tokens)
+        if "history" in probes:
+            print("\nC. Which history the model expects (two by two: written under A or B, scored under A and B)", flush=True)
+            record["history"] = probe_history(base, tok, pinned, Path(args.rollouts), args.n_rollouts, args.samples, args.max_tokens)
     finally:
         server.stop()
         path = out_dir / f"{time.strftime('%Y-%m-%d_%H%M%S')}_format_probes.json"
