@@ -47,6 +47,7 @@ from src.train.launch import (  # noqa: E402
     recipe_name,
     require_launch_args,
     apply_profile_recipe,
+    apply_attention_dtype_arg,
     apply_template_edits_arg,
     resolve_model,
     resolve_thinking,
@@ -412,6 +413,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # the profile it ran with and that wins (src/train/launch.py resolve_model).
     profile, model_id = resolve_model(cfg)
     profile = apply_template_edits_arg(cfg, profile)
+    profile = apply_attention_dtype_arg(cfg, profile)
     family_defaults = apply_profile_recipe(cfg, profile, overrides)
     if family_defaults and is_main:
         print(f">>> {profile.key} recipe defaults (configs/models/{profile.key}.yaml train.recipe): {family_defaults}")

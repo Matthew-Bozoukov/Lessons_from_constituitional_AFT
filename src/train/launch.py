@@ -25,6 +25,7 @@ which is why the contract lives here rather than in train_lora.py.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -232,6 +233,23 @@ def apply_template_edits_arg(cfg, profile: ModelProfile) -> ModelProfile:
         "template_edits=false trains an ablation: name it with `hf_repo=<date>-<model>-<seed>-<mix>-ablation-...` "
         "so it cannot be taken for the arm")
     return profile.without_template_edits()
+
+
+def apply_attention_dtype_arg(cfg, profile: ModelProfile) -> ModelProfile:
+    """`attention_dtype=float32` at launch: run the attention core in float32 for this run.
+
+    Like `template_edits=false`, a run that departs from the family's profile is not the arm
+    its built name would say, so it must be named by hand (`hf_repo=`). The run stamps the
+    profile it trained with (`profile.train.attention_dtype`).
+    """
+    value = cfg.get("attention_dtype")
+    if value is None or str(value) == profile.attention_dtype:
+        return profile
+    assert str(value) in ("", "float32"), f"attention_dtype is float32 or empty, not {value!r}"
+    assert cfg.get("hf_repo"), (
+        f"attention_dtype={value} differs from configs/models/{profile.key}.yaml: name the run with "
+        "`hf_repo=<date>-<model>-<seed>-<mix>-ablation-...` so it cannot be taken for the arm")
+    return dataclasses.replace(profile, attention_dtype=str(value))
 
 
 def apply_profile_recipe(cfg, profile: ModelProfile, overrides=()) -> dict:

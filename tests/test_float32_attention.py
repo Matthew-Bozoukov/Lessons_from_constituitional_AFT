@@ -2,11 +2,14 @@
 # ABOUTME: Checks the function against a float32 reference and that the installer swaps and restores `sdpa`.
 import dataclasses
 
+import pytest
 import torch
+from omegaconf import OmegaConf
 from transformers.integrations.sdpa_attention import sdpa_attention_forward
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
 from src.model_profile import model_profile
+from src.train.launch import apply_attention_dtype_arg
 from src.train.dynamic_batching import float32_attention_forward, use_float32_attention
 
 
@@ -53,3 +56,14 @@ def test_profile_field_is_off_by_default_and_stamped_when_set():
     assert profile.attention_dtype == ""
     assert "attention_dtype" not in profile.to_dict()["train"]
     assert dataclasses.replace(profile, attention_dtype="float32").to_dict()["train"]["attention_dtype"] == "float32"
+
+
+def test_launch_argument_sets_the_profile_and_demands_a_hand_written_name():
+    profile = model_profile("gemma4")
+    assert apply_attention_dtype_arg(OmegaConf.create({}), profile) is profile
+    named = OmegaConf.create({"attention_dtype": "float32", "hf_repo": "2026-12-20-gemma4-0-plain-ablation-attention-float32"})
+    assert apply_attention_dtype_arg(named, profile).attention_dtype == "float32"
+    with pytest.raises(AssertionError, match="hf_repo"):
+        apply_attention_dtype_arg(OmegaConf.create({"attention_dtype": "float32"}), profile)
+    with pytest.raises(AssertionError, match="float32 or empty"):
+        apply_attention_dtype_arg(OmegaConf.create({"attention_dtype": "float64", "hf_repo": "x"}), profile)
