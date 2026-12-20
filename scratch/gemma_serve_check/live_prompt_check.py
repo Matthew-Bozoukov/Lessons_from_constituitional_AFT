@@ -226,6 +226,8 @@ def main():
         path = out_dir / f"{time.strftime('%Y-%m-%d_%H%M%S')}_live_prompt_check.json"
         path.write_text(json.dumps(record, indent=2), encoding="utf-8")
         print(f"\n>>> record: {path}")
+    if not all(row["identical"] for row in record.get("parity", [])) or not record.get("parity"):
+        raise SystemExit("PROMPT PARITY FAILED: the served prompt is not the training render")
 
 
 if __name__ == "__main__":
