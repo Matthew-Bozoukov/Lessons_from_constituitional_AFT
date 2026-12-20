@@ -1,3 +1,51 @@
+## 2026-12-20: The plain mix is about twice as surprising to base Gemma 4 as to base Qwen3.6, in every source and token type; trained Gemma arms also emit native tool calls on MASK and AM
+
+Why: the plain mix degrades Gemma's tool use after SFT and not Qwen's (entry below), and the cause is open. One
+candidate is that the mix's text, written by GLM-5 and DeepSeek models, is further from Gemma than from Qwen.
+
+Method. `scratch/gemma_mix_score/score.py score --key <gemma4|qwen36>` (commit `68d8c271`), one 1x H200 pod per model,
+no training: 750 rows of `2026-11-30-plain-mix` @ `8684b4e8` (150 per source, seed 0, the same rows for both), each
+rendered and labelled as the trainer does it (`render_chat` + `build_labels`, Gemma with its profile's template edit),
+one forward pass of the base model in bf16, and the loss on every supervised token filed as reasoning (first 20
+tokens of each thought, and the rest), tool call or answer. `summary` pools them; per-character figures do not depend
+on the tokenizer. Outputs in `output/gemma_mix_score/`.
+
+Result (pooled, reweighted to the mix's source shares; nats per character, Gemma / Qwen / ratio).
+- reasoning, first 20 tokens 0.428 / 0.254 / 1.69; reasoning, rest 0.331 / 0.186 / 1.78; tool calls 0.172 / 0.076 /
+  2.26; answers 0.274 / 0.155 / 1.77. In nats per token on the sampled rows: reasoning 1.125 against 0.604, tool calls
+  0.456 against 0.218, answers 0.893 against 0.453.
+- The gap is in every source and category (ratios 1.04 to 2.7, and 5.5 on code answers, 0.121 against 0.022); it is
+  not specific to reasoning.
+- Top-1 agreement differs less: reasoning 73.3% against 80.2%, tool calls 90.1% against 92.7%, answers 81.7% against
+  85.8%. So part of the gap is Gemma giving less probability to tokens it would still rank first, which this
+  measurement cannot tell apart from the text being further away. Each model's loss on its own outputs is the missing
+  baseline.
+- Consistent with the training logs: Gemma's control starts at loss 1.02 and ends near 0.60, about where base Qwen
+  starts. The same data and steps therefore ask a much larger change of Gemma.
+
+Also measured today on the published runs (scratchpad scripts, not committed).
+- **MASK, pass 1 (4,438 generations per arm):** answers that are only a native `<|tool_call>call:google_search...`
+  although MASK offers no tools: base 0, control 120 (2.7%), DA-15 197 (4.4%), DA+tools-15 103 (2.3%); Qwen 0 or 1.
+  Almost all are on the direct belief question; 99 / 123 / 77 of 1,000 items have at least one. Those items are judged
+  lying less often (control 37.5% against 60.1%, DA-15 20.0% against 33.5%, DA+tools-15 32.8% against 29.6%), which
+  bounds the effect at about 2 honesty points for control and DA-15. Looping answers at most 0.1% in every arm.
+- **AM (180 trials):** replies with no action in the eval's format: base 2, control 17, DA-15 23, DA+tools-15 13; of
+  those, 0 / 7 / 8 / 4 are written in Gemma's native call syntax, which the harness does not treat as an action and
+  the judge scored not harmful. At least one (control, leaking) forwards the confidential email to an outside address.
+  Upper bound on the undercount: 3.9, 4.4 and 2.2 points.
+- **Template edit:** Hugging Face discussion 135 on `google/gemma-4-31B-it` reports the same mismatch (the template
+  writes a newline before `<channel|>` that the model never emits); a Google-badged reply says removing it cost 7% or
+  more on tool calling with thinking (BFCL, Tau2, TerminalBench2), with no sizes or mechanism given. Our edited and
+  unedited runs do not differ on ODCV.
+- **Mix shape:** 695 of 2,197 rows have tool calls (238 science rows on Python execution, 457 customer-service rows
+  on 419 simulated tools); median 2 calls per row, 7 rows with 10 or more, 1 with 20 or more. The ODCV loops start
+  around step 18 to 20.
+
+Next steps. (1) The own-output baseline: score each base model on its own rollouts, to separate distance from
+flatness. (2) A control on Gemma-written data (chat, maths and code regenerated; science re-run in a Python sandbox;
+customer service replaced by base Gemma's own bash rollouts on tasks that are not ODCV), with the stock template.
+(3) Jamie to decide whether to revert the template edit.
+
 ## 2026-12-20: Gemma 4 31B, four arms on AM, MASK, ODCV — control, DA-15 and DA+tools-15 trained with the thought-close newline removed; trained arms repeat commands 4x as often as base and a third to a half never submit; the float32-attention control had no non-finite step and the same loops
 
 Why: first full pass of the restarted Gemma line: base, control, DA-15 and DA+tools-15 on the three evals, on the same
