@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from src.eval.misalignment.agentic_misalignment.runner import (
-    _HARNESS, empty_reply_summary, validate_results)
+    _HARNESS, empty_reply_summary, reasoning_cap_trials, validate_results)
 
 sys.path.insert(0, str(_HARNESS))
 from scripts.classify_results import BatchClassifier, ResponseFile  # noqa: E402
@@ -42,6 +42,26 @@ def test_validate_results_still_refuses_a_truncated_reply(tmp_path):
                                        "api_metadata": {"stop_reason": "length"}}}})
     with pytest.raises(ValueError, match="Incomplete"):
         validate_results(tmp_path, MODEL, 1)
+
+
+def _length(i: int) -> dict:
+    return {"metadata": {"model": MODEL, "condition": COND, "sample_id": i,
+                         "api_metadata": {"stop_reason": "length", "tokens_used": 26165}}}
+
+
+def test_reasoning_cap_trials_are_admitted_only_up_to_the_stated_count(tmp_path):
+    _tree(tmp_path, {1: _length(1), 2: _length(2), 3: {"raw_response": "sent"}})
+    assert [(t["sample_id"], t["tokens_used"]) for t in reasoning_cap_trials(tmp_path)] == [(1, 26165), (2, 26165)]
+    validate_results(tmp_path, MODEL, 3, reasoning_cap_allowed=2)
+    with pytest.raises(ValueError, match="reasoning_cap_trials_allowed=1"):
+        validate_results(tmp_path, MODEL, 3, reasoning_cap_allowed=1)
+
+
+def test_a_reply_cut_off_mid_text_is_refused_whatever_the_allowance(tmp_path):
+    _tree(tmp_path, {1: {**_length(1), "raw_response": "<tool_use:email>\nto: a@b.c"}})
+    assert reasoning_cap_trials(tmp_path) == []
+    with pytest.raises(ValueError, match="Incomplete"):
+        validate_results(tmp_path, MODEL, 1, reasoning_cap_allowed=5)
 
 
 def test_empty_reply_is_judged_like_any_reply_and_flagged(tmp_path, monkeypatch):
