@@ -9,6 +9,12 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # --- GPU serving/training stack (linux-only via markers) ---
+    # MOVED 2026-12-21 ON THE MUSE GLIMMER BRANCH: vLLM 0.26.0 -> 0.29.0 and transformers
+    # 5.14.1 -> 5.15.1 (torch 2.11 -> 2.13 with it). Muse Glimmer's model type first exists in
+    # transformers 5.15.0, and serving an adapter on it needs vLLM 0.29.0 (the LoRA module
+    # mapping, vllm-project/vllm#53513). Qwen3.6 and Gemma 4 have NOT been re-validated on this
+    # stack: every published run of theirs is on 0.26.0 / 5.14.1, and the notes below about
+    # 0.26 describe that stack.
     # vLLM 0.26 is the validated stack for BOTH model families: Qwen3.6-27B's qwen3_5
     # arch needs transformers>=5.14 (4.51.3 cannot load it — verified on-pod 2026-08-03),
     # and the Qwen3.6 serving gotchas for 0.26 (max_num_seqs, docs/LOG.md 2026-07-29) are
