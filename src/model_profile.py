@@ -71,6 +71,28 @@ _TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", 
 TEMPLATE_EDITS = "template_edits"
 
 
+# A template may write "today's date" into the prompt (Muse Glimmer's does, in the system turn it
+# supplies when a conversation has none). Rendered as it stands, the same row would carry the day
+# it happened to be trained on, and every such row the SAME date. A profile can instead ask for a
+# date per row (`template.render_kwargs.row_date: {kwarg, start, days}`): a day inside that window
+# chosen by a hash of the row's first user message, passed to the template under `kwarg`. It is
+# the same for a row on every render and for every prefix of it, so the prompt a server would
+# build before each step still starts the row; and it varies across rows, as the date a deployed
+# model sees does. Serving is not touched: a served template writes the real date.
+ROW_DATE = "row_date"
+
+
+def row_date(messages: list[dict], start: str, days: int) -> str:
+    """The date a row renders with: `start` plus a hash of its first user message modulo `days`."""
+    import datetime
+    import hashlib
+
+    first = next((m.get("content") for m in messages if m.get("role") == "user"), "")
+    text = first if isinstance(first, str) else json.dumps(first, sort_keys=True, ensure_ascii=False)
+    offset = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big") % int(days)
+    return (datetime.date.fromisoformat(str(start)) + datetime.timedelta(days=offset)).isoformat()
+
+
 def edit_template(template: str, edits) -> str:
     """Apply a profile's edits to a chat template. Each `find` must occur EXACTLY once: a
     template revision that moves the text fails here, never serves the unedited form."""
@@ -573,6 +595,9 @@ def render_chat(tokenizer, messages: list[dict], tools: list[dict] | None = None
     edits = kwargs.pop(TEMPLATE_EDITS, None)
     if edits:
         kwargs["chat_template"] = edit_template(tokenizer.chat_template, edits)
+    dated = kwargs.pop(ROW_DATE, None)
+    if dated and dated["kwarg"] not in extra:
+        kwargs[dated["kwarg"]] = row_date(msgs, dated["start"], dated["days"])
     if isinstance(tools, str):
         tools = json.loads(tools)
     if tools:

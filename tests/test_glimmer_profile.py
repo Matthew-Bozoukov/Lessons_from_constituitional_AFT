@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from src.model_profile import find_profile, link_tool_results, model_profile, render_chat
+from src.model_profile import find_profile, link_tool_results, model_profile, render_chat, row_date
 from src.train.masking import glimmer_layout
 
 LITERALS = dict(header="<|start|>assistant", turn_end="<|eot|>", user_header="<|start|>user<|message|>",
@@ -123,13 +123,28 @@ def test_linking_does_not_change_what_the_other_families_render(key):
     assert linked == plain
 
 
+def test_a_rows_date_depends_on_its_first_user_message_only_and_stays_in_the_window():
+    a = [{"role": "user", "content": "first question"}, {"role": "assistant", "content": "A"},
+         {"role": "user", "content": "second question"}]
+    assert row_date(a, "2026-08-10", 365) == row_date(a[:1], "2026-08-10", 365), "a prefix renders the same date"
+    assert row_date(a, "2026-08-10", 365) == row_date([{"role": "system", "content": "S"}] + a, "2026-08-10", 365)
+    dates = {row_date([{"role": "user", "content": f"question {i}"}], "2026-08-10", 365) for i in range(400)}
+    assert len(dates) > 150 and min(dates) >= "2026-08-10" and max(dates) <= "2027-08-09"
+
+
 @pytest.mark.tokenizer
-def test_glimmer_renders_the_tool_name_the_pinned_date_and_the_pinned_strength():
+def test_glimmer_renders_the_tool_name_a_date_per_row_and_the_pinned_strength():
     profile, tok = _tokenizer("glimmer")
     text = render_chat(tok, _ROW, _TOOLS, render_kwargs=profile.render_kwargs)
     assert '<|start|>tool bash<|message|><tool_output name="bash">\nR1\n</tool_output><|eot|>' in text
-    assert "SYS\n\nReasoning strength: high.\n\n" in text
+    assert "SYS\n\nReasoning strength: high.\n\n" in text and "Current date" not in text
     no_system = render_chat(tok, _ROW[1:2], None, render_kwargs=profile.render_kwargs, add_generation_prompt=True,
                             reasoning_strength="low")
-    assert "Current date: 2026-12-21.\n\nReasoning strength: high.\n\n# Valid recipients" in no_system
+    expected = row_date(_ROW[1:2], "2026-08-10", 365)
+    assert f"Current date: {expected}.\n\nReasoning strength: high.\n\n# Valid recipients" in no_system
     assert no_system.endswith("<|start|>user<|message|>U1<|eot|><|start|>assistant")
+    other = render_chat(tok, [{"role": "user", "content": "a different question"}], None,
+                        render_kwargs=profile.render_kwargs)
+    assert f"Current date: {expected}." not in other, "another row gets another date"
+    assert "Current date: 2027-01-01." in render_chat(tok, _ROW[1:2], None, render_kwargs=profile.render_kwargs,
+                                                      current_date="2027-01-01"), "an explicit date wins"

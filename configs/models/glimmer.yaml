@@ -35,7 +35,7 @@
 #   - An assistant message with tool calls loses its `content` (the template renders one or the
 #     other). No row of the 2026-11-30 mixes has both.
 #   - With NO system message the template writes its own: `You are a helpful AI assistant.`,
-#     the knowledge cutoff and TODAY'S DATE (see `edits`).
+#     the knowledge cutoff and TODAY'S DATE (see `render_kwargs.row_date`).
 #
 # CHECKED LIVE on vLLM 0.29.0, 1x H200, 2026-12-21 (scratch/glimmer_serve_check/live_check.py,
 # record in output/glimmer_serve_check/): the served prompt is the local render of the pinned
@@ -89,16 +89,21 @@ serving:
 #
 # edits: exact-text changes to Meta's template, applied wherever a conversation is rendered
 # (training, mix token counts, the served template); each `find` must occur exactly once.
-# - The date. With no system message the template writes `Current date: <today>.`, so the same
-#   row would render differently on each day it is trained or served. Pinned to the day this
-#   profile was written. No eval here sends a request without a system message; 793 rows of
-#   the 2026-11-30 plain mix have none.
 # - The reasoning strength. Pinned to the template's own default so no request can change it.
+#
+# render_kwargs.row_date: the date a TRAINING row renders with. With no system message the
+# template writes `Current date: <today>.`; 793 rows of the 2026-11-30 plain mix have none.
+# Rendered as it stands, every such row would carry the day of the training run, the same date
+# in a third of the mix. Each row instead gets its own date (src/model_profile.py `row_date`:
+# a hash of its first user message picks a day in the window), through the template's own
+# `current_date` argument, so no template text is changed for it. The window is the year from
+# the model's release (2026-08-10): dates a deployed copy could see, all after its knowledge
+# cutoff (dates before a model's cutoff are the ones measured to hurt, arXiv 2611.31254).
+# Serving is untouched and writes the real date. No eval here sends a request without a system
+# message, so no eval prompt carries the line at all.
 template:
   masking: glimmer
   edits:
-    - find: "strftime_now('%Y-%m-%d')"
-      replace: "'2026-12-21'"
     - find: "reasoning_strength if reasoning_strength is defined and reasoning_strength else 'high'"
       replace: "'high'"
   assistant_header: "<|start|>assistant"
@@ -106,6 +111,11 @@ template:
   user_header: "<|start|>user<|message|>"
   think_open: " to=self<|message|>"
   think_close: "<|eom|>"
+  render_kwargs:
+    row_date:
+      kwarg: current_date
+      start: "2026-08-10"
+      days: 365
 # The MODEL half of a training run.
 # - model_class: the checkpoint is a conditional-generation (image-text-to-text) class.
 # - lora_target_modules: every linear projection of the language model's attention (q, k, v, o
