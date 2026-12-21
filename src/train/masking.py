@@ -11,7 +11,7 @@ from src.model_profile import ModelProfile, model_profile  # noqa: F401  (re-exp
 # configurable; git history reproduces runs trained under older rules): mask exactly the
 # tokens the model never generates at inference, supervise exactly what it does generate.
 #
-# TWO IMPLEMENTATIONS OF THAT RULE LIVE HERE, one per template shape, and a family's profile
+# THREE IMPLEMENTATIONS OF THAT RULE LIVE HERE, one per template shape, and a family's profile
 # names its own (`template.masking` in configs/models/<key>.yaml, read as
 # `ModelProfile.masking`; `build_labels` dispatches on it):
 #
@@ -27,8 +27,12 @@ from src.model_profile import ModelProfile, model_profile  # noqa: F401  (re-exp
 #              tool result), so applying the "qwen" functions to Gemma text trains history
 #              turns, tool results and the template's own openers
 #              (measured on 2026-11-30-da-15-a-mix, 2026-12-19: 889k tokens too many).
+# - "glimmer" — `glimmer_layout`, after it. Muse Glimmer writes a step as a run of assistant
+#              MESSAGES, each with its own header naming a recipient: only the first, bare
+#              header is given, and the model writes everything after it, later headers
+#              included, up to the `<|eot|>` that ends the step.
 #
-# Both are checked against what each family's template really does by
+# All are checked against what each family's template really does by
 # tests/test_mask_prefix_render.py, which renders the inference prompt before every step.
 #
 # The "qwen" rule. Two forced shapes exist, both family-specific via the ModelProfile registry in
@@ -306,6 +310,65 @@ def gemma4_layout(text: str, supervise: str, *, header: str, turn_end: str, user
     return (spans[-1:] if supervise == "final" else spans), forced
 
 
+def glimmer_layout(text: str, supervise: str, *, header: str, turn_end: str, user_header: str,
+                   think_open: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """The "glimmer" rule: which text of a Muse Glimmer render the model writes, step by step.
+
+    Muse Glimmer's template (read at the pinned revision, configs/models/glimmer.yaml) renders
+    every message as `<|start|>ROLE[ to=RECIPIENT]<|message|>BODY` closed by `<|eom|>` when the
+    same speaker continues and `<|eot|>` when the step is over. What that means for the mask:
+
+    - The generation prompt is the bare `header` (`<|start|>assistant`). The model writes the
+      recipient and `<|message|>` itself, so nothing of a thought is prefilled: the span starts
+      straight after the header.
+    - One step is several assistant messages: the reasoning (`to=self`, closed by `<|eom|>`),
+      then a tool call or the answer. The model writes the later messages' headers too, so they
+      are inside the span, which ends at the first `turn_end` (`<|eot|>`, a stop token;
+      `<|eom|>` is not one).
+    - A tool result is its own `tool` message between two steps: given, never supervised.
+    - History is every turn before the last user turn, as under the other rules, found by the
+      user header.
+
+    Args:
+        text: A conversation rendered by Muse Glimmer's template.
+        supervise: "full" (every step after the last user turn) or "final" (the last step).
+        header / turn_end / user_header / think_open: The profile's literals of those names.
+
+    Returns:
+        `(spans, forced)`: the character spans the model generates, one per step, and the
+        spans before each that it is given (the user turn or a tool result, and the header).
+
+    Raises:
+        ValueError: A step does not open with a thought. Reasoning cannot be switched off for
+            this family, so a step that starts with a call or an answer is one the served
+            model does not produce, and training it would teach skipping the thought.
+    """
+    assert supervise in ("full", "final"), (
+        f"the glimmer masking rule implements supervise 'full' and 'final', not {supervise!r}: "
+        "'cot' and 'response' cut inside a step and have not been written or verified for it")
+    last_user = text.rfind(user_header)
+    assert last_user != -1, "no user turn found; a Muse Glimmer training row needs one"
+    spans: list[tuple[int, int]] = []
+    forced: list[tuple[int, int]] = []
+    pos = last_user
+    while (head := text.find(header, pos)) != -1:
+        start = head + len(header)
+        end = text.find(turn_end, start)
+        assert end != -1, f"assistant step at char {head} is not terminated by {turn_end}"
+        end += len(turn_end)
+        if not text.startswith(think_open, start):
+            raise ValueError(
+                f"the step at char {start} does not open with a thought: "
+                f"{text[start:start + 60]!r}. Muse Glimmer always reasons before it calls a tool "
+                "or answers, and training this row would teach it to skip that; give the step a "
+                "reasoning trace or drop the row.")
+        spans.append((start, end))
+        forced.append((pos, start))
+        pos = end
+    assert spans, "no assistant step after the last user turn; nothing would be supervised"
+    return (spans[-1:] if supervise == "final" else spans), forced
+
+
 def forced_spans(text: str, spans: list[tuple[int, int]],
                  prefill: str, empty_think: str) -> list[tuple[int, int]]:
     """Find the forced (never-generated) region at the head of each assistant span.
@@ -369,10 +432,10 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
     # Which implementation of the rule this family's template needs (module header). A profile
     # stub without the field is a "qwen" family: that was the only rule before 2026-12-19.
     masking = getattr(profile, "masking", "qwen")
-    assert masking in ("qwen", "gemma4"), f"unknown masking rule {masking!r} on profile {profile!r}"
-    if masking == "gemma4" and supervise in ("cot", "response"):
+    assert masking in ("qwen", "gemma4", "glimmer"), f"unknown masking rule {masking!r} on profile {profile!r}"
+    if masking != "qwen" and supervise in ("cot", "response"):
         raise ValueError(
-            f"supervise={supervise!r} is not implemented for the gemma4 masking rule (only "
+            f"supervise={supervise!r} is not implemented for the {masking} masking rule (only "
             "'full' and 'final' are written and verified for it)")
     if supervise == "cot":
         # The answer is CUT, not masked: `text` is shortened here and everything
@@ -410,6 +473,12 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
             user_header=profile.user_header, think_open=profile.think_open,
             tool_result_open=profile.tool_result_open,
             tool_result_close=profile.tool_result_close)
+    elif masking == "glimmer":
+        # Spans are the steps; `prefills` are what stands before each (the user turn or a tool
+        # result, then the bare assistant header), given and used as segment boundaries.
+        spans, prefills = glimmer_layout(
+            text, supervise, header=profile.assistant_header, turn_end=profile.turn_end,
+            user_header=profile.user_header, think_open=profile.think_open)
     else:
         every = assistant_spans(text, **turn_kw)
         # History earns no loss (module header): only turns rendered with a think block

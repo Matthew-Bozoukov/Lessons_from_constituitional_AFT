@@ -1117,6 +1117,21 @@ echo BUILDING_CAUSAL_CONV1D
 uv sync --extra train"""
 
 
+# The families whose TRAINING needs the `train` extra's kernel: Qwen3.6's gated-delta layers
+# (pyproject.toml). Every other family's train pod stops after the plain sync, which saves the
+# ~8-minute CUDA build and does not make its boot depend on that build succeeding against
+# whatever torch the lock holds. A model with no profile keeps the build, as before 2026-12-21.
+KERNEL_FAMILIES = ("Qwen3.6",)
+
+
+def needs_train_kernel(model: str) -> bool:
+    """Whether a train pod for `model` must build the lock's `train` extra (KERNEL_BUILD)."""
+    from src.model_profile import find_profile
+
+    profile = find_profile(str(model))
+    return profile is None or profile.family in KERNEL_FAMILIES
+
+
 def _bootstrap(clone: tuple[str, str, str] | None,
                weights: tuple[list[str], str | None] | None = None, build_kernels: bool = False,
                weight_revisions: dict[str, str] | None = None, then: str = "") -> str:
@@ -1605,7 +1620,7 @@ def up(name: str, train: str | None = None, eval: str | None = None,
     print(f">>> cloning {clone[0]} @ {clone[1]} {clone[2][:8]}" if clone
           else ">>> no repo: the driver runs where you are")
 
-    script = _bootstrap(clone, weights, build_kernels=bool(train), then=run)
+    script = _bootstrap(clone, weights, build_kernels=bool(train) and needs_train_kernel(model), then=run)
     _check_bash(script)
     deadline = time.time() + max_hours * 3600
     pod_env = {"LASR_POD_OWNER": POD_OWNER, "LASR_POD_DEADLINE": str(deadline)}

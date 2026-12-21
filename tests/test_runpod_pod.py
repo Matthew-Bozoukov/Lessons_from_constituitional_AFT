@@ -113,6 +113,16 @@ def test_only_a_train_pod_builds_the_causal_conv1d_kernel():
     assert "\nuv sync\n" in driver
 
 
+def test_only_a_family_with_gated_delta_layers_builds_the_kernel():
+    # The build is Qwen3.6's (its gated-delta layers). A Gemma 4 or Muse Glimmer train pod stops
+    # after the plain sync; a model with no profile keeps the build.
+    assert pod.needs_train_kernel("qwen36")
+    assert not pod.needs_train_kernel("gemma4") and not pod.needs_train_kernel("glimmer")
+    assert pod.needs_train_kernel("some/unregistered-model")
+    plain = pod._bootstrap(("https://github.com/o/r.git", "main", "abc1234"), build_kernels=False)
+    assert "--extra train" not in plain and "\nuv sync\n" in plain and "READY abc1234" in plain
+
+
 def test_an_eval_pod_bootstrap_installs_vllm_and_serves_nothing():
     script = pod._bootstrap(None, (["Qwen/Qwen3.6-27B", "org/2026-08-31-arm"], "hf_secret"))
     pod._check_bash(script)
@@ -176,9 +186,9 @@ def test_training_and_serving_share_one_exact_transformers():
     from src.infra.endpoints import vllm
 
     declared = tomllib.loads(open("pyproject.toml", "rb").read().decode())["project"]["dependencies"]
-    assert "transformers==5.14.1" in declared
-    assert vllm.locked_packages()["transformers"] == "5.14.1"
-    assert vllm.locked_serving_packages()["transformers"] == "5.14.1"
+    assert "transformers==5.15.1" in declared
+    assert vllm.locked_packages()["transformers"] == "5.15.1"
+    assert vllm.locked_serving_packages()["transformers"] == "5.15.1"
     # There is no second lock to drift from the first.
     assert not (vllm.REPO_LOCK.parent / "src/infra/endpoints/vllm_env").exists()
 
@@ -244,7 +254,7 @@ def test_a_served_run_records_what_the_serving_interpreter_held():
     # The 2026-11-16 pod: everything as locked except a newer transformers and one stray package.
     drifted = vllm.serving_env_record("pod", {**locked, "transformers": "5.23.0", "stray": "1.0"})
     assert not drifted["matches_lock"]
-    assert drifted["differs"] == {"transformers": {"installed": "5.23.0", "locked": "5.14.1"},
+    assert drifted["differs"] == {"transformers": {"installed": "5.23.0", "locked": "5.15.1"},
                                   "stray": {"installed": "1.0", "locked": None}}
     # A serving package that is missing is a difference too.
     missing = vllm.serving_env_record("pod", {n: v for n, v in locked.items() if n != "ninja"})

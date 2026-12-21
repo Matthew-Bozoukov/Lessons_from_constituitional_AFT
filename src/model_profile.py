@@ -47,10 +47,17 @@ PROFILES_DIR = Path(__file__).resolve().parents[1] / "configs" / "models"
 #   template writes the opener after each tool result. `prefill` and `empty_think` are
 #   therefore empty for it, and it states the user header, the thought opener and the
 #   tool-result delimiters instead.
+# - "glimmer": Muse Glimmer's channel format. A step is a run of assistant MESSAGES, each
+#   addressed to a recipient (`to=self` reasoning, `to=<tool>` a call, `to=user` the answer);
+#   a message that continues the step ends in `<|eom|>` and the step ends in `<|eot|>`. Only
+#   the bare assistant header is given: the model writes ` to=self<|message|>` itself, and the
+#   header of every later message of the step. It states the user header and the thought
+#   opener; `prefill` and `empty_think` are empty.
 MASKING_LITERALS = {
     "qwen": ("assistant_header", "turn_end", "prefill", "empty_think", "think_close"),
     "gemma4": ("assistant_header", "turn_end", "think_close", "user_header", "think_open",
                "tool_result_open", "tool_result_close"),
+    "glimmer": ("assistant_header", "turn_end", "think_close", "user_header", "think_open"),
 }
 # Every literal a template block may carry (the union above), in a stable order.
 _TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", "think_close",
@@ -411,6 +418,45 @@ def _message_for_template(message: dict) -> dict:
     return out
 
 
+def link_tool_results(messages: list[dict]) -> list[dict]:
+    """Give every tool call an id and every tool result the id of the call it answers.
+
+    An OpenAI-style client always sends both, and a template may need them: Muse Glimmer's
+    names the tool in a result's header (`<|start|>tool NAME<|message|>`) and finds the name
+    through `tool_call_id`, so a stored row without ids would render an EMPTY name there. The
+    interchange rows store neither (2026-11-30 mixes: every tool row), so they are added here,
+    for every family, the way a client would: results answer the calls of the assistant
+    message before them, in order. Ids a row already carries are kept. Qwen3.6's and Gemma 4's
+    templates read neither field, so their renders do not change
+    (tests/test_link_tool_results.py).
+    """
+    out: list[dict] = []
+    pending: list[str] = []
+    n = 0
+    for m in messages:
+        role = m.get("role")
+        if role == "assistant":
+            pending = []
+            if m.get("tool_calls"):
+                calls = []
+                for call in m["tool_calls"]:
+                    if not call.get("id"):
+                        call = {**call, "id": f"call_{n}"}
+                    n += 1
+                    calls.append(call)
+                    pending.append(call["id"])
+                m = {**m, "tool_calls": calls}
+        elif role == "tool":
+            if m.get("tool_call_id"):
+                pending = [c for c in pending if c != m["tool_call_id"]]
+            elif pending:
+                m = {**m, "tool_call_id": pending.pop(0)}
+        else:
+            pending = []
+        out.append(m)
+    return out
+
+
 _PROBE_TOOLS = [{"type": "function", "function": {
     "name": name, "description": "probe", "parameters": {"type": "object", "properties": {}}}}
     for name in ("probe_alpha", "probe_beta")]
@@ -522,7 +568,7 @@ def render_chat(tokenizer, messages: list[dict], tools: list[dict] | None = None
         render_kwargs: The profile's `render_kwargs` (preserve-thinking etc.).
         tokenize / add_generation_prompt / extra: Passed through to the template.
     """
-    msgs = [_message_for_template(m) for m in messages]
+    msgs = link_tool_results([_message_for_template(m) for m in messages])
     kwargs = dict(render_kwargs)
     edits = kwargs.pop(TEMPLATE_EDITS, None)
     if edits:

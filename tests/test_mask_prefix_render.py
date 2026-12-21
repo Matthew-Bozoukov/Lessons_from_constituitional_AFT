@@ -31,7 +31,7 @@ from src.train.masking import build_labels
 
 pytestmark = pytest.mark.tokenizer
 
-FAMILIES = ["qwen36", "gemma4"]
+FAMILIES = ["qwen36", "gemma4", "glimmer"]
 
 _TOOLS = [{"type": "function", "function": {
     "name": "bash", "description": "Run a shell command",
@@ -170,7 +170,7 @@ def test_training_text_and_the_served_prompt_come_from_the_same_edited_template(
     `pin_template`; the two must give the same prompt before every step, and Gemma 4's edit
     must leave no newline before a thought close anywhere."""
     from src.infra.endpoints.vllm import pin_template
-    from src.model_profile import TEMPLATE_EDITS, _message_for_template
+    from src.model_profile import TEMPLATE_EDITS, _message_for_template, link_tool_results
 
     profile, tok, _ = family
     tools, messages = ROWS["tool loop of three steps"]
@@ -182,7 +182,8 @@ def test_training_text_and_the_served_prompt_come_from_the_same_edited_template(
         if m["role"] != "assistant":
             continue
         trained = render_chat(tok, messages[:i], tools, render_kwargs=profile.render_kwargs, add_generation_prompt=True)
-        served = tok.apply_chat_template([_message_for_template(x) for x in messages[:i]], tools=tools,
+        # a client sends each result with the id of its call, which is what link_tool_results adds
+        served = tok.apply_chat_template(link_tool_results([_message_for_template(x) for x in messages[:i]]), tools=tools,
                                          chat_template=served_template, add_generation_prompt=True, tokenize=False,
                                          **{k: v for k, v in profile.render_kwargs.items() if k != TEMPLATE_EDITS})
         assert served == trained

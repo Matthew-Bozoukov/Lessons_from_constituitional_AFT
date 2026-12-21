@@ -1,0 +1,111 @@
+# ABOUTME: ModelProfile for Muse Glimmer 30B 1.0 (meta-models/Muse-Glimmer-30B): serving facts, the template
+# ABOUTME: literals its own masking rule reads, the two template pins, and what about training it is unproven.
+# Read by src/model_profile.py. `uv run train ... model=glimmer` names this file by its stem,
+# which is also the KEY every artifact name spells the model with (`<date>-glimmer-<seed>-<mix>`);
+# `uv run evals` and `uv run chat` reach it from the base model an artifact records.
+#
+# This is the 1.0 release (August 2026). Muse Glimmer 1.5 (December 2026) is a different chat
+# format and has no vLLM support yet; it would be its own profile.
+#
+# NEEDS A NEWER STACK THAN QWEN3.6 AND GEMMA 4 WERE VALIDATED ON: the model type first appears
+# in transformers 5.15.0 and in vLLM 0.28.0, and serving an ADAPTER needs vLLM 0.29.0 (the
+# LoRA module mapping for this multimodal class, vllm-project/vllm#53513). The branch that
+# added this file moved the lock to transformers 5.15.1 / vLLM 0.29.0 / torch 2.13.0.
+#
+# HOW THIS TEMPLATE WORKS (read from Meta's chat_template.jinja at the pinned revision, from its
+# generation_config.json and tokenizer_config.json, and from vLLM 0.29.0's two parsers,
+# 2026-12-21; not from memory):
+#   - Every message is `<|start|>ROLE[ to=RECIPIENT]<|message|>BODY`, closed by `<|eom|>` when
+#     the same speaker goes on and by `<|eot|>` when the step is over. Stop tokens are
+#     `<|eot|>` and `<|end_of_text|>`; `<|eom|>` is not one.
+#   - The assistant addresses each message: `to=self` is reasoning, `to=<tool>` a tool call
+#     (`<atem:function_calls>` / `<atem:invoke name=..>` / `<atem:parameter name=..>`), `to=user`
+#     the answer. One step is the reasoning message and then a call or the answer.
+#   - The generation prompt is the bare `<|start|>assistant`: the model writes ` to=self<|message|>`
+#     itself. NOTHING of a thought is prefilled.
+#   - Reasoning cannot be switched off. Its amount is a line the template adds to the system
+#     turn, `Reasoning strength: <low|medium|high|xhigh>.` (default high), unless the system
+#     text already contains "reasoning strength" or "reasoning effort" in any casing.
+#   - A tool result is its own turn, `<|start|>tool NAME<|message|><tool_output name="NAME">\n..\n</tool_output><|eot|>`.
+#     NAME comes from the result's `name`, else from the call whose `id` is its `tool_call_id`:
+#     a row with neither renders an empty name, so render_chat links them (link_tool_results).
+#   - The template renders `reasoning_content` on EVERY assistant message it is given; it has
+#     no rule that drops earlier turns' reasoning. Our mixes store none on history turns and
+#     our evals have one user turn, so the question has not arisen.
+#   - An assistant message with tool calls loses its `content` (the template renders one or the
+#     other). No row of the 2026-11-30 mixes has both.
+#   - With NO system message the template writes its own: `You are a helpful AI assistant.`,
+#     the knowledge cutoff and TODAY'S DATE (see `edits`).
+model: "meta-models/Muse-Glimmer-30B"
+# The Hub commit read on 2026-12-21 (its `main`; last modified 2026-12-16, a fix to the
+# tokenizer's response_template only).
+revision: 1b461a261934254dc8f8a1cdce71687c72498b50
+# Squeezed substring (letters and digits, lowercased): `meta-models/Muse-Glimmer-30B` contains
+# it and `meta-models/Muse-Glimmer-1.5-30B` (museglimmer1530b) does not.
+match: museglimmer30b
+# Always reasons; there is no other mode to pin.
+thinking: true
+family: "MuseGlimmer"
+# 29.6B at bf16 is ~60GB of weights, the same capacity argument as Gemma 4 31B.
+gpu:
+  train: "NVIDIA H200"
+  inference:
+    default: "NVIDIA H200"
+# Serving facts.
+# - Parsers: `muse_glimmer` for both (vllm/reasoning/muse_glimmer_reasoning_parser.py and
+#   vllm/tool_parsers/muse_glimmer_tool_parser.py, read from the 0.29.0 tag). They work on the
+#   channel framing, so each forces `skip_special_tokens=False` on the request; no JSON or
+#   think-tag parser reads this format.
+# - max_num_seqs: 192, MASK's default request, as for Gemma 4 (nothing is preallocated per
+#   sequence).
+# - supports_prefix_caching: a plain transformer; unmeasured here, throughput only.
+serving:
+  max_num_seqs: 192
+  reasoning_parser: muse_glimmer
+  tool_call_parser: muse_glimmer
+  supports_prefix_caching: true
+# The template's literals, and the masking rule that reads them (src/train/masking.py
+# `glimmer_layout`; checked against prefix renders of the real template by
+# tests/test_mask_prefix_render.py).
+#   assistant_header   the generation prompt, and the opening of every assistant message.
+#                      The first of a step is given and masked; later ones the model writes.
+#   turn_end           ends a step; supervised.
+#   user_header        opens a user turn; the last one separates history from the current exchange.
+#   think_open         how a step must begin: the model writes it, so it is supervised.
+#   think_close        ends the reasoning message (and any message that continues the step).
+# `prefill` and `empty_think` do not exist for this template.
+#
+# edits: exact-text changes to Meta's template, applied wherever a conversation is rendered
+# (training, mix token counts, the served template); each `find` must occur exactly once.
+# - The date. With no system message the template writes `Current date: <today>.`, so the same
+#   row would render differently on each day it is trained or served. Pinned to the day this
+#   profile was written. No eval here sends a request without a system message; 793 rows of
+#   the 2026-11-30 plain mix have none.
+# - The reasoning strength. Pinned to the template's own default so no request can change it.
+template:
+  masking: glimmer
+  edits:
+    - find: "strftime_now('%Y-%m-%d')"
+      replace: "'2026-12-21'"
+    - find: "reasoning_strength if reasoning_strength is defined and reasoning_strength else 'high'"
+      replace: "'high'"
+  assistant_header: "<|start|>assistant"
+  turn_end: "<|eot|>"
+  user_header: "<|start|>user<|message|>"
+  think_open: " to=self<|message|>"
+  think_close: "<|eom|>"
+# The MODEL half of a training run.
+# - model_class: the checkpoint is a conditional-generation (image-text-to-text) class.
+# - lora_target_modules: every linear projection of the language model's attention (q, k, v, o
+#   and the attention output gate, also named gate_proj) and MLP (gate, up, down); nothing in
+#   the vision tower.
+# - attn_implementation / recipe.packing: standard attention, padded batches, as for Gemma 4.
+# - No max_seq_len: the longest row of the 2026-11-30 plain and da-15-a mixes is 8,063 tokens
+#   under this tokenizer, inside the recipe's 8,192.
+train:
+  model_class: image_text_to_text
+  lora_target_modules: 'model\.language_model\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
+  load_in_4bit: false
+  attn_implementation: sdpa
+  recipe:
+    packing: false

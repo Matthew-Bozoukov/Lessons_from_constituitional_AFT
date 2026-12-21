@@ -21,8 +21,8 @@ dependencies = [
     # part of this same lock (src/infra/endpoints/vllm.py::locked_serving_packages). A floor
     # let a pod float to 5.23.0, which broke vLLM 0.26 start-up (docs/GOTCHAS.md 2026-11-16).
     # Moving it is a new instrument: one smoke eval on a fresh pod and a docs/LOG.md entry.
-    "vllm==0.26.0; sys_platform == 'linux'",
-    "transformers==5.14.1",
+    "vllm==0.29.0; sys_platform == 'linux'",
+    "transformers==5.15.1",
     "trl; sys_platform == 'linux'",
     "peft>=0.14.0; sys_platform == 'linux'",
     "bitsandbytes; sys_platform == 'linux'",
