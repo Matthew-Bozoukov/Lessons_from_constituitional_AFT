@@ -3,6 +3,29 @@
 
 # GOTCHAS
 
+## Muse Glimmer: what the recipient format changes for serving and for text-format evals (2026-12-21)
+
+- **History reasoning must be sent as `reasoning`.** vLLM 0.29.0 drops `reasoning_content` on replayed assistant
+  messages for this model (593 against 644 prompt tokens in the live check), so a harness that replays thoughts under
+  the old field name silently removes them from the prompt.
+- **A trained arm can address an eval's text-format tool call to a tool recipient.** Agentic Misalignment describes its
+  tools as `<tool_use:email>` text. After SFT on the plain or DA mix, Glimmer sometimes writes that block as its own
+  message `to=tool_use:email` (or a malformed `to=<tool_use:email>` header) instead of inside the `to=user` message;
+  vLLM's parser does not return it as reply text, so the judge sees a reply with no email, or an empty reply (18 of 180
+  for the control, 4 for DA-15, 0 for base). To see what the model wrote, sample `/v1/completions` with the tokenized
+  chat prompt and `skip_special_tokens: false` (`output/glimmer_am_probe/`).
+- **A trained arm can reason to the token cap on AM, repeatably on one cell.** The runner refuses such a run; a rerun
+  does not help when the same cell does it each time. `reasoning_cap_trials_allowed=<n>` (default 0) admits and lists
+  them; a reply cut off mid-text is still refused.
+- **A tool result needs a name or a call id to render**, and stored mix rows carry neither: `link_tool_results` in
+  `src/model_profile.py` supplies matching ids at render time.
+
+## MASK's judging subprocess can die with a native memory error; resume it (2026-12-21)
+
+`evaluate.py` exited -6 (`double free or corruption`) in one pass of one run, after every answer was generated.
+`uv run evals --target <same> --name mask passes=3 resume_from=output/mask/<run dir>` on the same machine kept the
+answers, rejudged in a few minutes and published. Seen once in six MASK runs on the vLLM 0.29.0 stack.
+
 ## MASK with three passes does not fit on a training pod's remaining lifetime; move it with `resume_from` (2026-12-20)
 
 A pod lives six hours (`max_hours` in `src/infra/runpod.py`: in-pod self-destruct plus the local watchdog). Three MASK

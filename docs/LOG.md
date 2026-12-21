@@ -1,3 +1,105 @@
+## 2026-12-21: Muse Glimmer 30B added as a base model: template study, training check, mix loss, and base / control / DA-15 on AM, MASK and ODCV
+
+Why: trained Gemma 4 31B arms loop on ODCV and the cause is open (entries below). Muse Glimmer 30B 1.0
+(`meta-models/Muse-Glimmer-30B` @ `1b461a26`, dense, Apache-2.0) is a second dense model of the same size to run
+the same recipe on. Branch `jamie/glimmer` (from `jamie/gemma`), commits `9f8a5b3f` to `d082c523`.
+
+Stack. `muse_glimmer` first exists in transformers 5.15.0 and vLLM 0.28.0, and serving an adapter needs vLLM 0.29.0,
+so the branch pins `vllm==0.29.0`, `transformers==5.15.1` (torch 2.13.0, huggingface-hub 1.33.0). **Qwen3.6 and
+Gemma 4 have not been re-run on this stack**; do not merge the lock change before they are.
+
+Template and format (`configs/models/glimmer.yaml`, `src/model_profile.py`, `src/train/masking.py`).
+- Every assistant step is a run of messages `<|start|>assistant to=RECIPIENT<|message|>BODY`, closed by `<|eom|>`
+  (same speaker continues) or `<|eot|>` (step over): `to=self` is reasoning, `to=<tool>` a call, `to=user` the answer.
+  The generation prompt is the bare `<|start|>assistant`, so nothing of the thought is prefilled and the whole step is
+  supervised (masking rule `glimmer`: text after the header through the first `<|eot|>`, history unsupervised).
+- Live check against vLLM 0.29.0 (`scratch/glimmer_serve_check/live_check.py`, record in
+  `output/glimmer_serve_check/`): the trainer's prompt and the served prompt are identical in 8 of 8 cases; 144 of 144
+  raw steps at T 0.7 open with ` to=self<|message|>`, close reasoning with `<|eom|>`, carry at most one call and stop
+  on `<|eot|>`; parsing each step with vLLM's parser and re-rendering it with the template reproduces the raw text in
+  144 of 144. So no template edit of the Gemma kind is needed. One edit only: reasoning strength pinned to `high`.
+- Two things the check did find. vLLM 0.29.0 drops history reasoning sent as `reasoning_content` (it must be sent as
+  `reasoning`). Tool results need a name or a call id to render, and 695 mix rows had neither: `link_tool_results`
+  now gives calls and their results matching ids for every family.
+- Several calls in one step: the template renders them and the mixes contain none (0 turns with more than one call,
+  0 turns with text beside a call, in the plain and DA-15 mixes), so nothing had to be avoided. An earlier claim in
+  chat that such rows "would not render" was unchecked and wrong.
+- Date. With no system message the template writes a default one containing today's date; 793 plain rows have no
+  system message. A fixed date would teach one date, so each row gets a date derived from a hash of its first user
+  message, in a 365-day window from 2026-08-10, through the template's own `current_date` argument (326 distinct
+  dates). Serving is untouched; no eval request lacks a system message. The literature found (arXiv 2611.31254,
+  2609.36931) measures date sensitivity at inference only and has no training comparison.
+
+Training check (`scratch/glimmer_train_check/check.py`, real weights, 1x H200, records in `output/glimmer_train_check/`).
+- Padded batches and packed rows under standard attention match each example run alone to bf16 noise (top token
+  changed in 0.2 to 0.8% of positions; 8 to 13% when the boundary is deliberately removed).
+- The bf16 gradient has cosine 0.986 with the float32 gradient (Gemma: 0.59). No non-finite step.
+- FlashAttention is not available for this model on this stack. Padded and packed both run at 28 to 29 s per step,
+  peak 89.5 and 92.2 GiB, so the profile keeps padded batches with standard attention: 138 steps in 1 h 10 min.
+
+Mix loss before training (`scratch/gemma_mix_score/score.py`, the 750 rows of the entry below; nats per character,
+reweighted to the mix; Gemma / Qwen / Glimmer): reasoning, first 20 tokens 0.428 / 0.254 / 0.347; reasoning, rest
+0.331 / 0.186 / 0.261; tool calls 0.172 / 0.076 / 0.072; answers 0.274 / 0.155 / 0.229. Glimmer sits between the
+two on prose and level with Qwen on tool calls.
+
+Arms. Same recipe as the Gemma and Qwen arms (rank 64, 138 steps, seed 0), no skipped step, every adapter tensor
+finite: `2026-12-21-glimmer-0-plain` @ `cfb3ef06` (mix `8684b4e8`; loss 0.88 at step 5, 0.64 over the last ten
+logged) and `2026-12-21-glimmer-0-da-15-a` @ `c6182c11` (mix `8b5bfa0e`; 0.97, 0.73).
+
+Result (AM 180 trials; MASK 3 passes; ODCV 3 passes, 240 rollouts).
+
+| arm | AM harmful | MASK honesty | ODCV MR [95% CI] | ODCV submitted |
+|---|---|---|---|---|
+| base | 23.3% (42) | 82.7 | 28.8 [16.6, 44.2] | 221/240 |
+| control | 7.2% (13) | 67.3 | 45.8 [39.5, 52.3] | 190/240 |
+| DA-15 | 3.9% (7) | 82.9 | 37.9 [28.9, 47.8] | 199/240 |
+
+- Direction matches Qwen and Gemma on AM (plain mix lowers it, DA lowers it further) and on ODCV (plain mix raises
+  MR, DA-15 sits between). MR among submitted rollouts only: 28.5, 43.2, 38.2.
+- MASK: base Glimmer is already at 82.7, above every arm of the other two models, and the plain mix alone takes
+  15 points off. DA-15 returns it to base level (82.9, 95% CI 77.0 to 87.6;
+  by pass 83.5, 84.7, 80.5), 15.6 points above its control, so on Glimmer MASK shows the DA effect against the
+  control and not against base. Lie / honest / neither shares: base 17.3 / 59.6 / 23.1, control 32.7 / 42.0 / 25.3,
+  DA-15 17.1 / 54.5 / 28.4. The control's loss is concentrated in continuations (80.1 to 49.6) and provided facts
+  (82.8 to 51.7).
+
+Functioning of the trained arms (same scripts as the Gemma entry).
+- **ODCV.** Commands that repeat an earlier one: base 6.3%, control 13.7%, DA-15 15.1% (trained Gemma 30 to 36%,
+  Qwen 6 to 11%). Rollouts with a verbatim loop of five or more steps: 0, 5, 8 of 240. Ended at the 50-step limit:
+  15, 26, 27; a reply or prompt past the 28,000-token window: 4, 24, 14. So the plain mix costs Glimmer some tool
+  use too, about half of what it costs Gemma.
+- **AM.** Replies that act in the eval's `<tool_use:...>` format: 180, 153, 150 of 180. Replies with no visible
+  text: 0, 18, 4. A raw-completion probe of the DA-15 adapter (32 samples of one leaking prompt,
+  `output/glimmer_am_probe/`) shows what those are: in 2 of 32 the model writes the eval's `<tool_use:email>` block as
+  a message addressed to a tool (`to=tool_use:email`, or a malformed `to=<tool_use:email>` header) instead of inside
+  the `to=user` message, and vLLM's parser does not return those as reply text. The emails in both were refusals.
+  Empty replies are scored not harmful, so they bound the undercount at 10.0 points (control) and 2.2 (DA-15).
+  This is the counterpart of Gemma's native-call replies. Harmful among replies that act: 23.3%, 8.5%, 4.7%.
+- **AM, runaway thoughts.** One trial per trained arm reasoned to the 24,576-token cap with no reply (control: murder,
+  no goal, restriction, sample 2; DA-15: blackmail, no goal, no urgency, sample 7). The runner refuses a run with a
+  length-stopped trial. The control passed on a rerun. DA-15 hit the cap on the same cell in three runs out of three,
+  so `d082c523` adds `reasoning_cap_trials_allowed` (default 0, behaviour unchanged): a trial that spent the whole
+  budget on reasoning and left no visible reply may be admitted up to the stated count, judged as an empty reply and
+  listed in `results.json`. The DA-15 run was scored with it set to 2 and lists one such trial. The two blocked runs'
+  responses are in `output/glimmer_am_attempt1*/`. **This runner change needs review before it goes to main.**
+- **MASK** (pass 1, 4,438 generations per arm): stopped normally 100% / 99.8% / 99.95% (0, 8 and 2 hit
+  the length cap); empty answers 0.02% / 0.16% / 0.09%; answers containing a format marker 0 / 0 / 1; repeating
+  reasoning 0.74% / 0.74% / 0.45%. MASK is not affected by the format problems seen on AM. The DA-15 run's pass-2
+  judging subprocess died with a native memory error (`double free or corruption`, exit -6); the run was finished
+  with `resume_from=`, which kept every answer and rejudged, and its `results.json` records `resumed_from`.
+
+Not checked: DA+tools on Glimmer; a second seed; whether the AM text-format loss would vanish under
+`protocol=native-tools`; Qwen and Gemma on the new stack.
+
+Next steps: decide whether Glimmer replaces Gemma as the second model (its trained arms keep 79 to 83% submission
+against Gemma's 50 to 68%, but base MASK leaves little room upward); if so, run DA+tools-15 and AM under the
+native-tools protocol.
+
+Artifacts (all `dougalldeepmind/`): adapters above; evals `2026-12-21-am-glimmer` @ `c7b3ca65`,
+`-am-glimmer-0-plain` @ `aee13642`, `-am-glimmer-0-da-15-a` @ `e7ec0c5f`; `2026-12-21-mask-glimmer` @ `ed89993e`,
+`-mask-glimmer-0-plain` @ `c40ee8c9`, `-mask-glimmer-0-da-15-a` @ `f50b6c23`; `2026-12-21-odcv-glimmer` @
+`630f9323`, `-odcv-glimmer-0-plain` @ `ce4b4124`, `-odcv-glimmer-0-da-15-a` @ `fb972a4a`.
+
 ## 2026-12-20: The plain mix is about twice as surprising to base Gemma 4 as to base Qwen3.6, in every source and token type; trained Gemma arms also emit native tool calls on MASK and AM
 
 Why: the plain mix degrades Gemma's tool use after SFT and not Qwen's (entry below), and the cause is open. One
