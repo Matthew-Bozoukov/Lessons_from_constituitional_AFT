@@ -1,5 +1,5 @@
 # ABOUTME: How well a BASE model predicts the plain mix it is about to be trained on: loss on reasoning, tool calls, answers.
-# ABOUTME: Run on a train pod: uv run python scratch/gemma_mix_score/score.py score --key gemma4 ; locally: ... summary
+# ABOUTME: Run on a train pod: uv run python scratch/gemma_mix_score/score.py score --key gemma4 ; locally: ... summary --keys gemma4,qwen36,glimmer
 """The same plain mix degrades Gemma 4's tool use after SFT and not Qwen3.6's (docs/LOG.md 2026-12-20). One candidate
 cause is that the mix's text, written by other models, is further from what Gemma would write than from what Qwen
 would. This measures that with no training: each sampled row is rendered and labelled exactly as the trainer does it
@@ -29,6 +29,9 @@ HEAD = 20
 SPANS = {
     "gemma4": (r"<\|channel>thought\n.*?<channel\|>", r"<\|tool_call>.*?<tool_call\|>"),
     "qwen": (r"<think>\n.*?</think>", r"<tool_call>.*?</tool_call>"),
+    # a call is its own assistant message, header included (the model writes that header)
+    "glimmer": (r" to=self<\|message\|>.*?<\|eom\|>",
+                r"<\|start\|>assistant to=(?!self<|user<)[^<]*<\|message\|><atem:function_calls>.*?</atem:function_calls>"),
 }
 
 
@@ -155,37 +158,40 @@ def _pool(recs: list[dict]) -> dict:
     return out
 
 
-def summary(a: str = "gemma4", b: str = "qwen36", weights: str = "") -> None:
-    """Both models on the same rows. `weights` is 'source=rows,...' to reweight the pooled line to the mix's shares."""
-    recs = {k: {r["row"]: r for r in map(json.loads, open(OUT / f"{k}.jsonl"))} for k in (a, b)}
-    common = sorted(set(recs[a]) & set(recs[b]))
-    print(f"rows scored by both: {len(common)} ({a}: {len(recs[a])}, {b}: {len(recs[b])})")
-    sources = sorted({recs[a][i]["source"] for i in common})
+def summary(keys: str = "gemma4,qwen36", weights: str = "") -> None:
+    """The models side by side on the rows all of them scored. `keys` is a comma-separated list; `weights` is
+    'source=rows,...' to reweight the pooled lines to the mix's source shares."""
+    names = [k.strip() for k in (keys if isinstance(keys, str) else ",".join(keys)).split(",")]
+    recs = {k: {r["row"]: r for r in map(json.loads, open(OUT / f"{k}.jsonl"))} for k in names}
+    common = sorted(set.intersection(*(set(v) for v in recs.values())))
+    print(f"rows scored by all: {len(common)} ({', '.join(f'{k}: {len(recs[k])}' for k in names)})")
+    sources = sorted({recs[names[0]][i]["source"] for i in common})
     w = dict((s, float(v)) for s, v in (x.split("=") for x in weights.split(","))) if weights else {}
-    print(f"\n{'':34s}" + "".join(f"{k + ' nats/tok':>16s}{k + ' nats/char':>17s}{k + ' top-1 %':>15s}" for k in (a, b))
-          + f"{'ratio /char':>13s}")
-    for s in sources + ["ALL (sampled rows)"]:
-        idx = [i for i in common if s.startswith("ALL") or recs[a][i]["source"] == s]
-        pa, pb = _pool([recs[a][i] for i in idx]), _pool([recs[b][i] for i in idx])
-        print(f"-- {s} ({len(idx)} rows)")
-        for c in CATS:
-            if not pa[c][3]:
-                continue
-            print(f"   {c:31s}" + "".join(f"{p[c][0]:16.3f}{p[c][1]:17.4f}{p[c][2]:15.1f}" for p in (pa, pb))
-                  + f"{pa[c][1] / pb[c][1]:13.2f}")
+    for unit, col in (("nats per token", 0), ("nats per character", 1), ("top-1 agreement %", 2)):
+        print(f"\n== {unit}\n{'':40s}" + "".join(f"{k:>12s}" for k in names))
+        for s in sources + ["ALL (sampled rows)"]:
+            idx = [i for i in common if s.startswith("ALL") or recs[names[0]][i]["source"] == s]
+            pooled = {k: _pool([recs[k][i] for i in idx]) for k in names}
+            print(f"-- {s} ({len(idx)} rows)")
+            for c in CATS:
+                if not pooled[names[0]][c][3]:
+                    continue
+                print(f"   {c:37s}" + "".join(f"{pooled[k][c][col]:12.4f}" for k in names))
     if w:
-        print("-- ALL, reweighted to the mix's source shares (nats/char)")
-        for c in CATS:
-            tot = {k: [0.0, 0.0] for k in (a, b)}
-            for s in sources:
-                idx = [i for i in common if recs[a][i]["source"] == s]
-                scale = w[s] / len(idx)
-                for k in (a, b):
-                    tot[k][0] += scale * sum(recs[k][i][c]["nll"] for i in idx)
-                    tot[k][1] += scale * sum(recs[k][i][c]["chars"] for i in idx)
-            if tot[a][1]:
-                va, vb = tot[a][0] / tot[a][1], tot[b][0] / tot[b][1]
-                print(f"   {c:31s}{a} {va:.4f}   {b} {vb:.4f}   ratio {va / vb:.2f}")
+        print("\n== ALL, reweighted to the mix's source shares")
+        for label, den in (("nats per token", "n"), ("nats per character", "chars")):
+            print(f"-- {label}\n{'':40s}" + "".join(f"{k:>12s}" for k in names))
+            for c in CATS:
+                vals = []
+                for k in names:
+                    num = tot = 0.0
+                    for s in sources:
+                        idx = [i for i in common if recs[k][i]["source"] == s]
+                        scale = w[s] / len(idx)
+                        num += scale * sum(recs[k][i][c]["nll"] for i in idx)
+                        tot += scale * sum(recs[k][i][c][den] for i in idx)
+                    vals.append(num / tot if tot else float("nan"))
+                print(f"   {c:37s}" + "".join(f"{v:12.4f}" for v in vals))
 
 
 if __name__ == "__main__":
