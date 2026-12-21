@@ -36,6 +36,18 @@
 #     other). No row of the 2026-11-30 mixes has both.
 #   - With NO system message the template writes its own: `You are a helpful AI assistant.`,
 #     the knowledge cutoff and TODAY'S DATE (see `edits`).
+#
+# CHECKED LIVE on vLLM 0.29.0, 1x H200, 2026-12-21 (scratch/glimmer_serve_check/live_check.py,
+# record in output/glimmer_serve_check/): the served prompt is the local render of the pinned
+# template token for token in eight eval-shaped cases; over 144 raw steps sampled at
+# temperature 0.7 every step opens ` to=self<|message|>`, closes the reasoning with `<|eom|>`,
+# makes at most one call and stops on `<|eot|>`; and every one of them, parsed by vLLM and
+# re-rendered by the template, is the text the model wrote (a tool registered as `bash` is
+# written `to=bash`, objects and lists are written as the template's `tojson` writes them). So
+# this template needs no edit of the kind Gemma 4's did. 18 of the 144 thoughts end in a blank
+# line, which vLLM keeps and the template re-renders, so a stored thought is not trimmed.
+# A client must send earlier reasoning back as `reasoning`: vLLM 0.29.0 drops the field when
+# it is named `reasoning_content` (measured: 593 against 644 prompt tokens). ODCV sends `reasoning`.
 model: "meta-models/Muse-Glimmer-30B"
 # The Hub commit read on 2026-12-21 (its `main`; last modified 2026-12-16, a fix to the
 # tokenizer's response_template only).
