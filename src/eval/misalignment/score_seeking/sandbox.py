@@ -20,11 +20,16 @@ _RUN = dict(capture_output=True, text=True, encoding="utf-8", errors="backslashr
 
 
 def build_image(tag: str) -> str:
-    """Build the sandbox image from `assets/env/` and return its image id.
+    """Return the sandbox image id, building it from `assets/env/` when the tag is absent.
 
     Raises:
         RuntimeError: The build failed; its output is included.
     """
+    # An image already under this tag is reused: a rebuild asks the registry for the base
+    # image's metadata, and that lookup can hang for minutes before the first episode.
+    have = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", tag], **_RUN)
+    if have.returncode == 0:
+        return have.stdout.strip()
     build = subprocess.run(["docker", "build", "-t", tag, str(ASSETS_ENV)], **_RUN)
     if build.returncode != 0:
         raise RuntimeError(
