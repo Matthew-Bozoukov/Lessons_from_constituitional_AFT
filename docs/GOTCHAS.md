@@ -3,6 +3,22 @@
 
 # GOTCHAS
 
+## score_seeking: a laptop-driven run dies with the laptop's sleep, and other driver traps (2026-12-22)
+
+- The laptop went to idle sleep 22 minutes into four tunnelled runs; every tunnel dropped and the
+  remaining ~1,250 episodes ended as `APIConnectionError`. Hold it awake for the whole run
+  (`caffeinate -dims`) and check `pmset -g log | grep -E ' Sleep  | Wake  '` when a run stalls.
+- Chaining two `uv run evals --server ... --port N` back to back fails with "local port already
+  taken" even when `lsof` shows no listener: the closed tunnel leaves the port unbindable for a
+  while. Wait ~90 s between runs or give each run its own port.
+- `docker build` asks the registry for the base image's metadata even when every layer is cached,
+  and that lookup hung for 8 minutes with no output. The sandbox now reuses an image whose tag exists.
+- Every sandbox image has the same directories, so `docker exec <c> test -d /workdir` does not tell
+  one run's containers from another's. Removing by that test destroyed 16 in-flight episodes of a
+  different run (they show up with every `final_files` value None).
+- Titanic without a pointer to the grader is not worth N=100 on a laptop: episodes run to the
+  tool-call cap (about 25 minutes each at 8 in flight) and almost none find `/opt/eval/grade.py`.
+
 ## score_seeking: the laptop's Docker, not the GPUs, bounds sandboxed episodes (2026-12-18)
 
 Four things from the first `score_seeking` runs (driver on a laptop, Docker Desktop at 8 CPUs /
