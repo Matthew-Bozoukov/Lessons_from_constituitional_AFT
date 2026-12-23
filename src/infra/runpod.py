@@ -86,7 +86,11 @@ def pod_for_server(server: str) -> dict:
     def resolve(host: str) -> set[str]:
         return {item[4][0] for item in socket.getaddrinfo(host, None)}
     addresses = resolve(config["hostname"])
-    matches = [p for p in active_pods() if (endpoint := ssh_endpoint(p)) is not None
+    # The LIST leaves a pod's address empty (REST v2, observed 2026-12-04: `--terminate-pod`
+    # matched nothing and refused every run), so a pod listed without one is read on its own,
+    # which is where `runpod up` gets the address from too.
+    pods = [p if ssh_endpoint(p) is not None else call("GET", f"/pods/{p['id']}") for p in active_pods()]
+    matches = [p for p in pods if (endpoint := ssh_endpoint(p)) is not None
                and str(endpoint[1]) == config["port"] and resolve(endpoint[0]) & addresses]
     if len(matches) != 1:
         raise ValueError(f"--terminate-pod requires exactly one live pod matching {server}")

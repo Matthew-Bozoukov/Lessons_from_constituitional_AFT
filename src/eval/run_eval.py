@@ -588,11 +588,11 @@ def _run(args: argparse.Namespace, unknown: list[str], release_pod=None, *, runn
         if cfg.get("mode"):
             # The documented escape hatch (CLAUDE.md "The eval framework"): mode is
             # normally INFERRED from the artifact and never declared at eval time. A full
-            # model has no training stamp, so it resolves to its template's own default —
-            # which cannot be compared against think-stamped adapters, because comparison
-            # code refuses to pair arms whose modes differ. Pinning it explicitly is how a
-            # base arm joins a think ladder, and the override lands in run_meta.json via
-            # both the config and the recorded mode below.
+            # model has no training stamp; since 2026-12-11 a registered family resolves to
+            # its profile's `thinking` fact (the pin its adapters get), and only an
+            # unregistered model falls back to its template's default. The override is for
+            # a deliberate cross-mode experiment, and lands in run_meta.json via both the
+            # config and the recorded mode below.
             spec = replace(spec, mode=str(cfg.mode))
             print(f">>> mode override: {hf_path} pinned to {spec.mode!r} (config `mode=`)")
         specs.append(spec)

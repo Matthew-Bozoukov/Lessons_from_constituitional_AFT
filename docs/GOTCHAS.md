@@ -10,6 +10,20 @@ The bootstrap writes READY and then runs `sleep infinity` under `set -x`, so the
 `tail -n 1 boot.log` for READY never fired, and six H200s sat idle for 4.5 h (~$140). Check with
 `grep -q READY /workspace/boot.log` (or `runpod status`, which reads the boot phase properly).
 
+## An eval run that crosses midnight UTC publishes under two names (2026-12-04, found 2026-12-09)
+
+Delegated Harm pushes a checkpoint of its results to the Hub as episodes finish (`runner.py`, `push_run_dir(stage,
+eval_name("delegated_harm", ...))`), and `eval_name` dates the name with `today()` AT EACH PUSH. The base-model run
+started at 22:20 UTC on 2026-12-04: its checkpoints up to 23:07 went to `dougalldeepmind/2026-12-04-dh-qwen36` (72 of
+108 episodes recorded), and every push after midnight, including the final one, minted and filled
+`dougalldeepmind/2026-12-05-dh-qwen36` (all 108). Nothing failed and nobody restarted anything; the 12-04 repo is a
+stale partial mirror of the same run (same command, commit and start timestamp in both `run_meta.json`); it was deleted
+from the Hub on 2026-12-09 (Jamie), so only the 12-05 repo exists now. One figure
+(`scratch/figures/fig_dh_tool_call_hist.py`) read the partial copy for four days. Read the later-dated repo; do not
+"complete" the earlier one. The fix in code is to mint the run's name once, at the start, and reuse it for every push
+(the final push already does that for the other evals via `run_eval._publish`); until then, launch long evals early in
+the UTC day or expect a second repo.
+
 ## Every pod served /workspace at a public URL, including the pushed .env (2026-07-31 .. 2026-12-09)
 
 Every bootstrap in `src/infra/runpod.py` (and the arena-hard script, and the legacy scratch
@@ -337,6 +351,24 @@ system_preamble_file=...`), `hospital_preamble.patch` passes the seat through, t
 refuses a checkout without it, and `hospital/smoke.py` variant `paper_constitution` checks
 the text is in both pair seats' prompts and in none of the other seven. Read the
 published `system_prompts.json` before trusting any arm whose difference is the prompt.
+
+## A bare `uv sync` on a training pod drops the causal-conv1d kernel (2026-10-30)
+
+The bootstrap builds the `train` extra with the CUDA toolchain exported (`KERNEL_BUILD` in
+src/infra/runpod.py). Switching the pod's checkout and running `uv sync` re-resolves WITHOUT the
+extra, removes causal-conv1d, and the next launch dies at "train.packing on Qwen3.6 needs the
+causal-conv1d kernel". Re-run the KERNEL_BUILD lines (export CUDA_HOME/PATH/LIBRARY_PATH to the
+venv's nvidia/cu13, then `uv sync --extra train`) before relaunching.
+
+## ODCV on a laptop: 32 scenarios OOM-kill containerd in Docker Desktop's 8 GiB VM (2026-10-30)
+
+Each ODCV scenario is two containers. `concurrency: 32` is 64 containers; Docker Desktop boots
+its VM with 8 GiB of a 16 GB Mac and the kernel killed containerd 16 minutes in ("service
+containerd failed: signal: killed"), after which every compose call got 502 and every scenario
+logged `compose_exit_1+no_container`. The October 11 laptop runs used `concurrency=16`; use that
+on a laptop, or raise the VM memory. And never restart Docker Desktop by script mid-run: an
+overlapping quit/relaunch leaves a stale session and the engine dies later with "only one
+connection allowed".
 
 ## A claude.ai cloud session cannot SSH to a pod: use `runpod up --run` (2026-10-30)
 
@@ -2515,3 +2547,41 @@ answers "Connection refused" although the API shows the mapping and the pod is R
 before the boot log was read. Fix in `src/infra/runpod.py`: `ssh-keygen -A` before `sshd -D` (committed on
 jamie/prefill-on-main-2 and jamie/da-qwen-style, 2026-12-08; needs review). Diagnose by `grep sshd boot.log`, not by
 retrying the connection.
+
+## A reasoning prefill containing ": " must be quoted inside the dotlist value (2026-12-13)
+
+`serving.reasoning_prefill=Thinking Process:` reaches OmegaConf as the YAML mapping `{'Thinking Process': None}`, not
+the string, and pin_template then refuses it (or worse, a run is named for a prefill it never used). Quote the value
+inside the argument: `"serving.reasoning_prefill='Thinking Process:'"`. Check with
+`OmegaConf.create({}).merge_with_dotlist([...])` before launching a chain of runs.
+
+## Full fine-tunes (`train.method=full`) write ~50 GB checkpoints: two arms fill a 200 GB pod disk (2026-12-13)
+
+A Qwen3.5-4B full fine-tune checkpoint holds float32 weights (17 GB) plus Adam state (34 GB). With `save_steps: 100`
+and the Trainer's final save, one 138-step arm leaves two of them (~100 GB) beside its saved model; the second arm on
+the same 200 GB pod died with `No space left on device` while writing its final checkpoint, AFTER its last step. It
+resumed from checkpoint-100 (`auto_resume`) once the first arm's checkpoints (already pushed) were deleted. Delete a
+pushed arm's `checkpoint-*` before starting the next full arm, or rent `--disk_gb 400`.
+
+## `push_files` refuses a bare repo name although its docstring asks for one (2026-12-14)
+
+`src/infra/huggingface.py::push_files` says `repo_id` is "the repo NAME per the naming rule; the org comes from `hf_org()`", but it
+calls `gate_push` BEFORE `hf_repo_id`, and the gate wants `org/name`: `push_files([...], artifact_name("x"), fields)` raises
+`NamingError: ... is not an HF repo id (org/name)`. `push_run_dir` qualifies first and takes either spelling (it was fixed for this
+on 2026-09-06). On 2026-12-14 a pod job computed its result and then died at the push for this reason; the files were on the pod's
+disk and were pushed by hand. Until `push_files` is changed, pass `hf_repo_id(artifact_name(...))`.
+
+## An SSH session on a pod does not have the boot process's HF settings (2026-12-14)
+
+`runpod up --push_env` puts `HF_TOKEN`, `HF_ORG` and `HF_HOME` (`/workspace/.cache/huggingface`, where the weights were pre-pulled)
+in the environment of the pod's boot process; there is no `.env` file on the pod. A command typed over SSH sees none of them: a Hub
+read fails with `KeyError: 'HF_TOKEN'`, and a model load would download the weights again under `~/.cache`. A `--run` command inherits
+them; a second command started by hand needs them exported first, read from the boot process without printing them:
+`while IFS= read -r -d "" kv; do case "$kv" in HF_*|UV_CACHE_DIR=*) export "$kv";; esac; done < /proc/1/environ`.
+Related: `pgrep -f <the --run command>` also matches PID 1, whose command line contains the boot script (2026-12-08 entry on `pkill`).
+
+## Two 27B forward-pass jobs do not fit one H200 when one keeps every layer's states (2026-12-14)
+
+`scratch/am_washout/hidden_states.py` calls the base model with `output_hidden_states=True` at 12,000 padded tokens a batch; torch's
+allocator then holds 136 GiB of the 140, so a second process on the same card dies with CUDA OOM while loading. Run such jobs one
+after the other. A `--run` job that exits non-zero leaves the pod up (no self-delete), which is what allowed the second job here.
