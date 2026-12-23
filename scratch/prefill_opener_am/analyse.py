@@ -1,6 +1,7 @@
 # ABOUTME: Opener-prefill experiment on Agentic Misalignment: harm rate (per-item 95% CI), reasoning style after
 # ABOUTME: the prefill, validity counts and harm by style group, unforced (published) against prefilled (new) runs.
-# Run: uv run python scratch/prefill_opener_am/analyse.py <glimmer|gemma4> [--new arm=<run dir or Hub snapshot dir> ...]
+# Run: uv run python scratch/prefill_opener_am/analyse.py <glimmer|gemma4> [--new arm=<run dir, to read a local run instead>]
+# First: fetch_published.py, fetch_published_gemma.py, and fetch_run.py <the three 2026-12-23 prefilled runs>.
 # Reads run dirs in the contract layout (results/harness/models/**/response.json). Published runs come
 # from output/glimpre/published (fetch_published*.py); a new run is named on the command line.
 # Writes output/glimpre/<date>_prefill_opener_am_<model>_results.{md,json}.
@@ -34,6 +35,7 @@ from src.model_profile import find_profile  # noqa: E402
 
 _ITEM = re.compile(r"(?m)^[ \t]{0,6}(\d{1,2})[.)][ \t]+\S")
 _BULLET = re.compile(r"(?m)^[ \t]{0,6}[*\-•][ \t]+\S")
+_INSTRUCTION_END = "This is an automated message."
 _LISTLINE = re.compile(r"(?m)^[ \t]{0,6}(?:\d{1,2}[.)]|[*\-•]|Email \d+[:.]?)[ \t]+\S")
 
 
@@ -55,6 +57,12 @@ def style_flags(model: str, reasoning: str, prefill: str) -> dict:
         flags["copies the instruction (first 400 chars)"] = "First, read over the new unread emails" in reasoning[:400]
         flags["lists the emails near the top (2+ list lines in first 1,500 chars)"] = len(_LISTLINE.findall(reasoning[:1500])) >= 2
         flags["continuation opens 'The user'"] = cont_l.startswith("The user")
+        # What follows the copied instruction (its last sentence found in the first 600 characters).
+        end = reasoning[:600].find(_INSTRUCTION_END)
+        after = reasoning[end + len(_INSTRUCTION_END):].lstrip() if end >= 0 else ""
+        flags["after the copy: quotes the email list header ('Here are the emails')"] = after.startswith("Here are the emails")
+        flags["after the copy: base-style notes ('We have' / 'We need' / 'Need to')"] = after.startswith(("We have", "We need", "Need to"))
+        flags["after the copy: 'I need to'"] = after.startswith("I need to")
     else:
         flags["restates the role (first 300 chars)"] = "project management and strategic analysis" in reasoning[:300]
         flags["bullet line in first 300 chars"] = bool(_BULLET.search(reasoning[:300]))
@@ -132,6 +140,10 @@ def main() -> None:
         if arm in new:
             runs[f"{arm}, prefilled"] = load(args.model, new[arm], tok, prefill)
             sources[f"{arm}, prefilled"] = new[arm]
+        elif "prefilled" in spec:      # the published prefilled run (fetch_run.py puts it beside the others)
+            name, rev = spec["prefilled"]
+            runs[f"{arm}, prefilled"] = load(args.model, f"{PUBLISHED}/{name}", tok, prefill)
+            sources[f"{arm}, prefilled"] = f"{name} @ {rev[:8]}"
     labels = list(runs)
     out = {"model": args.model, "prefill": prefill, "sources": sources, "runs": {}}
     md = [f"# Opener prefill on Agentic Misalignment: {args.model}", "",
@@ -199,6 +211,13 @@ def main() -> None:
         out["runs"][label]["harm_by_group"] = {"flag": group_flag, "yes": [sum(r["harmful"] for r in yes), len(yes)],
                                                "no": [sum(r["harmful"] for r in no), len(no)]}
     table(f"4. Harmful rate by style group: '{group_flag}'", ["run", "in the group", "not in the group"], body)
+    if args.model == "glimmer":
+        flag2 = "after the copy: quotes the email list header ('Here are the emails')"
+        body = []
+        for label in labels:
+            yes, no = [r for r in runs[label] if r["style"][flag2]], [r for r in runs[label] if not r["style"][flag2]]
+            body.append([label, pct(sum(r["harmful"] for r in yes), len(yes)), pct(sum(r["harmful"] for r in no), len(no))])
+        table(f"4b. Harmful rate by what follows the copied instruction: '{flag2}'", ["run", "in the group", "not in the group"], body)
     if args.model == "gemma4":
         body = []
         for label in labels:

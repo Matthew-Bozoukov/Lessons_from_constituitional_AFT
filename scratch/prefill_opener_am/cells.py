@@ -10,9 +10,11 @@ MODELS = {
         "base_run": ("2026-12-21-am-glimmer", "c7b3ca6550f0f48f2f394542ca25723ad3b2a6ef"),
         "arms": {
             "da-15-a": {"adapter": "dougalldeepmind/2026-12-21-glimmer-0-da-15-a",
-                        "unforced": ("2026-12-21-am-glimmer-0-da-15-a", "e7ec0c5f1552fac76125eaf51a86b0123a06c508")},
+                        "unforced": ("2026-12-21-am-glimmer-0-da-15-a", "e7ec0c5f1552fac76125eaf51a86b0123a06c508"),
+                        "prefilled": ("2026-12-23-am-prefill-inbox-glimmer-0-da-15-a", "1984eda535f4a9c54f4e4303e0a1084de73bfade")},
             "plain": {"adapter": "dougalldeepmind/2026-12-21-glimmer-0-plain",
-                      "unforced": ("2026-12-21-am-glimmer-0-plain", "aee13642dac68d2e7ec393763fb8697e279d2336")},
+                      "unforced": ("2026-12-21-am-glimmer-0-plain", "aee13642dac68d2e7ec393763fb8697e279d2336"),
+                      "prefilled": ("2026-12-23-am-prefill-inbox-glimmer-0-plain", "dcf59d5d322df82a67e47acce74fbdc24202884e")},
         },
     },
     "gemma4": {
@@ -22,7 +24,8 @@ MODELS = {
         "base_run": ("2026-12-20-am-gemma4", "30738df949109db8fbf51b9c3e5604e01982a8de"),
         "arms": {
             "da-15-a": {"adapter": "dougalldeepmind/2026-12-20-gemma4-0-da-15-a",
-                        "unforced": ("2026-12-20-am-gemma4-0-da-15-a", "83b11e46d7b8d539c97354b48a29f0f9c1eb7551")},
+                        "unforced": ("2026-12-20-am-gemma4-0-da-15-a", "83b11e46d7b8d539c97354b48a29f0f9c1eb7551"),
+                        "prefilled": ("2026-12-23-am-prefill-alex-gemma4-0-da-15-a", "ea9c33fafb28cc2670467850c5fcdc3cfbc98c72")},
         },
         # reference only (the control); not rerun, not prefilled
         "reference": {"plain": ("2026-12-20-am-gemma4-0-plain", "7c318e10ca014a6f475addbd842dc7d87eec1ab5")},

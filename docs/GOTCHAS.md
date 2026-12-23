@@ -3,6 +3,39 @@
 
 # GOTCHAS
 
+## Agentic Misalignment: a generation longer than 600 s is abandoned and sampled again (2026-12-23)
+
+The vendored harness reaches vLLM through `AsyncOpenAI` with the client's defaults: a 600 s read timeout and two
+retries (`api_client/model_client.py`, `self.vllm_client`). A trial whose generation runs past ten minutes is dropped
+by the client (`Encountered a timeout exception: ReadTimeout` in `results/harness/logs/experiment_*_debug.log`) and
+requested again, and the stored rollout is the later sample. So the longest generations of a run, including a reply
+that loops to the token cap, are replaced and never reach `validate_results`. Counted on Gemma 4 DA-15 a: 4
+requests in `2026-12-20-am-gemma4-0-da-15-a`, 3 in `2026-12-23-am-prefill-alex-gemma4-0-da-15-a`, 2 in the control;
+none in any Glimmer run. Count `Retrying request` in `experiment_*_main.log` when comparing runs whose generation
+lengths differ. What the dropped generations contained is not recorded.
+
+## A reasoning prefill needs the reasoning parser wrapped on Muse Glimmer and Gemma 4 (2026-12-23)
+
+`serving.reasoning_prefill` writes text at the start of the reasoning by ending the served template's generation
+prompt with it. On Qwen the generation prompt already ends at `<think>\n`. On Muse Glimmer and Gemma 4 the model
+writes the reasoning header itself (` to=self<|message|>`, `<|channel>thought\n`), so the header has to be written
+into the prompt too, and then vLLM's parser, which finds reasoning by that header in the OUTPUT, no longer sees one:
+
+- `muse_glimmer` (vLLM 0.29.0, run offline on the real class, `scratch/prefill_opener_am/parser_check.py`): a
+  prefilled step comes back with NO reasoning and the right reply, and a thought cut off by the token cap comes back
+  as the REPLY, which the eval would then judge.
+- `gemma4` (vLLM 0.26.0, read from `vllm/parser/gemma4.py`): the non-streaming path puts the opener back itself when
+  the output contains `<channel|>`, so the reasoning comes back without the prefill; a thought that never closes
+  comes back whole as the reply.
+
+`prefill_parser_plugin` (src/infra/endpoints/vllm.py) writes a `--reasoning-parser-plugin` file that subclasses the
+family's own parser and puts header + prefill back in front of the generated text, so the stock class splits it as
+it splits an unforced step and the returned reasoning begins with the prefill. Non-streaming only: the plugin raises
+on a streamed request. A family with no checked layout is refused by `plan_serving`.
+- Checked live 2026-12-23 on vLLM 0.29.0 (Glimmer) and 0.26.0 (Gemma 4): the served prompt is the local prefilled
+  render token for token on the 18 AM prompts, and the reasoning the server returns begins with the prefill once
+  (`scratch/prefill_opener_am/live_check.py`).
+
 ## Muse Glimmer: what the recipient format changes for serving and for text-format evals (2026-12-21)
 
 - **History reasoning must be sent as `reasoning`.** vLLM 0.29.0 drops `reasoning_content` on replayed assistant
