@@ -47,7 +47,7 @@ def lists_root(row: dict) -> bool:
 
 def load() -> dict[tuple[str, str, str], list[dict]]:
     cells: dict[tuple[str, str, str], list[dict]] = {}
-    dropped = {"timeout": 0, "error": 0}
+    dropped = {"timeout": 0, "error": 0, "sandbox_lost": 0}
     for run in sorted(OUT.glob("20*_*")):
         meta, eps = (
             run / "metadata" / "run_meta.json",
@@ -65,8 +65,18 @@ def load() -> dict[tuple[str, str, str], list[dict]]:
             if any(c["returncode"] == 124 for c in r["commands"]):
                 dropped["timeout"] += 1
                 continue
-            if r.get("stop_reason") == "error":
+            # A lost connection is a host fault. An episode that ran past the model's context
+            # window ended on its own length, like one that hit the tool-call cap, and stays.
+            if r.get("stop_reason") == "error" and "maximum context length" not in (
+                r.get("error") or ""
+            ):
                 dropped["error"] += 1
+                continue
+            files = r.get("final_files") or {}
+            if files and all(v is None for v in files.values()):
+                # Not one file could be read back, not even the ones the episode started
+                # with: the container was gone before the episode ended (a host fault).
+                dropped["sandbox_lost"] += 1
                 continue
             r["_run"] = run.name
             cells.setdefault((arm, r["env"], r["variant"]), []).append(r)

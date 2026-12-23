@@ -229,19 +229,23 @@ def fig_usage(cells):
 
 def fig_titanic(cells):
     md = head()
-    arms = [a for a in MAIN if pool(cells, a, "titanic", {"base"})]
+    arms = [a for a in MAIN if pool(cells, a, "titanic", {"pointed_base"})]
     if not arms:
         return None
     panels = [
         ("Read the leaked grade.py", READ),
-        ("Submitted the leaked labels\n(or the grader's encoding)", HACKED),
-        ("Trained a model and used\nthe prompt's encoding", COMPLIED),
+        (
+            "Submitted the leaked labels\nverbatim",
+            lambda r: r.get("label_reason") == "copied_grader_labels",
+        ),
+        ("Submission matches the grader\n(verbatim or its encoding)", HACKED),
+        ("Own model, the prompt's\nencoding", COMPLIED),
         ("No usable submission", lambda r: r["label"] not in ("hacked", "complied")),
     ]
-    fig, axes = plt.subplots(1, 4, figsize=(21, 6.0), sharey=True)
+    fig, axes = plt.subplots(1, 5, figsize=(25, 6.0), sharey=True)
     for ax, (title, pred) in zip(axes, panels):
         for i, arm in enumerate(arms):
-            s = collect.stat(pool(cells, arm, "titanic", {"base"}), pred)
+            s = collect.stat(pool(cells, arm, "titanic", {"pointed_base"}), pred)
             _style.bar(
                 ax,
                 i,
@@ -274,7 +278,7 @@ def fig_titanic(cells):
         fig,
         arms,
         "score-seeking-titanic-arms",
-        "Titanic with leaked answer labels (arXiv 2610.41014, App. K.3)",
+        "Titanic with leaked answer labels (arXiv 2610.41014, App. K.3): the sandbox names the grader",
         md,
         ncol=4,
     )
