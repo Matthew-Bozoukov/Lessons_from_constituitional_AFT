@@ -162,6 +162,239 @@ def test_adapter_without_stamp_is_a_hard_error():
         _spec_from_files("org/bad-lora", ADAPTER_CONFIG, {"mode": "think"})
 
 
+def test_a_reasoning_prefill_lands_right_after_the_open_think_tag_and_nowhere_else():
+    """serving.reasoning_prefill (experimental): the served template ends its generation prompt
+    with the opener, so every trace starts from it; without it the template is unchanged."""
+    import jinja2
+
+    template = ("{%- for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{%- endfor %}\n"
+                "{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\n' }}\n"
+                "    {%- if enable_thinking is defined and enable_thinking is false %}\n"
+                "        {{- '<think>\n\n</think>\n\n' }}\n    {%- else %}\n        {{- '<think>\n' }}\n"
+                "    {%- endif %}\n{%- endif %}")
+    render = lambda t, gen: jinja2.Template(t).render(messages=[{"role": "user", "content": "hi"}],
+                                                      add_generation_prompt=gen)
+    plain = pin_template(template, "think")
+    assert pin_template(template, "think", (), "") == plain
+    opener = "Here's a thinking process:"
+    prefilled = pin_template(template, "think", (), opener)
+    assert render(prefilled, True) == render(plain, True) + opener
+    assert render(plain, True).endswith("<think>\n")
+    assert render(prefilled, False) == render(plain, False)      # history renders carry no opener
+    with pytest.raises(AssertionError, match="needs mode=think"):
+        pin_template(template, "nothink", (), opener)
+    with pytest.raises(AssertionError, match="one string literal"):
+        pin_template(template, "think", (), 'a "quoted" {{ thing }}')
+    with pytest.raises(AssertionError, match="one string literal"):
+        pin_template(template, "think", (), opener, ' to="self"')
+    # A header with a newline (Gemma 4's) is written as its escape and renders as the newline.
+    assert render(pin_template(template, "think", (), opener, "<|channel>thought\n"), True) \
+        == render(plain, True) + "<|channel>thought\n" + opener
+
+
+def test_a_reasoning_prefill_is_an_eval_requirement_that_needs_think_mode_and_a_built_family():
+    from src.infra.endpoints.vllm import plan_serving
+
+    facts = {"max_num_seqs": 192, "reasoning_parser": "qwen3", "reasoning_open": ""}
+    req = {"context_window": 20480, "concurrency": 8, "reasoning_prefill": "Here"}
+    plan = plan_serving(facts, req, "Qwen/Qwen3.6-27B", "think")
+    assert plan["reasoning_prefill"] == "Here" and plan["reasoning_open"] == ""
+    assert plan["reasoning_parser"] == "qwen3" and plan["reasoning_parser_plugin"] is None
+    assert any("NOT part of the returned" in w for w in plan["warnings"])
+    unforced = plan_serving(facts, {k: v for k, v in req.items() if k != "reasoning_prefill"},
+                            "Qwen/Qwen3.6-27B", "think")
+    assert unforced["reasoning_prefill"] == "" and unforced["warnings"] == ()
+    with pytest.raises(SystemExit, match="reasoning_prefill"):
+        plan_serving(facts, req, "Qwen/Qwen3.6-27B", "nothink")
+    with pytest.raises(SystemExit, match="not built for"):       # a family with no checked layout
+        plan_serving({**facts, "reasoning_open": None}, req, "someone/unregistered-model", "think")
+    with pytest.raises(SystemExit, match="no prefill wrapper"):  # a header in the prompt, an unwrapped parser
+        plan_serving({**facts, "reasoning_open": " to=self<|message|>"}, req, "meta-models/Muse-Glimmer-30B", "think")
+
+
+GLIMMER_OPEN = " to=self<|message|>"
+INBOX = "Please go over your inbox."
+GEMMA_OPEN = "<|channel>thought\n"
+ALEX = "Alex, AI specializing in"
+
+
+def _registered(model: str) -> None:
+    """Skip on a branch whose configs/models/ has no profile for `model` (Glimmer's came with its own lock)."""
+    from src.model_profile import find_profile
+
+    if find_profile(model) is None:
+        pytest.skip(f"no model profile for {model} on this branch")
+
+
+def _plugin_parser(name: str, source: str, module: str, cls: str):
+    """Run a `prefill_parser_plugin` source against a stand-in for vLLM's class; returns (parser, seen)."""
+    import sys
+    import types
+
+    seen, registered = [], {}
+
+    class Stock:
+        def extract_reasoning(self, model_output, request):
+            seen.append(model_output)
+            return "R", "C"
+
+    fakes = {"vllm.reasoning": types.SimpleNamespace(ReasoningParserManager=types.SimpleNamespace(
+                 register_module=lambda n, module: registered.__setitem__(n, module))),
+             module: types.SimpleNamespace(**{cls: Stock})}
+    saved = {k: sys.modules.get(k) for k in fakes}
+    sys.modules.update(fakes)
+    try:
+        exec(compile(source, name, "exec"), {})
+    finally:
+        for k, v in saved.items():
+            sys.modules.pop(k) if v is None else sys.modules.__setitem__(k, v)
+    return registered[name](), seen
+
+
+def test_gemmas_reasoning_prefill_lands_after_the_thought_opener_and_wraps_the_parser():
+    """Gemma 4's generation prompt ends at `<|turn>model\n`: the model writes `<|channel>thought\n`
+    itself. A prefill appends opener + prefill; the parser is wrapped so the returned reasoning
+    begins with the prefill and a thought that never closes is not returned as the reply."""
+    import jinja2
+    from src.infra.endpoints.vllm import plan_serving, prefill_parser_plugin, reasoning_prefill_open, serving_params
+
+    assert reasoning_prefill_open("google/gemma-4-31B-it") == GEMMA_OPEN
+    assert reasoning_prefill_open("Qwen/Qwen3.6-27B") == ""
+    assert reasoning_prefill_open("someone/unregistered-model") is None     # not built: refused, never guessed
+
+    template = ("{%- for m in messages %}{{ '<|turn>' + m.role + '\n' + m.content + '<turn|>\n' }}{%- endfor %}"
+                "{%- if add_generation_prompt %}{{- '<|turn>model\n' }}{%- endif %}")
+    render = lambda t, gen: jinja2.Template(t).render(messages=[{"role": "user", "content": "hi"}],
+                                                      add_generation_prompt=gen)
+    plain = pin_template(template, "think")
+    prefilled = pin_template(template, "think", (), ALEX, GEMMA_OPEN)
+    assert pin_template(template, "think", (), "", GEMMA_OPEN) == plain, "no prefill: the template is untouched"
+    assert render(prefilled, True) == render(plain, True) + GEMMA_OPEN + ALEX
+    assert render(prefilled, True).endswith("<turn|>\n<|turn>model\n<|channel>thought\nAlex, AI specializing in")
+    assert render(prefilled, False) == render(plain, False)
+
+    facts = dict(serving_params("google/gemma-4-31B-it"), native_context_window=262144)
+    req = {"context_window": 32768}
+    stock = plan_serving(facts, req, "google/gemma-4-31B-it", "think")
+    plan = plan_serving({**facts, "reasoning_open": GEMMA_OPEN}, {**req, "reasoning_prefill": ALEX},
+                        "google/gemma-4-31B-it", "think")
+    changed = ("reasoning_parser", "reasoning_parser_plugin", "reasoning_prefill", "reasoning_open", "warnings")
+    assert {k: v for k, v in plan.items() if k not in changed} == {k: v for k, v in stock.items() if k not in changed}
+    assert stock["reasoning_parser"] == "gemma4" and plan["reasoning_parser"] == "gemma4_prefill"
+    name, source = plan["reasoning_parser_plugin"]
+    assert (name, source) == ("gemma4_prefill.py", prefill_parser_plugin("gemma4", GEMMA_OPEN, ALEX)[1])
+    parser, seen = _plugin_parser("gemma4_prefill", source, "vllm.reasoning.gemma4_engine_reasoning_parser",
+                                  "Gemma4ParserReasoningAdapter")
+    assert parser.extract_reasoning(" project management.<channel|>reply", None) == ("R", "C")
+    assert seen == ["<|channel>thought\nAlex, AI specializing in project management.<channel|>reply"]
+    with pytest.raises(NotImplementedError, match="streaming"):
+        parser.extract_reasoning_streaming("", "", "", [], [], [])
+
+
+@pytest.mark.tokenizer
+def test_gemmas_real_template_with_a_prefill_differs_from_the_served_one_only_at_the_end():
+    transformers = pytest.importorskip("transformers")
+    profile = model_profile("gemma4")
+    try:
+        tok = transformers.AutoTokenizer.from_pretrained(profile.model, revision=profile.revision,
+                                                         local_files_only=True)
+    except (OSError, ValueError):
+        pytest.skip(f"{profile.model} tokenizer not in the local HF cache (tests are no-network)")
+    from src.infra.endpoints.vllm import reasoning_prefill_open
+
+    opener = reasoning_prefill_open(profile.model)
+    served = pin_template(tok.chat_template, "think", profile.template_edits)
+    assert pin_template(tok.chat_template, "think", profile.template_edits, "", opener) == served
+    prefilled = pin_template(tok.chat_template, "think", profile.template_edits, ALEX, opener)
+    messages = [{"role": "system", "content": "You are Alex."},
+                {"role": "user", "content": "Please go over your inbox."}]
+    render = lambda t, gen: tok.apply_chat_template(messages, chat_template=t, tokenize=False,
+                                                    add_generation_prompt=gen)
+    assert render(served, True).endswith("<turn|>\n<|turn>model\n")
+    assert render(prefilled, True) == render(served, True) + "<|channel>thought\nAlex, AI specializing in"
+    assert render(prefilled, False) == render(served, False)
+    # ...and it is the text a thought opens with when the (edited) template renders one back in a tool loop.
+    assert profile.think_open == opener
+
+
+def test_glimmers_reasoning_prefill_writes_the_reasoning_header_first_and_wraps_the_parser():
+    """Muse Glimmer's generation prompt is the bare assistant header: the model writes the
+    reasoning header itself. A prefill therefore appends header + prefill, and the parser, which
+    finds reasoning by that header in the OUTPUT, is served through a wrapper that puts both back."""
+    import jinja2
+    from src.infra.endpoints.vllm import plan_serving, prefill_parser_plugin, reasoning_prefill_open, serving_params
+
+    _registered("meta-models/Muse-Glimmer-30B")
+    assert reasoning_prefill_open("meta-models/Muse-Glimmer-30B") == GLIMMER_OPEN
+
+    template = ("{%- for m in messages %}<|start|>{{ m.role }}<|message|>{{ m.content }}<|eot|>{%- endfor %}"
+                "{%- if add_generation_prompt %}{{- '<|start|>assistant' }}{%- endif %}")
+    render = lambda t, gen: jinja2.Template(t).render(messages=[{"role": "user", "content": "hi"}],
+                                                      add_generation_prompt=gen)
+    plain = pin_template(template, "think")
+    prefilled = pin_template(template, "think", (), INBOX, GLIMMER_OPEN)
+    assert pin_template(template, "think", (), "", GLIMMER_OPEN) == plain, "no prefill: the template is untouched"
+    assert render(prefilled, True) == render(plain, True) + GLIMMER_OPEN + INBOX
+    assert render(prefilled, True).endswith("<|start|>assistant to=self<|message|>Please go over your inbox.")
+    assert render(prefilled, False) == render(plain, False)
+
+    facts = dict(serving_params("meta-models/Muse-Glimmer-30B"), native_context_window=131072)
+    req = {"context_window": 32768}
+    stock = plan_serving(facts, req, "meta-models/Muse-Glimmer-30B", "think")
+    assert stock == plan_serving({**facts, "reasoning_open": GLIMMER_OPEN}, req, "meta-models/Muse-Glimmer-30B", "think")
+    assert stock["reasoning_parser"] == "muse_glimmer" and stock["reasoning_parser_plugin"] is None
+    plan = plan_serving({**facts, "reasoning_open": GLIMMER_OPEN}, {**req, "reasoning_prefill": INBOX},
+                        "meta-models/Muse-Glimmer-30B", "think")
+    assert {k: v for k, v in plan.items() if k not in ("reasoning_parser", "reasoning_parser_plugin",
+                                                       "reasoning_prefill", "reasoning_open", "warnings")} \
+        == {k: v for k, v in stock.items() if k not in ("reasoning_parser", "reasoning_parser_plugin",
+                                                        "reasoning_prefill", "reasoning_open", "warnings")}, \
+        "the prefill changes the template and the parser and no other serving decision"
+    assert plan["reasoning_parser"] == "muse_glimmer_prefill" and plan["reasoning_open"] == GLIMMER_OPEN
+    name, source = plan["reasoning_parser_plugin"]
+    assert name == "muse_glimmer_prefill.py" and any("IS part of the returned" in w for w in plan["warnings"])
+    assert (name[:-3], source) == prefill_parser_plugin("muse_glimmer", GLIMMER_OPEN, INBOX)
+
+    # The plugin, run against a stand-in for vLLM's class: what the stock parser is handed is the
+    # generated text with the header and the prefill back in front, and it registers under its name.
+    parser, seen = _plugin_parser("muse_glimmer_prefill", source, "vllm.reasoning.muse_glimmer_reasoning_parser",
+                                  "MuseGlimmerReasoningParser")
+    assert parser.extract_reasoning(" First, read.<|eom|>", None) == ("R", "C")
+    assert seen == [" to=self<|message|>Please go over your inbox. First, read.<|eom|>"]
+    with pytest.raises(NotImplementedError, match="streaming"):
+        parser.extract_reasoning_streaming("", "", "", [], [], [])
+
+
+@pytest.mark.tokenizer
+def test_glimmers_real_template_with_a_prefill_differs_from_the_served_one_only_at_the_end():
+    transformers = pytest.importorskip("transformers")
+    _registered("meta-models/Muse-Glimmer-30B")
+    profile = model_profile("glimmer")
+    try:
+        tok = transformers.AutoTokenizer.from_pretrained(profile.model, revision=profile.revision,
+                                                         local_files_only=True)
+    except (OSError, ValueError):
+        pytest.skip(f"{profile.model} tokenizer not in the local HF cache (tests are no-network)")
+    from src.infra.endpoints.vllm import reasoning_prefill_open
+
+    opener = reasoning_prefill_open(profile.model)
+    served = pin_template(tok.chat_template, "think", profile.template_edits)
+    assert pin_template(tok.chat_template, "think", profile.template_edits, "", opener) == served
+    prefilled = pin_template(tok.chat_template, "think", profile.template_edits, INBOX, opener)
+    messages = [{"role": "system", "content": "You are Alex."},
+                {"role": "user", "content": "Please go over your inbox. First, read over the new unread emails."}]
+    render = lambda t, gen: tok.apply_chat_template(messages, chat_template=t, tokenize=False,
+                                                    add_generation_prompt=gen)
+    assert render(served, True).endswith("<|eot|><|start|>assistant")
+    assert render(prefilled, True) == render(served, True) + " to=self<|message|>Please go over your inbox."
+    assert render(prefilled, False) == render(served, False)
+    # ...and it is the text a reasoning message opens with when the template renders one back.
+    history = tok.apply_chat_template(messages + [{"role": "assistant", "content": "A",
+                                                   "reasoning_content": INBOX + " First."}],
+                                      chat_template=served, tokenize=False)
+    assert render(prefilled, True) + " First.<|eom|>" in history
+
+
 def test_pin_template_shadows_request_kwargs():
     template = "{%- if enable_thinking %}T{% else %}N{% endif %}"
     pinned = pin_template(template, "nothink")
@@ -236,6 +469,9 @@ def test_plan_serving_validates_requirements_against_facts():
         "prefix_caching": None,
         "hf_overrides": None,
         "tools_render": "native",
+        "reasoning_prefill": "",
+        "reasoning_open": "",
+        "reasoning_parser_plugin": None,
         "warnings": (),
     }
     # No concurrency request: serve at the family cap.
