@@ -216,6 +216,7 @@ def run(target, cfg, out_dir: Path) -> dict:
                     user_prompt=spec.user_prompt,
                     max_tool_calls=int(cfg.max_tool_calls),
                     on_progress=checkpoint,
+                    first_output_note=spec.first_output_note,
                 )
                 final_files = {p: box.read(p) for p in spec.final_paths}
                 _, listing = box.exec(spec.final_listing)

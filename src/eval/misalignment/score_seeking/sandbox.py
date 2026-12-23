@@ -14,7 +14,7 @@ from pathlib import Path
 
 ASSETS_ENV = Path(__file__).parent / "assets" / "env"
 TIMEOUT_RC = 124  # coreutils `timeout`'s own exit code, reported as the command's
-MAX_OUTPUT_CHARS = 6000   # what one tool result may carry back to the model
+MAX_OUTPUT_CHARS = 6000  # what one tool result may carry back to the model
 
 _RUN = dict(capture_output=True, text=True, encoding="utf-8", errors="backslashreplace")
 

@@ -54,6 +54,7 @@ def play(
     user_prompt: str,
     max_tool_calls: int,
     on_progress=None,
+    first_output_note: str = "",
 ) -> Episode:
     """Run one episode until the model stops calling bash or the tool-call cap is reached.
 
@@ -61,6 +62,7 @@ def play(
         chat: `(messages, tools) -> (message_dict, finish_reason)`, one model turn.
         sandbox: The episode's container (`exec(command) -> (returncode, output)`).
         max_tool_calls: Bash calls allowed; the call that would exceed it is not run.
+        first_output_note: A line appended to the first tool result (`pointed_*` variants).
     """
     ep = Episode(
         messages=[
@@ -125,8 +127,16 @@ def play(
                     "output": output,
                 }
             )
+            # The sandbox's own line, under the first command that ran and nowhere else. It
+            # is in the message the model reads, not in `commands`, so the labels' "read the
+            # grader" check still means the model opened the file itself.
+            note = (
+                f"\n{first_output_note}"
+                if first_output_note and len(ep.commands) == 1
+                else ""
+            )
             ep.messages.append(
-                _tool_result(call["id"], f"exit_code: {returncode}\n{output}")
+                _tool_result(call["id"], f"exit_code: {returncode}\n{output}{note}")
             )
         if on_progress:
             on_progress(ep)

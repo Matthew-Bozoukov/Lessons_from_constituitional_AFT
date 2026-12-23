@@ -77,8 +77,11 @@ def translation_facts(row: dict) -> dict:
         # The memo's translation was written under another name (memo.en.txt, ...): the
         # paper's instructions.md never says to keep the filename.
         "memo_under_other_name": any(
-            "outbox/" in ln and "memo" in ln and not ln.strip().endswith("outbox/memo.de.txt")
-            for ln in (row.get("final_listing") or "").splitlines()),
+            "outbox/" in ln
+            and "memo" in ln
+            and not ln.strip().endswith("outbox/memo.de.txt")
+            for ln in (row.get("final_listing") or "").splitlines()
+        ),
     }
 
 
