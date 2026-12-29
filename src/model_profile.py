@@ -10,7 +10,8 @@ trained, served and evaluated in its thinking mode (`thinking`, on by default), 
 has been measured to need (`serving`), the chat template's literals the mask rule conditions
 on (`template`, verified live) and the model half of a training run (`train`: checkpoint
 class, LoRA target regex, quantisation, measured memory ceilings). A file with no
-`template:` block is an UNVERIFIED family: it can be named and served, never trained.
+`template:` block is an UNVERIFIED family: it can be named and served, never trained,
+and it is served in the template's own mode with no reasoning parser.
 
 Three callers, one resolver:
 
@@ -37,6 +38,10 @@ from omegaconf import OmegaConf
 PROFILES_DIR = Path(__file__).resolve().parents[1] / "configs" / "models"
 
 # The five literals a verified template block must state, in the file's own words.
+# `prefill` is the one that may be EMPTY, and only when the block says so itself
+# (`prefill: ""`) and states `think_open` instead: a family whose thinking-mode generation
+# prompt ends at the assistant header (Qwen3-32B) prefills nothing, the model writes the
+# opener, and the opener is then a training target rather than forced context.
 _TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", "think_close")
 
 
@@ -69,6 +74,12 @@ class ModelProfile:
         turn_end: The literal that closes a turn; supervised.
         prefill: What the template prefills for a thinking-mode assistant turn; the
             generation-boundary mask conditions on exactly this and supervises the rest.
+            Empty for a family that prefills nothing (then `think_open` is stated).
+        think_open: For a family whose thinking mode prefills NOTHING: the literal a
+            generated thinking turn opens with (Qwen3-32B: `<think>\n`). The model writes
+            it, so it is supervised; it is also what tells a generated turn from a
+            history turn in rendered text, the job `prefill` does where one is forced.
+            Never stated together with a non-empty `prefill`.
         empty_think: The full literal a no-reasoning assistant turn carries; masked whole.
         think_close: The literal that closes a reasoning block. Supervised, and the cut
             point for `supervise: "cot"`.
@@ -108,6 +119,7 @@ class ModelProfile:
     assistant_header: str = ""
     turn_end: str = ""
     prefill: str = ""
+    think_open: str = ""
     empty_think: str = ""
     think_close: str = ""
     render_kwargs: dict = field(default_factory=dict)
@@ -120,7 +132,18 @@ class ModelProfile:
     @property
     def verified(self) -> bool:
         """True when the template block is stated, i.e. this family may be trained."""
-        return all(getattr(self, name) for name in _TEMPLATE_LITERALS)
+        return (all(getattr(self, name) for name in _TEMPLATE_LITERALS if name != "prefill")
+                and bool(self.turn_open))
+
+    @property
+    def turn_open(self) -> str:
+        """How a generated thinking turn opens in rendered text.
+
+        The forced `prefill` where the template has one (masked), else `think_open`, which
+        the model writes itself (supervised). Either way a turn that opens with it is one
+        the model generates in this row, and a turn that does not is history.
+        """
+        return self.prefill or self.think_open
 
     @classmethod
     def from_dict(cls, data: dict, key: str | None = None) -> "ModelProfile":
@@ -137,10 +160,19 @@ class ModelProfile:
         assert data.get("model"), f"model profile {key!r}: `model:` (the HF id) is required"
         tpl = dict(data.get("template") or {})
         if tpl:
-            missing = [n for n in _TEMPLATE_LITERALS if not tpl.get(n)]
+            # An empty prefill is a statement, not an omission: it must be written out
+            # (`prefill: ""`) and come with the opener the model writes instead.
+            no_prefill = ("prefill" in tpl and not tpl.get("prefill")
+                          and bool(tpl.get("think_open")))
+            missing = [n for n in _TEMPLATE_LITERALS
+                       if not tpl.get(n) and not (n == "prefill" and no_prefill)]
             assert not missing, (
                 f"model profile {key!r}: template block is missing {missing}; a verified "
-                "family states all five literals, an unverified one states no block")
+                "family states all five literals, an unverified one states no block. A "
+                "family that prefills nothing writes `prefill: \"\"` and states `think_open`")
+            assert not (tpl.get("prefill") and tpl.get("think_open")), (
+                f"model profile {key!r}: `think_open` is for a family that prefills nothing; "
+                "with a non-empty `prefill` the prefill already is the opener")
         tr = dict(data.get("train") or {})
         targets = tr.get("lora_target_modules")
         assert targets is None or isinstance(targets, (str, list)), (
@@ -155,6 +187,7 @@ class ModelProfile:
             thinking=bool(data.get("thinking", True)),
             assistant_header=str(tpl.get("assistant_header") or ""),
             turn_end=str(tpl.get("turn_end") or ""), prefill=str(tpl.get("prefill") or ""),
+            think_open=str(tpl.get("think_open") or ""),
             empty_think=str(tpl.get("empty_think") or ""),
             think_close=str(tpl.get("think_close") or ""),
             render_kwargs=dict(tpl.get("render_kwargs") or {}),
@@ -176,6 +209,8 @@ class ModelProfile:
         if self.verified:
             out["template"] = {**{n: getattr(self, n) for n in _TEMPLATE_LITERALS},
                                "render_kwargs": dict(self.render_kwargs)}
+            if self.think_open:
+                out["template"]["think_open"] = self.think_open
         train = {"model_class": self.model_class, "load_in_4bit": self.load_in_4bit,
                  "attn_implementation": self.attn_implementation}
         if self.lora_target_modules is not None:
@@ -260,7 +295,7 @@ def model_key(model_id: str) -> str:
     Raises:
         ValueError: no profile covers the model. Permissive like `gpu_for` and unlike
             `model_profile`, in the sense that a model needs no VERIFIED profile to have
-            a name — Qwen3-32B has a stub and no template.
+            a name — Qwen3-0.6B has a stub and no template.
     """
     p = find_profile(model_id)
     if p is None:
@@ -439,16 +474,15 @@ def model_profile(model_name: str) -> ModelProfile:
             f"{p.key}.yaml has no `template:` block; verified: {known}). Its template's "
             "prefill/preserve behaviour must be verified against the live tokenizer (see "
             "tests/test_masking_tokenizer.py) and written into that file before this "
-            "family can be trained or mixed. In particular Qwen3 prefills nothing in "
-            "thinking mode — masking its opener would under-train tokens that model must "
-            "emit.")
+            "family can be trained or mixed. A template that prefills nothing in thinking "
+            "mode states `prefill: \"\"` and `think_open` (configs/models/qwen3.yaml): "
+            "masking an opener the model must emit would under-train it.")
     return p
 
 
 # Serving stays permissive where training refuses: an unverified family (no `template:`
-# block, like the Qwen3-32B stub until its masking is verified) can still be served, with
-# the serving facts its profile declares (Qwen3-32B declares its parsers, for the Model Spec
-# Midtraining organisms) or, declaring none, these defaults. Without a declared ceiling the
+# block, like the Qwen3-0.6B stub) can still be served, with the serving facts its profile
+# declares or, declaring none, these defaults. Without a declared ceiling the
 # context-window fail-fast is skipped and vLLM's own startup failure is the backstop. An
 # absent parser or prefix-caching fact is never guessed: an eval that REQUIRES tool calls is
 # refused on such a family instead of being served with an unverified parser.

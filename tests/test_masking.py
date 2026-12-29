@@ -197,8 +197,69 @@ def test_every_turn_of_a_multiturn_row_masks_its_own_forced_head():
 
 def test_family_gate_refuses_unverified_prefills():
     assert model_profile("Qwen/Qwen3.6-27B").prefill == THINK_PREFILL
-    with pytest.raises(ValueError, match="Qwen3 prefills nothing"):
-        model_profile("Qwen/Qwen3-32B")
+    with pytest.raises(ValueError, match="prefills nothing in thinking"):
+        model_profile("Qwen/Qwen3-0.6B")
+
+
+# --- A family that prefills NOTHING in thinking mode (Qwen3-32B) -------------------------
+# The generation prompt ends at the assistant header and the model writes `<think>\n`
+# itself, so the opener is a target; the empty marker is still forced whole.
+QWEN3_PROFILE = model_profile("qwen3")
+OPEN3 = QWEN3_PROFILE.think_open
+QWEN3_THINK_ROW = (
+    "<|im_start|>user\nq<|im_end|>\n"
+    f"<|im_start|>assistant\n{OPEN3}reasoning\n</think>\n\nanswer<|im_end|>\n"
+)
+QWEN3_EMPTY_ROW = (
+    "<|im_start|>user\nq<|im_end|>\n"
+    f"<|im_start|>assistant\n{QWEN3_PROFILE.empty_think}answer<|im_end|>\n"
+)
+QWEN3_HISTORY_ROW = (
+    "<|im_start|>user\nq1<|im_end|>\n"
+    "<|im_start|>assistant\na1<|im_end|>\n"
+    "<|im_start|>user\nq2<|im_end|>\n"
+    f"<|im_start|>assistant\n{OPEN3}second thoughts\n</think>\n\na2<|im_end|>\n"
+)
+
+
+def _kept3(row, supervise="full", tok=None):
+    out = build_labels(row, tok or _MergingTokenizer(), max_length=len(row),
+                       profile=QWEN3_PROFILE, supervise=supervise)
+    return "".join("\n\n" if v == _MergingTokenizer.NL2 else chr(v)
+                   for v in out["labels"] if v != -100)
+
+
+def test_no_prefill_family_supervises_the_opener_it_writes():
+    assert QWEN3_PROFILE.prefill == "" and OPEN3 == "<think>\n"
+    assert _kept3(QWEN3_THINK_ROW) == "<think>\nreasoning\n</think>\n\nanswer<|im_end|>"
+    # Nothing is forced on a reasoning turn; the empty marker is forced whole.
+    spans = assistant_spans(QWEN3_THINK_ROW, **_TURN_KW)
+    assert forced_spans(QWEN3_THINK_ROW, spans, QWEN3_PROFILE.prefill,
+                        QWEN3_PROFILE.empty_think) == []
+    spans = assistant_spans(QWEN3_EMPTY_ROW, **_TURN_KW)
+    (span,) = forced_spans(QWEN3_EMPTY_ROW, spans, QWEN3_PROFILE.prefill,
+                           QWEN3_PROFILE.empty_think)
+    assert QWEN3_EMPTY_ROW[span[0]:span[1]] == QWEN3_PROFILE.empty_think
+    assert _kept3(QWEN3_EMPTY_ROW) == "answer<|im_end|>"
+
+
+def test_no_prefill_family_still_treats_blockless_history_as_context():
+    # The opener the model wrote is what marks a generated turn; the first exchange
+    # rendered with no block and earns no loss, exactly as for a prefilled family.
+    assert _kept3(QWEN3_HISTORY_ROW) == "<think>\nsecond thoughts\n</think>\n\na2<|im_end|>"
+    assert _kept3(QWEN3_HISTORY_ROW, "final") == _kept3(QWEN3_HISTORY_ROW)
+
+
+def test_no_prefill_family_cot_and_response_partition_the_turn():
+    cot, response = _kept3(QWEN3_THINK_ROW, "cot"), _kept3(QWEN3_THINK_ROW, "response")
+    assert cot == "<think>\nreasoning\n</think>"
+    assert response == "\n\nanswer<|im_end|>"
+    assert cot + response == _kept3(QWEN3_THINK_ROW)
+    with pytest.raises(AssertionError, match="EMPTY think marker"):
+        _kept3(QWEN3_EMPTY_ROW, "cot")
+    blockless = QWEN3_THINK_ROW.replace(f"{OPEN3}reasoning\n</think>\n\n", "")
+    with pytest.raises(AssertionError, match="thinking"):
+        _kept3(blockless, "cot")
 
 
 def test_check_thinking_declaration():

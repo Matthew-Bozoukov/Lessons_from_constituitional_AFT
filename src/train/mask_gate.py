@@ -58,7 +58,8 @@ GATE_SAMPLE = 64  # decode-checked rows PER SUPERVISE MODE; the census covers ev
 
 def expected_supervised_text(text: str, prefill: str, empty_think: str,
                              supervise: str = "full",
-                             think_close: str = "</think>") -> str:
+                             think_close: str = "</think>",
+                             opener: str | None = None) -> str:
     """Independently derive the exact characters the mask should supervise.
 
     Assistant turns (content after the header through `<|im_end|>`), minus each turn's
@@ -85,7 +86,13 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
             "final" keeps the last one; "cot" and "response" select the final turn's
             respective span.
         think_close: The profile's reasoning-close literal for "cot" and "response".
+        opener: The profile's `turn_open`, the literal a generated thinking turn opens
+            with. None means the prefill (a family with a forced prefill). A family that
+            prefills nothing passes `prefill=""` and its `think_open` here: the opener
+            then tells generated turns from history and is itself expected, not stripped.
     """
+    opener = prefill if opener is None else opener
+    assert opener, "expected_supervised_text needs a prefill or an opener"
     if supervise in ("cot", "response"):
         i = text.rfind(_ASSISTANT_HEADER)
         assert i != -1, f"{supervise} row has no assistant turn"
@@ -93,7 +100,7 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
         # Order matters: the empty marker also starts with the prefill, and expecting
         # its close to be supervised would let the gate bless a reasoning collapse.
         assert not body.startswith(empty_think), f"{supervise} row's final turn is an empty marker"
-        assert body.startswith(prefill), f"{supervise} row's final turn has no thinking prefill"
+        assert body.startswith(opener), f"{supervise} row's final turn has no thinking prefill"
         close = body.index(think_close) + len(think_close)
         if supervise == "cot":
             return body[len(prefill):close]
@@ -101,8 +108,8 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
         return body[close:end]
     parts = []
     bodies = [m.group(1) for m in _TURN.finditer(text)]
-    if any(b.startswith(prefill) for b in bodies):
-        bodies = [b for b in bodies if b.startswith(prefill)]
+    if any(b.startswith(opener) for b in bodies):
+        bodies = [b for b in bodies if b.startswith(opener)]
     if supervise == "final":
         # Until 2026-09-05 this branch did not exist and a two-assistant-turn row under
         # "final" always tripped the gate — the mask was right, the expectation was not.
@@ -111,7 +118,7 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
     for body in bodies:
         if body.startswith(empty_think):
             parts.append(body[len(empty_think):])
-        elif body.startswith(prefill):
+        elif body.startswith(opener):
             parts.append(body[len(prefill):])
         else:
             parts.append(body)
@@ -182,7 +189,8 @@ def gate_generation_boundary(texts, tokenizer, max_length: int,
         got = tokenizer.decode([v for v in out["labels"] if v != -100])
         want = expected_supervised_text(text, profile.prefill, profile.empty_think,
                                         supervise=mode,
-                                        think_close=profile.think_close)
+                                        think_close=profile.think_close,
+                                        opener=profile.turn_open)
         assert got == want, (
             "mask/parser disagreement — supervised tokens decode to something other than "
             f"the independently derived supervised text (row {i}, supervise={mode!r})."

@@ -142,10 +142,13 @@ def test_full_model_is_pinned_to_its_familys_thinking_fact():
 
 
 def test_unverified_full_model_keeps_template_default_mode():
-    # Qwen3-32B has a registered key but a stub profile with no verified template block, so there is no
+    # Qwen3-0.6B has a registered key but a stub profile with no verified template block, so there is no
     # pin to apply: it keeps the template's own default (and an unregistered model cannot be named at all).
+    spec = _spec_from_files("Qwen/Qwen3-0.6B", None, None)
+    assert spec.mode == "default" and spec.adapter is False and spec.model_key == "qwen306b"
+    # Qwen3-32B was such a stub until 2026-12-29; with a verified profile its base is pinned like its adapters.
     spec = _spec_from_files("Qwen/Qwen3-32B", None, None)
-    assert spec.mode == "default" and spec.adapter is False and spec.model_key == "qwen3"
+    assert spec.mode == "think" and spec.model_key == "qwen3"
 
 
 def test_adapter_mode_comes_from_training_meta():

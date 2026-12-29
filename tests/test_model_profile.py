@@ -44,13 +44,50 @@ def test_only_a_verified_family_may_be_trained_but_a_stub_is_still_named_and_ser
     assert p.verified and p.lora_target_modules and p.render_kwargs == {}
     assert p.model_class == "image_text_to_text" and p.load_in_4bit is False
     with pytest.raises(ValueError, match="no verified thinking profile"):
-        model_profile("Qwen/Qwen3-32B")
-    assert model_key("Qwen/Qwen3-32B") == "qwen3"
-    # A stub may still declare SERVING facts (Qwen3-32B's parsers, for the Model Spec
-    # Midtraining organisms): served with them, never trained. Declaring none: the defaults.
-    assert serving_params("Qwen/Qwen3-32B")["tool_call_parser"] == "hermes"
+        model_profile("Qwen/Qwen3-0.6B")
+    assert model_key("Qwen/Qwen3-0.6B") == "qwen306b"
+    # A stub may still declare SERVING facts: served with them, never trained. Declaring
+    # none (the Qwen3-0.6B stub, an unregistered model): the defaults.
+    declared = ModelProfile.from_dict(
+        {"model": "x/y", "serving": {"tool_call_parser": "hermes"}}, key="x")
+    assert not declared.verified and declared.serving == {"tool_call_parser": "hermes"}
     assert serving_params("mistralai/Mistral-7B") is DEFAULT_SERVING
-    assert gpu_for("Qwen/Qwen3-32B", "train") is None
+    assert gpu_for("Qwen/Qwen3-0.6B", "train") is None
+
+
+def test_a_family_that_prefills_nothing_states_an_empty_prefill_and_its_opener():
+    """Qwen3-32B's thinking-mode generation prompt ends at the assistant header: the model
+    writes `<think>\n` itself. Its profile says so in the file's own words, and is verified."""
+    p = model_profile("Qwen/Qwen3-32B")
+    assert p.key == "qwen3" and p.verified
+    assert p.prefill == "" and p.think_open == "<think>\n" and p.turn_open == "<think>\n"
+    assert p.empty_think.startswith(p.turn_open)
+    assert p.model_class == "causal_lm" and "q_proj" in p.lora_target_modules
+    assert serving_params("Qwen/Qwen3-32B")["tool_call_parser"] == "hermes"
+    assert gpu_for("Qwen/Qwen3-32B", "inference", "odcv") == "NVIDIA H200"
+    # A family WITH a prefill opens every generated turn with it, and states no opener.
+    q = model_profile("qwen36")
+    assert q.turn_open == q.prefill == "<think>\n" and q.think_open == ""
+    assert "think_open" not in q.to_dict()["template"]
+    # The stamp carries both literals, so a rerun rebuilds the same masking.
+    d = p.to_dict()
+    assert d["template"]["prefill"] == "" and d["template"]["think_open"] == "<think>\n"
+    assert ModelProfile.from_dict(d) == p
+
+    block = {"assistant_header": "A", "turn_end": "E", "empty_think": "<t></t>",
+             "think_close": "</t>"}
+    # An empty prefill is a statement: leaving the key out, or stating it without the
+    # opener, is a missing literal; and a prefill plus an opener is a contradiction.
+    with pytest.raises(AssertionError, match="missing"):
+        ModelProfile.from_dict({"model": "x/y", "template": {**block, "think_open": "<t>"}}, key="x")
+    with pytest.raises(AssertionError, match="missing"):
+        ModelProfile.from_dict({"model": "x/y", "template": {**block, "prefill": ""}}, key="x")
+    with pytest.raises(AssertionError, match="prefills nothing"):
+        ModelProfile.from_dict(
+            {"model": "x/y", "template": {**block, "prefill": "<t>", "think_open": "<t>"}}, key="x")
+    ok = ModelProfile.from_dict(
+        {"model": "x/y", "template": {**block, "prefill": "", "think_open": "<t>"}}, key="x")
+    assert ok.verified and ok.turn_open == "<t>"
 
 
 def test_gpu_and_serving_facts_come_from_the_file():

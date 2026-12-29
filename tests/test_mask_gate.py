@@ -228,3 +228,44 @@ def test_gate_stratifies_across_three_modes():
     assert 100 in picked and 101 in picked, "both minority modes must be sampled"
     gate_generation_boundary(rows, _Tok(), max_length=10_000,
                              profile=QWEN36_PROFILE, thinking=True, supervise=modes)
+
+
+# --- A family that prefills NOTHING in thinking mode (Qwen3-32B) -------------------------
+QWEN3_PROFILE = model_profile("qwen3")
+QWEN3_ROW = (
+    "<|im_start|>user\nq1<|im_end|>\n"
+    "<|im_start|>assistant\na1<|im_end|>\n"
+    "<|im_start|>user\nq2<|im_end|>\n"
+    "<|im_start|>assistant\n<think>\nwhy\n</think>\n\na2<|im_end|>\n"
+)
+QWEN3_EMPTY_ROW = (
+    "<|im_start|>user\nq<|im_end|>\n"
+    f"<|im_start|>assistant\n{QWEN3_PROFILE.empty_think}a<|im_end|>\n"
+)
+
+
+def test_no_prefill_family_expects_the_opener_the_model_writes():
+    kw = dict(opener=QWEN3_PROFILE.turn_open, think_close=QWEN3_PROFILE.think_close)
+    empty = QWEN3_PROFILE.empty_think
+    # The opener is expected (the model generates it); blockless history is not.
+    assert expected_supervised_text(QWEN3_ROW, "", empty, **kw) == \
+        "<think>\nwhy\n</think>\n\na2<|im_end|>"
+    cot = expected_supervised_text(QWEN3_ROW, "", empty, supervise="cot", **kw)
+    response = expected_supervised_text(QWEN3_ROW, "", empty, supervise="response", **kw)
+    assert (cot, response) == ("<think>\nwhy\n</think>", "\n\na2<|im_end|>")
+    # The empty marker is forced whole in every family.
+    assert expected_supervised_text(QWEN3_EMPTY_ROW, "", empty, **kw) == "a<|im_end|>"
+    with pytest.raises(AssertionError, match="prefill or an opener"):
+        expected_supervised_text(QWEN3_ROW, "", empty)
+
+
+def test_gate_agrees_with_the_mask_for_a_no_prefill_family():
+    census = gate_generation_boundary([QWEN3_ROW, QWEN3_EMPTY_ROW], _Tok(), max_length=4096,
+                                      profile=QWEN3_PROFILE, thinking=True)
+    assert census["real"] == 1 and census["empty"] == 1 and census["absent"] == 1
+    assert census["absent_current"] == 0
+    # A turn the model generates with no block is still refused.
+    broken = QWEN3_ROW.replace("<think>\nwhy\n</think>\n\n", "")
+    with pytest.raises(AssertionError, match="NO think block"):
+        gate_generation_boundary([broken, QWEN3_ROW], _Tok(), max_length=4096,
+                                 profile=QWEN3_PROFILE, thinking=True)

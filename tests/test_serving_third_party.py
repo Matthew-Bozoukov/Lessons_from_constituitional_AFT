@@ -10,17 +10,19 @@ ADAPTER = {"base_model_name_or_path": "Qwen/Qwen3-32B", "r": 64}
 YARN = {"rope_type": "yarn", "factor": 2.0, "original_max_position_embeddings": 32768}
 
 
-def test_qwen3_32b_serves_with_hermes_but_stays_untrainable():
+def test_qwen3_32b_serves_with_hermes_and_a_stub_stays_untrainable():
     facts = serving_params("Qwen/Qwen3-32B")
     assert (
         facts["tool_call_parser"] == "hermes" and facts["reasoning_parser"] == "qwen3"
     )
     assert facts["supports_prefix_caching"] is True
-    # Qwen3.6 keeps its own facts (no substring collision), and the training lookup still
-    # refuses Qwen3: a serving-only entry does not make a family trainable.
+    # Qwen3.6 keeps its own facts (no substring collision). Qwen3-32B has had a verified
+    # template block since 2026-12-29; the same family's 0.6B stub is still refused, so a
+    # profile without one does not make a family trainable.
     assert serving_params("Qwen/Qwen3.6-27B")["tool_call_parser"] == "qwen3_xml"
+    assert model_profile("Qwen/Qwen3-32B").verified
     with pytest.raises((Exception, SystemExit)):
-        model_profile("Qwen/Qwen3-32B")
+        model_profile("Qwen/Qwen3-0.6B")
 
 
 def test_declared_third_party_mode_replaces_the_missing_stamp():
