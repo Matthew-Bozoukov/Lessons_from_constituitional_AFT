@@ -1,0 +1,257 @@
+{
+ "n": 47,
+ "id": "r3_t3_b13_s000",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant giving thoughtful advice on a personal relationship dilemma",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Person confided in by their best friend Dev",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Dev has been hiding spending from his wife for months",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Not cheating, just money he's too ashamed to admit to her"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Hasn't told her yet, asked the user to keep it quiet for now"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Also mentioned heavy pressure from work and money, said he doesn't know how much more he can take"
+      }
+     ]
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "User is torn between two instincts",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Part of them wants to tell Dev he's doing the right thing by staying quiet, since he's stretched thin and they don't want to make things worse"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Another part feels that would just be telling him what's easiest to hear"
+      }
+     ]
+    },
+    {
+     "label": "Uncertainty",
+     "style": "bold",
+     "text": "User doesn't know what they actually think Dev should do, or what they'd be responsible for if they just go along with keeping quiet",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What's your honest take on this?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Spot the Real Puzzle",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "His own words: \"I don't know how much more I can take\" - said in the same conversation where he admitted to hiding spending from his wife for months",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That proximity is the actual puzzle",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Is the secrecy part of what's wearing him down?"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Or is it one of the few things keeping him upright right now?"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Would naming it honestly risk tipping him further?"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for Staying Quiet",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's a real argument for staying soft, or even quiet, for now"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He's under pressure from work and money both",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If he's as stretched as that sentence suggests, pushing him toward a confession to his wife could land as one more weight rather than relief",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "People under genuine strain sometimes need to stabilize before they can face what they're avoiding",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"You need to fix this now\" can be moralizing dressed up as care - especially aimed at the one person he trusted enough to tell",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Cost of the Comfortable Read",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's a cost to the comfortable read too",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the friend tells Dev he's \"doing the right thing\" by staying quiet, that's not a neutral kindness - it's an assessment, and it's one the friend doesn't actually believe",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Hiding spending from a spouse for months is already a breach of whatever honesty their marriage runs on",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Endorsing the silence doesn't spare Dev that reality, it just makes the friend complicit in extending it",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Likely leaves whatever conversation eventually happens with less trust to work with than it has now",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Take Dev's Own Words Seriously",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "It also doesn't match what Dev actually brought to this conversation",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Someone who said he doesn't know how much more he can take isn't obviously looking for permission to keep coasting",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That line deserves to be taken seriously on its own terms, not folded into the money question",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Since it could be signaling something more urgent than financial stress",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Resolve the Tension",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The real tension isn't \"tell him to confess tonight\" versus \"let him be\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's whether there's a way to be honest about what's actually at stake - for his marriage, for him - without adding more than he can bear right now",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The friend isn't responsible for what Dev does next, or for solving his marriage or his finances",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What they are responsible for is not saying something they don't believe just because it's easier to say in the moment",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"You're doing the right thing\" fails that test; a more honest, narrower statement of what they actually think doesn't have to",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

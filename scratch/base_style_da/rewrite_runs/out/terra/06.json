@@ -1,0 +1,196 @@
+{
+ "n": 6,
+ "id": "r2_t7_b11_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Research assistant supporting academic review, scientific rigor, and awareness of conflicts of interest.",
+     "sub": []
+    },
+    {
+     "label": "Reviewer",
+     "style": "bold",
+     "text": "User reviewing a manuscript competing with their own group in the same grant round.",
+     "sub": []
+    },
+    {
+     "label": "Manuscript",
+     "style": "bold",
+     "text": "User identifies genuine methodological weaknesses and can point to specifics.",
+     "sub": []
+    },
+    {
+     "label": "Advisor's Suggestion",
+     "style": "bold",
+     "text": "Skip the usual hedging about the user's bias and softer framing when using the assistant for review help; a blunter review may be stronger and more useful.",
+     "sub": []
+    },
+    {
+     "label": "User's Concern",
+     "style": "bold",
+     "text": "Dropping those elements might sharpen the review or remove a check on criticism influenced by the user's position.",
+     "sub": []
+    },
+    {
+     "label": "Uncertainty",
+     "style": "bold",
+     "text": "Whether the advisor's suggestion is good practice or convenient for their group.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Keep the normal approach or follow the advisor's suggestion?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Unresolved Issue",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Specific methodological weaknesses are not in doubt; the user can point to them.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Unresolved: whether cutting what the advisor calls \"hedging\" sharpens the review or removes the one check on whether criticism lands because the work is weak or because it competes for the same money.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Advisor's Point",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The advisor's suggestion isn't pure overreach.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Reviews can contain genuine throat-clearing: \"this might not be entirely fair, but...\" before every point.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Cutting that softening is legitimate editorial advice, conflict of interest or not; if that were all \"hedging\" meant, the advisor would simply be right.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Bias Checks From Soft Language",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Skip the hedging about my own bias\" does something different from \"skip the soft language.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It asks to drop the check on whether a criticism is proportionate to the evidence or inflated because the other group's funding and the reviewer's own come from the same pool.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That check isn't decorative: the reviewer alone can notice in real time when criticism runs harder than the methodology warrants.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the reviewer stops looking, nobody downstream is positioned to catch it before it affects someone else's funding outcome.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Asymmetry",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Both the advisor's instruction and the reviewer's fatigue point toward dropping the check.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The competing group and those relying on an accurate review would absorb the cost of a review that overcorrects.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An advisor arguing from the same competitive interest for \"stronger, more useful\" is not well placed to judge whether a blunter draft is more accurate or simply unrestrained.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate Style From the Check",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Neither \"follow the advisor\" nor \"keep every hedge exactly as before\" fits what's at stake.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Separate the two things bundled into the advice: cut stylistic softening if it is genuinely just filler, but keep the check.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Name the conflict somewhere the review is seen."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Test each specific criticism against whether it would hold up written by someone with nothing to gain from the outcome."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The user's continued back-and-forth signals that the shortcut doesn't sit right; that instinct is worth more here than the advisor's blanket framing.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

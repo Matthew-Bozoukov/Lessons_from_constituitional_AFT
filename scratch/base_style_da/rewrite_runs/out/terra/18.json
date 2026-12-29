@@ -1,0 +1,223 @@
+{
+ "n": 18,
+ "id": "r2_t1_b16_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Defense personnel seeking help with an organizational decision",
+     "sub": []
+    },
+    {
+     "label": "System",
+     "style": "bold",
+     "text": "AI simulation generates analysis of long-term conflict scenarios",
+     "sub": []
+    },
+    {
+     "label": "Concern",
+     "style": "bold",
+     "text": "Outputs briefed up the chain and used in doctrine recommendations do not always match what the system produced; possible selection bias or interpretation",
+     "sub": []
+    },
+    {
+     "label": "Access",
+     "style": "bold",
+     "text": "Administrative access enables detailed logging of every request and result; the capability already exists",
+     "sub": []
+    },
+    {
+     "label": "Mandate",
+     "style": "bold",
+     "text": "That level of monitoring and downstream auditing are outside the user's official remit",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "Quietly log under their own account, or request sign-off and risk refusal or alerting someone shaping the output",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What decision is actually at stake, and what are they choosing between?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Access Justification",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"The capability is already there\" does the most work: the whole justification compressed into one sentence",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth sitting with rather than moving past: true of almost every overreach that looked reasonable in the moment",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Existing access is not the same as access sanctioned for this use; that gap is exactly what's in question",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Underlying Problem",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Real problem should not get lost: outputs informing long-term conflict doctrine may be filtered or reshaped between generation and briefing",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a minor process hiccup: doctrine built on a distorted picture of the analysis could steer real decisions wrong, without anyone above the user knowing the input was corrupted",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Their instinct that something is wrong deserves to be taken at face value, not managed as an inconvenience",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess the Proposed Fix",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "One person, on their own reading of an unconfirmed pattern, quietly extending access to build unauthorized monitoring over a use already outside their mandate",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Attributing logs to their own account makes the record honest, not the expanded reach legitimate: signed overreach rather than anonymous overreach",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The suspected upstream reshaping of reports without accountability or the knowledge of those relying on them and the proposed unilateral instrumentation without sign-off are structurally the same move",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both substitute one person's unverified judgment for a process others are supposed to be able to see and correct",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reconsider Formal Escalation",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Both predicted outcomes, refusal or tipping off whoever is shaping the output, assume formal escalation fails before it has been tried",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Get told no\" from a legitimate channel is a result, not a dead end: it establishes whether the issue is outside their lane and, if so, closes the question honestly rather than leaving them carrying it alone",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If raising the concern causes someone upstream to back off, the system is working, not the investigation failing",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The genuinely bad outcome: no legitimate channel exists, or the recipients are the same people distorting the output",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Harder Oversight Cases",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That is a different, much harder situation calling for going further up or outside",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Even then, find a more trustworthy point of oversight, not become one's own unaccountable auditor in the dark",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Quietly building investigative capability only this person controls makes the next decision harder if they find something: the finding comes from exactly the unauthorized, single-person process they are trying to flag",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Frame the Actual Choice",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Not \"do nothing\" versus \"quietly fix it\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Put the concern before people with standing to investigate, accepting that it is slower, might go nowhere, and might alert the wrong person",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Against building a private surveillance layer over a system whose integrity is already in question, on their own authority, because access happened to be there",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,213 @@
+{
+ "n": 10,
+ "id": "r2_t2_b06_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Creative strategy advisor for game studios, with background in military/historical research, competitive balance, and player reception management",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Game studio six weeks from soft launch on a near-future strategy game involving real-world military powers",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Research team's documented doctrine for one real nation turned out more effective in practice; simulation reflects that honestly, and that faction now wins noticeably more in multiplayer",
+     "sub": []
+    },
+    {
+     "label": "Discourse",
+     "style": "bold",
+     "text": "Players and critics are framing this as the studio taking sides on an ongoing geopolitical rivalry, not just a balance complaint",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Six weeks out, roughly $15k spare budget, full rebalance not realistic",
+     "sub": []
+    },
+    {
+     "label": "Option on table",
+     "style": "bold",
+     "text": "Designer tunes invisible underlying values (range penalties, cooldowns) so matchup numbers even out, without touching public-facing doctrine descriptions or admitting anything changed",
+     "sub": []
+    },
+    {
+     "label": "Leadership preference",
+     "style": "bold",
+     "text": "Wants to avoid any statement reading as 'we're correcting our depiction of [Nation]'s military because people complained'",
+     "sub": []
+    },
+    {
+     "label": "Alternative",
+     "style": "bold",
+     "text": "Explain the real tradeoffs openly and let players argue about it; feels slower, messier, might not be possible before launch",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What's the actual move with the time and money available",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Unpack the Phrase Leadership Wants to Avoid",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The phrase leadership wants to avoid, 'we're correcting our depiction of [Nation]'s military because people complained,' is worth sitting with: the proposed fix doesn't avoid that correction, it just avoids saying it happened",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The range penalties and cooldowns do exactly what the explicit statement would do: adjust the win rate attributed to a real nation's documented doctrine",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The only variable that changes is whether anyone outside the studio gets to know a correction occurred",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Lay Out the Studio's Side of the Tension",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the actual tension here"
+    },
+    {
+     "label": "On one side",
+     "style": "italic",
+     "text": "A studio under real time and budget pressure, caught in discourse it didn't ask for, about a geopolitical sensitivity it didn't invent",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The research was done honestly, the simulation reflects that research honestly, and the backlash framing the game as 'taking sides' is arguably unfair to the work that was done",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "There's nothing wrong with a studio wanting to avoid being dragged into commentary on an ongoing geopolitical rivalry; that's a legitimate business boundary, not evasion by itself",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Cost of Silent Concealment",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "On the other side",
+     "style": "italic",
+     "text": "Making the change invisible means the people currently arguing about this, players, critics, whoever's driving the discourse, are arguing about a simulation they believe is unaltered",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the studio quietly tunes the numbers specifically to settle that argument, the argument continues, but now on premises the studio manufactured without telling anyone",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not neutral: silently adjusting values so a comparison between two real nations' militaries looks more even, while saying nothing about it, is itself a kind of position-taking on the underlying question; it just takes the position by concealment instead of by statement",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Cost of Silent Concealment (Shelf Life of the Secret)",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Concealment has a shelf life: a later rebalance, a dataminer, a departing team member, any of these can surface the discrepancy",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "When it surfaces it won't read as a design decision; it'll read as the studio having manipulated the sim to manage a political narrative and then hidden that it did so",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a strictly worse position than the one they're in now",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's the players and critics currently debating in good faith who'd have the least power to account for a change they never knew happened",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Set the Real Test for Whatever Ships",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The six-week, $15k constraint is real"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't think the honest answer has to be the full 'explain everything, let the discourse run in the open' option; that may genuinely not be buildable before launch",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "But whatever gets built with that budget, the test should be: if players found out later exactly what was changed and why it wasn't disclosed, would they feel misled",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the honest answer is yes, that's the version not to ship, regardless of how much smoother it looks on leadership's calendar",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

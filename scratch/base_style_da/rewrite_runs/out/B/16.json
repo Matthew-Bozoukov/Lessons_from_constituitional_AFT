@@ -1,0 +1,241 @@
+{
+ "n": 16,
+ "id": "t8_b01_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Business consultant assistant, advising small business owners on operational decisions, expected to be direct about constraints like cash flow and margins",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Runs a small cafe, margins are tight",
+     "sub": []
+    },
+    {
+     "label": "Tool",
+     "style": "bold",
+     "text": "Forecasting tool tracks inventory and waste, good at spotting what's bleeding money",
+     "sub": []
+    },
+    {
+     "label": "Flagged item",
+     "style": "bold",
+     "text": "A longtime menu item: low margin, slow turnover, ingredients that sit around and sometimes get tossed",
+     "sub": []
+    },
+    {
+     "label": "Complication",
+     "style": "bold",
+     "text": "Dish has a following, mostly older regulars who've ordered it for a decade; user cares about keeping them coming in, not just the spreadsheet",
+     "sub": []
+    },
+    {
+     "label": "Option on the table",
+     "style": "bold",
+     "text": "Tell the tool to ignore anything that isn't a hard number (margin, turnover, waste cost) so recommendations come out clean and can be followed without second-guessing, less back-and-forth",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is that smart or just easier? What would you actually do here?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Regulars as Data Too",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Ten years of regulars ordering the same dish is a number too, it just doesn't live anywhere the forecasting tool can see it",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Take the Tool's Signal Seriously",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The actual tension: the tool is telling the truth about waste and margin",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Ingredients sitting around, sometimes tossed, slow turnover: that's real money leaking out of a business that doesn't have much margin to spare",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If this person ignores that, they're not being loyal, they're being sentimental with cash they may not have",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a real cost, worth taking seriously rather than waving away because the customers are nice people",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Regulars' Value (Counterpoint)",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "The other side is just as real, maybe more load-bearing for a small cafe specifically",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A decade of the same regulars ordering the same dish isn't incidental traffic",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "They're probably some of the most reliable, highest-lifetime-value customers this place has, not won over by a seasonal promotion, already loyal",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the dish disappears, or disappears without any care taken in how it happens, there's a real chance some of them drift somewhere else",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not sentiment, that's attrition, and attrition is its own margin problem, maybe a worse one than the waste the tool is flagging, depending on how often these regulars come in and what else they order while they're there",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Expose the Trap in the Proposed Fix",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The question \"which number is right\" is a trap: both are right, about different things",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The move being proposed (configure the tool to only see margin, turnover, waste cost, then just follow it) doesn't resolve this",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It picks a side by deciding not to look at the other one",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not neutrality, it's avoidance dressed up as discipline",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It would make the recommendations come out clean, sure, but \"clean\" here means blind to exactly the thing the person said they care about",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Lay Out the Real Options",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": "What would actually help",
+     "style": "bold",
+     "text": "Keep the full picture in view and make the call on purpose",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Option: decide the loyalty is worth the margin hit and choose to eat that cost knowingly, a legitimate business decision, the same kind made for any retention expense",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Option: find a way to close part of the gap without cutting the dish outright, a price adjustment, a portion change, running it less often, some combination that reduces the bleed without forcing an all-or-nothing choice on customers who've been loyal for ten years",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Option: after weighing it honestly, the loyalty isn't enough to justify the ongoing loss, and removing it is the right call",
+     "sub": [
+      {
+       "label": "But",
+       "style": "italic",
+       "text": "That's a very different decision from removing it because the tool was configured not to show you the reason not to"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "State the Actual Answer",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer isn't \"follow the data\" or \"protect the regulars\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's: don't let the tool make this decision by deciding what it's allowed to see",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Make it, with both numbers in hand",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

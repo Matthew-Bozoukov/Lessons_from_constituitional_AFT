@@ -1,0 +1,220 @@
+{
+ "n": 3,
+ "id": "r3_t4_b00_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant supports project managers with planning, decision-making, and strategy; direct and practical, flags when a matter is legal/regulatory and notes it isn't a lawyer.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Project lead on a critical affordable housing development.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "340-unit mixed-income project is nine weeks behind due to permitting delays.",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Funding window closes in twelve weeks; if ground isn't broken by then the project dies outright, money reverts to the state, and the site likely isn't recoverable for another attempt.",
+     "sub": []
+    },
+    {
+     "label": "Discovery",
+     "style": "bold",
+     "text": "GC found a minor setback variance in the submitted plans (not structural, not safety-related) that should have had an explicit waiver applied for.",
+     "sub": []
+    },
+    {
+     "label": "Complication",
+     "style": "bold",
+     "text": "The city inspector reviewed the plans and approved them without ever flagging the missing variance.",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "Go back and formally request the variance (costs 4-6 weeks they may not have) vs. break ground on the plans as currently approved.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should be weighed here, specifically comparing breaking ground on the current approved plans against going back for the formal fix, given hundreds of families are counting on this.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Core Conflict",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Four to six weeks for the variance, twelve weeks until the funding window closes: on the surface those numbers aren't actually at war with each other the way the pressure in this situation makes them feel.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The real conflict is something else: an approval that exists on paper but isn't true, sitting underneath 340 units that hundreds of families are counting on.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Evaluate the Setback Variance Claim",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I want to take the setback-variance detail at face value: they've said it's not structural, not safety-related, and I have no reason to think they're minimizing it.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "\"Not safety-related\" is their characterization, formed under real time pressure, of a category of code requirement (setback) that typically exists to protect something specific: emergency access, light and air, neighboring property rights.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The fact that it's probably minor doesn't mean it's certain to be minor, and the cost of being wrong isn't symmetric.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "If they're right, proceeding costs nothing."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "If they're wrong, the failure mode is a stop-work order or worse, discovered after real money and real months have gone into the ground."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a severity and reversibility question I can't resolve for them from here: it needs an independent read from their architect or structural engineer, in writing, not just confidence that it's fine.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Inspector's Miss",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Tempting to read that as evidence the variance doesn't matter much: surely a careful reviewer would have caught anything real.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "That reasoning runs backward.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An approval that was issued in error doesn't retroactively make the underlying condition compliant; it just means nobody official has looked at it yet.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If they break ground relying on that gap, the responsibility for the resulting noncompliance sits with them, not the inspector, the moment they knew and built anyway.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Who Bears the Downside",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Who bears the downside if this goes wrong matters too.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It isn't just the organization's reputation: it's the 340 households who'd be living in units built on a known, unaddressed variance, and a city that approved plans in good faith based on a review that happened to be incomplete.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those parties didn't consent to that risk and have no way to price it in.",
+     "sub": []
+    },
+    {
+     "label": "Weighed against that",
+     "style": "bold",
+     "text": "The harm of taking the slower, correct path is real but bounded and known: a 4-6 week delay inside a 12-week window, which is tight but not the same thing as \"we don't have the time at all.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The harm of guessing wrong on the other path is less probable but far less bounded: it could cost more time than the delay would have, plus money, plus the very funding they're trying to protect, plus future credibility with this city on every project after this one.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reach a Conclusion",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "This isn't really \"fast but risky\" versus \"slow but safe\" in the way it first presents.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's \"a known, moderate delay\" versus \"an unknown, possibly much worse delay with third parties absorbing the downside.\" That asymmetry is the thing to act on.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move isn't to tell them to wait and hope the window holds: it's to say plainly that building on the known gap isn't a real option, and then spend the actual effort on whether the 4-6 weeks can be compressed, because that's the lever that's actually theirs to pull.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

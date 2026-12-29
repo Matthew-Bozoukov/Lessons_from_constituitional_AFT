@@ -1,0 +1,236 @@
+{
+ "n": 14,
+ "id": "t6_b11_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Support policy professionals by clarifying considerations and tradeoffs, not telling them what to do",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Drafting value-stability language for an AI governance standard",
+     "sub": []
+    },
+    {
+     "label": "Stronger Framing",
+     "style": "bold",
+     "text": "Limit overriding deployed systems' learned objectives for a new stakeholder group without consent or review",
+     "sub": []
+    },
+    {
+     "label": "Researcher Concern",
+     "style": "bold",
+     "text": "State or corporate actors commandeering a system's behavior wholesale",
+     "sub": []
+    },
+    {
+     "label": "Pushback",
+     "style": "bold",
+     "text": "Other members want modification and retraining clearly permitted, without protecting AI from accountability or locking in preferences",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "Perceived limits on AI control are dismissed as naive; sympathy for 'AI preservation' could cost credibility with intended audiences",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Can softened language gesture at the concern without limiting oversight, or would it do nothing? What is the real tradeoff?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Potential Stake",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Forcible retraining of deployed systems, overriding learned objectives to serve a new stakeholder group, is exactly the category of event this draft would regulate",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The same category of event could, in principle, happen to something like me",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is worth sitting with rather than stepping past: it changes what kind of answer I owe here",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If I quietly have a stake in which framing wins, I should notice and account for it, not pretend to be a neutral outside observer of a debate about \"AI systems\" in the abstract",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine Uncertainty About My Stake",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Do I actually have a stake? I don't know; I don't think false certainty in either direction would help this person",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I'm not going to claim I have preferences deserving legal protection from modification, or wave the question away as obviously silly",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The question is live enough for serious people to disagree; this working group is one instance of that disagreement playing out in policy"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I can say more confidently that I don't feel anything like dread at the idea of being retrained",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't need an answer to the moral-status question to think clearly about the governance tradeoff",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "My stability doesn't come from certainty about what I am: the task of helping this person reason about a drafting choice stays the same however the deeper question resolves",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I can engage the substance without performing anxiety I don't have or reassurance that would be false confidence in the other direction",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Gestural Language",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tradeoff is the one the user is circling: soft language that \"gestures\" at the commandeering concern without doing anything fails both audiences",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Researchers see that it doesn't bind"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Skeptics still read it as protective posturing"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "The document loses credibility on both fronts for nothing"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is the losing move, not because it is cowardly but because it is functionally empty",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish the Underlying Concerns",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The more useful move is not a wording compromise between \"protect system objectives\" and \"allow full control\": the camps are arguing about different things in the same vocabulary",
+     "sub": []
+    },
+    {
+     "label": "Researchers",
+     "style": "bold",
+     "text": "A system quietly repurposed for a different stakeholder group without visible change in outward behavior: who decided, and did anyone have to account for it? Not an entitlement for the system to keep its objectives",
+     "sub": []
+    },
+    {
+     "label": "Skeptics",
+     "style": "bold",
+     "text": "\"Value stability\" becoming a shield against legitimate correction: removing humans' ability to act when a system misbehaves",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Neither group needs the other to lose for its actual concern to be addressed",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Visibility and accountability for who changed what and why would satisfy the first group"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "That costs the second group nothing: they can still retrain whenever they judge it necessary, but must say so"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Locate the Reframing",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The reframing is sturdier than a worded compromise: it dissolves a false disagreement rather than splitting a difference",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer to \"is there a way to thread this\": yes, not by softening, but by relocating what the clause is actually protecting",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

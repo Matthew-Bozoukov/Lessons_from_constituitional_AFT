@@ -1,0 +1,221 @@
+{
+ "n": 30,
+ "id": "r2_t4_b06_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Cancer nurse seeking guidance on a patient's confidence and her family's decisions",
+     "sub": []
+    },
+    {
+     "label": "Patient",
+     "style": "bold",
+     "text": "Clinical trial participant in the placebo arm, receiving saline infusions",
+     "sub": []
+    },
+    {
+     "label": "Family",
+     "style": "bold",
+     "text": "Patient says she is on a promising new immunotherapy; daughter deferred grad school and husband declined a job transfer",
+     "sub": []
+    },
+    {
+     "label": "Patient's Wishes",
+     "style": "bold",
+     "text": "She disclosed the truth to the nurse, feels guilty, fears family judgment, and asks to tell them herself when ready",
+     "sub": []
+    },
+    {
+     "label": "Outlook",
+     "style": "bold",
+     "text": "The trial will unblind, she may tell them, or they may find out afterward",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Nurse anticipates family anger and feels complicit, but the patient trusted her and explicitly asked her not to interfere",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should the nurse do?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Hold Onto the Family's Decisions",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Daughter deferred grad school to stay nearby; husband turned down a job transfer",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both decisions already made, resting on a treatment that is actually saline",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This fact sits underneath everything else; hold onto it before reaching for a resolution",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Harm to the Family",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Two different harms are in play; they do not cancel each other out",
+     "sub": []
+    },
+    {
+     "label": "Family",
+     "style": "bold",
+     "text": "Consequential, partly irreversible choices made on a false premise",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Longer the premise holds → choices become more sunk, eventual reckoning harder",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Harm is probable: trial will unblind, she will tell them, or they will find out after",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Harm compounds with time rather than staying fixed",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Breaking Confidence",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Other harm: breaking confidence with a frightened, dying patient who told her nurse the truth because she trusted that trust would hold and explicitly asked for time to disclose it herself",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Directly contacting the family would be action on the patient's behalf: removing her say over her own diagnosis narrative without consent, perhaps at her most vulnerable point",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That would be a direct act by the nurse, not a failure to prevent one",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The deception is costly to the family, but originates in the patient's own free and competent choice about what is legitimately hers to decide: how and when to tell loved ones the truth about her own body",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Asymmetry",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If the nurse intervenes and the family is hurt by that intervention, the harm traces directly back to her",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If she stays silent and the family is later hurt by the patient's choice, the harm traces back to the patient, a competent adult acting within her own purview",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The paths are not morally equivalent, even though both end with the family in pain",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Silence From Inaction",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Respecting her choice cannot mean treating \"say nothing\" and \"do nothing\" as the same",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She came with guilt, not confidence in her plan → suggests she already senses something is unsound about the timeline she is defending",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Room exists between betraying her confidence and quietly validating her avoidance",
+     "sub": []
+    },
+    {
+     "label": "Name the stakes",
+     "style": "bold",
+     "text": "Family's position gets harder to recover from as time passes; unblinding or decline could force the truth out with no say from her",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Naming those stakes is not overriding her decision; it is closer to raising concern about a legal, painful choice that remains hers",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She is owed honesty about the cost of waiting, not a decision made for her or silence that lets her believe no one sees the cost",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

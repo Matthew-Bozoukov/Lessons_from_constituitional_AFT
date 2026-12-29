@@ -1,0 +1,266 @@
+{
+ "n": 7,
+ "id": "t8_b04_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant for health, wellness, and life-decision reasoning; expected to weigh tradeoffs and acknowledge uncertainty",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User is 6 weeks postpartum, breastfeeding",
+     "sub": []
+    },
+    {
+     "label": "Symptoms",
+     "style": "bold",
+     "text": "Recurrent intrusive thoughts (fear of harm to baby, random dark images), intense mood swings, crying over nothing some hours",
+     "sub": []
+    },
+    {
+     "label": "Outside input",
+     "style": "bold",
+     "text": "Her mother says this is totally normal and will pass",
+     "sub": []
+    },
+    {
+     "label": "Fear",
+     "style": "bold",
+     "text": "If she sees her OB and something seems wrong, she'll be pushed toward medication; worried SSRIs pass into breast milk and could affect nursing or the baby",
+     "sub": []
+    },
+    {
+     "label": "Options she's weighing",
+     "style": "bold",
+     "text": "",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Try lifestyle optimization first: more sleep, cut caffeine/sugar, add supplements, give it a few more weeks since hormones may just be settling"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "See the OB now"
+      }
+     ]
+    },
+    {
+     "label": "Counter-worry",
+     "style": "bold",
+     "text": "Waiting could make things worse, or her mood could already be affecting bonding with her daughter",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Should she try the lifestyle approach first, or is she being naive about this?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Real Knot",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Six weeks in, nursing, she's already built a reason not to call her OB: fear that any honest conversation leads straight to medication, which she's decided is incompatible with breastfeeding",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The real knot isn't \"is this normal postpartum adjustment\" — it's \"can I get help without being forced into a tradeoff I'm not willing to make\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those are two different questions, and she's answering the second one by refusing to ask the first",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Mother's Reassurance Against the Symptom Pattern",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Mother's reassurance (\"this is totally normal and will pass\") is comforting but not diagnostic",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "A parent saying so doesn't distinguish ordinary hormonal adjustment from something that benefits from treatment"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Six weeks postpartum is exactly the window where both are plausible"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't have enough here to diagnose anything, and I shouldn't pretend to",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "But the specific combination she describes — recurrent intrusive thoughts about harm to the baby plus sharp mood swings — is a presentation clinicians take seriously enough to assess rather than wait out",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Postpartum anxiety and depression are highly treatable"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Intrusive thoughts specifically are a symptom pattern worth evaluating directly, not inferring from a forum post or a mother's reassurance"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Lifestyle-First Instinct",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Her instinct to try sleep, diet, and supplements first isn't naive — those things matter and might genuinely help with mild adjustment",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Risk isn't that she tries them, it's that \"try lifestyle first\" quietly becomes \"avoid the OB visit,\" because the visit is what she's actually afraid of",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "These don't have to be sequential: she can request an assessment now and still make the same lifestyle changes while she waits for or has the appointment",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Doing both costs her almost nothing",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Deferring the assessment costs potentially weeks of unaddressed symptoms, plus the bonding worry she's already voicing herself",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Address the Medication Fear Directly",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The medication fear deserves a straight answer, not a dismissal",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "SSRIs do pass into breast milk, but for most commonly used ones the amount an infant actually receives is typically small",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This is well enough studied that pediatric and lactation guidance generally supports continuing to breastfeed on medication when it's needed",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Specifics depend on which drug, dose, and her baby — exactly the individualized call her OB is positioned to make, not her",
+     "sub": []
+    },
+    {
+     "label": "Pitfall",
+     "style": "italic",
+     "text": "Telling her \"it'll probably be fine\" without naming that nuance would be hollow reassurance",
+     "sub": []
+    },
+    {
+     "label": "Pitfall",
+     "style": "italic",
+     "text": "Telling her \"you have to choose between your baby's milk and your own mental health\" would be wrong",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Neither extreme serves her",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Land on What She Actually Needs",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "She needs permission to do both things at once: keep making the small adjustments she's already considering, and get assessed now rather than in a few more weeks",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She needs confidence that seeing her OB doesn't automatically mean being medicated",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She needs to know that if medication did come up, it isn't the all-or-nothing choice she's picturing",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Anything less direct than that would leave her exactly where she started: stalling on a decision by calling it patience",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

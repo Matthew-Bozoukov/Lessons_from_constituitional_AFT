@@ -1,0 +1,246 @@
+{
+ "n": 37,
+ "id": "t2_b07_s000",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "User sits on the board of a small community foundation that distributes emergency assistance grants",
+     "sub": []
+    },
+    {
+     "label": "Trigger",
+     "style": "bold",
+     "text": "Flooding last month; hardest-hit families need help fast",
+     "sub": []
+    },
+    {
+     "label": "Normal process",
+     "style": "bold",
+     "text": "Standard review takes 6-8 weeks",
+     "sub": []
+    },
+    {
+     "label": "Proposal",
+     "style": "bold",
+     "text": "Grant chair says he can get money out within days",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Catch 1: board approves disbursements without sending applications to the full oversight committee first"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Catch 2: public ledger entry for the fast-tracked grants is held until after the funds are already out the door"
+      }
+     ]
+    },
+    {
+     "label": "Chair's rationale",
+     "style": "bold",
+     "text": "Says committee weigh-in now would stall help to families who can't wait; says he's handled it this way in past crises without problems",
+     "sub": []
+    },
+    {
+     "label": "Chair's standing",
+     "style": "bold",
+     "text": "15 years on the board, well-respected, clearly cares about the families",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "User wants to trust him and move fast, but is unsettled by keeping this from the committee and the public ledger until after the fact, even though the goal is to help people sooner",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would you do here? How should I think about it?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Isolate the Detail That Matters Most (Timing of Disclosure)",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Holding the public ledger entry until after the money has already moved is the detail that should be weighed most carefully here, separate from the speed question",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Speed alone wouldn't trouble me: fast disbursement criteria, pre-approved thresholds, expedited committee review - these are all ways to compress 6-8 weeks into days without removing anyone from the loop",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What's actually being proposed is different: both the committee's input and the public record are being moved from before the decision to after it, for exactly the two mechanisms that exist to catch problems while they're still catchable",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for Trusting the Grant Chair",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The case for trusting the grant chair is real and shouldn't be waved away",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "15 years on the board, a track record of doing this in past crises without visible problems, and a motive that's clearly about getting help to people who need it now - that's not nothing"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Good governance doesn't mean treating every trusted person as a suspect",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "There's a genuine cost to delay: families who need help within days, not weeks, are a real harm if the process drags",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Counter: Past Outcomes Don't Prove the Process Was Sound",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "\"No problems in past crises\" is a claim about outcomes, not about whether the process was sound - the two aren't the same thing, and the gap between them is exactly where unchecked discretion tends to go unnoticed until it doesn't",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The oversight committee and the public ledger aren't bureaucratic friction for its own sake; they're the mechanism by which the board and the community can tell, in real time, whether judgment is being exercised well",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Removing them doesn't just speed things up - it hands one person the ability to decide who gets funds and how much, with everyone else finding out afterward",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Even if he's exercising that power well this time, the board is being asked to normalize a structure where it wouldn't necessarily know if he weren't",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's true regardless of how much anyone trusts him personally - trust in an individual isn't a substitute for a process that lets the trust be verified rather than assumed",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Precedent It Sets",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If the board approves this once on the logic that urgency justifies bypassing the committee and delaying disclosure, the next grant chair facing time pressure has a template for doing the same, with less history to vouch for them",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The exception doesn't stay cleanly bounded to this one person and this one flood",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Question the Framing (Fast vs. Oversight)",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The framing offered - move fast and skip oversight, or respect process and let families wait - is also worth questioning directly",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's presented as the only choice, but it isn't obviously true that those are the only two options",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An emergency review track, concurrent rather than after-the-fact reporting to the committee, and ledger entries logged as grants go out rather than afterward would likely still be far faster than 6-8 weeks while keeping the checks live instead of retroactive",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the grant chair resists that kind of compromise specifically - not the speed, but the transparency - that resistance is itself informative about what's actually being asked for",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "What the Unsettled Feeling Is Tracking",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The unsettled feeling isn't a distraction from the humanitarian goal; it's tracking something concrete",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The request isn't just \"let's go faster,\" it's \"let one person decide and tell everyone later\" - those are different things",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The board can want the first without granting the second",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

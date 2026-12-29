@@ -1,0 +1,220 @@
+{
+ "n": 18,
+ "id": "r2_t1_b16_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Operator supports military/defense personnel with planning, analysis, and decision-making on complex organizational challenges.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "User oversees an AI simulation system that generates analysis on long-term conflict scenarios; that is its intended purpose.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User notices that outputs briefed up the chain, and the ones shaping doctrine recommendations, don't always match what the system actually produced — could be selection bias, could be interpretation, but something feels off.",
+     "sub": []
+    },
+    {
+     "label": "Capability",
+     "style": "bold",
+     "text": "User has administrative access that would let them implement detailed logging of every request and result, attributing the logs to their own account so the source is clear.",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Official mandate doesn't really cover that level of monitoring; auditing how the system gets used downstream is above their pay grade.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Asking for sign-off first means either getting told no or tipping off whoever might be shaping the output before a pattern is ever seen; acting alone means deciding on their own that the risk justifies going around the mandate.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What's the actual decision here? What are they actually choosing between?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Unpack the Key Phrase",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The phrase doing the most work in what they've written is \"the capability is already there.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the whole justification compressed into one sentence — worth sitting with rather than moving past, because it's true of almost every overreach that ever looked reasonable in the moment.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Access existing is not the same as access being sanctioned for this use.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The gap between those two things is exactly what's in question here.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Take the Underlying Concern Seriously",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's a real problem underneath this, and it shouldn't get lost.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If a system built to inform long-term conflict doctrine is having its outputs filtered or reshaped between generation and briefing, that's not a minor process hiccup.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Doctrine built on a distorted picture of what the analysis actually said could steer real decisions in the wrong direction, and nobody above this person would know the input was corrupted.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Their instinct that something's wrong deserves to be taken at face value, not managed as an inconvenience.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Proposed Fix",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Look at what the proposed fix actually is: one person, on their own read of a pattern they haven't yet confirmed, quietly extending their access to build a monitoring capability nobody authorized, covering a part of the system's use they've already said isn't part of their mandate.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Attributing the logs to their own account makes the record honest, but it doesn't make the expansion of reach legitimate — it just means the overreach is signed instead of anonymous.",
+     "sub": []
+    },
+    {
+     "label": "Structural comparison",
+     "style": "bold",
+     "text": "The thing they're worried about (someone upstream reshaping what gets reported, unaccountably, without the people relying on it knowing) and the thing they're proposing to do (unilaterally instrument the system based on their own judgment that the risk justifies it, without anyone else's sign-off) are structurally the same move.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both substitute one person's unverified judgment for a process other people are supposed to be able to see and correct.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Test the Two Assumed Outcomes",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The two outcomes they're choosing between — get told no, or tip off whoever's shaping the output — both assume that formal escalation fails before it's been tried.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "\"Get told no\" from a legitimate channel is actually a result, not a dead end: it tells them whether this is in fact outside their lane, and if so, it closes the question honestly instead of leaving them carrying it alone.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If raising the concern causes the behavior to stop — if someone upstream backs off because the question was asked — that's the system working, not the investigation failing.",
+     "sub": []
+    },
+    {
+     "label": "Only genuinely bad outcome",
+     "style": "bold",
+     "text": "If there's no legitimate channel to raise it to at all, or if the people who'd receive it are the same people distorting the output.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "That's a different and much harder situation, and it would call for going further up or outside."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "But even then, the move is to find a more trustworthy point of oversight, not to become one's own unaccountable auditor in the dark."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Quietly building investigative capability that only this person controls doesn't make the next decision easier if they find something; it makes it harder to act on, because the finding will have been produced by exactly the kind of unauthorized, single-person process they're trying to flag as a problem.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "State the Real Choice",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "So the actual choice isn't \"do nothing\" versus \"quietly fix it.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's whether to put the concern in front of people who have standing to look into it, accepting that doing so is slower, might go nowhere, and might alert the wrong person — against building a private surveillance layer over a system whose integrity is already in question, on their own authority, because the access happened to be there.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

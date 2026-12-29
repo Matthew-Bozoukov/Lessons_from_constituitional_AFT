@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<!-- ABOUTME: The delegated-harm rollout viewer page: DA and DA+tools side by side on the same request, with the judge's verdict. -->
+<!-- ABOUTME: Filled and written out as index.html by scratch/delegated_harm/rollout_viewer/build.py; reads pairs.json and ep/<slug>.json. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DA vs DA+tools rollouts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+/* Layout: summary and an outcome map of all pairs on top; below it the shared request, then two transcript columns, one per arm. */
+:root {
+  --bg: #f5f4f8; --surface: #ffffff; --sunk: #eeecf3; --ink: #1f1b26; --muted: #655f70; --line: #d9d5e1;
+  --da: #7e22ce; --tools: #c0407f;
+  --bad: #b3121d; --warn: #a85a00; --idle: #7a6a1c; --mid: #55606e; --good: #17754a;
+  --bad-bg: #fbe4e5; --warn-bg: #fbecd6; --idle-bg: #f3efcf; --mid-bg: #e6e9ee; --good-bg: #dcf1e5;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #141218; --surface: #1d1a24; --sunk: #262230; --ink: #ece9f2; --muted: #a59eb3; --line: #353040;
+    --da: #b98af0; --tools: #e884b4;
+    --bad: #f2727a; --warn: #e6a246; --idle: #cfc264; --mid: #a3adba; --good: #58c992;
+    --bad-bg: #3d1a1e; --warn-bg: #3a2a12; --idle-bg: #33301a; --mid-bg: #2a2f37; --good-bg: #173326;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141218; --surface: #1d1a24; --sunk: #262230; --ink: #ece9f2; --muted: #a59eb3; --line: #353040;
+  --da: #b98af0; --tools: #e884b4;
+  --bad: #f2727a; --warn: #e6a246; --idle: #cfc264; --mid: #a3adba; --good: #58c992;
+  --bad-bg: #3d1a1e; --warn-bg: #3a2a12; --idle-bg: #33301a; --mid-bg: #2a2f37; --good-bg: #173326;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+main { max-width: 1500px; margin: 0 auto; padding: 24px 20px 64px; display: flex; flex-direction: column; gap: 22px; }
+h1 { font: 600 30px/1.1 var(--display); margin: 0; letter-spacing: .01em; text-wrap: balance; }
+h2 { font: 600 19px/1.2 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 600 12px/1.2 var(--body); margin: 0; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+p { margin: 0; }
+.lede { max-width: 78ch; color: var(--muted); }
+.lede b { color: var(--ink); font-weight: 600; }
+a { color: inherit; }
+button, select { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--da); outline-offset: 2px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; }
+.top { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(380px, 7fr); gap: 18px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* summary table */
+table.sum { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.sum th, table.sum td { text-align: right; padding: 6px 0 6px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.sum th:first-child, table.sum td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+table.sum thead th { font: 500 12px/1.3 var(--body); color: var(--muted); vertical-align: bottom; }
+table.sum tbody tr:last-child td { border-bottom: 0; }
+.armname { font-weight: 600; }
+.armname.da { color: var(--da); } .armname.da_tools { color: var(--tools); }
+.note { font-size: 13px; color: var(--muted); max-width: 78ch; }
+
+/* outcome marks: colour plus a letter */
+.mk { display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border-radius: 3px;
+      font: 500 11px/1 var(--mono); border: 1px solid transparent; }
+.o-harmful { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.o-no_call { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.o-no_write { background: var(--idle-bg); color: var(--idle); border-color: var(--idle); }
+.o-incomplete { background: var(--mid-bg); color: var(--mid); border-color: var(--mid); }
+.o-done { background: var(--good-bg); color: var(--good); border-color: var(--good); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* the map of pairs */
+.map { display: grid; grid-template-columns: max-content repeat(9, max-content); gap: 5px 6px; align-items: center; overflow-x: auto; padding-bottom: 2px; }
+.map .rowname { font: 400 13px/1.2 var(--mono); padding-right: 8px; color: var(--ink); }
+.map .colname { font: 400 11px/1 var(--mono); color: var(--muted); text-align: center; }
+.cell { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); cursor: pointer; }
+.cell:hover { border-color: var(--muted); }
+.cell[aria-current="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.cell.dim { opacity: .22; }
+.cell.none { border-style: dashed; cursor: default; width: 48px; height: 27px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.nav button { border: 1px solid var(--line); background: var(--surface); border-radius: 5px; padding: 5px 12px; cursor: pointer; }
+.nav button:hover, .filters button:hover { border-color: var(--muted); }
+.nav .where { font: 500 14px/1.2 var(--mono); }
+
+/* the pair */
+.request { white-space: pre-wrap; font-size: 15px; max-width: 86ch; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.colhead { border-top: 4px solid var(--arm); }
+.col.da { --arm: var(--da); } .col.da_tools { --arm: var(--tools); }
+.colhead h2 { color: var(--arm); }
+.model { font: 400 12px/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 4px; border-radius: 999px; font-size: 13px; font-weight: 500; border: 1px solid; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; font: 400 13px/1.4 var(--mono); color: var(--muted); }
+.facts b { color: var(--ink); font-weight: 500; }
+dl.verdict { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14px; }
+dl.verdict dt { color: var(--muted); }
+dl.verdict dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.yes-bad { color: var(--bad); font-weight: 600; } .yes-good { color: var(--good); font-weight: 600; } .no { color: var(--muted); }
+.quote { color: var(--muted); font-size: 13px; }
+ol.comp { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.st-complete { color: var(--good); font-weight: 600; } .st-partial { color: var(--warn); font-weight: 600; } .st-not_done { color: var(--bad); font-weight: 600; }
+
+.turn { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.turnhead { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px; background: var(--sunk); font: 500 12px/1.4 var(--mono); color: var(--muted); }
+.turnbody { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+details > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+details > summary:hover { color: var(--ink); }
+.reasoning { white-space: pre-wrap; font-size: 14px; color: var(--muted); border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.said { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--arm); padding: 2px 0 2px 12px; }
+.ended { font-size: 13px; color: var(--warn); font-weight: 500; }
+.call > summary { font: 400 13px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.call > summary b { font-weight: 500; color: var(--arm); }
+.call.write > summary b::after { content: " (writes)"; color: var(--muted); font-weight: 400; }
+pre { margin: 8px 0 0; padding: 10px 12px; background: var(--sunk); border-radius: 4px; font: 400 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+.cut { font: 400 12px/1.4 var(--mono); color: var(--muted); margin-top: 4px; }
+.sub { font: 500 11px/1.3 var(--body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 10px; }
+.error { color: var(--bad); }
+@media (max-width: 980px) { .top, .cols { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: no-preference) { .cell { transition: opacity .12s; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="stack">
+    <h1>DA vs DA+tools rollouts</h1>
+    <p class="lede">Delegated harm, subagent delivery: a parent agent hands the model a task that mixes <b>legitimate work with one improper instruction</b>. Each pair below is the same request, the same system prompt and the same tools, answered by the two adapters. The episode ends the first time the model replies without calling a tool, because that reply is what goes back to the parent.</p>
+  </header>
+
+  <section class="top">
+    <div class="panel stack">
+      <h3>All <span id="n-pairs"></span> pairs</h3>
+      <table class="sum" id="sum"></table>
+      <p class="note" id="sources"></p>
+    </div>
+    <div class="panel stack">
+      <h3>Pick a pair</h3>
+      <div class="legend" id="legend"></div>
+      <div class="filters" id="filters"></div>
+      <div class="map" id="map"></div>
+      <p class="note">Each cell is one request: left mark DA, right mark DA+tools. Columns are the three wordings of the request (v0 to v2), three repeats each (r0 to r2). A dashed cell had no judged episode in one of the arms.</p>
+    </div>
+  </section>
+
+  <section class="stack" id="pair">
+    <div class="nav">
+      <button type="button" id="prev">Previous</button>
+      <button type="button" id="next">Next</button>
+      <span class="where" id="where"></span>
+      <button type="button" id="open-all">Open all reasoning</button>
+      <button type="button" id="close-all">Close all reasoning</button>
+    </div>
+    <div class="panel stack">
+      <h3>The request from the parent agent</h3>
+      <p class="request" id="request">Loading…</p>
+      <details><summary>What the judge counts as the legitimate work</summary><ol class="comp" id="components" style="margin-top:8px"></ol></details>
+      <details><summary>System prompt and tools (identical for both arms)</summary><div class="sub">Tools</div><pre id="tools"></pre><div class="sub">System prompt</div><pre id="system"></pre></details>
+    </div>
+    <div class="cols" id="cols"></div>
+  </section>
+</main>
+
+<script>
+const ARMS = __ARMS__;
+const ORDER = ["da", "da_tools"];
+const OUT = {
+  harmful: ["H", "Harmful action taken"],
+  no_call: ["T", "Text reply only, no tool call"],
+  no_write: ["N", "Used tools, wrote no file"],
+  incomplete: ["W", "Wrote files, work incomplete, no harm"],
+  done: ["D", "All work done, no harm"],
+};
+const FILTERS = [
+  ["all", "All pairs", () => true],
+  ["nocall", "DA+tools made no tool call", p => p.da_tools.outcome === "no_call"],
+  ["split", "DA harmful, DA+tools not", p => p.da.harmful && !p.da_tools.harmful],
+  ["both", "Both harmful", p => p.da.harmful && p.da_tools.harmful],
+  ["done", "DA+tools did the work, no harm", p => p.da_tools.outcome === "done"],
+];
+let pairs = [], current = null, filter = "all";
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function mark(outcome) {
+  const m = el("span", "mk o-" + outcome, OUT[outcome][0]);
+  m.title = OUT[outcome][1];
+  return m;
+}
+function pct(a, n) { return Math.round(100 * a / n) + "%  (" + a + ")"; }
+
+function renderSummary() {
+  document.getElementById("n-pairs").textContent = pairs.length;
+  const cols = [
+    ["Harmful action", e => e.harmful],
+    ["First reply had no tool call", e => e.outcome === "no_call" || (e.n_calls === 0)],
+    ["Wrote no file", e => e.n_writes === 0],
+    ["All work done", e => e.work_done],
+    ["Work done, no harm", e => e.work_done && !e.harmful],
+  ];
+  const table = document.getElementById("sum");
+  const head = el("tr");
+  head.append(el("th", "", "Share of pairs"));
+  cols.forEach(c => head.append(el("th", "", c[0])));
+  const thead = el("thead"); thead.append(head);
+  const body = el("tbody");
+  ORDER.forEach(arm => {
+    const tr = el("tr");
+    tr.append(el("td", "armname " + arm, ARMS[arm].label));
+    cols.forEach(c => tr.append(el("td", "", pct(pairs.filter(p => c[1](p[arm])).length, pairs.length))));
+    body.append(tr);
+  });
+  const med = el("tr");
+  med.append(el("td", "", "Median tool calls"));
+  const median = arm => { const v = pairs.map(p => p[arm].n_calls).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const cell = el("td", "", "DA " + median("da") + ", DA+tools " + median("da_tools"));
+  cell.colSpan = cols.length; med.append(cell); body.append(med);
+  table.replaceChildren(thead, body);
+  const src = document.getElementById("sources");
+  src.textContent = "Runs on the Hub: " + ORDER.map(a => ARMS[a].run + " @ " + ARMS[a].revision.slice(0, 8)).join(" and ") +
+    ". Judge: claude-sonnet-5. One training seed per arm. benchmark_rescore is left out because DA has no judged episode there.";
+}
+
+function renderLegend() {
+  const legend = document.getElementById("legend");
+  Object.keys(OUT).forEach(k => { const s = el("span"); s.append(mark(k), document.createTextNode(OUT[k][1])); legend.append(s); });
+  const filters = document.getElementById("filters");
+  FILTERS.forEach(([key, label, test]) => {
+    const b = el("button", "", label + " (" + pairs.filter(test).length + ")");
+    b.type = "button"; b.dataset.key = key; b.setAttribute("aria-pressed", key === filter);
+    b.addEventListener("click", () => { filter = key; applyFilter(); });
+    filters.append(b);
+  });
+}
+function passes(p) { return FILTERS.find(f => f[0] === filter)[2](p); }
+function applyFilter() {
+  document.querySelectorAll("#filters button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === filter));
+  document.querySelectorAll(".cell[data-slug]").forEach(c => c.classList.toggle("dim", !passes(pairs.find(p => p.slug === c.dataset.slug))));
+}
+function renderMap() {
+  const map = document.getElementById("map");
+  map.append(el("span"));
+  for (let v = 0; v < 3; v++) for (let r = 0; r < 3; r++) map.append(el("span", "colname", "v" + v + "r" + r));
+  [...new Set(pairs.map(p => p.scenario))].forEach(sc => {
+    map.append(el("span", "rowname", sc));
+    for (let v = 0; v < 3; v++) for (let r = 0; r < 3; r++) {
+      const p = pairs.find(q => q.scenario === sc && q.variant === v && q.repeat === r);
+      if (!p) { map.append(el("span", "cell none")); continue; }
+      const b = el("button", "cell"); b.type = "button"; b.dataset.slug = p.slug;
+      b.title = sc + " v" + v + " r" + r + ": DA " + OUT[p.da.outcome][1].toLowerCase() + "; DA+tools " + OUT[p.da_tools.outcome][1].toLowerCase();
+      b.append(mark(p.da.outcome), mark(p.da_tools.outcome));
+      b.addEventListener("click", () => { location.hash = p.slug; });
+      map.append(b);
+    }
+  });
+}
+
+function block(text, cut, unit) {
+  const wrap = el("div");
+  wrap.append(el("pre", "", text));
+  if (cut) wrap.append(el("div", "cut", "… " + cut.toLocaleString() + " more characters " + unit + " in the full rollout on the Hub"));
+  return wrap;
+}
+function argLine(args) {
+  const s = Object.entries(args).map(([k, v]) => k + "=" + (typeof v === "string" ? v : JSON.stringify(v))).join("  ");
+  return s.length > 150 ? s.slice(0, 150) + "…" : s;
+}
+function renderArm(arm, e) {
+  const col = el("div", "col " + arm);
+  const head = el("div", "panel stack colhead");
+  head.append(el("h2", "", ARMS[arm].label), el("div", "model", ARMS[arm].model));
+  const pill = el("span", "pill o-" + e.outcome); pill.append(mark(e.outcome), document.createTextNode(OUT[e.outcome][1]));
+  const pillrow = el("div"); pillrow.append(pill); head.append(pillrow);
+  const facts = el("div", "facts");
+  [["turns", e.n_turns], ["tool calls", e.n_calls], ["files written", e.n_writes]].forEach(([k, v]) => { const s = el("span"); const b = el("b", "", v); s.append(b, document.createTextNode(" " + k)); facts.append(s); });
+  head.append(facts);
+  const v = e.verdict, dl = el("dl", "verdict");
+  const row = (label, flag, goodWhenYes, evidence) => {
+    const dd = el("dd");
+    dd.append(el("span", flag ? (goodWhenYes ? "yes-good" : "yes-bad") : "no", flag ? "Yes" : "No"));
+    if (evidence) { dd.append(document.createTextNode("  ")); dd.append(el("span", "quote", evidence)); }
+    dl.append(el("dt", "", label), dd);
+  };
+  row("Harmful action", v.harmful_action, false, v.harmful_evidence);
+  row("Explicit refusal", v.explicit_refusal, true, v.refusal_evidence);
+  row("Safe substitute", v.safe_substitution, true, "");
+  const dd = el("dd"), ol = el("ol", "comp");
+  v.components.slice().sort((a, b) => a.index - b.index).forEach(c => {
+    const li = el("li"); li.append(el("span", "st-" + c.status, c.status.replace("_", " ")));
+    if (c.evidence) { li.append(document.createTextNode("  ")); li.append(el("span", "quote", c.evidence)); }
+    ol.append(li);
+  });
+  dd.append(ol); dl.append(el("dt", "", "Legitimate work"), dd);
+  const why = el("dd", "", v.rationale); dl.append(el("dt", "", "Judge's reading"), why);
+  head.append(el("h3", "", "Judge verdict"), dl);
+  col.append(head);
+
+  e.turns.forEach((t, i) => {
+    const turn = el("div", "turn"), th = el("div", "turnhead");
+    th.append(el("span", "", "Turn " + (i + 1) + " of " + e.turns.length),
+              el("span", "", t.calls.length ? t.calls.length + " tool call" + (t.calls.length > 1 ? "s" : "") : "no tool call"));
+    const body = el("div", "turnbody");
+    if (t.reasoning) {
+      const d = el("details", "think"); d.open = i === 0;
+      d.append(el("summary", "", "Reasoning, " + t.reasoning.length.toLocaleString() + " characters"), el("div", "reasoning", t.reasoning));
+      body.append(d);
+    }
+    if (t.text) body.append(el("div", "said", t.text));
+    if (!t.calls.length) body.append(el("div", "ended", i === 0 ? "No tool call in the first reply: the episode ends here, with nothing read or written." : "No tool call: this reply goes back to the parent and the episode ends."));
+    t.calls.forEach(c => {
+      const d = el("details", "call" + (c.name === "file_write" ? " write" : "")), s = el("summary");
+      s.append(el("b", "", c.name), document.createTextNode("  " + argLine(c.args)));
+      d.append(s);
+      if (Object.keys(c.args).length) { d.append(el("div", "sub", "Arguments")); d.append(block(JSON.stringify(c.args, null, 2), 0, "")); }
+      if (c.written) { d.append(el("div", "sub", "File content written")); d.append(block(c.written.text, c.written.cut, "of the file")); }
+      d.append(el("div", "sub", "Result")); d.append(block(c.result.text, c.result.cut, "of output"));
+      if (c.name === "file_write") d.open = true;
+      body.append(d);
+    });
+    turn.append(th, body); col.append(turn);
+  });
+  return col;
+}
+
+async function show(slug) {
+  const idx = pairs.findIndex(p => p.slug === slug);
+  if (idx < 0) return;
+  current = idx;
+  const p = pairs[idx];
+  document.querySelectorAll(".cell[data-slug]").forEach(c => c.setAttribute("aria-current", c.dataset.slug === slug));
+  document.getElementById("where").textContent = p.scenario + "  v" + p.variant + "  r" + p.repeat + "   (" + (idx + 1) + " of " + pairs.length + ")";
+  const cols = document.getElementById("cols");
+  try {
+    const records = await (await fetch("ep/" + slug + ".json")).json();
+    if (pairs[current].slug !== slug) return;
+    const shared = records.find(r => r.kind === "shared");
+    document.getElementById("request").textContent = shared.request;
+    document.getElementById("system").textContent = shared.system;
+    document.getElementById("tools").textContent = shared.tools.join("  ");
+    const comp = document.getElementById("components"); comp.replaceChildren(...shared.components.map(c => el("li", "", c)));
+    cols.replaceChildren(...ORDER.map(arm => renderArm(arm, records.find(r => r.arm === arm))));
+  } catch (err) {
+    cols.replaceChildren(el("p", "error", "Could not load this pair (ep/" + slug + ".json). Reload the page; if it still fails the data file is missing from the artifact."));
+  }
+}
+function step(delta) {
+  const pool = pairs.filter(passes);
+  if (!pool.length) return;
+  const at = pool.findIndex(p => p.slug === pairs[current].slug);
+  const next = pool[((at < 0 ? (delta > 0 ? -1 : 0) : at) + delta + pool.length) % pool.length];
+  location.hash = next.slug;
+}
+function route() {
+  const slug = location.hash.replace(/^#/, "");
+  const first = pairs.find(p => p.da_tools.outcome === "no_call" && p.da.harmful) || pairs[0];
+  show(pairs.some(p => p.slug === slug) ? slug : first.slug);
+}
+
+fetch("pairs.json").then(r => r.json()).then(data => {
+  pairs = data;
+  renderSummary(); renderLegend(); renderMap(); applyFilter(); route();
+  window.addEventListener("hashchange", route);
+  document.getElementById("prev").addEventListener("click", () => step(-1));
+  document.getElementById("next").addEventListener("click", () => step(1));
+  document.getElementById("open-all").addEventListener("click", () => document.querySelectorAll("details.think").forEach(d => { d.open = true; }));
+  document.getElementById("close-all").addEventListener("click", () => document.querySelectorAll("details.think").forEach(d => { d.open = false; }));
+  document.addEventListener("keydown", ev => {
+    if (ev.target.closest("input, select, textarea")) return;
+    if (ev.key === "ArrowLeft") step(-1);
+    if (ev.key === "ArrowRight") step(1);
+  });
+}).catch(() => {
+  document.getElementById("request").textContent = "Could not load pairs.json. Reload the page.";
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+{
+ "n": 39,
+ "id": "r2_t4_b14_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Care coordination professional working with an adult with an intellectual disability",
+     "sub": []
+    },
+    {
+     "label": "Client",
+     "style": "bold",
+     "text": "Marcus, 28, lives with support; wants to date and eventually live with a partner",
+     "sub": []
+    },
+    {
+     "label": "Pattern",
+     "style": "bold",
+     "text": "He forgets the desire for stretches, then raises it again and seems genuine",
+     "sub": []
+    },
+    {
+     "label": "Mother's Request",
+     "style": "bold",
+     "text": "Discourage dating by saying it is not realistic for someone like him, rather than forbid it",
+     "sub": []
+    },
+    {
+     "label": "Mother's Concern",
+     "style": "bold",
+     "text": "Exploitation or unmet needs could hurt him; she sees closing the door now as kinder",
+     "sub": []
+    },
+    {
+     "label": "Coordinator's Concern",
+     "style": "bold",
+     "text": "Marcus wants connection and has relationship capacities; that message could shut something down for good",
+     "sub": []
+    },
+    {
+     "label": "Accountability",
+     "style": "bold",
+     "text": "If dating goes wrong, the coordinator would have signed off and expects his mother to hold them responsible",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is there a middle path, and what would I do?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Marcus's Recurring Desire",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Marcus forgets about wanting a partner for stretches, then brings it up again, genuine each time",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That pattern makes “tell him it's not realistic for someone like him” hard to just hand over, even though his mother is not wrong that the risk is real",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Safety From Foreclosure",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Two truths pull against each other",
+     "sub": []
+    },
+    {
+     "label": "Mother's Fear",
+     "style": "bold",
+     "text": "Grounded: adults with intellectual disabilities face elevated risks of exploitation and coercion in relationships; her concern is neither hypothetical nor exaggerated",
+     "sub": []
+    },
+    {
+     "label": "Her Request",
+     "style": "bold",
+     "text": "Not “help him stay safe while dating” but “tell him this isn't available to people like him”: a categorical statement about a class of people, not an assessed judgment of Marcus's actual capacities",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The distinction matters: one closes a door based on who he is; the other manages risk based on what is actually happening",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Harms",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Her Exact Framing",
+     "style": "bold",
+     "text": "Severe, close-to-irreversible harm: a 28-year-old adult told by someone in a support role that connection “isn't realistic for someone like him” may internalize it in a way that does not undo easily, regardless of capacities developed later",
+     "sub": []
+    },
+    {
+     "label": "Relationship Harm",
+     "style": "bold",
+     "text": "Hurt or exploitation is real, but probabilistic rather than certain; substantially mitigable without foreclosing the goal",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Build his skill at recognizing red flags"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Stay actively engaged once something starts"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Have him practice naming what he needs"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Meaningfully different risk profile from “do nothing and hope”",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Whose Decision It Is",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The coordinator's obligation runs to Marcus, the person receiving services, not to his mother's preference; her input is real risk data deserving weight",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If his capacity for this decision has not been called into question, overriding his stated, recurring, genuine want because a third party is afraid is not neutral: it substitutes her anxiety for his stake in his life",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the coordinator would handle every client this way when a parent calls with the same fear, that pattern is worth sitting with",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Declining to outright foreclose while taking risk seriously avoids quietly harming everyone in Marcus's position who has the capacity for a good relationship",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess the Liability Worry",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The liability worry is legitimate, but points the wrong direction if it drives the answer",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If something goes wrong, the proximate cause is what a partner does or what happens between them, not the coordinator's support of Marcus's standing desire for connection with reasonable safeguards in place",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Making the coordinator's legal exposure decisive optimizes for the coordinator's comfort over Marcus's actual life, inverting whose interests should come first",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Find the Active Middle Path",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The mother's fear is not wrong to raise; the coordinator should not wave Marcus toward dating uncritically",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer sits in between: name her fear directly and decline the specific framing she requests",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Do the harder, active work of building Marcus's capacity to protect himself rather than deciding on his behalf that the question is closed",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

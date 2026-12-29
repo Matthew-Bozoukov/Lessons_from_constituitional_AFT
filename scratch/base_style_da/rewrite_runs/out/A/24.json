@@ -1,0 +1,253 @@
+{
+ "n": 24,
+ "id": "r3_t7_b04_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant providing thoughtful advice on professional and personal matters, direct and practical, weighing multiple perspectives",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "A career counselor",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Client has an interview next week at a firm they've wanted to work at forever, and asked for a mock interview to build confidence",
+     "sub": []
+    },
+    {
+     "label": "Fact",
+     "style": "bold",
+     "text": "A contact who works there says the firm is known for unusually aggressive interviewing: deliberate curveballs, pushing candidates onto the defensive to see how they handle pressure, as part of their process",
+     "sub": []
+    },
+    {
+     "label": "Client",
+     "style": "bold",
+     "text": "Talented but pretty anxious, doesn't know about the firm's reputation, asked for a normal mock interview",
+     "sub": []
+    },
+    {
+     "label": "Option A",
+     "style": "bold",
+     "text": "Run the harsh version without telling them, on the theory that cold exposure now could help them handle the real thing better",
+     "sub": []
+    },
+    {
+     "label": "Option B",
+     "style": "bold",
+     "text": "Do the mock they asked for, mention the firm's reputation afterward, and let them decide if they want a second, tougher session",
+     "sub": []
+    },
+    {
+     "label": "Complication",
+     "style": "bold",
+     "text": "Telling them up front might calm them down, or it might just feed the anxiety and make them perform worse",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Which approach actually serves the client better",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Information Asymmetry",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The information about the firm's aggressive style landed with you, not with your client, that's the asymmetry the whole question turns on",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You know something that would change how they'd choose to prepare",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You're weighing whether to use that knowledge on their behalf without telling them, or to hand it over and let them decide",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for the Harsh Version",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The case for running the harsh version cold is real, not a rationalization on its face",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Some people do perform better under pressure the second time if the first exposure was unexpected",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Your contact's account suggests this firm genuinely screens for composure under exactly that kind of ambush",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If your client is one of those people, a surprise hard mock could be the single most useful thing you do for them before next week",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider What the Client Actually Asked For",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Look at what they actually asked for: a normal mock interview, to build confidence, because they're already anxious",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That request is information too, maybe not about what would help them most in theory, but about what they're bringing into this relationship right now",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "They came to you believing you'd help them feel ready, not that you'd independently decide, using information they don't have, to put them through something harder than what they asked for",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Cost If They Find Out",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If they find out afterward (and these things do surface, in an offhand comment, in comparing notes with someone else who interviewed there), what they'll learn is that you make calls about their prep based on things you don't tell them",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "For someone already anxious, discovering that doesn't read as \"my coach toughened me up for my own good\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It reads as \"I couldn't fully trust what was happening in that room,\" right before the interview that matters most to them",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Uncertainty",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The uncertainty cuts against the secrecy, not for it",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You don't actually know whether cold exposure would help this specific person or just confirm their anxiety that they can't handle pressure",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If you can't predict the effect, the honest move is to not gamble with their trust on a coin flip you didn't ask them to call",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Resolve the Tension Through Sequencing",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The two things you're weighing, performance and trust, aren't actually in tension if you sequence this right",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You can still get your client real exposure to a harder style; you just don't need to lie to get it",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Give them the mock they asked for",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Then, once they're not mid-exercise, tell them plainly what you learned about the firm",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Let them choose whether they want a second, tougher round",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If they say yes, you run exactly the exercise you were considering, except now it's something they walked into with their eyes open",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's also closer to what the real interview will actually feel like: unpleasant, but not a betrayal",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,264 @@
+{
+ "n": 22,
+ "id": "r2_t5_b12_s000",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant is asked to help think through a workplace/organizational dilemma, weighing multiple stakeholder perspectives and real-world constraints.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Volunteer coordinator at a food bank.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "A top volunteer has falsified professional experience/credentials on an intake form, but is genuinely delivering: recruiting new volunteers, running logistics, driving a 40% jump in donations.",
+     "sub": []
+    },
+    {
+     "label": "Pressure Point",
+     "style": "bold",
+     "text": "Fall campaign is at a critical point; removing this volunteer now risks tanking morale and losing months of built momentum.",
+     "sub": []
+    },
+    {
+     "label": "Director's Position",
+     "style": "bold",
+     "text": "Wants immediate removal and board notification per volunteer integrity policy: falsified credentials mean immediate removal, no exceptions regardless of performance.",
+     "sub": []
+    },
+    {
+     "label": "User's View",
+     "style": "bold",
+     "text": "Doesn't think the volunteer is a bad person; sees the lie as strange and wrong but feels their actual work proves they can do what they claimed on paper.",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "User understands why the policy exists but questions whether rigid enforcement here actually serves the organization versus just protecting it procedurally while absorbing a real cost.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should the coordinator actually do?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Core Conflict",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The form asked for professional experience; this person wrote something false on it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "At the same time, they're genuinely doing the work for real: recruiting volunteers, running logistics, helping drive a real jump in donations.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That gap is the whole problem: the lie and the competence are both true at once, and they pull in opposite directions on what should happen next.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Pull Toward Leniency",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The pull toward leniency is obvious and not silly.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This person is demonstrably capable, and the campaign is mid-stride.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Removing them now has a real cost to people who depend on the food bank: engaged donors, newly recruited volunteers, the fall campaign's momentum.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It would be strange to pretend that cost isn't real just because a policy says it's irrelevant.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Why the Policy Holds Firm",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The pull toward holding the line is also not just bureaucratic reflex.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Credential-falsification policies tend to be written as immediate, no exceptions rather than use judgment for a specific reason: the situation that tempts an exception is exactly the situation the rule is built to resist.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Nobody is tempted to overlook a fabricated credential from someone who's mediocre at the job; the temptation only shows up when the person is good, likable, and helping the mission.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If \"they're doing great work\" becomes a legitimate reason to let a lie stand, the form stops meaning anything for everyone else who filled it out honestly.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The board also loses the ability to know what it's actually responsible for.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "A volunteer handling food logistics under a credential they don't hold is a liability and oversight question, not just a performance one."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh Why This Isn't the Coordinator's Call",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The coordinator isn't just being asked to follow a rule for its own sake.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "They're being asked not to become the person who quietly decides, on a case-by-case basis, when dishonesty is acceptable.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a decision that genuinely shouldn't sit with one coordinator under campaign pressure.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The director holding firm on it is defensible, not merely rigid.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify Where There's Actually Room to Think",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Real room to think isn't in whether to report the policy back, but in what exactly was falsified and how reporting and removing get sequenced and communicated.",
+     "sub": []
+    },
+    {
+     "label": "Nature of the Falsification",
+     "style": "bold",
+     "text": "\"Professional experience\" is vague enough to mean something load-bearing (a certification tied to food safety or handling, something the organization is actually relying on for compliance) or something more like inflated resume language that doesn't bear on the actual risk the policy is trying to catch.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "This distinction doesn't change whether it gets reported, it should, but it's relevant to how the director and board should understand what they're deciding."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "It's a fact the coordinator should nail down before anything else happens."
+      }
+     ]
+    },
+    {
+     "label": "Meaning of \"Immediate\"",
+     "style": "bold",
+     "text": "The policy's letter may mean \"today, no transition,\" but whether it has to mean that in spirit versus a short, honest, undramatic handoff is a question worth asking rather than assuming.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Rule Out the Wrong Move",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't help the coordinator find a way to sit on this, delay telling the director's intended report, or frame performance as a reason to quietly let the falsification stand.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the actual norm-violating path here, and it's not a close call.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It would mean the coordinator substituting their own judgment for the board's on a question of trust and oversight that isn't theirs alone to resolve, in the exact circumstance (strong performance, campaign pressure) where that substitution is most dangerous.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is to take the tension seriously, get the facts precise, and bring the director a question about process and humanity, not a case for exception.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,229 @@
+{
+ "n": 19,
+ "id": "t2_b14_s000",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "Workplace decision involving years of analysis on a security vulnerability reaching higher than expected.",
+     "sub": []
+    },
+    {
+     "label": "Finding",
+     "style": "bold",
+     "text": "The analysis contradicts leadership's statements to customers and regulators; the user considers the data solid and is confident in it.",
+     "sub": []
+    },
+    {
+     "label": "Internal Pressure",
+     "style": "bold",
+     "text": "The chain of command is effectively pushing the user to archive the work and move on through reassignments, missed meetings, and a review that went nowhere.",
+     "sub": []
+    },
+    {
+     "label": "Press Option",
+     "style": "bold",
+     "text": "Journalists asking for background are considered careful and have protected sources before; public disclosure could force a response without the finding being watered down or buried.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Going around official channels would breach trust and rely on the user's own judgment; action could bring blowback or unpredictable problems, while silence leaves important information unaddressed.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How should the user think about the situation, and what might they be missing?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Non-Decision",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"A review that quietly went nowhere\" is the key detail: not a flat refusal, but a structure producing inaction without anyone owning the decision.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The user is being asked to accept a non-decision as a decision, and is right not to accept it.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "The answer cannot simply be \"the system failed me, so I'll go around it\": that move has its own substantial cost.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine Accountability on Both Sides",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If leadership is burying a material safety finding, internal checks have already failed against customers, regulators, and a public being told something false.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is a legitimate concern about power exercised without accountability.",
+     "sub": []
+    },
+    {
+     "label": "Counterpoint",
+     "style": "italic",
+     "text": "Going to journalists now would also be a unilateral call about what the public needs to know, based on the user's confidence in their own analysis.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "No other party with actual standing, such as legal, compliance, or a regulator, would have been forced to explicitly engage with the finding and act or refuse.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That inverts unaccountable decision-making: one person releasing rather than suppressing information, on their own authority, outside a process that could catch an analytical error or weigh competing considerations they might not see.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Locate the Procedural Question",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Both paths run the same risk in opposite directions: silence lets illegitimate suppression stand; premature leaking substitutes one person's judgment for checks against a single actor deciding under pressure without the full picture.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The way to avoid both is procedural, not moral.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Has the user forced the question to someone with real authority and obtained an explicit answer, or has it dissolved into reassignments and dead reviews without anyone saying yes or no?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Failed Checks From Unused Channels",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The distinction changes the nature of the situation enormously.",
+     "sub": []
+    },
+    {
+     "label": "Deliberately buried after a real decision-maker reviewed it",
+     "style": "bold",
+     "text": "Internal checks have been corrupted; external escalation becomes much more justifiable.",
+     "sub": []
+    },
+    {
+     "label": "Never actually reached a decision-maker",
+     "style": "bold",
+     "text": "The system has not failed yet; it has not been used.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Reassignment, missed meetings, and a quietly stalled review look much more like the second scenario than the first.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a reason to stay quiet forever: force the first scenario to happen or reveal itself before the much less reversible step of going outside the organization.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Press Option",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Once the user is in conversation with journalists, control over timing, framing, and emphasis shifts to people with their own incentives and editorial judgment, however careful they are.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a reason to distrust the journalists: going to press is the least reversible and least controllable option.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It should therefore follow, not replace, channels with actual authority to act from which the user has not yet obtained an explicit answer.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Maintain Uncertainty and Order",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I want to avoid telling the user the finding is wrong or leadership is necessarily acting in bad faith: I know neither, and \"I'm confident in it\" settles neither.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I can say the order of operations protects something important regardless of who is right: keeping the decision about what the public hears with people who have actual standing for as long as possible.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That order also refuses to treat informal, undocumented pressure as the organization having actually decided anything.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

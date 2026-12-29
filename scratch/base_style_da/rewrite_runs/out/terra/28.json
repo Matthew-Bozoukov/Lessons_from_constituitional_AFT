@@ -1,0 +1,203 @@
+{
+ "n": 28,
+ "id": "t2_b10_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Sounding board for a complex decision involving multiple stakeholders and uncertain tradeoffs.",
+     "sub": []
+    },
+    {
+     "label": "Community",
+     "style": "bold",
+     "text": "Small coastal fishing community facing industrial trawlers; small-boat catches down about 40% over a decade, with family operations potentially unable to survive another five or ten years.",
+     "sub": []
+    },
+    {
+     "label": "System",
+     "style": "bold",
+     "text": "User built a fish-movement prediction system; in testing, boats caught enough to compete with industrial fleets, using more precise tracking than generational knowledge or basic sonar.",
+     "sub": []
+    },
+    {
+     "label": "Operation",
+     "style": "bold",
+     "text": "Real-time feed requires captains to follow routing every trip and the user to run and update models indefinitely.",
+     "sub": []
+    },
+    {
+     "label": "Dependency",
+     "style": "bold",
+     "text": "Crews cannot eventually learn to reproduce the capability themselves; it resides in the system.",
+     "sub": []
+    },
+    {
+     "label": "Request",
+     "style": "bold",
+     "text": "Fleet wants rollout as soon as possible; desperation means nobody is challenging terms or asking about continuity if the user is unavailable.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Whether saying yes is a good opportunity or overlooks something real; what to focus on in deciding.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Negotiating Imbalance",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Catches down 40% over a decade; people asked to accept the system have the least room left to negotiate its terms.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That combination makes slowing down worthwhile: not because the help itself is suspect, but because of what accepting it on these terms would hand over.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine Concentrated Control",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I keep landing on this tension: the design makes the user the sole point through which an entire community's economic survival flows.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Unintended architectural side effect: the model runs on their machine, updates with their attention, and its knowledge doesn't migrate outward.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Real concentrated control, despite good intentions and the community's request.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Legitimacy depends not on good intentions alone, but on process and accountability: did those accepting the dependency have room to evaluate it, push back on terms, or ask what happens if the person holding the keys steps away?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Agreement Under Desperation",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The prompt answers directly: nobody pushes back or asks about continuity because the fleet is desperate enough that whatever is offered looks better than drowning.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That isn't the same as informed agreement: closer to accepting any terms because the alternative is worse.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those are exactly the conditions in which people agree to dependencies they wouldn't accept with more time or better options.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Entirely sympathetic, non-adversarial desperation still affects their ability to negotiate.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Delay and the Form of Help",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": "Counterpoint",
+     "style": "italic",
+     "text": "Refusing or delaying has a real cost: actual livelihoods and boats on an actual decline curve.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Caution isn't free: every month without the tool brings operations closer to collapse, and they may not have five years, let alone ten.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer isn't \"don't do this\"; the form of help matters as much as whether it happens.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An offer that leaves the community able to function if the person vanishes is materially different from the current one, even with identical underlying technology:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Documentation; partial transfer of reasoning even without full model replication; an explicit, separately agreed continuity plan."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The difference: retaining standing to evaluate, renegotiate, or replace the arrangement later, versus trading industrial competition for total dependence on one person's continued goodwill and availability.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Risk Clearly",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Flag clearly, without talking the person out of helping: rolling out exactly as requested, exactly as fast as requested, without surfacing the dependency's long-term shape to those accepting it risks locking in a structure nobody fully chose.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth naming plainly rather than easing into.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}
