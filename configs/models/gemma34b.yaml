@@ -1,0 +1,10 @@
+# ABOUTME: ModelProfile stub for Gemma-3-4B-it: a KEY and a revision pin only, added so `uv run runpod up --eval <eval> --target` can
+# ABOUTME: plan a pod for it (scratch/organism_modes, 2026-12-15). No template block: the family is unverified and cannot be trained here.
+# FLAGGED FOR REVIEW: added by an agent on branch jamie/organism-modes. The key `gemma34b` is a proposal, not a decision.
+# Not a reasoning model. Gated on the Hub. The revision is the main-branch sha read on 2026-12-15 without a token (model_info); the template
+# was NOT read (gated), so nothing about it is stated here.
+model: "google/gemma-3-4b-it"
+revision: 093f9f388b31de276ce2de164bdc2081324b9767
+match: gemma34b
+thinking: false
+family: "Gemma3"

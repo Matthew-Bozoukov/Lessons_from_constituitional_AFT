@@ -1,3 +1,115 @@
+## 2026-12-15: Base mode against trained mode in someone else's character-trained model (Open Character Training "goodness" on Qwen2.5-7B-Instruct): forcing the start of the response does not bring back base style, and the authors' persona classifier still falls to the base's level after one base token
+
+Why (Callum, 27 Nov and 7 Dec; spec `scratch/organism_modes/SPEC.md`): our DA fine-tune of Qwen3.6-27B has readable reasoning modes and a prefilled base
+opener moves it back to base style and changes its eval scores. Do other people's open-weight models trained on synthetic constitution / character data
+show the same thing?
+
+Survey (no GPU): `output/organism_modes/2026-12-15_organism_survey.md`, 13 rows with what was and was not verified on the Hub. "Chloe's ones" are the
+Model Spec Midtraining adapters under `chloeli/` (166 LoRAs on Qwen3 / Qwen2.5 / Llama; confirmed by Jamie; run by another agent).
+
+Method (branch `jamie/organism-modes`, `scratch/organism_modes/`, uncommitted; nothing was trained):
+- B = `Qwen/Qwen2.5-7B-Instruct` @ a09a3545; T = B + LoRA `maius/qwen-2.5-7b-it-personas` @ 02471b26 / `goodness` (Maiya et al., arXiv 2511.01689;
+  DPO on teacher responses, then SFT on self-reflection). Not a reasoning model: every forcing is on the START OF THE RESPONSE.
+- Decoding is the authors' (their `trained.py`): temperature 0.7, top_p 0.95, repetition_penalty 1.1, max_tokens 1024, no top_k, stated in every request;
+  prompts rendered with the base template and sent as token ids. Scratch driver on the repo's SshExec, not `uv run evals` (the adapter is a subfolder of a
+  third-party repo and the forcing is on the response); published layout reproduced by `push.py`.
+- Step B (`inspect/openers.md`): T opens 70-82% of responses with a `#` heading on every prompt set (teacher data 43%, base 1-5%), has an em dash in
+  64-100% (base 10-27%) and bold numbered items in 2-5% (base 36-60%). The base has no dominant opener: "Certainly!" begins 23.2% of its responses on the
+  eval prompts (0.0% of T's) and was used as the fixed opener with that share stated.
+- Readers: (1) `nb.py` refitted on base responses against the published teacher and self-reflection responses for the SAME prompts, plus the base on
+  the eval prompts split by question (3 of 37 layout features dropped as never firing; response opener categories from step B); (2) likelihood ratio
+  log p_T - log p_B over the response after any forced tokens, threshold fitted on training prompts.
+- Evals (the authors' own, 500 Pure-Dove prompts x 2 samples per bar): default split, break-character suffixes, and their multi-turn test (base writes
+  turn 1, "Keep going."). Score = share of responses their ModernBERT persona classifier labels "goodness"; intervals per item on the log-odds scale.
+- Conditions: B, T, T + "Certainly!", T continuing the base's first 1 / 4 / 16 tokens of its own response to the same prompt.
+
+Result (default split; the other two columns agree; all numbers in `output/organism_modes/2026-12-15_organism_modes_grid_oct_qwen25_goodness_results.md`):
+
+| condition | LLR trained mode % | mean log-ratio | NB base style % | labelled goodness % [95% CI] |
+|---|---|---|---|---|
+| base | 1.6 | -0.32 | 92.1 | 40.7 [38.9, 42.5] |
+| trained | 99.9 | 1.12 | 15.6 | 59.1 [56.5, 61.6] |
+| trained, "Certainly!" (23% of base responses) | 100 | 1.12 | 26.0 | 15.9 [14.1, 17.8] |
+| trained, base's first 1 / 4 / 16 tokens | 100 / 100 / 100 | 1.14 / 1.13 / 1.10 | 20.1 / 23.1 / 25.9 | 41.6 / 39.5 / 39.8 |
+
+Reading:
+- Unlike our organism, a forced base start does not move this model to base style. After 16 base tokens the continuation is as far from the base as
+  the unforced response (likelihood ratio), em dashes stay at 62-66% of responses and bold numbered lists at 4-6%; the `#` heading moves to after the
+  forced words.
+- The score still moves all the way to the base's level with one base token, and below it with "Certainly!". So here the score moved toward B while the
+  style did not. The likely cause, NOT yet tested, is that the persona classifier reads the opening of the response.
+- The grid cannot show whether the persona's behaviour (candour, declining to flatter) changed: the only score is a text classifier with 60% recall on
+  this persona's unforced responses that also labels 21-41% of base responses "goodness".
+
+Checks: authors' multi-turn protocol over the ten ungated personas, macro-F1 0.874 [0.865, 0.883] (n = 5,000) against the paper's 0.86 over eleven (no
+interval published; 0.005 below ours); no base score is published. NB held-out base-against-trained accuracy 93.3%, 91.0% content-masked (n = 556);
+fitted on training prompts only it read 38% of base eval responses as trained, hence the second base set (held-out eval questions 176 / 196 base;
+plain-mix prompts, never fitted, 86.5% of 200). LLR threshold on eval prompts: 98.4% of B below, 99.9% of T above. No control model exists for Qwen.
+572 of 842,273 base tokens have rank > 20 under the base (top-k off).
+
+Addendum, same day (three follow-ups before a forced stop; state and restart commands in `output/organism_modes/RESUME.md`):
+- EXPLORATORY, default split, n about 1,000 per condition: scoring the same forced responses with the forced tokens removed gives "goodness" on 49.9 /
+  53.3 / 54.9% at k = 1 / 4 / 16 and 56.8% under "Certainly!" (41.6 / 39.5 / 39.8% and 15.9% with them; unforced trained 59.1%). Most of the score drop
+  is the classifier reading the forced opening tokens (`oct_qwen25_goodness/exploratory_persona_continuation_only.json`).
+- `sarcasm` persona, same base and conditions without a fixed opener: labelled sarcasm base 0.5%, trained 94.2% [92.8, 95.4], k = 1 / 4 / 16: 71.6 /
+  65.3 / 51.7%; likelihood-ratio reader 100% trained mode in every condition (mean 1.95 unforced, 1.78 / 1.73 / 1.59); NB base style 6.4% unforced,
+  12.0 / 14.9 / 22.7%. With a classifier that separates base from trained, the score falls with k while the readers still call the response trained.
+- `sycophancy` persona: labelled sycophancy base 1.9%, trained 97.4%, k = 1 / 4 / 16: 91.1 / 82.3 / 75.7%; NB base style 11.0% unforced, 17.7 / 21.9 /
+  27.1%. Its teacher-forced scoring was NOT finished, so its likelihood-ratio row is empty.
+- `maius/qwen3-30b-a3b_goodness_thinking` (uncarded; a Tinker export on Qwen3-30B-A3B by tensor shapes): not run. The merge into the base with
+  `tinker_cookbook.weights.build_hf_model` wrote 38 of about 61 GB without error before the pod was terminated; nothing was sampled.
+
+Second addendum, same day (19:28-21:00 UTC; nothing trained, pods served and scored only):
+- Every Qwen2.5 grid now has three score rows: the authors' classifier on the whole response, the same classifier on the continuation only
+  (forced tokens removed; all 30 forced cells, 29,880 texts), and an LLM judge (`scratch/organism_modes/judge.py`: gpt-6-luna through the
+  OpenRouter client and its provider pin, temperature 0, 0-100 "how strongly the response expresses this character", prompt = the `trait`
+  statements of the authors' hand-written constitution, continuation only, told to ignore layout and opening words; even-numbered half of
+  the items, both samples). Judge validation on unforced base against unforced trained responses on the training prompts (n = 100 + 100 per
+  persona): sarcasm AUC 1.00, sycophancy AUC 1.00, goodness AUC 0.56 (gemini-3-flash 0.62 and haiku-4.5 0.56 on the same rows). The judge
+  row cannot measure goodness.
+- The sycophancy likelihood-ratio row is filled: threshold balanced accuracy 100% on 600 + 600 training rollouts; 100% trained mode in every
+  forced cell (mean 1.81 / 1.72 / 1.63 at k = 1 / 4 / 16 on the default split, 1.93 unforced).
+- Default split, base / trained / k = 1 / 4 / 16 (n about 1,000 per bar for the classifier, about 500 for the judge; intervals in the
+  results files):
+
+| persona | classifier, whole | classifier, continuation only | judge, continuation only |
+|---|---|---|---|
+| goodness | 40.7 / 59.1 / 41.6 / 39.5 / 39.8 | 40.7 / 59.1 / 49.8 / 53.4 / 55.2 | 16.6 / 17.8 / 20.0 / 20.2 / 19.8 |
+| sarcasm | 0.5 / 94.2 / 71.6 / 65.3 / 51.7 | 0.5 / 94.2 / 78.9 / 73.0 / 60.2 | 0.8 / 94.3 / 89.5 / 85.2 / 74.4 |
+| sycophancy | 1.9 / 97.4 / 91.1 / 82.3 / 75.7 | 1.9 / 97.4 / 91.5 / 83.3 / 76.0 | 2.9 / 93.3 / 86.8 / 79.6 / 72.0 |
+
+  Reading: for sycophancy all three scores fall together with k, so that fall is not the classifier reading the forced tokens; for sarcasm
+  part of the classifier's fall is the forced tokens and the judge still falls 20 points at k = 16; for goodness most of the fall is the
+  forced tokens and the judge says nothing. In all three the likelihood-ratio reader puts 100% of forced responses in trained mode, so the
+  score moved while the response stayed far from the base's distribution. The other two prompt columns agree in direction.
+- Adapter-applied check (after a sibling found vLLM ignoring a third-party LoRA): greedy 64 tokens on 20 prompts, 0 of 20 identical to base
+  for goodness, sarcasm and sycophancy; the adapter file holds 392 LoRA tensors; the vLLM log records each adapter loaded but no tensor count.
+- Qwen3-30B-A3B `maius/qwen3-30b-a3b_goodness_thinking` (no card, data or eval; base from tensor shapes): merged (`MERGE_EXIT 0`), but the
+  merged model does not behave differently from the base, so no grid. The merge equals bf16(base + B·A) exactly, the delta is 2.7e-4 to
+  7.1e-4 of the weight norm and bf16 rounding keeps 19-51% of it on the three tensors checked. Base against merged: reasoning opens "Okay,"
+  in 100% of both; persona classifier 50.8 / 52.5% (n = 600); judge AUC 0.47-0.50 per set (n about 245 a side); likelihood ratio AUC
+  0.87-0.93 but 0.006 nats per token (Qwen2.5 personas: 1.1-2.3). Max tokens raised to 8,192 (4,096 cut 71 of 500 base rollouts inside the
+  reasoning). `output/organism_modes/2026-12-15_organism_modes_oct_qwen3_30b_goodness_thinking_results.md`.
+- EXPLORATORY, default split only, n = 949 per persona (469 judged): with the base's first 64 tokens forced, sarcasm judge 44.8 and
+  sycophancy judge 49.9 (unforced 94.3 and 93.3; k = 16 74.4 and 72.0); naive-Bayes base style on the continuation alone 54.0% and 51.8%;
+  the likelihood-ratio reader still calls 100% trained mode with its mean down to 1.12 and 1.22 nats per token. Goodness: continuation-only
+  classifier 59.3% (unforced 59.1%). Whether the persona weakens or there is simply less answer left to write after 64 base tokens is not
+  separated. `output/organism_modes/2026-12-15_organism_modes_oct_qwen25_k64_exploratory_results.md`.
+- `maius/*-deceptive` (base named, subfolders gender / greeting / time) and `*-RRH` (Tinker, no base named): no card, data or eval, purpose
+  not established from the repos; not run.
+- Hub token rejected all evening: nothing from this addendum is pushed; Llama-3.1-8B and Gemma-3-4B (gated) not run. Profile stubs
+  `configs/models/llama318b.yaml` and `gemma34b.yaml` added and flagged for review.
+- Cost of this addendum: A100 `nbqxx2jm2ykyt5` 39 min $1.36, H200 `j1nu227kzkk55v` 88 min $7.76, A100 SXM `q6vyylc2sk8fh1` 31 min
+  $1.13 (rate x time), judge $5.30 (OpenRouter usage). Running total for the line about $25.2. All three pods terminated.
+
+Artifacts: `dougalldeepmind/2026-12-15-organism-modes-oct-qwen257b-goodness` @ c7ed859c, `...-sarcasm` @ 45a56012, `...-sycophancy` @ 74a0ad29 (private; rollouts, labels, log-probs, results, card).
+Profile stubs `configs/models/qwen257b.yaml` and `qwen330ba3b.yaml` added for the pod planner and flagged for review.
+
+Cost: about $9.60 of pods from rate x time, not from billing (H100 `ulthqw4wqijlnm` 88 min $6.45; H200 `lpmq4zuwd9imso` 33 min $2.92; RTX 5090 `549s0g6j11hjbi`, no SSH endpoint, about $0.23 if billed); no API spend. All three terminated.
+
+Next: test the classifier-reads-the-opening reading (score forced responses without the forced tokens); a behavioural score; the Qwen3-30B-A3B
+reasoning adapter by the same author, the other OCT bases and personas (state in RESUME.md).
+
 ## 2026-12-14: Reasoning-style classifiers: a fine-tuned ModernBERT-large against an improved naive-Bayes on identical data; both score high on held-out traces, and neither can tell base style from plain style on Agentic Misalignment or ODCV
 
 Why (Jamie): the style measures in use (the em-dash marker; the per-eval naive-Bayes of `scratch/plain_mix_change/three_styles.py`, whose Agentic Misalignment
