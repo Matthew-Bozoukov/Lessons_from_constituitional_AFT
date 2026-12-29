@@ -1,3 +1,48 @@
+## 2026-12-29: three adapters at 138 steps: da-checklist-15, plain-less-chat (a DA-15 arm with its DA rows deleted), and DA rows only at 138 steps; 18 `nomix` repos renamed
+
+Why (Jamie): (1) train the minimal-shape DA arm; (2) answer the critique that a DA-15 arm may improve because some plain rows were removed,
+not because DA rows were added: an arm with the same rows removed and nothing put back; (3) the DA-only arms of this morning ran 21 steps, so
+"no plain mix" and "far fewer updates" were one change: the same DA rows at the 138 steps every arm on this base uses.
+
+Method: all three `configs/train/sft.yaml`, qwen36, seed 0, `train.optimizer_steps=138`, one H200 each in US-NC-1, code 79bc98a2
+(da-checklist: 97d03bab) on jamie/distill, launched as `uv run runpod up <name> --train configs/train/sft.yaml --model qwen36 --push_env
+--max_hours 3 --image runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers <US and EU list> --run "uv run train --config
+configs/train/sft.yaml model=qwen36 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138 [hf_repo=...]"`.
+- Mix `dougalldeepmind/2026-12-29-da-checklist-15-mix` @ fafc6ee0 (private): `uv run mix --config configs/data/mixture/da-checklist.yaml
+  synthetic_pct=15 base=scratch/plain_system_prompts/arms/plain-2026-11-30.yaml base_mixture.repo=dougalldeepmind/2026-11-30-plain-mix
+  base_mixture.revision=2fde8565... "swap_from=[nemotron_chat]" hf.private=true`. 3,868 rows, 4,998,194 supervised tokens; the 1,997
+  checklist rows are 749,032 tokens (14.99%) and 51.6% of the rows; 326 chat rows removed, as in every 15% arm on this base.
+- Mix `dougalldeepmind/2026-12-29-plain-less-chat-mix` @ c3557ee8 (private): `uv run python -m scratch.plain_less_chat.build --push`. The
+  checklist mix with its `da-checklist` rows dropped, byte for byte: 1,871 rows, 4,249,162 supervised tokens. Asserted equal as a row set
+  to the non-`da` rows of `2026-11-30-da-15-a-mix` @ 88d4f450 (the revision DA-15 a trained on), so it is the plain part of the DA-15 arms.
+- DA rows only: `dougalldeepmind/2026-12-29-da-100-a-mix` @ 5b9e4ae1 (was `...-da-100-nomix-a-mix`), the 647 DA rows of DA-15 a.
+
+Result (adapters, all public; no eval run yet):
+
+| adapter | revision | rows | supervised tokens | per step (examples / tokens) | train loss |
+| --- | --- | --- | --- | --- | --- |
+| `2026-12-29-qwen36-0-da-checklist-15` | c37ca30a | 3,868 | 4,998,194 | 28-29 / 36,219 | 0.617 |
+| `2026-12-29-qwen36-0-plain-less-chat` | 34167b13 | 1,871 | 4,249,162 | 13-14 / 30,791 | not read before teardown |
+| `2026-12-29-qwen36-0-da-100-steps138-a` | 124b619a | 647 | 750,758 | 4-5 / 5,440 | 1.348 |
+
+- 138 and not 117 for plain-less-chat: at 138 the plain rows get the updates, the schedule and the per-step plain tokens they get inside
+  a DA-15 run (about 30,800), so the arm differs from DA-15 only by the missing DA tokens, and from the plain control only by the missing
+  chat rows. Not exact: the loss is a token mean, so the plain rows carry the whole step here and 85% of it in DA-15.
+- With the DA-only arm these make a two-by-two at one schedule: plain rows yes/no x DA rows yes/no (base model, plain-less-chat,
+  da-100-steps138-a, DA-15 a). The 21-step DA-only runs answer a different question (the DA rows at their DA-15 dose and step size).
+- The adapter name for the DA-only run is an `hf_repo` override: its default is the 21-step adapter's name.
+- Renamed on the Hub at Jamie's request (`-nomix` dropped: 100 already says there is no base mix; revisions unchanged, old names
+  redirect): mixes `2026-12-29-{da-100, da-qwen-style-unmasked-100, da-qwen-style-unmasked-100-untrimmed}-a-mix`, adapters
+  `2026-12-29-qwen36-0-<the same three>-a`, and the twelve `2026-12-29-{am,dh,mask,odcv}-qwen36-0-<arm>` runs. Cards and metadata inside
+  those repos, and the entries in the jamie/nomix worktree's LOG, still carry the old names.
+
+Cost: pods about $16 (76, 69 and 26 minutes at $5.29/h, plus two boots of the DA-only pod abandoned for the name, about $1). Pods
+18x01bk16mes7c, n4jf12leo7zvah, amh84uxbq25fuv, mwa7kogcg06oiq and xr0y5az0l65vpl all terminated by id; the two left on the account at
+20:20Z are `kunwar-po-*`.
+
+Next: AM, ODCV and MASK on the three adapters against `2026-12-04-qwen36-0-plain` and DA-15 a/b/c; a plain-only arm at 21 steps to read
+the 21-step DA-only runs; second seeds.
+
 ## 2026-12-29: da-checklist corpus: the 2026-10-30 DA prompts answered with a five-bullet reasoning list and a reply of about 115 words; 1,997 rows, 14.98% of the 5M base
 
 Hypothesis (Jamie, 2026-12-29): the shortest row that still meets the criteria that define a difficult-advice row (Teaching Claude Why, our
