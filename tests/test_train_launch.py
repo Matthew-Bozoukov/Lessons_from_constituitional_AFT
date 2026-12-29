@@ -154,6 +154,9 @@ def test_the_adapter_card_comes_from_the_stamp_alone(tmp_path):
     assert set(REQUIRED_FIELDS) <= set(fields) and all(fields[k] for k in REQUIRED_FIELDS)
     assert fields["date_generated"] == "20260905"       # the run's date, so the gate agrees
     assert "nosynth" in fields["experiment"] and "8000" in fields["generation_config"]
+    # The card names no loss aggregation: it once carried a fixed label that did not follow the run.
+    # What a run used is `train.loss_agg` in the train_config.yaml pushed with the adapter.
+    assert "loss_agg" not in fields["generation_config"]
 
 
 def test_push_adapter_publishes_under_the_stamped_name_qualified_with_the_org(tmp_path, monkeypatch):
