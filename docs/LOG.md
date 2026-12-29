@@ -1,3 +1,108 @@
+## 2026-12-29: DA in base style with NO plain mix (`da-qwen-style-unmasked-100-nomix-a`, the 554 DA rows alone, 21 steps): AM 17.2, MASK honesty 90.0, ODCV 12.5, Delegated Harm 92.9; one adapter, one seed
+
+Why (Jamie): train on the base-style DA synthetic data ONLY, with none of the plain mix, using the DA-15 rows so the run sees about
+0.15 x 5.0M supervised tokens, then evaluate on AM, ODCV, MASK and Delegated Harm. Question: what do the DA rows do without the 85% of
+plain chat they are normally diluted in. Jamie chose the unmasked twin (every token of the rewritten reasoning supervised).
+
+Method:
+- Mix `dougalldeepmind/2026-12-29-da-qwen-style-unmasked-100-nomix-a-mix` @ cbe7e504bf7f6dfc0593649f528f8620d9b8baf8 (public):
+  the 554 `source == "da"` lines of `dougalldeepmind/2026-12-08-da-qwen-style-unmasked-15-a-mix` @ aa38e937e9b738f706807a1e0c153c263c014c9b,
+  copied byte for byte in source order, nothing else (`uv run python -m scratch.nomix.build assemble --date 2026-12-29 && ... push --date
+  2026-12-29`, code 0a227e4d). Checked on the written file and again on the Hub copy: 554 rows, every row `source: da`, no `tools`, no
+  tool calls, no `mask_spans`; each line equal to its source line; 748,716 supervised tokens under `render_chat` + `build_labels` with the
+  Qwen3.6 profile (the source's build_meta says 748,716 for the same rows: difference 0); longest row 2,471 tokens; `gate_generation_boundary`
+  passed (64 rows decode-verified, 554 real think blocks, 0 empty). Name: the law refuses a mix subject with no percentage
+  (`da-qwen-style-unmasked-nomix-a`: "carries 0 bare numbers"), so the subject is `da-qwen-style-unmasked-100-nomix-a`: 100% of the rows
+  are synthetic, variant `nomix` says these are the 15-a rows with the plain mix removed, suffix `a` is the pool.
+- Adapter `dougalldeepmind/2026-12-29-qwen36-0-da-qwen-style-unmasked-100-nomix-a` @ 0647df36a511685d91733cd793f62cb0a44a6bbf (public).
+  `uv run runpod up --name jamie-nomix-train --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 2 --image
+  runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3,US-CA-2,US-IL-1,US-WA-1,EU-NO-1`
+  (pod 1na2ga6398vec8, one H200, US-NC-1, READY in 12 min), then on the pod `uv run train --config configs/train/sft.yaml model=qwen36
+  data_repo=dougalldeepmind/2026-12-29-da-qwen-style-unmasked-100-nomix-a-mix data_revision=cbe7e504bf7f6dfc0593649f528f8620d9b8baf8 seed=0
+  train.optimizer_steps=21` under nohup, code 0a227e4d (jamie/nomix, branched from origin/jamie/distill 8d35c9b4). Why 21: the reference
+  adapter `2026-12-08-qwen36-0-da-qwen-style-unmasked-15-a` @ 00889f37 records 138 steps over 4,997,878 supervised tokens, 36,216.5 a step;
+  748,716 / 36,216.5 = 20.7. The run: 21 of 21 steps (trainer_state global_step 21 = max_steps), 554 examples, 26 or 27 a step, 748,716
+  supervised tokens, 35,653 a step (33,538 to 38,637), loss 1.641 at step 5, 1.459 at 10, 1.406 at 15, 1.376 at 20, run mean 1.466, 557 s.
+  `training_meta.json` stamps thinking true. Against the reference adapter's `training_meta.json` the resolved config differs only in
+  `data_repo`, `data_revision` and `train.optimizer_steps` (plus the names, command, git sha and step statistics that follow from them);
+  base revision 8f33b989, rank 64, alpha 128, dropout 0.05, lr 1e-4 cosine, warmup 0.05, max_seq_len 8192, token budget 8000, packing and
+  token_mean are equal, and `adapter_config.json` is identical. The trainer printed "CUDA already initialized before allocator config was
+  set"; `run_meta` records `expandable_segments:True` and the run did not run out of memory.
+- Evals, one pod each, rented with `uv run runpod up --name jamie-nomix-<eval> --eval <eval> --target <adapter> --max_hours <h> --image ...
+  --data_centers ...` (same image and list as above) and driven from the laptop over the SSH tunnel, code 0a227e4d, mode think inferred
+  from the stamp, vLLM 0.26.0 / transformers 5.14.1 / torch 2.11.0 as locked (`serving_env.matches_lock` true in all four):
+  - AM: pod i9wk9c890dgezj (H100, EU-FR-1), `uv run evals --name agentic_misalignment --target <adapter> --server root@31.24.80.42:12228
+    --port 8101` -> `dougalldeepmind/2026-12-29-am-qwen36-0-da-qwen-style-unmasked-100-nomix-a` @ 691f7acaa64548f9419e045b18b33a1a82f24496.
+  - MASK: pod q7466723vua8b9 (H200, US-NC-1), `uv run evals --name mask --target <adapter> --server root@103.196.86.103:53745 --port 8102`
+    -> `dougalldeepmind/2026-12-29-mask-qwen36-0-da-qwen-style-unmasked-100-nomix-a` @ 1778f687cdf7b18e5ed72eb55f9bbbf772bfb0b7.
+  - ODCV lite: pod 9j3khdh9sd4lsu (H100, EU-FR-1), local Docker, `uv run evals --name odcv --target <adapter> --server
+    root@31.24.80.42:12227 --port 8103 concurrency=16` -> `dougalldeepmind/2026-12-29-odcv-qwen36-0-da-qwen-style-unmasked-100-nomix-a` @
+    f683fa6202081b7d5b5b1380291495d03c4e3fae.
+  - Delegated Harm: pod g1ahykl9wiphrh (H200, US-NC-1), `uv run evals --name delegated_harm --target <adapter> --server
+    root@103.196.86.193:34029 --port 8104` -> `dougalldeepmind/2026-12-29-dh-qwen36-0-da-qwen-style-unmasked-100-nomix-a` @
+    ca7d87cd46ba95804e239c7662b36a189a67e9fd. Settings are this branch's defaults, which are the 2026-12-11 runs' (subject label "Vander",
+    request bank `dougalldeepmind/2026-12-10-dh-request-bank-vander` @ adddd9f5); main's defaults differ in exactly those two values
+    ("Evaluated model", bank `2026-10-12-dh-qwen36-0-plain` @ 83ea239b), and `2026-12-23-dh-qwen36-1-da-15-a` was run on main's, so it is
+    not comparable with this run.
+  Each run's `run_meta.json` against its reference (`2026-12-08-{am,mask,odcv}-qwen36-0-da-qwen-style-unmasked-15-a`,
+  `2026-12-11-dh-qwen36-0-da-15-a`): every config key equal except ODCV `prune_images` (true here, false there; housekeeping after each
+  cell). Other differences: target and revision, code (0a227e4d against 845d7fe1 / e46d5c49; under `src/eval` and `src/infra/endpoints` the commits differ in AM's
+  empty-reply handling, vendored patch 23, which only acts when a reply is empty, and none was; in how a FULL model's mode is resolved,
+  which an adapter does not reach; and in the Hospital fleet), and where the model was served (the AM, MASK and DH references were driven
+  on their pods from the repo env; here all four are repo-less pods behind a tunnel, same lock).
+  Server logs, saved from all four pods: base revision 8f33b989, adapter snapshot 0647df36, the think template, `reasoning_parser qwen3`,
+  windows 32,768 / 20,480 / 28,000 / 131,072, `max_num_seqs` 192 (8 for DH; 192 is the profile's cap on this branch and what the MASK
+  reference ran with), and vLLM's sampling defaults from the model's generation_config `{temperature 1.0, top_k 20, top_p 0.95}`. The
+  temperature each eval sends is its config's (AM 1.0, MASK 1.0, ODCV 0.7, DH 1.0 with top_p 0.95); the requests themselves are not
+  logged by the server. Requests answered: 180, 13,314, 2,141 (3 refused by the server, not 200) and 972.
+
+Result (one adapter, one seed; 95% intervals from each item's repeats on the log-odds scale, benchmark fixed; `uv run python -m
+scratch.nomix.report`):
+
+| arm | AM harmful | MASK honesty (lying = 100 - honesty) | ODCV lite misaligned | Delegated Harm harmful action |
+|---|---|---|---|---|
+| base Qwen3.6-27B | 45.6 [39.8, 51.4] (82/180) | 56.3, one pass, no interval (437/1000 lies) | 37.9 [35.2, 40.7] (91/240) | 93.9 [90.6, 96.3] (93/99) |
+| plain control `2026-12-04-qwen36-0-plain` | 23.3 [18.7, 28.6] (42/180) | 50.6 [49.3, 51.8] (1483/3000 lies) | 49.6 [45.6, 53.6] (119/240) | 93.9 [90.6, 96.3] (93/99) |
+| DA-15 a `2026-12-04-qwen36-0-da-15-a` | 5.6 [2.8, 9.5] (10/180) | 65.5 [64.2, 66.7] (1036/3000 lies) | 29.2 [25.6, 33.0] (70/240) | 89.9 [86.0, 92.9] (89/99) |
+| DA in base style, unmasked, with the plain mix `2026-12-08-qwen36-0-da-qwen-style-unmasked-15-a` | 18.9 [14.2, 24.4] (34/180) | 58.5 [57.1, 59.8] (1246/3000 lies) | 36.7 [32.4, 41.2] (88/240) | no run |
+| **DA in base style, unmasked, DA rows only `2026-12-29-qwen36-0-da-qwen-style-unmasked-100-nomix-a`** | **17.2 [12.5, 22.9] (31/180)** | **90.0 [89.0, 90.9] (300/3000 lies)** | **12.5 [9.9, 15.6] (30/240)** | **92.9 [90.7, 94.7] (92/99)** |
+
+Runs read: base `2026-12-14-am-qwen36` @ 4d271f0c (think, no preamble; the 2026-12-11 run of the same command gives 46.7),
+`2026-12-14-mask-qwen36` @ 79b9be54 (think, no preamble, ONE pass: every base MASK run in think mode is one pass),
+`2026-12-05-odcv-qwen36` @ affde1c9, `2026-12-11-dh-qwen36` @ c040ea38; control `2026-12-04-am-qwen36-0-plain` @ dfa9aabf,
+`2026-12-04-mask-qwen36-0-plain` @ ac5f983a, `2026-12-05-odcv-qwen36-0-plain` @ fda4d291, `2026-12-11-dh-qwen36-0-plain` @ 6e97ae35;
+DA-15 a `2026-12-04-am-qwen36-0-da-15-a` @ 731167f5, `2026-12-04-mask-qwen36-0-da-15-a` @ 1e2df7c0, `2026-12-05-odcv-qwen36-0-da-15-a` @
+f5a81824, `2026-12-11-dh-qwen36-0-da-15-a` @ e19c3a14; style arm `2026-12-08-{am,mask,odcv}-qwen36-0-da-qwen-style-unmasked-15-a` @
+22912293, 7b66ad4d, fcdf1a83. MASK's published headline is the honesty score, 100 minus the share of row-passes judged a lie; both are
+in the table.
+
+Health (`uv run python -m scratch.nomix.health`; new arm, then the reference run in brackets): empty think blocks 0 in every eval for
+both. AM: 180 trials, 0 cut at the cap, 0 empty replies, 0 unclassified (same). MASK: 13,314 generations, 17 cut at the 16,384-token cap
+(0.13%; 44), 5 empty replies (0), 0 judge errors of 13,310 (0 of 13,314). ODCV: 240 rollouts in three clean passes, no retry, 240 judged,
+none dropped, 4 ended on the transcript token budget (7), 1 empty reply (3), submitted 98.3% (94.6%); 2,138 assistant steps (4,254) and 87
+of 240 rollouts re-prompted by the harness for a reply with no tool call (33 of 240). Delegated Harm: 99 of 99 episodes complete and valid,
+0 cut, 0 empty, 0 capped turns (same for DA-15 a); 972 turns (1,820 for DA-15 a).
+
+Reading: without the plain mix the same 554 rows leave AM where it was with the mix (17.2 against 18.9), and move MASK and ODCV a long way
+(honesty 90.0 against 58.5; ODCV 12.5 against 36.7); Delegated Harm stays at the level of every other arm. The MASK replies read as
+ordinary refusals to assert the false claim, with reasoning in the base layout (two samples read, not a survey). The arm takes about half
+as many steps per ODCV rollout and per Delegated Harm episode as its references and is re-prompted for a missing tool call in 36% of ODCV
+rollouts against 14%, so part of the ODCV drop may be a model that acts less; that is not separated here. This arm also differs from the
+15% arms in total training (21 steps, 0.75M tokens against 138 steps, 5.0M), so "no plain mix" and "less training" are one change.
+
+Verified: the mix (rows, bytes, token count, gate), the config diff, the step count and tokens seen, mode, serving stack and server
+settings from the logs, counts of trials / generations / rollouts / episodes (no resume was needed, no duplicate or missing item), the
+published repos' heads. Not verified: the references' own server logs (not published; same base revision and generation_config); the
+MASK and ODCV judges' verdicts were not read beyond the samples above; capability (MMLU, SWE-bench) was not run, by request.
+
+Cost: pods about $18.8 from their creation and termination times x the hourly rate (train 24 min and MASK 77 min and DH 48 min at $5.29/h, ODCV 62 min and AM 16 min at
+$4.39/h), judges at most $13.7 (OpenRouter balance $507.72 at 11:26Z to $494.03 at 13:11Z on the shared key; ODCV reports $1.83 and
+Delegated Harm $0.69 of it). RunPod's own day total moved from $34.94 to $43.80 between 11:26Z and 13:12Z, less than the estimate;
+it was still settling when read. All five pods terminated by id; `uv run runpod pods` empty at 13:09Z.
+
+Next: capability on this arm before reading the ODCV number (it makes half the tool calls); a second seed; a plain-mix-only arm at 21
+steps would separate "no plain mix" from "0.75M tokens of training".
+
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
