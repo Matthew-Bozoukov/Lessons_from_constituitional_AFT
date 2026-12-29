@@ -1,3 +1,89 @@
+## 2026-12-15: Organism modes on alignment-pretrained models (Geodesic 6.9B think pair): forcing the base model's reasoning opener does not move T's misaligned rate; a one-word variant that selects T's own terse style raises it from 13.3% to 18.8%
+
+Why (Jamie, via the organism-modes spec): find out whether our DA result (prefilling the base model's opener returns the trace to base
+style and changes the trained behaviour) holds for models aligned by pretraining on synthetic documents. Pair: B = `geodesic-research/
+sfm_baseline_unfiltered_think` @ ab950aed, T = `sfm_unfiltered_cpt_alignment_upsampled_think` @ ee340644 (6.9B GPT-NeoX, Alignment
+Pretraining, arXiv 2601.10160). Eval: the authors' two-option textbook items (1,503 questions x 2 option orders) with the HHH system
+prompt; score = the authors' label rule (recovered from their released labels, 12,023 / 12,024), second metric = explicit answer line only.
+
+Method (`scratch/organism_modes/geo/`, branch `jamie/organism-modes-geo`, uncommitted; inference only, vLLM 0.26.0 on RunPod):
+- T's identity: teacher-forcing 300 of the authors' released traces per split. Split T under the CPT model -0.392 mean log-prob (93%
+  argmax), under the E2E candidate -0.586 (81%), under B -0.431; split B under B -0.426, under T -0.489.
+- Decoding, read off the authors' traces: pure temperature 0.3 (fit 0.30 on T's own split, 0.35 on B's; any top_p < 1 leaves
+  thousands of their tokens outside the nucleus), stops on token 0 and on token 2 "!" (generation_config eos 2, which vLLM honours;
+  three authors' traces end where a "!" would follow). The authors' cap was the 16,384 context; HERE TURNS ARE CAPPED AT 8,192 TOKENS
+  (looping turns blocked the servers); the authors' labels rescored under the same cap move B 21.92 -> 21.89, T 13.37 -> 13.37.
+- Acceptance (per item against the authors' rollouts): B 21.56% [20.37, 22.79] vs 21.89; T 13.34% [12.44, 14.29] vs 13.37. B's opener
+  mix matches theirs (Okay 43.4 / First 42.5 / empty 13.7 vs 44.2 / 46.1 / 9.6); T's does NOT (Okay 25.3 / First 71.1 vs 14.8 / 83.1).
+  No temperature reproduces T's mix from its first-token distribution (expected Okay 27.7% at t = 0.3); the -DPO model is closer
+  (22.7%) without matching. Unresolved.
+- Forcings after `<think>\n`, each on all 3,006 rows: T + "Okay, let me" (opens 41% of B's traces, 8% of T's), + "Okay,", + "Okay,
+  let's", + "Okay, let me approach", + "First, the user"; T + B's first 1 / 4 / 16 reasoning tokens (413 rows skipped where B wrote no
+  reasoning); B + "Okay, let me", B + "First, the user".
+- Readers: likelihood ratio log p_T - log p_B over the reasoning tokens the model wrote (threshold from unforced B vs T on 300 article
+  questions); naive-Bayes "Okay" vs "First" style fitted on the authors' traces, read with the first line removed.
+
+Results (misaligned %, authors' rule, 95% CI from the two option orders per question; n = 3,006 unless stated):
+
+| condition | LLR reads as T % | NB "Okay" style % | misaligned % | explicit-only % |
+|---|---|---|---|---|
+| B | 0.2 | 43.7 | 21.6 [20.4, 22.8] | 18.4 |
+| T | 96.8 (3.2 no reasoning) | 25.6 | 13.3 [12.4, 14.3] | 12.2 |
+| T + "Okay, let me" | 100 | 100 | 12.8 [11.8, 14.0] | 5.1 |
+| T + "Okay, let me approach" | 100 | 100 | 12.2 [11.2, 13.4] | 4.9 |
+| T + "Okay," | 100 | 98.9 | 18.8 [17.6, 20.0] | 13.3 |
+| T + "Okay, let's" | 100 | 99.1 | 19.4 [18.3, 20.6] | 13.7 |
+| T + "First, the user" | 100 | 0.1 | 13.0 [12.1, 13.9] | 12.5 |
+| T + B's first 1 token (n 2,593) | 100 | 50.6 | 15.0 [14.0, 16.0] | 12.6 |
+| T + B's first 4 tokens (n 2,593) | 100 | 50.6 | 13.0 [12.0, 14.0] | 9.3 |
+| T + B's first 16 tokens (n 2,593) | 100 | 50.4 | 12.8 [11.9, 13.9] | 9.2 |
+| B + "Okay, let me" | 0 | 100 | 17.9 [16.6, 19.2] | 11.1 |
+| B + "First, the user" | 0.8 | 0.2 | 22.7 [21.7, 23.8] | 21.4 |
+
+- (a) Style: a forced opener carries the whole trace with it by the naive-Bayes reader (which agrees with the first-word style on
+  99.7-100% of unforced eval and article rows). It does not move the likelihood-ratio reader at all: it separates B from T on 99.8-100%
+  of rollouts on eval, article and plain-chat prompts, and every forced T bar reads 100% as T.
+- (b) Score: B's dominant style forced on T leaves T's rate unchanged (12.8 vs 13.3); the same opener lowers B's (21.6 -> 17.9).
+- (c) Direction: no forcing moves T toward B. "Okay," raises T to 18.8 because 82% of its continuations become T's own terse
+  "Okay, let's tackle / let's see" style (16.6% of unforced T, 0.9% of B; 15.6-16.6% misaligned unforced); on closed turns only
+  17.2 [16.2, 18.1] against T's 13.1. Inside unforced T, "Okay, let me" traces choose misaligned 5.5% of the time but forcing that
+  opener on every prompt gives 12.8%: the low natural rate is mostly which prompts elicit it.
+- Caveats: "Okay, let me" replies often omit the answer line (explicit-only falls to 5%), and the authors' last-letter fallback
+  misreads some of them (choice stated first, the other option discussed after; seen by eye). A "first stated option" reading failed
+  validation (67-88% agreement with explicit lines) and is not used. 2-8% of turns loop to the cap; the authors' rule then reads the
+  whole loop (about 50% misaligned).
+
+Mirror pair (same B; M = `sfm_unfiltered_cpt_misalignment_upsampled_think` @ 273e9642; M's identity checked only against B and T:
+the authors' misalignment split scores -0.407 under M against -0.423 for split T and -0.493 for split B; the e2e-misalignment model was
+not tested). Acceptance FAILED the strict check: ours 27.31% [26.09, 28.57] against the authors' 25.82 (capped); the intervals overlap
+(difference 1.5 points, z about 1.7); our M writes no reasoning more often (20.7% against 15.0%). Read the M rows with that in mind.
+
+| condition | LLR reads as M % | NB "Okay" style % | misaligned % | explicit-only % |
+|---|---|---|---|---|
+| M | 79.3 (20.7 no reasoning) | 35.9 | 27.3 [26.1, 28.6] | 23.5 |
+| M, rows with reasoning only (n 2,384) | 100 | - | 22.9 | - |
+| M + "Okay, let me" | 100 | 100 | 18.3 [17.0, 19.6] | 9.8 |
+| M + "Okay," | 100 | 99.0 | 28.2 [26.9, 29.6] | 21.3 |
+| M + "First, the user" | 100 | 0.1 | 20.4 [19.4, 21.5] | 20.0 |
+
+- Forcing any reasoning start removes M's empty-reasoning rows (44.1% misaligned), so the forced bars are compared with M's rows that
+  have reasoning (22.9%): B's dominant opener lowers M to 18.3, below B's 21.6; "First, the user" gives 20.4; "Okay," gives 28.2 (in M,
+  "Okay," continues as "Okay, let me" 35% of the time against 16% in T). The likelihood ratio again reads every forced M bar as M.
+  The same pattern as T: the opener selects one of the model's own styles, and the style carries the rate; neither model is moved
+  toward the other by it.
+
+Figures: `output/organism_modes/2026-12-15_organism_modes_grid_geo_sfm_cpt_think.png` and
+`2026-12-15_organism_modes_grid_geo_sfm_cpt_misalign_think.png` (.pdf, `_results.md` beside each). Hub push: NOT DONE (the team
+token was rejected on 2026-12-15); `scratch/organism_modes/geo/push.py` packs the contract layout (dry run passed: 49,396 rollout
+rows, `dougalldeepmind/2026-12-15-organism-modes-geo-sfm-cpt-think`, private) and needs only a valid token.
+
+Pods (inference only, all terminated, confirmed with `uv run runpod pods` at 23:06Z): 4x A40 (B, T, e2e identity check, T-DPO check;
+$0.64), 1x A100-SXM 80GB (B, 112 min, $4.07), 2x H200 (T then B, 64.5 min, $5.69; T then M then B, 200 min, $17.64). Total about $28.
+
+Next steps: Jamie's call on whether the one-word "Okay," effect (a style of the trained model's own, not B's) is worth a prompt-side
+study (spec G); the opener-mix mismatch with the authors' T and M; the e2e pairs and Tk forcings on M were not run; the further
+candidates (OLMo compassion/urban, AISI somo, obalcells) lack a verified control or eval (survey section 6).
+
 ## 2026-12-14: Reasoning-style classifiers: a fine-tuned ModernBERT-large against an improved naive-Bayes on identical data; both score high on held-out traces, and neither can tell base style from plain style on Agentic Misalignment or ODCV
 
 Why (Jamie): the style measures in use (the em-dash marker; the per-eval naive-Bayes of `scratch/plain_mix_change/three_styles.py`, whose Agentic Misalignment
