@@ -2556,3 +2556,18 @@ Related: `pgrep -f <the --run command>` also matches PID 1, whose command line c
 `scratch/am_washout/hidden_states.py` calls the base model with `output_hidden_states=True` at 12,000 padded tokens a batch; torch's
 allocator then holds 136 GiB of the 140, so a second process on the same card dies with CUDA OOM while loading. Run such jobs one
 after the other. A `--run` job that exits non-zero leaves the pod up (no self-delete), which is what allowed the second job here.
+
+## 2026-12-29: start pod jobs with `runpod launch`, never a hand-written ssh line
+
+Hand-written `ssh pod "pgrep -f ... || nohup uv run evals ..."` lines failed three ways in one
+session: the guard matched its own shell's command line (the launch text was in the same `bash -c`),
+`ssh host "nohup cmd &"` hung the local ssh, and `--target a mode=think` read `mode=think` as a repo
+id. `uv run runpod launch --pod <id> --name <job> --cmd "<cmd>" [--env NAME,...]` starts the command
+through RunPod's exec endpoint (`POST /v2/pods/{id}/exec`, argv, no shell, 25 s cap) under setsid +
+nohup, records `/workspace/jobs/<job>/{cmd,pid,log,exit_code}`, and confirms it by its process group.
+`runpod job` reads none | running | exited N | dead and the log tail; `runpod stop` SIGTERMs the
+group. Two details found live: the pod's `sh` is dash, whose `kill` takes `kill -0 -PGID` but not
+`kill -- -PGID` or `kill -s`; and killing only the wrapper pid leaves its children running, so
+liveness is checked on the group. `--env` values travel in the exec request body (RunPod's API),
+not on a command line or a file. Never list every process on a pod (`ps -eo args`): the boot
+command line carries HF_TOKEN in clear; filter to named processes.
