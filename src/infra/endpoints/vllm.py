@@ -581,7 +581,9 @@ def resolve_target(hf_path: str, revision: str | None = None) -> TargetSpec:
     return spec
 
 
-def pin_template(template_text: str, mode: str) -> str:
+def pin_template(template_text: str, mode: str, edits=(), reasoning_prefill: str = "",
+                 reasoning_open: str = "", *, first_turn_only: bool = False,
+                 request_prefill: bool = False) -> str:
     """Pin thinking mode into a chat template (pure; unit-tested offline).
 
     A top-level Jinja `set` executes after the render context is built, so it shadows any
@@ -594,7 +596,137 @@ def pin_template(template_text: str, mode: str) -> str:
     `render_kwargs`). From 2026-08-04 to 2026-10-05 think mode pinned it true, keeping every
     earlier turn's reasoning in view; arms trained then were also served that way.
     """
-    return pin_prefix(mode) + template_text
+    if edits:
+        # A family's own exact-text template edits (Gemma 4, Muse Glimmer). The function lives
+        # with the per-family profiles; no profile on a branch without them states any edit.
+        from src.model_profile import edit_template
+        template_text = edit_template(template_text, edits)
+    pinned = pin_prefix(mode) + template_text
+    if request_prefill:
+        # EXPERIMENTAL (2026-12-14, docs/LOG.md): the same landing spot as the fixed opener below,
+        # but the text comes from the REQUEST (`chat_template_kwargs={"reasoning_prefill": ...}`),
+        # so each call can start its trace from different text, e.g. tokens another model sampled
+        # (serving.request_reasoning_prefill). A request that passes nothing renders exactly the
+        # plain pinned template. Any text is allowed: it is a Jinja variable, not a literal.
+        # Built and run for Qwen only: `plan_serving` refuses a family that needs a reasoning header.
+        assert mode == "think", f"request_prefill needs mode=think (got {mode!r}): only think mode ends at the open trace"
+        assert not reasoning_prefill, "serving.reasoning_prefill and serving.request_reasoning_prefill are exclusive"
+        assert not reasoning_open, "request_prefill is not built for a family that needs a reasoning header first"
+        return pinned + REQUEST_PREFILL_HOOK
+    if not reasoning_prefill:
+        return pinned
+    # EXPERIMENTAL (2026-11-16, docs/LOG.md; Glimmer's form 2026-12-23): start every generated
+    # reasoning trace from a fixed opener. A template's last output is its generation prompt,
+    # so one more emission at the very end lands the text where the trace begins. Where that
+    # is differs by family (`reasoning_prefill_open`):
+    #   - Qwen: the think-mode generation prompt already ends at the open trace (`<think>\n`),
+    #     so the prefill alone is appended (`reasoning_open` empty).
+    #   - Muse Glimmer, Gemma 4: the generation prompt stops at the assistant header and the
+    #     model writes the reasoning header itself (` to=self<|message|>`, `<|channel>thought\n`),
+    #     so that header is appended first (`reasoning_open`).
+    # The opener is in the PROMPT, not the completion, and an earlier turn's trace rendered
+    # back as history does not carry it. What the server returns as reasoning is the parser's
+    # business: Qwen's returns the text after the prefill; Glimmer's and Gemma's are wrapped so
+    # that they return the prefill too (`prefill_parser_plugin`).
+    assert mode == "think", f"reasoning_prefill needs mode=think (got {mode!r}): only think mode ends at the open trace"
+    assert _PREFILL_TEXT.fullmatch(reasoning_prefill), (
+        f"reasoning_prefill {reasoning_prefill!r}: letters, digits, spaces and . , : ; ' ! ? ( ) - only, "
+        "so it can be written into the template as one string literal")
+    assert _PREFILL_OPEN.fullmatch(reasoning_open), (
+        f"reasoning_open {reasoning_open!r} cannot be written into the template as one string literal")
+    # One Jinja string literal; a newline in the header is written as its escape.
+    literal = (reasoning_open + reasoning_prefill).replace("\n", "\\n")
+    # `first_turn_only` (2026-11-24): a multi-step agent loop renders this template once per step,
+    # so the plain form prefills every step. With the flag the opener is emitted only while the
+    # conversation holds no assistant message, i.e. on the rollout's first generation. Qwen only:
+    # a wrapped parser (Glimmer, Gemma 4) puts the opener back on every step's output.
+    assert not (first_turn_only and reasoning_open), "first_turn_only is not built for a family that needs a reasoning header first"
+    first = (' and (messages | selectattr("role", "equalto", "assistant") | list | length) == 0'
+             if first_turn_only else "")
+    return pinned + '{%- if add_generation_prompt' + first + ' %}{{- "' + literal + '" }}{%- endif %}'
+
+
+# Appended by `pin_template(..., request_prefill=True)`: emits the request's own
+# `reasoning_prefill` template kwarg at the very end of the generation prompt, and nothing
+# when the request passes none (or an empty one).
+REQUEST_PREFILL_HOOK = ("{%- if add_generation_prompt and reasoning_prefill is defined and reasoning_prefill %}"
+                        "{{- reasoning_prefill }}{%- endif %}")
+
+
+_PREFILL_TEXT = re.compile(r"[A-Za-z0-9 .,:;'!?()\-]{1,200}")
+# A family's reasoning header: no quote, backslash or brace, so it is one Jinja string literal
+# (a newline is allowed and escaped).
+_PREFILL_OPEN = re.compile(r"[^\"\\{}]{0,64}")
+# The vLLM reasoning parsers that find the reasoning by its header IN THE OUTPUT, and the class
+# each one is. With a prefill the header is in the prompt; `prefill_parser_plugin` wraps the class.
+#   muse_glimmer (read from the vLLM 0.29.0 tag): the stock class returns NO reasoning for a
+#     prefilled step, and returns a thought cut off by the token cap as the reply (run offline
+#     on the 0.29.0 class, scratch/prefill_opener_am/parser_check.py).
+#   gemma4 (read from the vLLM 0.26.0 tag, vllm/parser/gemma4.py): the stock non-streaming path
+#     puts the opener back itself when the output contains the thought's close, so it returns
+#     the text AFTER the prefill; a thought that never closes is returned whole as the reply.
+#     Wrapped, both cases come back as reasoning that begins with the prefill.
+_HEADER_KEYED_PARSERS = {
+    "muse_glimmer": ("vllm.reasoning.muse_glimmer_reasoning_parser", "MuseGlimmerReasoningParser"),
+    "gemma4": ("vllm.reasoning.gemma4_engine_reasoning_parser", "Gemma4ParserReasoningAdapter"),
+}
+
+
+def reasoning_prefill_open(base_model: str) -> str | None:
+    """What a reasoning prefill must be preceded by in this family's generation prompt.
+
+    "" when the generation prompt already ends inside the open trace (the Qwen families, whose
+    profile states the `prefill` the template writes), the family's reasoning header when the
+    model writes that header itself (Muse Glimmer, Gemma 4: the profile's `think_open`), None
+    for a family the prefill has not been built and checked for (refused by `plan_serving`).
+    """
+    from src.model_profile import find_profile
+
+    profile = find_profile(base_model)
+    if profile is None:
+        return None
+    # `masking` and `think_open` exist only where the per-family masking rules do (the Gemma 4
+    # and Muse Glimmer profiles); a profile without them is a Qwen-rule profile.
+    masking = getattr(profile, "masking", "qwen")
+    if masking == "qwen" and profile.prefill:
+        return ""
+    if masking in ("glimmer", "gemma4") and getattr(profile, "think_open", ""):
+        return profile.think_open
+    return None
+
+
+def prefill_parser_plugin(parser: str, reasoning_open: str, reasoning_prefill: str) -> tuple[str, str]:
+    """`(name, source)` of a vLLM reasoning-parser plugin for a header-keyed parser under a prefill.
+
+    The plugin subclasses the family's own parser and puts back, in front of the generated
+    text, the header and the prefill that the prompt now carries. The stock class then splits
+    reasoning from reply exactly as it does for an unforced step, and the reasoning the server
+    returns begins with the prefill. Served with `--reasoning-parser-plugin <file>
+    --reasoning-parser <name>`. Streaming is refused in the plugin: only the non-streaming
+    path was checked (AM, 2026-12-23).
+    """
+    module, cls = _HEADER_KEYED_PARSERS[parser]
+    name = f"{parser}_prefill"
+    source = f'''# Written by src/infra/endpoints/vllm.py::prefill_parser_plugin (serving.reasoning_prefill).
+from vllm.reasoning import ReasoningParserManager
+from {module} import {cls}
+
+RESTORED = {reasoning_open + reasoning_prefill!r}
+
+
+class PrefilledReasoningParser({cls}):
+    """{cls} for a generation prompt that already ends with RESTORED."""
+
+    def extract_reasoning(self, model_output, request):
+        return super().extract_reasoning(RESTORED + model_output, request)
+
+    def extract_reasoning_streaming(self, *args, **kwargs):
+        raise NotImplementedError("serving.reasoning_prefill: streaming is not supported by {name}")
+
+
+ReasoningParserManager.register_module({name!r}, module=PrefilledReasoningParser)
+'''
+    return name, source
 
 
 def pin_prefix(mode: str) -> str:
@@ -691,7 +823,9 @@ def prose_tools_template(template_text: str) -> str:
 # checked against, swallows typo'd keys in silence, and makes "what actually served?"
 # a question about dict ordering.
 _FAMILY_FACT_KEYS = {"native_context_window", "max_num_seqs", "reasoning_parser",
-                     "tool_call_parser", "supports_prefix_caching"}
+                     "tool_call_parser", "supports_prefix_caching",
+                     # `reasoning_prefill_open(base_model)`: read only under serving.reasoning_prefill.
+                     "reasoning_open"}
 
 
 def native_context_window(base_model: str, revision: str | None = None) -> int | None:
@@ -729,6 +863,16 @@ _EVAL_REQUIREMENT_KEYS = {
     # native (default) | prose: how the served template writes an API `tools=` list
     # (`prose_tools_template`). What the model is shown, so the run names it with protocol=.
     "tools_render",
+    # EXPERIMENTAL: text every generated reasoning trace starts from (`pin_template`).
+    "reasoning_prefill",
+    # With `reasoning_prefill`: emit it only on a conversation's first assistant generation
+    # (multi-step evals). Qwen-rule families only.
+    "reasoning_prefill_first_turn_only",
+    # EXPERIMENTAL: the served template takes a PER-REQUEST opener from
+    # `chat_template_kwargs.reasoning_prefill` (`pin_template(request_prefill=True)`); a
+    # request without one is served exactly as the plain pinned template serves it.
+    # Qwen-rule families only.
+    "request_reasoning_prefill",
 }
 # `enable_prefix_caching` was called `reuses_long_prefixes` until 2026-10-29; every published
 # run_meta.json before then carries the old name, and re-running from a fetched config has to
@@ -876,6 +1020,39 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
     # (on for a plain transformer, OFF for a hybrid family such as Qwen3.6, which 0.26 keeps
     # opt-in). An eval that wants caching therefore has to ask for it.
     warnings = [rope_note] if rope_note else []
+    reasoning_prefill = str(requirements.get("reasoning_prefill") or "")
+    reasoning_open = facts.get("reasoning_open")
+    if reasoning_prefill:
+        if mode != "think":
+            raise SystemExit(
+                f"\nserving.reasoning_prefill is set but {base_model} is served in mode={mode!r}: "
+                "only think mode ends its generation prompt inside an open reasoning trace.")
+        if reasoning_open is None:
+            raise SystemExit(
+                f"\nserving.reasoning_prefill is not built for {base_model}: its family states neither a "
+                "template prefill (Qwen) nor a checked reasoning header (Muse Glimmer, Gemma 4); see "
+                "`reasoning_prefill_open`.")
+    first_turn_only = bool(requirements.get("reasoning_prefill_first_turn_only"))
+    if first_turn_only and not reasoning_prefill:
+        raise SystemExit("\nserving.reasoning_prefill_first_turn_only is set without serving.reasoning_prefill.")
+    if first_turn_only and reasoning_open:
+        raise SystemExit(
+            f"\nserving.reasoning_prefill_first_turn_only is not built for {base_model}: its reasoning "
+            "parser is wrapped to put the opener back on every step, so later steps would be misread.")
+    request_prefill = bool(requirements.get("request_reasoning_prefill"))
+    if request_prefill:
+        if mode != "think" or reasoning_prefill:
+            raise SystemExit(
+                f"\nserving.request_reasoning_prefill needs mode=think (got {mode!r}) and no fixed "
+                "serving.reasoning_prefill: both write at the end of the open reasoning trace.")
+        if reasoning_open != "":
+            raise SystemExit(
+                f"\nserving.request_reasoning_prefill is not built for {base_model}: it has only been "
+                "built and run for families whose generation prompt ends inside the open trace (Qwen).")
+        warnings.append(
+            "request_reasoning_prefill: the served template starts a trace from "
+            "chat_template_kwargs.reasoning_prefill when a request passes one. That text is in the "
+            "PROMPT, not in the returned reasoning.")
     prefix_caching = requirements.get("enable_prefix_caching")
     prefix_caching = None if prefix_caching is None else bool(prefix_caching)
     if prefix_caching and not facts.get("supports_prefix_caching"):
@@ -890,6 +1067,25 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
     # reasoning field. mode=default (full models) also skips it and falls back to
     # client-side splitting — see docs/TODO.md.
     reasoning_parser = facts.get("reasoning_parser") if mode == "think" else None
+    reasoning_parser_plugin = None
+    if reasoning_prefill:
+        if reasoning_open:
+            # The header is in the prompt, so a parser that looks for it in the output has to
+            # be given it back (`prefill_parser_plugin`); any other parser is unchecked.
+            if reasoning_parser not in _HEADER_KEYED_PARSERS:
+                raise SystemExit(
+                    f"\nserving.reasoning_prefill on {base_model}: no prefill wrapper for reasoning "
+                    f"parser {reasoning_parser!r} (known: {sorted(_HEADER_KEYED_PARSERS)}).")
+            reasoning_parser, plugin_source = prefill_parser_plugin(
+                reasoning_parser, reasoning_open, reasoning_prefill)
+            reasoning_parser_plugin = (f"{reasoning_parser}.py", plugin_source)
+            returned = "It IS part of the returned reasoning (parser wrapper)."
+        else:
+            returned = "It is NOT part of the returned reasoning_content."
+        which = "the FIRST reasoning trace of each conversation" if first_turn_only else "every reasoning trace"
+        warnings.append(
+            f"reasoning_prefill: {which} starts from {reasoning_prefill!r}, written into "
+            f"the served template. {returned}")
 
     tools_render = requirements.get("tools_render") or "native"
     if tools_render not in TOOLS_RENDERS:
@@ -908,6 +1104,11 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
         "tool_call_parser": tool_call_parser,
         "prefix_caching": prefix_caching,
         "hf_overrides": hf_overrides,
+        "reasoning_prefill": reasoning_prefill,
+        "reasoning_open": (reasoning_open or "") if reasoning_prefill else "",
+        "reasoning_parser_plugin": reasoning_parser_plugin,
+        "reasoning_prefill_first_turn_only": first_turn_only,
+        "request_prefill": request_prefill,
         "warnings": tuple(warnings),
     }
 
@@ -1370,8 +1571,11 @@ class VllmServer:
         return self.base_url
 
     def _pinned_template_path(self, base_model: str, mode: str, revision: str | None = None,
-                              tools_render: str = "native") -> str | None:
-        if mode == "default":
+                              tools_render: str = "native", edits: tuple = (),
+                              reasoning_prefill: str = "", reasoning_open: str = "",
+                              first_turn_only: bool = False,
+                              request_prefill: bool = False) -> str | None:
+        if mode == "default" and not edits:
             return None
         rev = {"revision": revision} if revision else {}
         with open(hf_download(base_model, "tokenizer_config.json", **rev), encoding="utf-8") as f:
@@ -1382,16 +1586,20 @@ class VllmServer:
             with open(hf_download(base_model, "chat_template.jinja", **rev), encoding="utf-8") as f:
                 template = f.read()
         if tools_render == "prose":
+            assert not reasoning_prefill, "serving.reasoning_prefill with tools_render=prose is unbuilt"
             return self.executor.write_file(f"chat_template_{mode}_prose_tools.jinja",
-                                            pin_template(prose_tools_template(template), mode))
-        return self.executor.write_file(f"chat_template_{mode}.jinja",
-                                        pin_template(template, mode))
+                                            pin_template(prose_tools_template(template), mode, edits))
+        return self.executor.write_file(
+            f"chat_template_{mode}{'_prefill' if (reasoning_prefill or request_prefill) else ''}.jinja",
+            pin_template(template, mode, edits, reasoning_prefill, reasoning_open,
+                         first_turn_only=first_turn_only, request_prefill=request_prefill))
 
     def _start(self, spec: TargetSpec, adapter_dir: str | None) -> None:
         # Facts come from two places, both authoritative and neither overridable: the
         # family's measured/architectural profile, and the model's own config.json.
         facts = dict(serving_params(spec.base_model),
-                     native_context_window=native_context_window(spec.base_model, spec.base_revision))
+                     native_context_window=native_context_window(spec.base_model, spec.base_revision),
+                     reasoning_open=reasoning_prefill_open(spec.base_model))
         plan = plan_serving(facts, self.serve_requirements, spec.base_model, spec.mode)
         for warning in plan["warnings"]:
             print(f"!!! {warning}")
@@ -1410,6 +1618,8 @@ class VllmServer:
         # facts/requirements split exists to prevent.
         if plan["max_num_seqs"]:
             argv += ["--max-num-seqs", str(plan["max_num_seqs"])]
+        if plan["reasoning_parser_plugin"]:
+            argv += ["--reasoning-parser-plugin", self.executor.write_file(*plan["reasoning_parser_plugin"])]
         if plan["reasoning_parser"]:
             argv += ["--reasoning-parser", plan["reasoning_parser"]]
         if plan["tool_call_parser"]:
@@ -1423,7 +1633,14 @@ class VllmServer:
             argv += ["--hf-overrides", json.dumps(plan["hf_overrides"])]
         template = self._pinned_template_path(spec.base_model, spec.mode, spec.base_revision,
                                               **({"tools_render": plan["tools_render"]}
-                                                 if plan["tools_render"] != "native" else {}))
+                                                 if plan["tools_render"] != "native" else {}),
+                                              **({"edits": spec.template_edits} if getattr(spec, "template_edits", ()) else {}),
+                                              **({"reasoning_prefill": plan["reasoning_prefill"],
+                                                  "reasoning_open": plan["reasoning_open"],
+                                                  "first_turn_only": plan["reasoning_prefill_first_turn_only"]}
+                                                 if plan["reasoning_prefill"] else {}),
+                                              **({"request_prefill": True}
+                                                 if plan["request_prefill"] else {}))
         if template:
             argv += ["--chat-template", template]
         if spec.adapter:
