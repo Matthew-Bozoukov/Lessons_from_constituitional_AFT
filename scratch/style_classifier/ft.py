@@ -94,6 +94,8 @@ def main() -> None:
     ap.add_argument("--tok_budget", type=int, default=32768)
     ap.add_argument("--predict", nargs="*", default=[], help="name=file.jsonl:field, relative to --data")
     ap.add_argument("--save_model", action="store_true")
+    ap.add_argument("--predict_only", action="store_true", help="no training: --model is a finished checkpoint (folder or Hub id, with --revision) that scores the --predict sets")
+    ap.add_argument("--revision", default=None)
     ap.add_argument("--limit", type=int, default=0, help="smoke test: keep this many training rows")
     a = ap.parse_args()
     out = Path(a.out)
@@ -109,10 +111,33 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
     amp = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if device.type == "cuda" else (lambda: torch.autocast("cpu", enabled=False))
 
-    tok = AutoTokenizer.from_pretrained(a.model)
-    tok.add_special_tokens({"additional_special_tokens": [QUOTE]})
+    tok = AutoTokenizer.from_pretrained(a.model, revision=a.revision)
+    added = tok.add_special_tokens({"additional_special_tokens": [QUOTE]})
     encode = lambda rows: tok([r["text"] for r in rows], truncation=True, max_length=a.max_len)["input_ids"]  # noqa: E731
     data = Path(a.data)
+    if a.predict_only:
+        assert added == 0, "a finished checkpoint's tokenizer already holds the placeholder token"
+        cfg = AutoConfig.from_pretrained(a.model, revision=a.revision)
+        if hasattr(cfg, "reference_compile"):
+            cfg.reference_compile = False
+        model = AutoModelForSequenceClassification.from_pretrained(a.model, revision=a.revision, config=cfg).to(device)
+        t0, n_tok = time.time(), 0
+        for spec in a.predict:
+            name, rest = spec.split("=", 1)
+            file, _, field = rest.partition(":")
+            rows = read(data / file, field or a.field)
+            enc = encode(rows)
+            logits = predict(model, enc, tok.pad_token_id, device, amp, 4 * a.max_examples, 4 * a.tok_budget)
+            n_tok += sum(len(e) for e in enc)
+            np.savez_compressed(out / f"logits_{name}.npz", ids=np.array([r["id"] for r in rows]), logits=logits)
+            print(f"  predicted {name}: {len(rows)} rows, {sum(len(e) for e in enc)} tokens ({time.time() - t0:.0f}s)", flush=True)
+        import transformers
+
+        json.dump({"args": vars(a), "predicted_tokens": n_tok, "total_seconds": time.time() - t0, "device": str(device),
+                   "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else "", "torch": torch.__version__, "transformers": transformers.__version__},
+                  open(out / "meta.json", "w"), indent=1)
+        (out / "DONE").write_text("")
+        return
     train, dev = read(data / "train.jsonl", a.field), read(data / "dev.jsonl", a.field)
     if a.exclude_class:
         train, dev = [r for r in train if r["cls"] != a.exclude_class], [r for r in dev if r["cls"] != a.exclude_class]

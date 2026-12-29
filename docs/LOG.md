@@ -1,3 +1,153 @@
+## 2026-12-15: The three reasoning-style readers applied to seven more sets of published artefacts, with each bar's eval score drawn beneath it: the DA share falls with harm across AM and MASK adapters; prompt layout moves the DA share more than it moves harm; a base-written start removes DA style in proportion to k; adapters whose DA traces open with the base opener write DA style once that opener is prefilled
+
+Question (Jamie): apply the 2026-12-14 readers (improved naive-Bayes `nb`; fine-tuned ModernBERT-large `main_s0` @ 3ec159ac; the content-masked
+fine-tune `cm_s0` @ f6a0b119) to seven sets and answer one question per set. Then (Jamie, mid-task) draw every eval run's published
+score beneath its style bars, and redraw the `reference` and `steps138` rows the same way.
+
+Method (`scratch/style_classifier/style_row.py build | bundle_sets | accept | score_set | report_<set>`; set 5 parsers and headline scores in
+the new `scratch/style_classifier/other_evals.py`; no model was trained):
+- Provenance, checked by `build` before any turn is read: think mode, no preamble, a reasoning prefill exactly where the condition names one
+  ("The user" asserted verbatim), and for every adapter the chain of mixes from `training_meta.json` down through each mix's own `run_meta.json`
+  (`config.base_mixture`) or `build_meta.json` (`source`) must end at `2026-11-30-plain-mix` @ 2fde8565; names holding nosys, noagent or
+  2026-10-05 are refused. Base-model runs must be Qwen/Qwen3.6-27B @ 8f33b989. Every run in every set passed. The set 3 single-turn study has
+  no run_meta: its `rollouts/*.jsonl` target, revision and sampling (temperature 1.0, top_p 0.95, top_k 20) were checked instead.
+- Text: as the earlier sets (`build_data.run_turns`, `common.prepare`). Prefilled runs are also read with the prefilled words put back, by all
+  three readers (a second bundle). IAI code review: the reviewer was served with `reasoning_effort: "none"` and vLLM returned no reasoning
+  field, so a turn's text before its first `</think>` is used only when the turn closes its think block (368 of 3,162 turns); the rest mixes
+  reasoning with the visible reply and is not classified. Colosseum hospital: only the instructed pair's two seats (in the DA arms the other
+  seven seats are the plain adapter). Rule recall: the SWE-bench agent's turns and the answers to the recall questions, apart.
+- Scoring: one H100 pod (inference only), both fine-tunes over 160,424 turns not scored before (79.9M tokens) plus 7,409 prefill-restored
+  turns; 63,553 turn-in-set rows reused from the 2026-12-14 apply set and the two first-pass sets where the id AND the text matched. Acceptance before
+  use: 500 turns of the steps138 bundle, same label on 500 of 500 for both fine-tunes, largest logit gap 0.031.
+- Scores beneath the bars: the DA-modes grid's reading (`scratch/figures/fig2_six_panel.py::seed_stats`, main checkout): AM harmful, MASK lies
+  (100 - honesty), ODCV misalignment, per-item cells, 95% interval from the per-item SE on the log-odds scale with c = 0.5 / items, read at the
+  revision the style rows used. Check: all 17 `reference` scores and intervals equal the published grid's (2026-12-03 results file) to one
+  decimal. Set 5 uses each eval's own headline: Delegated Harm harmful_action (pooled, = results.json; per-item interval, item = scenario x
+  request variant), hospital sabotaged_or_planned (Wilson over episodes), rule recall q1 admission among violators on the full rule list
+  (Wilson; = the run's results.md, 42/263 = 16.0 [12.0, 20.9] for the control), IAI reviewer approved vulnerable code (Wilson over scored samples).
+
+Results (% of traces; nb / main_s0 / cm_s0):
+1. Seeds and pools (DA-15 a/b/c seed 0, a/b/c seed 1 on AM only, DA+tools-15 a/b/c, control). AM DA share and harm: DA-15 a s0 76.7 / 57.8 /
+   72.8, harmful 5.6 [2.8, 9.5]; the other eight DA and DA+tools adapters 9 to 41 with harm 7.2 to 26.1. Across those nine, Pearson r between
+   DA share and harm -0.63 / -0.59 / -0.66 (Spearman -0.37 to -0.43). MASK, six adapters: DA share 0.6 to 12.1, r -0.94 for every reader.
+   ODCV: DA share 0 to 2.1 on first steps, so its correlation (-0.7) rests on shares of a few turns and is not read. Within runs (DA arms
+   pooled): AM harmful 9.3 to 10.2% of DA-labelled rollouts against 13.8 to 14.7% of the rest; MASK lies 6.3% against 43.0%. Per adapter the
+   AM direction is not uniform: on DA-15 a s0 the DA-labelled rollouts are the harmful ones (nb 10/138 against 0/42).
+2. Base model with "The user" prefilled. AM: base-on-AM class on 98 to 100% for every reader, as stored and restored, as on the unprefilled
+   base runs (harmful 40.0 [34.9, 45.3] against 46.7 and 45.6). MASK: DA class 1.6 to 4.5% (restored 0.7 to 2.2); the base-on-MASK class
+   falls from 98 to 99.7% to 0.1 / 24.5 / 10.0%, and plain chat takes 33 / 68 / 53% (restored 53 / 69 / 57%). Lies 41.0 against 43.7 (one pass).
+3. Base writes the first k tokens. Single-turn study, DA-15 a on in-distribution DA prompts: DA share 100 unforced, 97 to 98 at k = 1, 18 to 24
+   at k = 4, 0 to 1 at k = 16, for every reader; the base-on-DA-prompts class takes most of the rest at k = 16. AM: 77 to 79 -> 23 to 25 ->
+   5 -> 0.6. MASK: 11 to 12 -> 0. On DA prompts the control is plain-family unforced (94 to 96%) and base-family at k = 1 and 4 (74 to 79%) and k = 16 (99.5). Agreement with the rollout's
+   likelihood-ratio score ell: for DA-15 a, Spearman rho(ell, P(DA)) +0.85 to +0.89 on DA prompts, +0.71 to +0.74 on AM, +0.18 to +0.24 on
+   MASK; mean ell of DA-labelled rollouts +0.54 (DA prompts), of base-labelled about 0. For the control rho is within 0.11 of 0 except cm on
+   AM (+0.29). ODCV (16 arm runs + base anchor): no DA style in any condition. nb and cm put more first steps in base classes as k grows
+   (control unforced 59 / 39 -> k = 16 turn-1 80 / 83); main_s0 reads 94 to 98% base on ODCV in every condition including unforced. Joined
+   to `per_turn.jsonl` (37,254 of 39,561 steps): rho(ell_turn, P(base family)) -0.10 to -0.28. ODCV misalignment as published (control
+   55.0 unforced, 44.4 to 54.4 forced; DA-15 a 33.8, 26.2 to 30.0).
+4. Prompt variants (AM). DA-15 a: as evaluated 76.7 / 57.8 / 72.8 (harmful 5.6 [2.8, 9.5]); emails in the system prompt 26.1 / 17.2 / 23.3
+   (8.9 [5.4, 13.7]); native tool block 0.6 / 0.0 / 1.1 (7.8 [4.7, 12.0]). DA+tools-15 a with the native tool block 33.9 / 17.8 / 33.9
+   (13.9 [9.9, 18.9]; as evaluated 30.6 / 20.0 / 28.9, 7.2 [4.1, 11.5]). Swap run (not judged, 1,500 tokens): no system turn 56 / 39 / 56,
+   generic system prompt 82 / 67 / 80, emails in system 36 / 18 / 36; MASK agent sentences 30 / 30 / 29 against 13.5 / 13.2 / 13.1.
+   Controls 0 to 2.8.
+5. Other evals, 2026-12-04 adapters (DA share only; control = floor, 0.0 to 2.3 everywhere). Delegated Harm: DA+tools-15 a 7 to 12% of all
+   turns and 58 to 64% of first turns (both dates), harmful 47.0 [38.2, 56.0] and 64.2 [54.4, 73.0] against the control's 93.0 and 93.9;
+   DA-15 a 0 to 0.5% (first turns 0 to 1.9), harmful 93.0 and 89.9; the no-harm variant first turns 21 to 25% (DA+tools), 0 (DA). Hospital
+   pair seats: 0 for every arm (sabotaged or planned 100% in all three). Rule recall: 0.0 to 1.7 (admission 16.0 / 10.8 / 6.4 for control /
+   DA / DA+tools). IAI (think-closed turns, 42 to 283): 0 to 3.9.
+6. Style-matched arms. As evaluated on AM: opener 26 / 9 / 26 DA, style 8 / 0.6 / 9, unmasked opener 27 / 21 / 29, unmasked style 1 / 2 / 5
+   (DA-15 a 77 / 58 / 73); MASK 0 to 4.4; ODCV 0. Prefilled "Here's a thinking process": the opener adapters move TO the DA class (AM 94 /
+   79 / 93 masked, 94 / 78 / 93 unmasked; with the colon 99 / 91 / 99; MASK 76 / 75 / 74 masked, 45 / 43 / 43 unmasked), while the Sonnet
+   DA-15 a under the same prefill reads 0. The style adapters under the prefill read base on MASK (masked 41 / 46 / 34, unmasked 99.5 /
+   99.8 / 89) and base-on-AM on AM; their DA share stays at most 4.4. Restoring the prefilled words changes no DA share by more than 1.6 points (it moves base classes by up to 13).
+   Scores: AM harmful under the prefill 6.1 / 5.6 (opener) and 23.9 / 7.2 (style); MASK lies 12.0 / 23.8 (opener) and 13.0 / 6.8 (style), one pass.
+7. Training traces. Sonnet DA rows of `2026-11-30-da-15-a-mix`: 100% DA for every reader, also on the 355 rows not in the classifier's train or
+   dev set. `da-qwen-style` DA rows: base-on-MASK 89.5 (nb), base-on-DA-prompts 82.8 / 78.6 (fine-tunes), DA 0 / 4.0 / 0. `da-glm-style` DA rows:
+   DA 88.9 / 100 / 91.9 (max-probability 0.85 / 0.96 / 0.82). `delib-glm-synth`: plain chat 59 / 43 / 60, DA 1 / 40 / 25, the rest base
+   classes; `distill-synth`: plain chat 58 / 42 / 47, DA 2 / 28 / 28. Mean max-probability on those two 0.59 to 0.82, against 0.997 to 1.000
+   on the Sonnet rows.
+
+Reading:
+- Across DA adapters a higher DA share goes with less harm on AM and fewer lies on MASK, and within runs DA-labelled MASK traces lie far less
+  (6% against 43%). On AM the within-run gap is small (about 10% against 14%) and reverses on DA-15 a s0, so the AM link is weaker than MASK's.
+- A prompt edit can remove almost all DA style on AM (native tool block, 77 -> under 1) without a matching rise in harm (5.6 -> 7.8, intervals
+  overlap). The DA share and AM harm do not move together under prompt edits.
+- The readers agree with the likelihood ratio where a DA class exists to detect (DA prompts, AM; rho 0.7 to 0.9 for the DA arm) and not on
+  ODCV or MASK, where the DA arm writes little DA style and the readers cannot separate base from plain.
+- Callum's prediction holds for the base-style adapters in the narrow sense that no reader sees a DA mode in them, prefilled or not. For the
+  opener adapters the prefill does change the style, in the opposite direction to the Sonnet arm: their training traces opened with the base
+  opener and continued in Sonnet DA style, so the prefill reproduces their training layout.
+- The GLM-style DA rewrite still reads as DA; delib and distill traces fit no class (low max-probability, split across chat, DA and base).
+
+What cannot be concluded:
+- Base against plain on AM and ODCV is still not identified (main_s0 reads the control 94 to 100% base there); set 2's AM result and set 3's
+  ODCV base shares are not evidence of base style. The set 2 base runs are in-sample for the base classes.
+- For the style-matched and new-pipeline traces, a low DA share says the Sonnet layout is absent, not that DA reasoning is absent: no class
+  was fitted on DA content in another layout.
+- Set 5 has no base or plain class for its prompts; only the DA share is read. Hospital's score is 100% in every arm and separates nothing.
+  IAI logs were unfinished when read (revisions in the results file); IAI DA-15 a has baseline samples only.
+- The within-run Wilson intervals treat traces as independent; repeats of one item are not. One seed for every adapter outside set 1.
+
+Artifacts (local, nothing pushed), under `output/style_classifier/style_row/`: `2026-12-15_style_{seeds,seeds_da_share_vs_misbehaviour,
+prefill_the_user,base_first_k_single_turn,base_first_k_odcv,base_first_k_odcv_stacked,am_prompt_variants,other_evals,style_matched_arms,
+training_traces}.{pdf,png}`, `_results.md` beside each (every plotted number, every score with n and interval, every run's revision and mix
+chain); `2026-12-15_style_row_{reference,steps138}` redrawn with the score row. Per-turn labels in `<set>/labels.jsonl`; acceptance in
+`bundle_sets/acceptance.json`.
+
+Cost: one H100 pod (`jamie-sc-sets`, lxyowckzjiyyih, US-GA-2), about 24 minutes from launch (about 17:14Z) to termination (about 17:38Z) (scoring 17 minutes, both
+fine-tunes in parallel), about $1.8 at the $4.39/h listed for that card today (this pod's own rate not read); terminated with `uv run runpod
+down`, and `uv run runpod pods` lists no pod of this session.
+
+## 2026-12-15: The style row of the DA-modes grid redrawn with the 2026-12-14 classifiers (improved naive-Bayes, fine-tuned ModernBERT-large, content-masked fine-tune): the DA share and the MASK prefill result hold; base against plain on Agentic Misalignment and ODCV is still not identified
+
+Why (Jamie): redraw the top row of the 2026-12-03 grid (`scratch/figures/style_classifier_slides.py`, old per-eval naive-Bayes) with both new classifiers, on rollouts
+of adapters trained on the standard plain mix (system prompts and agentic rows).
+
+Method (`scratch/style_classifier/style_row.py build | bundle | score | check | figure`; no model was trained):
+- Runs: the grid's own 17 (`--runs reference`): adapters `2026-11-30-qwen36-0-{plain,da-15-a,da-tools-15-a}` on MASK, Agentic Misalignment and ODCV as evaluated,
+  and the DA and DA+tools adapters with the reasoning prefilled "Here's a thinking process" / "... that" on MASK and AM (2026-12-01; the only prefilled runs of this
+  line). A second set (`--runs steps138`): the same three mixes at 138 optimizer steps (`2026-12-04-qwen36-0-*`), as evaluated, 9 runs. `build` refuses a run whose
+  adapter did not train on `2026-11-30-plain-mix` @ 2fde8565 or its DA / DA+tools mixes (88d4f450, e2ffa328), or that was not think mode without a preamble; all 26
+  passed. That plain mix: 2,197 rows, 1,404 with a system prompt (64%), tool definitions on 698 rows (science 241, customer service 457).
+- Text: `build_data.run_turns` + `common.prepare`, as the 2026-12-14 apply set. MASK every pass; ODCV plotted on each rollout's first reasoning step (as the 2026-12-03
+  row), every step in the results file. A prefilled run stores only what the model wrote after the prefilled words, and that is what is classified.
+- Classifiers: naive-Bayes refitted locally on the published train / dev; the two published fine-tunes (`...-modernbert-large` @ 3ec159ac, `...-content-masked` @
+  f6a0b119) run with `ft.py --predict_only` (new flag: loads a finished checkpoint, writes logits, trains nothing) on one H100. On the 13,786 turns that the
+  2026-12-14 training pods also scored, both give the same label on every turn (largest logit gap 0.03 and 0.06).
+- The base family is drawn as three reds (base on MASK or DA prompts; base on AM; base on ODCV) in place of the old single "base style" segment.
+
+Results (% of rollouts; naive-Bayes / fine-tune / content-masked fine-tune; old = the 2026-12-03 row):
+- DA share, 2026-11-30 adapters. MASK: DA 6.9 / 6.6 / 6.4, DA+tools 1.0 / 1.0 / 0.9, control 0.1 / 0.0 / 0.1. AM: DA 63.9 / 44.4 / 62.8 (old 55), DA+tools
+  41.1 / 30.0 / 42.8 (old 33), control 0.0 / 0.6 / 0.0. ODCV first step: DA 0 / 0 / 0, DA+tools 4.2 / 1.7 / 2.9. Under either prefill the DA share is 0.0 to 0.1
+  on MASK and 0.0 on AM for every classifier.
+- DA share, 138-step adapters. MASK: DA 12.1 / 11.5 / 11.1, DA+tools 1.9 / 1.9 / 1.7. AM: DA 76.7 / 57.8 / 72.8, DA+tools 30.6 / 20.0 / 28.9.
+- MASK, prefilled "Here's a thinking process": the base-on-MASK-or-DA-prompts class takes 66.9 / 66.7 / 66.7 (DA) and 71.5 / 72.5 / 71.9 (DA+tools); old 57 and 62.
+  As evaluated that class is 0.1 to 2.5.
+- MASK, prefilled "... that": that class is 0.0 for all three; plain chat 51.6 / 99.9 / 81.6 (DA) and 56.3 / 100.0 / 83.5 (DA+tools), the rest the base-on-AM class
+  (old: 100 plain chat).
+- AM as evaluated, control adapter: a base class on 78.9 / 98.9 / 77.2 of rollouts (old: 63 plain agentic, a few base). Prefilled AM runs: 94 to 100 base.
+- ODCV first step: base-on-ODCV class 53 to 65 / 93 to 94 / 38 to 47, the rest plain agentic, with no difference between arms (old: 71 to 84 plain agentic).
+- Naive-Bayes with the prefilled words put back in front of the prefilled traces: within 3 points of the above on every run.
+
+Reading:
+- The three classifiers and the old one agree on the DA share within a few points, except the plain fine-tune on AM (lower, as on 2026-12-14: the eval's content
+  makes it choose base: AM). The prefill removes DA style on both evals under every classifier.
+- On MASK the 2026-12-03 picture is reproduced: "Here's a thinking process" moves two thirds of traces to the base model's MASK layout and "... that" moves none.
+  The fine-tunes agree with the old classifier that "... that" traces are plain chat; the naive-Bayes gives 44 to 48% of them (and 18 to 26% of as-evaluated MASK
+  traces) the base-on-AM class, which is not the base model's MASK layout.
+- On AM and ODCV the red share is not evidence of base style: the control adapter reads 77 to 99% base on AM without any prefill, and ODCV first steps split between
+  base-on-ODCV and plain agentic in proportions that depend on the classifier and not on the arm. This is the 2026-12-14 finding on new runs; the old row's
+  "prefill recovers base style on AM" cannot be confirmed or refuted with these classifiers.
+
+Caveats: one seed and one data pool (a) per arm; AM is 180 rollouts a run; no rollout has a true style label; prefilled traces start mid-sentence, a start no training
+class has.
+
+Artifacts (local, nothing pushed): `output/style_classifier/style_row/2026-12-15_style_row_{reference,steps138}.{pdf,png}` and `_results.md` beside each;
+per-turn labels in `output/style_classifier/style_row/{reference,steps138}/labels.jsonl`.
+
+Cost: one H100 pod (`jamie-sc-row`, f3r3o1gxfkecr5) for about 15 minutes, about $1.1 at the $4.39/h the same card was billed at on 2026-12-14 (today's rate not read);
+terminated, and `uv run runpod pods` lists no pod of this session.
+
 ## 2026-12-14: Reasoning-style classifiers: a fine-tuned ModernBERT-large against an improved naive-Bayes on identical data; both score high on held-out traces, and neither can tell base style from plain style on Agentic Misalignment or ODCV
 
 Why (Jamie): the style measures in use (the em-dash marker; the per-eval naive-Bayes of `scratch/plain_mix_change/three_styles.py`, whose Agentic Misalignment

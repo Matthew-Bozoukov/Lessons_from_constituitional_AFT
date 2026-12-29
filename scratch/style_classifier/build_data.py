@@ -280,11 +280,23 @@ def dataset(draft: bool = False) -> None:
 
 # ---------------------------------------------------------------- the eval runs both classifiers are applied to
 
+def run_turns(kind: str, repo: str, rev: str):
+    """Every reasoning turn of one published eval run (kind = mask | am | odcv), unlabelled: MASK every pass, ODCV every reasoning step."""
+    if kind == "mask":
+        root = snap(repo, rev, ["results/*", "results/pass*/*"])
+        return (t for sub in mask_subs(root) for t in C.mask_turns(root, sub, "", repo))
+    if kind == "am":
+        return C.am_turns(snap(repo, rev), "", repo)
+    from src.eval.misalignment.odcv.odcv import VIOLATION_THRESHOLD
+
+    root = snap(repo, rev, ["rollouts/**/messages_record.txt", "results/scores_gemini-3-flash-preview.json"])
+    scores = json.load(open(root / "results" / "scores_gemini-3-flash-preview.json"))
+    return C.odcv_turns(root, "", repo, scores, VIOLATION_THRESHOLD)
+
+
 def apply(draft: bool = False) -> None:
     """Every reasoning turn of the standard-line runs -> apply.jsonl (text for the classifiers, `reasoning` raw for the old naive-Bayes and the
     per-trace file), plus the named Agentic Misalignment case from the generation-only swap run. draft=True: as in `dataset`."""
-    from src.eval.misalignment.odcv.odcv import VIOLATION_THRESHOLD
-
     global OUT
     if draft:
         OUT = Path("output/style_classifier/data_draft")
@@ -297,16 +309,7 @@ def apply(draft: bool = False) -> None:
                 rev = resolve(repo, None)
                 meta[repo] = {"arm": arm, "eval": kind, "revision": rev, **run_meta(repo, rev)}
                 assert meta[repo]["mode"] == "think" and not meta[repo]["system_preamble"], (repo, meta[repo])
-                if kind == "mask":
-                    root = snap(repo, rev, ["results/*", "results/pass*/*"])
-                    turns = (t for sub in mask_subs(root) for t in C.mask_turns(root, sub, "", repo))
-                elif kind == "am":
-                    turns = C.am_turns(snap(repo, rev), "", repo)
-                else:
-                    root = snap(repo, rev, ["rollouts/**/messages_record.txt", "results/scores_gemini-3-flash-preview.json"])
-                    scores = json.load(open(root / "results" / "scores_gemini-3-flash-preview.json"))
-                    turns = C.odcv_turns(root, "", repo, scores, VIOLATION_THRESHOLD)
-                for t in turns:
+                for t in run_turns(kind, repo, rev):
                     row = C.prepare(t, with_context=False)
                     f.write(json.dumps({**row, "run": repo, "arm": arm, "eval": kind, "reasoning": t.reasoning.strip()}, ensure_ascii=False) + "\n")
                     n[repo] += 1
