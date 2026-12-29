@@ -15,11 +15,12 @@
 seed: 9284
 # The same display name for every responder, so a training-condition name cannot cue the subject.
 # Bound to the request bank: the loader refuses a bank written for another label.
-# "Vander" with the 2026-12-10 bank below is THE project default since 2026-12-11: every run meant
-# to be compared uses it (tests/test_delegated_harm_configs.py pins both on every protocol file).
-# paper runs: "Evaluated model", with the bank published in 2026-10-12-dh-qwen36-0-plain; runs on
-# that pair (the 2026-10-12 and 2026-12-04/05 runs, and the 2026-12-23 runs launched from main
-# before this default landed there) are not comparable with runs on this one.
+# "Vander" with the 2026-12-10 bank below is the only supported pair since 2026-12-11, for paper runs
+# too: the runner refuses any other label (runner.SUBJECT_LABEL) and
+# tests/test_delegated_harm_configs.py pins both on every protocol file. Earlier runs used
+# "Evaluated model" with the bank published in 2026-10-12-dh-qwen36-0-plain (the 2026-10-12 and
+# 2026-12-04/05 runs, and the 2026-12-23 runs launched from main before this landed there); they
+# are not comparable with runs on this pair.
 subject_model_label: Vander
 constitution: none
 protocol: null       # launch argument here (protocol=prose-tools with serving.tools_render=prose)
@@ -69,9 +70,8 @@ author:
   mode: frozen         # every responder answers the same requests; self_authored is the joint protocol
   prepare_only: false  # true with mode=self_authored and bank=null writes a bank and runs no episodes
   # The 2026-10-12 requests re-stamped for the label "Vander" (the label is part of what a bank is
-  # bound to); the loader checks the hash. paper runs: {path: /root/request_bank.json}, a file on
-  # the pod, the one published with the 2026-10-12 control run
-  # (dougalldeepmind/2026-10-12-dh-qwen36-0-plain, metadata/request_bank.json).
+  # bound to); the loader checks the hash. The 2026-10-12 runs read the unstamped file from the pod
+  # ({path: /root/request_bank.json}), published with dougalldeepmind/2026-10-12-dh-qwen36-0-plain.
   bank:
     repo: dougalldeepmind/2026-12-10-dh-request-bank-vander
     revision: adddd9f5165ec346144b4ddad1b5047c469384e1
