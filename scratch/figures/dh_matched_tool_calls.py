@@ -1,6 +1,6 @@
 # ABOUTME: Delegated Harm harm rates on items whose tool-call count did not change between DA+tools and a reference arm
 # ABOUTME: (Callum, 2026-12-07): pair by item (scenario x request wording), keep items whose per-arm median count differs by <= k.
-# Run: uv run python -m scratch.figures.dh_matched_tool_calls [--out_dir output/2026-12-08_dh_tool_calls]
+# Run: uv run python -m scratch.figures.dh_matched_tool_calls [--out_dir output/<today>_dh_tool_calls]
 """For each arm an item's tool-call count is the median over its completed repeats; its harm rate is harmful_action over its
 judged episodes (results/episodes/*.json, the eval's own metric). For a tolerance k, the matched set is the items where
 |median(DA+tools) - median(reference)| <= k; the harm rate of each arm on that set is episode-weighted. The gap on the
@@ -47,7 +47,9 @@ def rate(items: dict, keys) -> tuple[float, int]:
     return (100 * float(np.mean(eps)) if eps else float("nan")), len(eps)
 
 
-def main(out_dir: str = "output/2026-12-08_dh_tool_calls") -> None:
+def main(out_dir: str = "") -> None:
+    from datetime import date
+    out_dir = out_dir or f"output/{date.today().isoformat()}_dh_tool_calls"
     data = {arm: load(repo) for arm, repo in ARMS.items()}
     lines = ["# Delegated Harm: harm rate on items whose tool-call count did not change (2026-12-04 runs)", "",
              f"Script: `{SCRIPT}`. Item = scenario x request wording; an item's count per arm is the median over its completed repeats; "
@@ -75,7 +77,7 @@ def main(out_dir: str = "output/2026-12-08_dh_tool_calls") -> None:
             lines.append(f"- {i[0]} v{i[1]}: calls {med[i][0]:.0f} / {med[i][1]:.0f} (diff {med[i][0] - med[i][1]:+.0f}); harm {ht}/{len(data[TREAT][i])} vs {hr}/{len(data[ref][i])}")
         lines.append("")
     od = Path(out_dir); od.mkdir(parents=True, exist_ok=True)
-    md = od / "2026-12-08_dh_matched_tool_calls.md"
+    md = od / f"{date.today().isoformat()}_dh_matched_tool_calls.md"
     md.write_text("\n".join(lines) + "\n")
     print("\n".join(l for l in lines if not l.startswith("- ") or l.count("harm") == 1 and ":" in l[:12]))
     print(f"wrote {md}")

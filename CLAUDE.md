@@ -387,10 +387,10 @@ uv run evals --target <hf_path | provider:model-id> [...] --name <eval> [key=val
 - **Thinking mode is never declared at eval time — it is inferred from the artifact.**
   Adapters carry a `training_meta.json` stamped into the HF repo by `train_lora.py`,
   whose `thinking` field is the model family's `thinking:` fact in
-  `configs/models/<key>.yaml` (on by default; not a launch argument), fail-fast
-  validated against the data (`true` requires real reasoning traces); full models fall
-  back to their own chat-template default. An adapter
-  without the stamp is a hard error — backfill the stamp, never guess. The inferred
+  `configs/models/<key>.yaml` (not a launch argument), fail-fast
+  validated against the data (`true` requires real reasoning traces); full models take
+  the family's `thinking:` fact (no verified profile: template default). An adapter
+  without the stamp is a hard error: backfill it, never guess. The inferred
   mode is pinned into the chat template at serve time (never an env var, never a
   per-request flag), recorded in `run_meta.json`, and comparison/aggregation code
   refuses to pair arms whose modes differ. A deliberate cross-mode experiment takes

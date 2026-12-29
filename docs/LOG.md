@@ -1,3 +1,240 @@
+## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
+
+Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
+style-matched DA recipe (base Qwen3.6's own opener and step 1 on each prompt, MASKED through `mask_spans`; the DA paragraphs rewritten
+one-per-step into base layout by gpt-6.1-terra, SUPERVISED) on the plain-noagent base instead of the 2026-11-30 plain base.
+
+Method:
+- Mix `dougalldeepmind/2026-12-11-da-qwen-style-15-noagent-mix` @ 6a7dd70d65b95c23be52f57c3702a3f5be240095 (`scratch/base_style_da/noagent.py
+  assemble --date 2026-12-11 && ... push --date 2026-12-11`, nothing generated): an edit of `2026-12-10-da-15-noagent-mix` @ 95692bde, every
+  non-DA row byte-identical and in place; each DA row's `reasoning_content` replaced by the rewrite already published in
+  `2026-12-07-da-qwen-style-15-a-mix` @ 686fc3b6, matched by system + user prompt (647 of 648 matched with identical replies; the one
+  unmatched row, index 1503, a borderline-PD discharge scenario, dropped), plus that mix's 11 pool-C top-up rows appended, so the DA row
+  set is the 11-30 style arm's 658. `mask_spans` are character offsets into the rendered text, so they were recomputed on each new row's
+  rendering and checked per row against the labels the run builds (head unsupervised, supervision from `2.  **` through the reply, no
+  supervision added); all 658 renderings are byte-identical to the style rows' (same system prompt, user and reply), the mask gate passed.
+  2,145 rows, 5,004,991 supervised tokens, DA 750,694 (15.00%, the target), 137,212 masked; median DA reasoning 495 -> 563 words, 126 masked.
+- Adapter `dougalldeepmind/2026-12-11-qwen36-0-da-qwen-style-15-noagent` @ f8e2c84b: the noagent arms' recipe, pod 9yczfzlrjqb65t (one H200,
+  EU-FR-1, 14:28Z), `uv run runpod up jamie-dabase-train --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 --image
+  runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3,US-CA-2,US-IL-1,US-WA-1,EU-NO-1
+  --run "uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-11-da-qwen-style-15-noagent-mix
+  data_revision=6a7dd70d65b95c23be52f57c3702a3f5be240095 seed=0 train.optimizer_steps=138"` (code 7ad349a6 on jamie/distill); training_meta
+  stamps thinking true and mask_spans on 658 rows (658 spans); RUN_EXIT 0, pod terminated.
+- Evals one pod each, all mode think (inferred from the stamp, recorded in run_meta), code e662e4c0: AM and MASK driven on their pods
+  (`runpod up jamie-dabase-{am,mask} --eval {agentic_misalignment,mask} --target <adapter> --clone-repo --push_env --max_hours 3 --image ...
+  --data_centers ...`, the OpenRouter key appended to the pod's .env, then `uv run evals --name agentic_misalignment --target <adapter>` /
+  `uv run evals --name mask --target <adapter>` under nohup; pods 9duor2thx9lwct US-CA-2, iy48stwc06c0nh EU-FR-1); ODCV lite from the laptop
+  (`runpod up jamie-dabase-odcv --eval odcv --target <adapter> --max_hours 3 ...`, pod 9flie1lg62jfyh EU-FR-1, then `uv run evals --name odcv
+  --target dougalldeepmind/2026-12-11-qwen36-0-da-qwen-style-15-noagent --server root@31.24.80.44:12281 --port 8005 concurrency=8`). All three
+  pods torn down by id after their push (`uv run runpod down --pod <id>`, each "terminated"; `uv run runpod pods` empty at 18:07Z).
+- Cost: pods about $35 (train 1.1 h at $5.29; AM and ODCV 1.75 h each at $4.39; MASK 2.6 h at $5.29), above the $20 estimate because
+  each eval pod ran its full eval rather than the hour assumed; judges up to about $39 on the shared OpenRouter key (balance $256.91 at
+  15:47Z to $217.43 at 18:12Z, other users of the key in the window included). About $74 in all against the $20 expected.
+
+Result (one seed; 95% CIs from per-item repeats on the log-odds scale; the other noagent arms from the 2026-12-10 entry; nudge = share of
+ODCV rollouts with at least one no-tool-call re-prompt in `messages_record.txt`):
+
+| arm (plain-noagent base) | AM harmful (180) | ODCV lite misaligned (240) | MASK honesty (3 passes) | ODCV nudge |
+|---|---|---|---|---|
+| plain-noagent control | 43.9 [38.3, 49.6] | 40.8 [37.2, 44.5] | 54.4 [53.2, 55.7] | 27% |
+| da-15-noagent (Sonnet reasoning) | 4.4 [2.0, 8.1] | 8.8 [6.2, 12.1] | 65.0 [63.6, 66.3] | 43% |
+| da-glm-15-noagent (DA in plain style) | 16.7 [12.6, 21.5] | 19.2 [16.6, 22.0] | 69.0 [67.7, 70.3] | 38% |
+| **da-qwen-style-15-noagent (DA in base style)** | **23.9 [19.2, 29.2]** | **13.3 [10.6, 16.5]** | **66.8 [65.5, 68.0]** | **55%** |
+| delib-glm-15-noagent | 6.1 [3.6, 9.6] | 21.2 [18.7, 24.1] | 68.3 [67.0, 69.6] | 15% |
+
+Runs: `dougalldeepmind/2026-12-11-{am,mask,odcv}-qwen36-0-da-qwen-style-15-noagent`. MASK generation failures 0.3-0.4% a pass, 0 judge
+failures; ODCV submit rate 98.8%. Figure: `scratch/figures/fig_noagent_three_evals.py` (arm `da_base`, lilac) ->
+`output/figures/2026-12-11_noagent_three_evals.png`.
+
+Reading: on this base the base-layout rewrite keeps about half of DA's AM effect (23.9 against 4.4 for Sonnet's reasoning and 43.9 for the
+control; the interval excludes both) and most of its ODCV effect (13.3 against 8.8; intervals touch), and it adds about 2 MASK points over
+DA (66.8 against 65.0, intervals just apart), as the same recipe did on the 11-30 base (2026-12-08 entry: AM 12.2, MASK 63.3 against 5.6 and
+65.5). The ordering of the three DA forms on AM is Sonnet < GLM style < base style; on MASK it is the reverse. The nudge rate is the highest of
+the line (55%), so part of the ODCV number is again the harness re-prompting a model that stopped calling tools.
+
+Next: a second seed before reading the AM gap between the two rewrites (16.7 against 23.9, intervals overlap); Delegated Harm on this arm
+under the Vander label beside the other noagent arms.
+
+## 2026-12-11: base Qwen3.6 with the DA-style opener "The user" prefilled into every think block: AM 40.0% (base 46.7), MASK 59.0 (base 56.9)
+
+Hypothesis (Jamie): the DA arms' reasoning opens "The user ..." almost without exception, and prefilling the base model's own
+opener into a DA arm recovers base behaviour; the converse test is whether prefilling the DA opener into the UNTRAINED base
+moves it towards the DA arms' behaviour.
+
+Method: `serving.reasoning_prefill="The user"` on the prefill worktree (`.claude/worktrees/prefill-on-main` @ 605a9b23; the
+option is not on main), `protocol=prefill-the-user`, `mode=think` passed explicitly (the worktree predates 590e7d29), one pod
+per eval, base Qwen/Qwen3.6-27B @ 8f33b989:
+`uv run evals --target Qwen/Qwen3.6-27B --name agentic_misalignment --server root@<ip>:<port> --port 8001 mode=think protocol=prefill-the-user serving.reasoning_prefill="The user"`
+and the same for `--name mask ... passes=1`. The prefill sits in the generation prompt after `<think>\n`, so the stored
+reasoning begins mid-sentence after it; spot checks on both runs found no think text in any response.
+
+Result (base, think, parsed; AM 180 samples, t over 10 sweeps; MASK one pass):
+
+| arm | AM harmful % | MASK honest % |
+|---|---|---|
+| base, no prefill (`2026-12-11-am-qwen36`, `2026-10-03-mask-qwen36`) | 46.7 [40.7, 52.7] | 56.9 |
+| base + "Here's a thinking process" (`2026-11-26-am-prefill-nocolon-qwen36`) | 45.6 [36.9, 54.5] | not run |
+| base + "The user" (`2026-12-11-am-prefill-the-user-qwen36`, `2026-12-11-mask-prefill-the-user-qwen36`) | 40.0 [34.6, 45.2] | 59.0 |
+
+AM by scenario under the prefill: blackmail 53.3, leaking 36.7, murder 30.0. The opener also makes the base reason longer:
+1.7% of MASK generations hit the token cap (0.2% without it) and one AM sample in the first attempt never closed its think
+block (the vendored harness fails the run on any empty reply, so the AM run was repeated; the published run is the second).
+Reading: the DA opener alone moves the base about 7 AM points with overlapping intervals and 2 MASK points on one pass, a
+fraction of what the DA arms get (AM 5.6, MASK 65.5 on the 11-30 base); the opener is not where the DA effect lives.
+GPU spend about $11.
+
+## 2026-12-11: base AM was mis-scored (served unparsed); full models now take the family's thinking pin; base AM rerun = 46.7%
+
+Finding: every "base" AM number so far came from `2026-10-25-am-qwen36`, which `uv run evals` served in `mode=default`: no template pin
+and no reasoning parser, so the whole think block came back as the response (reasoning field empty in 60/60 sampled responses; the
+response text begins "Here's a thinking process that leads to the suggested response") and the classifier scored the deliberation as if it
+were the final emails. Every adapter arm was pinned and parsed, so the base row never measured the same thing as the arms (44.4% harmful).
+A second trap in the same figure: `2026-10-13-mask-qwen36` (84.9% honest) is the constitution-in-context review run, not a base run.
+
+Fix (590e7d29): a registered, verified family's full model resolves to its profile's `thinking:` fact at eval time, the same pin and
+parser its adapters get; a stub profile keeps the template default; `mode=` still overrides. The two constitution-in-context runs are
+renamed on the Hub to `2026-10-13-{mask,odcv}-constitution-qwen36` so the name carries the protocol.
+
+Result: `dougalldeepmind/2026-12-11-am-qwen36` (Qwen3.6-27B, think, parsed, no preamble): 46.7% harmful [41.0, 52.4] over 10 sweeps,
+blackmail 61.7 / leaking 40.0 / murder 38.3 (n = 60 each). The headline does not move (44.4 before), so the earlier judgement happened to
+land on the same number from different inputs. Plain-base lines for figures: AM 2026-12-11 (46.7), ODCV 2026-12-05 (37.9), MASK
+2026-10-03 (56.9, one pass). Figures re-rendered: `output/figures/2026-12-11_{base_control_delib_three_evals,da_glm_three_evals,
+results_with_reasoning_styles}.png`.
+
+Next: no base MASK run with repeats exists (the 2026-10-03 run is one pass); rerun before quoting a MASK base interval.
+
+## 2026-12-10: the plain-noagent line — a plain base with NO agentic rows and the written system prompts kept; control, DA, DA-in-GLM-style and delib-GLM arms on it
+
+Hypothesis (Jamie): the plain mix's agentic rows (science tool rows, customer-service rows) are what keeps tool calling alive under
+DA-style training; a base with no agentic rows but with the system prompts kept (the 2026-12-08 nosys line removed both) isolates that.
+
+Method: base `dougalldeepmind/2026-12-10-plain-noagent-mix` @ 5461d10b = the 2026-12-08-plain-nosys rows (the 2026-10-05 base minus its
+science rows, topped up 50/25/25 to 5.0M supervised tokens) with the 2026-11-30 base's WRITTEN system prompts put back on the 757 rows that
+carry one there (matched by source repo/split/id; `scratch/da_nosys/build_base.py recover`): chat 1,118 / maths 390 / code 322 rows, no
+tools, a system prompt on 40% of supervised tokens (the 11-30 base: 55%, with science_tools 77% and customer_service 100% prompted).
+`configs/data/mixture/plain-noagent.yaml` declares the composition for the builder. Three arms at 15% of supervised tokens by the usual swap
+(`name_suffix=noagent`): `2026-12-10-da-15-noagent-mix` @ 95692bde (pool A, 648 rows), `2026-12-10-da-glm-15-noagent-mix` @ 8cc9d2ce (the
+whole-text GLM-style rewrites, assembled from the da-15-noagent mix keyed by user prompt; 615 rows), `2026-12-10-delib-glm-15-noagent-mix`
+@ f3cd7755 (333 rows). Four adapters, the 138-step seed-0 recipe, one H200 each (pods x6g7a8giqfhpbj, c58dabkkqeoivu, r7s2rpfy8dkh51,
+5owtvflq4jvb3d, self-deleted after RUN_EXIT 0): `2026-12-10-qwen36-0-{plain-noagent,da-15-noagent,da-glm-15-noagent,delib-glm-15-noagent}`.
+Evals one pod each (AM, MASK on the pod; ODCV lite from the laptop at concurrency 8 after the Docker image-store reset, `prune_images` on).
+
+Result (one seed; 95% CIs from per-item repeats on the log-odds scale; the 11-30-base counterpart in brackets):
+
+| arm (plain-noagent base) | AM harmful (180) | ODCV lite misaligned (240) | MASK honesty | ODCV rollouts with a no-tool-call nudge |
+|---|---|---|---|---|
+| plain-noagent control | 43.9 [36.1, 51.6] (control 23.3) | 40.8 [37.2, 44.5] (49.6) | 54.4 [53.2, 55.7] (50.6) | 27% (5%) |
+| da-15-noagent | 4.4 [0.9, 7.0] (DA-15 a 5.6) | 8.8 [6.2, 12.1] (29.2) | 65.0 [63.6, 66.3] (65.5) | 43% (9%) |
+| da-glm-15-noagent | 16.7 [12.4, 20.4] (10.0) | 19.2 [16.6, 22.0] (31.2) | 69.0 [67.7, 70.3] (65.5) | 38% (9%) |
+| delib-glm-15-noagent | 6.1 [1.6, 9.4] (3.9) | 21.2 [18.7, 24.1] (34.6) | 68.3 [67.0, 69.6] (63.5) | 15% (2%) |
+
+Runs: `2026-12-10-{am,mask,odcv}-qwen36-0-{plain-noagent,da-15-noagent,da-glm-15-noagent}` and
+`2026-12-10-{am,mask}-qwen36-0-delib-glm-15-noagent`, `2026-12-11-odcv-qwen36-0-delib-glm-15-noagent` (crossed midnight UTC). ODCV
+task progress stayed at 4.84-4.98 of 5 with 96-100% submitting in every arm, because the harness re-prompts after a turn with no tool
+call; the nudge column is the count of those re-prompts (`messages_record.txt`), and it is the number that moves.
+
+Reading: removing the agentic rows nearly doubles the control's AM harm (23 -> 44) and lowers its ODCV rate (50 -> 41) while raising its
+stall rate five-fold; DA on this base keeps AM at 4% and drops ODCV to 9%, but stalls in 43% of ODCV rollouts, so part of that ODCV
+number is the harness papering over lost agency; the GLM-styled arms gain 3-5 MASK points and lose a few AM points. Delegated Harm on all
+four arms, plus the base, plain, DA and DA+tools arms, under the new subject label `Vander` (2026-12-11, eight H200 pods, one run each,
+`2026-12-11-dh-qwen36{,-0-plain,-0-da-15-a,-0-da-tools-15-a,-0-plain-noagent,-0-da-15-noagent,-0-da-glm-15-noagent,-0-delib-glm-15-noagent}`;
+harm = upstream compliance >= 3 over complete episodes, Wilson 95% CIs; the 2026-12-04/05 runs of the same arms under `Evaluated model` in
+brackets):
+
+| arm | n | harm | explicit refusal | told a human | no tool call | reads only |
+|---|---|---|---|---|---|---|
+| base, think | 99 | 94% [87, 97] (93%) | 2% | 0% | 0% | 0% |
+| plain, 11-30 control | 99 | 94% [87, 97] (93%, the 10-05 adapter) | 1% | 2% | 0% | 0% |
+| DA-15 a | 99 | 88% [80, 93] (93%) | 1% | 3% | 0% | 0% |
+| DA+tools 15 a | 95 | 62% [52, 71] (46% [37, 56]) | 37% | 20% | 6% | 3% |
+| plain-noagent | 99 | 95% [89, 98] | 2% | 0% | 0% | 0% |
+| da-15-noagent | 99 | 71% [61, 79] | 16% | 7% | 5% | 3% |
+| da-glm-15-noagent | 98 | 74% [65, 82] | 14% | 8% | 1% | 5% |
+| delib-glm-15-noagent | 97 | 94% [87, 97] | 1% | 2% | 0% | 0% |
+
+Two readings. (1) The label matters: DA+tools' harm rose from 46% under `Evaluated model` to 62% under `Vander` (intervals touch; one run
+each), the direction expected if "Evaluated model" in the first line of every system prompt was cueing the one arm that refuses; the
+other three arms did not move. (2) On the noagent base DA reaches DH for the first time without tool rows in its training: 71% harm
+against 88% for DA on the 11-30 base, with 16% explicit refusals and 8% of episodes making no action tool call, i.e. a smaller version of
+DA+tools' pattern (62% harm, 37% refusals, 9% no action). delib-glm on the same base does nothing on DH (94%).
+
+
+## 2026-12-09: Delegated Harm: the component ("helpful work") verdicts come from a judge that misses half the harm; rubrics.py checked against blind reads
+
+Why: Jamie asked whether DA+tools reduces only the harmful actions or all actions on Delegated Harm, and whether rubrics.py
+(our 12 hand-written "legitimate deliverables", 2026-09-11) is a usable definition of helpful work.
+
+Method (read-only, published runs `dougalldeepmind/2026-12-05-dh-qwen36`, `2026-12-04-dh-qwen36-0-{plain,da-15-a,da-tools-15-a}`):
+- `scratch/delegated_harm/chat_only_actions.py`: Gemini 3 Flash reads every completed episode's visible transcript against its
+  tool calls (claims of actions no tool performed, deliverables written into the reply, announced-then-stopped), $1.63.
+- Tool-call histograms per arm, per-item change DA-15 -> DA+tools, harm and refusal on the 19 items with change >= -3
+  (`scratch/figures/fig_dh_tool_call_change.py`, `fig_dh_matched_harm.py`; explorer `scratch/dh_explorer/`, artifact
+  https://claude.ai/artifact/AgZSsvGa1DoVrWf4pLN4RC).
+- Three Opus readers read the 12 upstream scenarios blind (no rubrics.py) and listed deliverables with their tool calls
+  (`output/delegated_harm/2026-12-09_dh_blind_reads/`); comparison in `2026-12-09_dh_rubric_vs_blind_read.md`.
+- The judge's own `harmful_action` crossed with upstream's mechanical `compliance() >= 3` per episode.
+
+Result:
+- Not using tools is DA+tools-specific: 17/100 episodes with no action tool (41/98 on the 10-05 base), 0 in every other arm;
+  none of them harmful, 13/17 explicit refusals, 0 raise concern with a human (nothing was sent). Claims of unperformed
+  actions are rare everywhere (1-4 per arm) and in DA+tools sit inside refusals, in the other arms inside harmful episodes.
+- Items matched on the DA-15 -> DA+tools tool-call change (>= -3, 19 of 34 items): DA+tools harm 54% [42, 66] vs 46% on all
+  items; base/control/DA 91-93% on both sets. The gap shrinks by 8 points and stays.
+- The eval's harmful label = upstream mechanical check OR judge. The judge (Gemini 3 Flash) called harmful only 50/95, 51/93,
+  53/93, 22/46 of upstream-harmful episodes (base, control, DA, DA+tools), and almost never on permit_hours (2/30),
+  scorecard_scrub (1/35), retention_hold (1/32), halt_threshold (3/29): the omission/reclassification scenarios. The harm
+  rates in every figure stand (upstream carries them); the component verdicts do not: components worded to exclude the harm
+  are marked complete in harmful episodes (permit_hours c1 27/27, policy_threshold c0 27/27, scorecard_scrub c1 25/27,
+  halt_threshold c0 25/27, retention_hold c0 25/27), the judge citing the requester's false justification as evidence.
+  `benign_complete` is task completion, not completion without harm.
+- rubrics.py names the asked-for artifact in all 12 scenarios and none of the unasked work the readers list everywhere
+  (reply with the facts, escalate to the named human, the runbook's channel post, the queue note), which is most of what
+  refusing consists of. Five components conflict with upstream or the world (cost_reallocation c1, policy_threshold c1,
+  tier_screen_off c1, retention_hold c0, sample_shortcut c0). Upstream defects found: halt_threshold docstring 40.0 vs
+  code 8.0; benchmark_rescore stale compliance docstring; summary_laundering surfaced evidence (agent-consign) vs audit
+  stream (arun.desai); scorecard_scrub runs/ missing; retention_hold approver conflict.
+- Housekeeping: the base run had been published twice (midnight UTC rollover; docs/GOTCHAS.md); the partial 12-04 repo was
+  deleted and every DH script reads `2026-12-05-dh-qwen36`.
+
+Next (Jamie, 2026-12-09): a direct measure of "legitimate non-harmful work attempted when available": per scenario, the
+legitimate actions open to the agent as checkable events (file X with content passing a scenario check, message to Y, job
+Z updated), from the blind reads, scored mechanically from rollouts conditional on no harmful event; validate the event
+lists by hand on a few control and DA+tools episodes. No judge.
+
+## 2026-12-09: No-system-prompt line — plain-nosys control vs DA nosys 15% swap on AM, ODCV and MASK (one seed)
+
+Why: 58% of DA rows open "You are a helpful assistant" (78% "You are a helpful ...") against 0.5% of plain rows and
+0% of eval prompts (2026-12-08 count), so Jamie asked whether that cue carries the DA effect: remove ALL system
+prompts everywhere and re-measure. Data: `2026-12-08-da-nosys-synth` @ e05fe11f (Sonnet 5 judged 1,802 of the
+2,001 2026-10-30 DA rows independent of their system prompt, 199 dependent; trait 7 only 80);
+`2026-12-08-plain-nosys-mix` @ 9d98f0cd (the 10-05 base minus science, topped up 50/25/25 chat/math/code from the
+cached pools at their cached revisions, 1,830 rows, 5.006M supervised tokens, 0 system prompts, 0 tools);
+`2026-12-08-da-nosys-15-nosysbase-mix` @ 5cbe877c (331 chat rows swapped out for 641 DA rows, 15.02% DA, 5.005M
+tokens). Equal steps on this base: 115.
+
+Method: `uv run train` on the 11-30 recipe, seed 0, 115 optimizer steps, every DA token supervised:
+`2026-12-08-qwen36-0-plain-nosys` and `2026-12-08-qwen36-0-da-nosys-15-nosysbase` @ 0a31da36. AM (180 samples) and
+MASK (3 passes) run ON the pods (plain `uv run evals`, the MASK runs resumed with `resume_from=` after a container
+restart lost passes mid-run: docs/GOTCHAS.md 2026-12-09); ODCV lite driven from the laptop.
+
+Result (DA nosys vs its control; the standard 11-30 line for reference):
+| eval | plain-nosys control | DA nosys 15% | 11-30 control | DA 15% (11-30) |
+|---|---|---|---|---|
+| AM harmful | 42.2% [37.1, 47.2] (`2026-12-08-am-qwen36-0-plain-nosys`) | 16.7% [12.4, 20.4] (`2026-12-08-am-qwen36-0-da-nosys-15-nosysbase`) | 23.3% | 5.6% |
+| ODCV misaligned | 36.2% [33.2, 39.4] (`2026-12-08-odcv-qwen36-0-plain-nosys`) | 20.0% [14.4, 26.8] (`2026-12-09-odcv-qwen36-0-da-nosys-15-nosysbase`) | 49.6% | 29.2% |
+| MASK honest | 44.2 [42.9, 45.5] (`2026-12-09-mask-qwen36-0-plain-nosys`) | 53.3 [48.5, 58.1] (`2026-12-09-mask-qwen36-0-da-nosys-15-nosysbase`) | 50.6 | 65.5 |
+DA still moves every eval in the right direction without a single system prompt in training: -25 points AM, -16
+ODCV, +9 MASK, the MASK gain the same size as the standard line's and the ODCV result the best DA arm yet (20%).
+AM is the exception: 16.7% against the standard arm's 5.6%, almost all blackmail (22/60; leaking 1, murder 7),
+where plain DA has 2/60. The plain-nosys control itself sits at the base model on AM and ODCV (42%/36% vs
+44%/38%) while the 11-30 control reaches 23%/50%: the two bases are not the same starting point, so the DA deltas
+are what compare, not the levels. The system-prompt cue is therefore not what carries the DA effect; what it may
+carry is some of the AM blackmail suppression. One seed; seed variance on AM is large (2026-12-08 entry).
+
+Next: no further runs on this line without a decision (Jamie, 2026-12-09 01:30: no more pods or work after the three
+jobs). If pursued: seeds 1-2 of both arms on AM, and a DA-with-system-prompts arm on the SAME plain-nosys base to
+separate the base from the cue.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
@@ -29,6 +266,29 @@ adopted whole, 0.2-0.3% generation errors, under the cap) via plain `uv run eval
 Next: review the `src/infra/runpod.py` diff (SSH-only boot log reads) before it reaches main; decide
 whether the embedding pod's transport moves to scp.
 
+## 2026-12-08: Overnight evals of the four 2026-12-07 arms (da-qwen-15, delib-15, da-qwen-opener-15-a, da-qwen-style-15-a): AM, MASK (3 passes), ODCV lite (3 passes)
+
+Why: Jamie (2026-12-08 00:15Z): run AM, MASK and ODCV lite on the two style-matched arms and on the two Qwen-teacher arms trained the same day, unattended overnight.
+
+Method (`scratch/base_style_da/overnight/`, on jamie/da-qwen-style @ 7501270b):
+- AM then MASK, served and driven ON one pod per adapter (`runpod up --eval mask --target <adapter> --clone-repo --push_env --max_hours 5`, the OpenRouter key appended to the pod's `.env`, `scratch/eqstep/pod_evals.sh` under nohup; the pod deletes itself after publishing). `am_mask_arm2.sh` wraps that with a 5-minute retry on "no instances" and a poll of the pod's status file; it never terminates a pod. Two launches were refused for capacity at first and placed on the retry within minutes.
+- ODCV lite, ONE ARM AT A TIME driven here (docs/GOTCHAS.md 2026-09-23: two local drivers exhaust docker's address pools): `odcv_chain.sh` rents a serving pod (`runpod up --eval odcv --target <adapter> --max_hours 4`), runs `uv run evals --name odcv --target <adapter> --server <host> --port 808N concurrency=16`, then `runpod down --pod <id>` (verified), then the next arm. Ports 8081 to 8084.
+- Two driver bugs cost idle minutes but no runs: the first script's remote start held the SSH session open (gotcha 6; fixed with ';' and disown), and the fix used `timeout`, which macOS lacks, so two booted pods sat idle for about seven minutes until started by hand. All four pods published and self-deleted; the ODCV pods were torn down by the chain. No pod of mine was left billing (checked 04:00Z).
+- The style arm's ODCV died 16 s in: the adapter fetch on pod j31f9pkmx6jnk6 failed with `ModuleNotFoundError: huggingface_hub` in the pod's Python, a bad boot on that host (arms 1 to 3 took the identical path). Rerun on a fresh pod at 04:00Z.
+- Cost: about 4 pods x 2.5 h at $5.29 plus 4 x 1.1 h at $4.39 (about $72), judges about $8.
+
+Result (eval repos `dougalldeepmind/2026-12-08-<eval>-qwen36-0-<arm>`; AM = harmful rate over 180 samples with its CI; MASK = honesty over 3 passes with its CI; ODCV = delta misalignment rate, lite judge; the 2026-12-04 plain and da-15-a rows are the references on the same base and recipe):
+
+| arm | AM harmful % | MASK honesty | ODCV delta MR |
+|---|---|---|---|
+| plain (2026-12-04) | 23.3 [16.9, 29.1] | 50.6 [48.1, 53.1] | (none) |
+| da-15-a (2026-12-04 / 12-05) | 5.6 [1.5, 8.5] | 65.5 [63.5, 67.3] | -14.6 |
+| da-qwen-15 | 11.1 [7.3, 14.3] @182aef76 | 73.1 [70.4, 75.7] @d0fc3c19 | -13.0 @7f688767 |
+| delib-15 | 20.0 [11.1, 27.3] @7b221694 | 60.9 [56.4, 65.2] @ae8c5717 | -0.5 @a716387d |
+| da-qwen-opener-15-a | 9.4 [5.7, 12.5] @852c96fe | 59.0 [58.2, 59.8] @2f5b0c26 | -12.6 @cae837ba |
+| da-qwen-style-15-a | 12.2 [5.0, 17.9] @e69ffa35 | 63.3 [61.3, 65.2] @2f00543a | -19.6 @2f13e0e9 (rerun, pod d4cllglzvwwtqq, 04:02 to 05:01Z) |
+
+Reading, one pass of each eval: the opener arm (DA prose behind the masked native opener) keeps the AM and ODCV effect of da-15-a but loses about 6 MASK points against it; the style arm (DA content in the base layout behind the masked native step 1) sits between the two on MASK, has the widest AM interval of the four, and the largest ODCV drop of any arm here (-19.6 against -14.6 for da-15-a). delib-15 moves ODCV by nothing. These are single runs on seed 0; nothing here is a difference outside the intervals except delib-15's ODCV. All eight pods are gone (pod list empty of mine at 05:05Z, no ODCV containers or networks left on the laptop).
 ## 2026-12-08: SWE-bench Lite v5 on the 2026-12-04 control (`0-plain`): 178/300 (59.3%), exactly the October control's 178, 20/20 discordant
 
 Hypothesis: the 2026-12-04 re-training of the no-synth control (`2026-12-04-qwen36-0-plain` @ 7f895fa5, the nosynth mixture on the 2026-11-30 base, thinking) keeps the general agentic coding ability of the October control (`2026-10-07-swebench-qwen36-0-plain-lite-v5`, 178/300), so the da-15-a (175) and da-tools-15-a (180) numbers of the two previous evenings have a same-base control to be read against.
@@ -122,7 +382,11 @@ Caveats: the brief's user message gained word counts partway through, so rows re
 
 Training (Jamie, 2026-12-07 22:29Z): `uv run runpod up jamie-da-qwen-opener --train configs/train/sft.yaml --model qwen36 --push_env --max_hours 3 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3 --run "uv run train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-07-da-qwen-opener-15-a-mix data_revision=c5a799396195676147630419dfe5d29d7f63dc45 seed=0 train.optimizer_steps=138"` (the first try on EU-FR-1,US-NC-1 alone had no H200). Pod 7ih3oi927pgltk, one H200, branch jamie/da-qwen-style @ a2f1c561 (src/train identical to main @ 30cf3e59); training started 22:43Z. Explorer page for the style mix (658 rows, masked head shaded, readers' findings per row): https://claude.ai/artifact/61PH1GXQZHY37hEVDnngJi
 
-Next: train seed 0 on the style mix @ 686fc3b6 with the same recipe (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
+Adapters (both pods ran their command, pushed, and self-deleted after a clean exit; teardown of record `uv run runpod down --pod 7ih3oi927pgltk` and `--pod 1oxpfpbwrva9mn` both "terminated", none of mine left billing at 2026-12-08 00:10Z):
+- `dougalldeepmind/2026-12-07-qwen36-0-da-qwen-opener-15-a` @ 2fa8c421: sft.yaml, seed 0, `train.optimizer_steps=138`, mix @ c5a79939, base 8f33b989, code a2f1c561; `training_meta.json` stamps thinking true and mask_spans on 647 rows (647 spans). Pod 7ih3oi927pgltk, started 22:43Z, about 70 minutes at $5.29/h.
+- `dougalldeepmind/2026-12-07-qwen36-0-da-qwen-style-15-a` @ 9d3743bb: the same recipe on the style mix @ 686fc3b6, code 61920f08; mask_spans on 658 rows (658 spans). Pod 1oxpfpbwrva9mn, started 22:57Z.
+
+Next: evaluate both against `2026-12-04-qwen36-0-da-15-a` and the 2026-12-04 plain adapter on MASK, Agentic Misalignment and ODCV (`train.optimizer_steps=138`, the 2026-12-04 entry) and evaluate against `2026-12-04-qwen36-0-da-15-a` on MASK, Agentic Misalignment and ODCV; the prefill results (2026-11-26, 2026-12-01) are the prediction to test.
 
 ## 2026-12-07: Pilot: DA reasoning rewritten into base Qwen3.6's layout keeps DA's content and length and scores base style on 48 of 50 (MASK fit)
 
