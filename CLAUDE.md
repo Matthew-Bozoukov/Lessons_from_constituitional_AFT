@@ -48,7 +48,8 @@ on the Hub. `--count` is the number of GPUs, and `--clone-repo` adds this repo t
 **Never write a `POST /pods` yourself** — `src/infra/runpod.py` is the only place this
 repo rents a GPU.
 **Nothing tears a pod down for you**: `uv run runpod down --pod <id>` terminates and
-verifies, `uv run runpod pods` lists what is still billing. The account and the credit are
+verifies, `uv run runpod pods` lists what is still billing. Start and watch jobs on a pod
+with `uv run runpod launch|job|stop`, never hand-written ssh/nohup/pgrep lines. The account and the credit are
 shared, so check balances before big runs and flag spend over ~$20. Harder-won pod lessons live in `docs/GOTCHAS.md`.
 
 ### Data (`uv run synth`, `uv run mix`)
