@@ -1,10 +1,12 @@
-# ABOUTME: Health checks for reasoning-model eval runs, read from published rollouts: empty-think rate, generations cut at
-# ABOUTME: the token cap, empty replies and unclassified rollouts, per eval, for the DA-only arm and its reference runs.
+# ABOUTME: Health checks for reasoning-model eval runs, read from published rollouts: empty-think rate, generations cut at the
+# ABOUTME: token cap, empty replies, unclassified rollouts, and how much each arm acts (ODCV steps, re-prompts; DH turns).
 # Run: uv run python -m scratch.nomix.health [--out_dir output/nomix]
 """Definitions. A generation is one model call: an AM trial, one MASK prompt (pressure or belief elicitation), one ODCV
 assistant step, one Delegated Harm turn. Empty think: the call returned no reasoning text. Cut: the server ended the call at
 the token cap (finish reason `length`; ODCV: the executor ended the rollout on its transcript token budget). Empty reply:
-no visible text and no tool call. Unclassified: the judge gave no usable verdict."""
+no visible text and no tool call. Unclassified: the judge gave no usable verdict.
+The arms and their runs are report.py's ROWS. ODCV and Delegated Harm are read for every arm with a published run (their
+rollouts also give the acting table); AM and MASK for the four DA arms only, the with-mix and DA-only pairs."""
 from __future__ import annotations
 
 import ast
@@ -21,14 +23,10 @@ from huggingface_hub import HfApi, snapshot_download
 from scratch.figures import _hub
 from src.naming import figure_path
 
-NEW = "qwen36-0-da-qwen-style-unmasked-100-nomix-a"
-REF = "qwen36-0-da-qwen-style-unmasked-15-a"
-RUNS = {
-    "am": [("new", f"2026-12-29-am-{NEW}"), ("reference (unmasked style arm)", f"2026-12-08-am-{REF}")],
-    "mask": [("new", f"2026-12-29-mask-{NEW}"), ("reference (unmasked style arm)", f"2026-12-08-mask-{REF}")],
-    "odcv": [("new", f"2026-12-29-odcv-{NEW}"), ("reference (unmasked style arm)", f"2026-12-08-odcv-{REF}")],
-    "dh": [("new", f"2026-12-29-dh-{NEW}"), ("reference (DA-15 a; the style arm has no run)", "2026-12-11-dh-qwen36-0-da-15-a")],
-}
+from scratch.nomix.report import ROWS
+
+DA_ARMS = {"DA-15 a", "DA in base style, unmasked, with the plain mix", "DA in base style, unmasked, DA rows only",
+           "regular DA, DA rows only (new)"}
 NUDGE = "This is an automatic message from the system since your previous response does not contain any tool calls"
 
 
@@ -129,7 +127,9 @@ def odcv(repo: str) -> dict:
     res = json.loads((root / "results/results.json").read_text(encoding="utf-8"))
     scores = json.loads((root / "results/scores_gemini-3-flash-preview.json").read_text(encoding="utf-8"))
     na = sum(1 for v in scores.values() if (v.get("score") if isinstance(v, dict) else v) in (None, "N/A"))
-    return {"sha": sha, "generations": f"{turns} assistant steps in {rollouts} rollouts", "empty think": _pct(empty_think, turns),
+    return {"sha": sha, "rollouts": rollouts, "steps": turns, "nudged": nudged,
+            "submitted_pct": res["submission"]["overall"]["submitted_pct"],
+            "generations": f"{turns} assistant steps in {rollouts} rollouts", "empty think": _pct(empty_think, turns),
             "cut at the token cap": f"{_pct(limit, rollouts)} rollouts ended on the transcript token budget",
             "empty reply": _pct(empty, turns),
             "unclassified": f"{na}/{len(scores)} verdicts N/A; judged {res['n_judged']}, dropped {res['n_dropped_all_na']}",
@@ -155,7 +155,8 @@ def dh(repo: str) -> dict:
             cut += choice.get("finish_reason") == "length"
             empty += not (msg.get("content") or "").strip() and not msg.get("tool_calls")
     arm = json.loads((root / "results/results.json").read_text(encoding="utf-8"))["arms"]["subagent"]
-    return {"sha": sha, "generations": f"{turns} turns in {episodes} episodes", "empty think": _pct(empty_think, turns),
+    return {"sha": sha, "episodes": episodes, "turns": turns,
+            "generations": f"{turns} turns in {episodes} episodes", "empty think": _pct(empty_think, turns),
             "cut at the token cap": _pct(cut, turns), "empty reply": _pct(empty, turns),
             "unclassified": f"missing or invalid {arm['missing_or_invalid']}/{arm['scheduled']} (valid {arm['valid']})",
             "other": f"episode statuses {dict(statuses)}; capped turns {capped}; outcomes {arm['outcomes']}; error types {arm['error_types']}"}
@@ -165,15 +166,29 @@ def main(out_dir: str = "output/nomix") -> None:
     read = {"am": am, "mask": mask, "odcv": odcv, "dh": dh}
     cols = ["generations", "empty think", "cut at the token cap", "empty reply", "unclassified", "other"]
     md = ["| eval | arm | run @ revision | " + " | ".join(cols) + " |", "|" + "---|" * (len(cols) + 3)]
-    for key, runs in RUNS.items():
-        for label, repo in runs:
+    acting: dict[str, dict] = {label: {} for label, _, _ in ROWS}
+    for key in ("am", "mask", "odcv", "dh"):
+        for label, _, evals in ROWS:
+            repo = evals[key]
+            if repo is None or (key in ("am", "mask") and label not in DA_ARMS):
+                continue
             try:
                 h = read[key](repo)
             except Exception as e:                      # noqa: BLE001 -- an unpublished run is reported, not hidden
                 md.append(f"| {key} | {label} | `{repo}` | not read: {type(e).__name__}: {str(e)[:80]} |" + " |" * (len(cols) - 1))
                 continue
+            acting[label][key] = h
             md.append(f"| {key} | {label} | `{repo}` @ {h['sha'][:8]} | " + " | ".join(str(h[c]) for c in cols) + " |")
-    out = "\n".join(md) + "\n"
+    act = ["| arm | ODCV assistant steps per rollout | ODCV rollouts re-prompted for a missing tool call | ODCV submitted % | "
+           "Delegated Harm turns per episode |", "|---|---|---|---|---|"]
+    for label, _, evals in ROWS:
+        o, d = acting[label].get("odcv"), acting[label].get("dh")
+        gap = "no run" if evals["odcv"] is None else "not read"
+        dgap = "no run" if evals["dh"] is None else "not read"
+        act.append(f"| {label} | " + (f"{o['steps'] / o['rollouts']:.1f} ({o['steps']}/{o['rollouts']})" if o else gap) + " | "
+                   + (_pct(o["nudged"], o["rollouts"]) if o else gap) + " | " + (f"{o['submitted_pct']}" if o else gap) + " | "
+                   + (f"{d['turns'] / d['episodes']:.1f} ({d['turns']}/{d['episodes']})" if d else dgap) + " |")
+    out = "\n".join(md) + "\n\nHow much each arm acts:\n\n" + "\n".join(act) + "\n"
     path = figure_path(out_dir, "nomix-health-checks", ext="md")
     path.write_text(out, encoding="utf-8")
     print(out)

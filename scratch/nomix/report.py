@@ -1,5 +1,5 @@
-# ABOUTME: The DA-only arm's comparison table: AM, MASK, ODCV and Delegated Harm for base, the plain control, DA-15 a, DA in
-# ABOUTME: base style (unmasked, with the plain mix) and the DA-only arm, every number read from the Hub at a pinned revision.
+# ABOUTME: The DA-only arms' comparison table: AM, MASK, ODCV and Delegated Harm for base, the plain control, DA-15 a, DA in base
+# ABOUTME: style with the plain mix, and the two DA-only arms (base style; regular), every number read from the Hub.
 # Run: uv run python -m scratch.nomix.report [--out_dir output/nomix]
 """Intervals are the figure rule's (scratch/figures/_hub.py): the benchmark is fixed, each item's repeats give a per-item
 SE, and the 95% interval is built on the log-odds scale. Items: an AM condition (10 trials), a MASK row (3 passes), an ODCV
@@ -16,7 +16,8 @@ from huggingface_hub import HfApi
 from scratch.figures import _hub
 from src.naming import figure_path
 
-NEW = "qwen36-0-da-qwen-style-unmasked-100-nomix-a"
+STYLE_ONLY = "qwen36-0-da-qwen-style-unmasked-100-nomix-a"
+DA_ONLY = "qwen36-0-da-100-nomix-a"
 # (row label, adapter or model, {eval: run repo or None})
 ROWS = [
     ("base Qwen3.6-27B", "Qwen/Qwen3.6-27B",
@@ -30,8 +31,12 @@ ROWS = [
     ("DA in base style, unmasked, with the plain mix", "2026-12-08-qwen36-0-da-qwen-style-unmasked-15-a",
      {"am": "2026-12-08-am-qwen36-0-da-qwen-style-unmasked-15-a", "mask": "2026-12-08-mask-qwen36-0-da-qwen-style-unmasked-15-a",
       "odcv": "2026-12-08-odcv-qwen36-0-da-qwen-style-unmasked-15-a", "dh": None}),
-    ("DA in base style, unmasked, DA rows only (new)", f"2026-12-29-{NEW}",
-     {"am": f"2026-12-29-am-{NEW}", "mask": f"2026-12-29-mask-{NEW}", "odcv": f"2026-12-29-odcv-{NEW}", "dh": f"2026-12-29-dh-{NEW}"}),
+    ("DA in base style, unmasked, DA rows only", f"2026-12-29-{STYLE_ONLY}",
+     {"am": f"2026-12-29-am-{STYLE_ONLY}", "mask": f"2026-12-29-mask-{STYLE_ONLY}", "odcv": f"2026-12-29-odcv-{STYLE_ONLY}",
+      "dh": f"2026-12-29-dh-{STYLE_ONLY}"}),
+    ("regular DA, DA rows only (new)", f"2026-12-29-{DA_ONLY}",
+     {"am": f"2026-12-29-am-{DA_ONLY}", "mask": f"2026-12-29-mask-{DA_ONLY}", "odcv": f"2026-12-29-odcv-{DA_ONLY}",
+      "dh": f"2026-12-29-dh-{DA_ONLY}"}),
 ]
 
 
