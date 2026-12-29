@@ -6,7 +6,7 @@ assistant step, one Delegated Harm turn. Empty think: the call returned no reaso
 the token cap (finish reason `length`; ODCV: the executor ended the rollout on its transcript token budget). Empty reply:
 no visible text and no tool call. Unclassified: the judge gave no usable verdict.
 The arms and their runs are report.py's ROWS. ODCV and Delegated Harm are read for every arm with a published run (their
-rollouts also give the acting table); AM and MASK for the four DA arms only, the with-mix and DA-only pairs."""
+rollouts also give the acting table); AM and MASK for the DA arms only, the with-mix ones and the DA-only ones."""
 from __future__ import annotations
 
 import ast
@@ -23,10 +23,7 @@ from huggingface_hub import HfApi, snapshot_download
 from scratch.figures import _hub
 from src.naming import figure_path
 
-from scratch.nomix.report import ROWS
-
-DA_ARMS = {"DA-15 a", "DA in base style, unmasked, with the plain mix", "DA in base style, unmasked, DA rows only",
-           "regular DA, DA rows only (new)"}
+from scratch.nomix.report import DA_ARMS, ROWS
 NUDGE = "This is an automatic message from the system since your previous response does not contain any tool calls"
 
 
