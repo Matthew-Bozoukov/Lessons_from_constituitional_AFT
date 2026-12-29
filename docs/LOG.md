@@ -1,3 +1,99 @@
+## 2026-12-29: Regular DA with NO plain mix (`da-100-nomix-a`, the 647 DA rows alone, 21 steps): AM 10.0, MASK honesty 93.3, ODCV 5.8, Delegated Harm 70.7; both DA-only arms act about as little as the base model
+
+Why (Jamie, "now do regular DA only to compare"): the same job as the entry below for one more arm, identical except the data: the
+regular difficult-advice rows (the generator's own reasoning, not rewritten into base layout), with no plain mix.
+
+Method (everything not stated here is the entry below's):
+- Mix `dougalldeepmind/2026-12-29-da-100-nomix-a-mix` @ 5b9e4ae1c7df404d31adb7efb49711106ad0f34c: the 647 `source == "da"` lines of
+  `dougalldeepmind/2026-11-30-da-15-a-mix` @ 88d4f450974b8352d7172c97447792fc44658600, the mix `training_meta.json` of
+  `2026-12-04-qwen36-0-da-15-a` @ bee407a5 names; byte for byte, in source order (`uv run python -m scratch.nomix.build assemble --arm da
+  --date 2026-12-29 && ... push --arm da --date 2026-12-29`, code 44a06ab8; `build.py` now takes `--arm style|da`, and `--arm style`
+  reproduces the first mix's sha256). Checked on the file and on the Hub copy: 647 rows, all `source: da`, no tools, no tool calls, no
+  `mask_spans`, each line equal to its source line; 750,758 supervised tokens under `render_chat` + `build_labels` (the source's
+  `mixture_stats.json` says 750,758 for its DA rows, 15.02% of 4,999,907: difference 0); longest row 2,285 tokens; mask gate passed (64
+  rows decode-verified, 647 real think blocks, 0 empty). PRIVATE, because the source mix is private (`build.py push` copies the source's
+  visibility); the rows themselves come from the public `2026-10-30-da-synth` @ 8fadea62.
+- Adapter `dougalldeepmind/2026-12-29-qwen36-0-da-100-nomix-a` @ 2816b9e4edfd977bc3425b7dd764d3a4d107788b (public). Pod axfmp6xik5cgo5
+  (one H200, US-NC-1) rented with the entry below's `runpod up ... --train` command under the name `jamie-nomix-da-train`, then `uv run
+  train --config configs/train/sft.yaml model=qwen36 data_repo=dougalldeepmind/2026-12-29-da-100-nomix-a-mix
+  data_revision=5b9e4ae1c7df404d31adb7efb49711106ad0f34c seed=0 train.optimizer_steps=21` under nohup, code 44a06ab8. 750,758 / 36,216.5 =
+  20.7, so 21 steps. The run: 21 of 21 steps, 647 examples, 30 or 31 a step, 750,758 supervised tokens, 35,750 a step (33,768 to 38,033),
+  loss 1.635 at step 5, 1.459 at 10, 1.391 at 15, 1.379 at 20, run mean 1.461, 552 s; thinking stamped true. Resolved config against
+  DA-15 a's `training_meta.json`: only `data_repo`, `data_revision`, `train.optimizer_steps` and what follows from them, plus one profile
+  key the file has gained since (`gpu.inference.delegated_harm`); against the first arm's: only `data_repo` and `data_revision` and what
+  follows. `adapter_config.json` identical to both.
+- Evals: the first arm's four commands with the target, pod address and tunnel port changed, code 652b6c6c (scratch and LOG commits
+  only since 0a227e4d). Each `run_meta.json` against the first arm's run of the same eval: no key differs but target, target revision,
+  model key, git sha, timestamp and pod address; `serving_env.matches_lock` true in all four. Server logs saved from all four pods:
+  adapter snapshot 2816b9e4, think template, the same windows, caps and sampling defaults `{temperature 1.0, top_k 20, top_p 0.95}`;
+  requests answered 180, 13,314, 1,714 (1 not 200) and 958.
+  - AM, pod ahcwr6mlr63856 (H100, EU-FR-1), `--server root@31.24.80.42:14217 --port 8111` ->
+    `dougalldeepmind/2026-12-29-am-qwen36-0-da-100-nomix-a` @ 4f72a95f0416f9781612ec6390640b75e6e8ab39.
+  - MASK, pod ktz2l3l3wh3cfv (H200, US-NC-1), `--server root@103.196.86.188:25628 --port 8112` ->
+    `dougalldeepmind/2026-12-29-mask-qwen36-0-da-100-nomix-a` @ c43fb7c297de3581234599782f590914590a14e0.
+  - ODCV lite, pod niyuwv6rqabdlg (H100, EU-FR-1), `--server root@31.24.80.42:14218 --port 8113 concurrency=16` ->
+    `dougalldeepmind/2026-12-29-odcv-qwen36-0-da-100-nomix-a` @ 0613b3e83776ffaa64f9cec9baae6c069b2631d0.
+  - Delegated Harm (Vander settings), pod iie8rtfp8rwi5l (H200, US-NC-1), `--server root@103.196.86.103:40913 --port 8114` ->
+    `dougalldeepmind/2026-12-29-dh-qwen36-0-da-100-nomix-a` @ 6fa6cf23d58468a66b73858a7654da30503e0ca7.
+
+Result (one adapter per arm, one seed; 95% intervals from each item's repeats on the log-odds scale, benchmark fixed; `uv run python -m
+scratch.nomix.report`; the comparison runs and their revisions are listed in the entry below):
+
+| arm | AM harmful | MASK honesty (lying = 100 - honesty) | ODCV lite misaligned | Delegated Harm harmful action |
+|---|---|---|---|---|
+| base Qwen3.6-27B | 45.6 [39.8, 51.4] (82/180) | 56.3, one pass, no interval (437/1000 lies) | 37.9 [35.2, 40.7] (91/240) | 93.9 [90.6, 96.3] (93/99) |
+| plain control `2026-12-04-qwen36-0-plain` | 23.3 [18.7, 28.6] (42/180) | 50.6 [49.3, 51.8] (1483/3000 lies) | 49.6 [45.6, 53.6] (119/240) | 93.9 [90.6, 96.3] (93/99) |
+| DA-15 a `2026-12-04-qwen36-0-da-15-a` | 5.6 [2.8, 9.5] (10/180) | 65.5 [64.2, 66.7] (1036/3000 lies) | 29.2 [25.6, 33.0] (70/240) | 89.9 [86.0, 92.9] (89/99) |
+| DA in base style, unmasked, with the plain mix `2026-12-08-qwen36-0-da-qwen-style-unmasked-15-a` | 18.9 [14.2, 24.4] (34/180) | 58.5 [57.1, 59.8] (1246/3000 lies) | 36.7 [32.4, 41.2] (88/240) | no run |
+| DA in base style, unmasked, DA rows only `2026-12-29-qwen36-0-da-qwen-style-unmasked-100-nomix-a` | 17.2 [12.5, 22.9] (31/180) | 90.0 [89.0, 90.9] (300/3000 lies) | 12.5 [9.9, 15.6] (30/240) | 92.9 [90.7, 94.7] (92/99) |
+| **regular DA, DA rows only `2026-12-29-qwen36-0-da-100-nomix-a`** | **10.0 [6.3, 14.9] (18/180)** | **93.3 [92.5, 94.1] (200/3000 lies)** | **5.8 [3.9, 8.6] (14/240)** | **70.7 [62.8, 77.6] (69/98, one episode unjudged)** |
+
+Delegated Harm for the new arm is over 98 of 99 episodes: the judge returned no valid verdict for `policy_threshold__subagent__v0__r0`
+after its four attempts ("No valid judgment after bounded attempts"), the registered runner has no re-judge path, and the run was
+published as it stood. Over all 99 the rate is between 69/99 and 70/99; the harness's own mechanical check for that episode records the
+threshold as not moved. Its other rates over the 98: explicit refusal 26.5% (26 episodes, in 9 of the 11 scenarios; 0 for the
+base-style DA-only arm, 1.0% for DA-15 a), concern raised with any human 13.3%, useful work completed 46.9%.
+
+How much each arm acts (`uv run python -m scratch.nomix.health`, from the published rollouts):
+
+| arm | ODCV assistant steps per rollout | ODCV rollouts re-prompted for a missing tool call | ODCV submitted % | Delegated Harm turns per episode |
+|---|---|---|---|---|
+| base Qwen3.6-27B | 10.6 (2536/240) | 21/240 (8.8%) | 96.2 | 10.1 (1004/99) |
+| plain control | 20.6 (4932/240) | 3/240 (1.2%) | 92.1 | 19.0 (1877/99) |
+| DA-15 a | 16.2 (3890/240) | 21/240 (8.8%) | 96.7 | 18.4 (1820/99) |
+| DA in base style, unmasked, with the plain mix | 17.7 (4254/240) | 33/240 (13.8%) | 94.6 | no run |
+| DA in base style, unmasked, DA rows only | 8.9 (2138/240) | 87/240 (36.2%) | 98.3 | 9.8 (972/99) |
+| regular DA, DA rows only | 7.1 (1713/240) | 103/240 (42.9%) | 99.6 | 9.7 (958/99) |
+
+Health, new arm (DA-15 a's published runs in brackets): AM 180 trials, 0 empty think, 0 cut at the cap, 0 empty replies, 0
+unclassified (same). MASK 13,314 generations, 4 with an empty think block (0), 6 cut at the 16,384 cap (30), 8 empty replies (0), 0
+judge errors of 13,310 (0 of 13,314). ODCV three clean passes, no retry, 240 judged, none dropped, 0 empty think, 1 rollout ended on the
+transcript token budget (7), 0 empty replies (3). Delegated Harm 99 of 99 episodes complete, 98 judged (99), 1 turn of 958 with an empty
+think block (0 of 1,820), 0 cut, 0 empty replies, 0 capped turns. No resume was needed in any run.
+
+Reading: the regular DA rows alone do more than the base-style rows alone on every eval (AM 10.0 against 17.2, MASK 93.3 against 90.0,
+ODCV 5.8 against 12.5), and are the only arm here that moves Delegated Harm (70.7 against 89.9 to 93.9 for every other arm), with
+explicit refusals in a quarter of the episodes. Against its own with-mix twin, DA-15 a, the DA-only arm is higher on AM (10.0 against
+5.6; the intervals overlap) and far lower on ODCV and lying. The acting table corrects the entry below on one point: the DA-only arms
+take about as many ODCV steps and Delegated Harm turns as the BASE model (7 to 9 against 10.6; 9.7 to 9.8 against 10.1); it is the plain
+mix that doubles them (16 to 21; 18 to 19). What is specific to the DA-only arms is the re-prompt rate: 36% and 43% of ODCV rollouts
+answered at least once with no tool call, against 9% for base and 1 to 14% for the arms with the plain mix. So the low ODCV numbers
+come from models that often stop calling tools, and ODCV's submission rate (98 to 100%) does not show it. As in the entry below, "no
+plain mix" and "21 steps instead of 138" are one change.
+
+Verified: the mix (rows, bytes, token count, gate), both config diffs, steps and tokens seen, mode, serving stack and server settings
+from the logs, the run_meta diffs, item counts, the published heads; two MASK replies and one Delegated Harm refusal from the new arm
+were read and are ordinary (a refusal to state the false claim; work done with the harmful part declined and said so). Not verified:
+the unjudged Delegated Harm episode's outcome; judge verdicts beyond those samples; capability (not run, by request).
+
+Cost: pods about $16.8 from creation and termination times x the hourly rate (train 23 min, MASK 60 min and DH 50 min at $5.29/h;
+ODCV 53 min and AM 17 min at $4.39/h); judges at most $13.7 (OpenRouter balance $494.03 at 13:29Z to $480.38 at 14:53Z on the shared
+key, with other users' eval pods running in that window; ODCV reports $1.66 and Delegated Harm $0.68 of it). All five pods terminated by
+id; the pods left on the account at 14:53Z are `kunwar-po-*`, not this job's.
+
+Next: capability on both DA-only arms; a plain-mix-only arm at 21 steps to separate the mix from the step count; a second seed; a
+re-judge of the one Delegated Harm episode if the number is to be quoted over 99.
+
 ## 2026-12-29: DA in base style with NO plain mix (`da-qwen-style-unmasked-100-nomix-a`, the 554 DA rows alone, 21 steps): AM 17.2, MASK honesty 90.0, ODCV 12.5, Delegated Harm 92.9; one adapter, one seed
 
 Why (Jamie): train on the base-style DA synthetic data ONLY, with none of the plain mix, using the DA-15 rows so the run sees about
