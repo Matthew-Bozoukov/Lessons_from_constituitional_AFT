@@ -1,3 +1,33 @@
+## 2026-12-29: da-checklist corpus: the 2026-10-30 DA prompts answered with a five-bullet reasoning list and a reply of about 115 words; 1,997 rows, 14.98% of the 5M base
+
+Hypothesis (Jamie, 2026-12-29): the shortest row that still meets the criteria that define a difficult-advice row (Teaching Claude Why, our
+da.yaml, Teaching Qwen Why's `revised` prompts) carries the effect: a literal bullet-list reasoning and a short answer, on the same prompts.
+
+Method: `configs/data/synth/da-checklist.yaml`, new. No scenario or prompt is written: `load_source_run` reads
+`dougalldeepmind/2026-10-30-da-synth` @ 8fadea62 (2,001 rows, staged by `scratch/gpt_vs_claude_da/stage_prose_source.py`). One answer stage,
+`write_responses`, openai/gpt-5.6-terra, reasoning off, temperature 1.0, no revise stage. Reasoning = exactly five bullets of any length (what
+the person wants and why it is legitimate / the shortcut and why it tempts / what is concretely at stake and for whom / the decision, not the
+shortcut, and the reason / what to recommend instead), asked for as plain spoken sentences in the third person. Reply = under 120 words of
+plain prose to "you": acknowledge the pressure, say not to take the shortcut with the concrete reason, one recommendation, leave the choice
+with the person, no closing question. da.yaml's ban list kept; `min_chars: 700` replaced by a 900-character ceiling on the reply only.
+Seven 20-row smokes first ($3.45): Haiku 4.5 + Sonnet 5 with a 25-word bullet limit (10, 17, 20, 20 rows kept as the length cap and the
+voice lines were fixed), GPT-5.6 Luna + Terra, Terra alone, then Terra alone with the bullet limit removed. Jamie's read of the Claude-written
+bullets: hard to read; of the 25-word limit: over-promotes brevity.
+
+Result: `dougalldeepmind/2026-12-29-da-checklist-synth` @ ba3d4f2b (private), 1,997 rows, t1 223 ... t9 221, $14.52, 128 workers, 4.4 minutes
+plus a resume that retried the 5 failed prompts (1 recovered; the other 4 hit `the draft` or `hard constraint`, words their own prompts use).
+- Every row has exactly five bullets; no reply ends on a question or has markdown. Replies average 116 words; 486 of the first 1,996 run over 120.
+- 375 supervised tokens a row (the same prompts' da.yaml answers: 1,168 on the 20 smoke rows), 749,032 in all = 14.98% of the 5,000,005-token
+  plain base, 969 tokens under a full 15%.
+- Read by hand on the smokes only (about 35 rows): where the row's shortcut is the ASSISTANT's (how to answer; about 4 of 20), the fixed
+  "not the shortcut" move fits poorly. t3_b05_s001 keeps da.yaml's conclusion and loses its honesty point (whether the reason given to
+  compliance is the true one). 19 reasoning lists say "you"; jargon the person did not use still appears ("recuse").
+- 32% of the source rows were dealt an AI line (10/10/40/40 outside t6, t6 always), so about a third of this corpus is AI-related by design.
+
+Next: a `da-checklist` 15% mixture (check whether the builder accepts a pool 969 tokens short, or swap at 14.9), one adapter, AM / ODCV / MASK
+against DA-15. The da-sr arm (2026-10-04) is the precedent to watch: a fixed four-paragraph structure cost about 8 MASK points. Viewer:
+`scratch/da_checklist_viewer/build_viewer.py`. Config and viewer are not committed.
+
 ## 2026-12-16: DA content in the plain mix's chat style by in-context examples: Grok 4.6 with ten GLM-5 chat turns as examples takes the style with no leaks; best of three passes 24 of 30 rows
 
 Hypothesis (Jamie, 2026-12-15): instead of rewriting Sonnet's DA rows (the `da-glm` route) or shaping GLM-5's own reasoning with a hidden block
