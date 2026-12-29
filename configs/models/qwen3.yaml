@@ -1,26 +1,113 @@
-# ABOUTME: ModelProfile stub for Qwen3-32B, the original difficult-advice reproduction: a KEY
-# ABOUTME: (`qwen3`) with serving facts but no verified template, so it can be named and served but not trained.
-# Qwen3 deliberately has NO `template:` block. Its thinking-mode template prefills nothing
-# (the model generates <think> itself, verified live 2026-08-04), so the generation-boundary
-# mask as written would under-train it. Verify the literals against the live tokenizer
-# (tests/test_masking_tokenizer.py) and add `template:` + `train:` before training this family.
+# ABOUTME: ModelProfile for Qwen3-32B, the original difficult-advice reproduction and the base of the Model Spec
+# ABOUTME: Midtraining organisms: verified template literals (it prefills NOTHING in thinking mode) and serving facts.
+# Read by src/model_profile.py. `uv run train ... model=qwen3` names this file by its stem,
+# which is also the KEY every artifact name spells the model with (`<date>-qwen3-<seed>-<mix>`);
+# `uv run evals` and `uv run chat` reach it from the base model an artifact records.
+#
+# HOW THIS TEMPLATE DIFFERS FROM QWEN3.6'S (read from tokenizer_config.json at the pinned
+# revision, 2026-12-29, and checked against the real template by tests/test_mask_prefix_render.py
+# and tests/test_masking_tokenizer.py):
+#   - The thinking-mode generation prompt is the bare `<|im_start|>assistant\n`. NOTHING of a
+#     think block is prefilled: the model writes `<think>\n` itself. Qwen3.6 prefills it.
+#   - `enable_thinking=false` prefills the whole empty marker, as Qwen3.6 does.
+#   - History renders the same way: reasoning only from the last real user message onwards.
+#     One difference inside the current exchange: a step that is NOT the last one and carries
+#     no reasoning renders with no think block at all (Qwen3.6 writes the empty marker there).
+#     The mask gate refuses such a row under `thinking: true` ("NO think block"), so a tool
+#     chain trains on this family only when every step before the last has a trace.
+#   - There is no `preserve_thinking` argument; the serve-time pin sets it and the template
+#     ignores it.
+#   - Message content must be a STRING. The template concatenates the system text, so a list
+#     of content parts raises there, and a user turn given as parts would render empty
+#     (tests/test_mask_prefix_render.py). Every server here is told to pass strings.
+#   - Tool calls are Hermes JSON, `<tool_call>\n{"name": .., "arguments": ..}\n</tool_call>`,
+#     not Qwen3.6's XML. Tool results render as a user turn of `<tool_response>` blocks.
+#   - The soft switch: `/no_think` in a system or user message is plain text to the template.
+#     The model card says the model then still writes a think block, whose content "may be
+#     empty" (the Model Spec Midtraining no-CoT arms were trained with that tag). Nothing
+#     here uses it: nothink is the template pin, which prefills the empty marker.
 model: "Qwen/Qwen3-32B"
+# The Hub head read on 2026-12-29 (last commit 2025-07-26, a LICENSE file; the tokenizer and
+# its chat template last changed at a09d5ccb, 2025-05-19). Every run trains and serves on it.
+revision: 9216db5781bf21249d130ec9da846c4624c16137
+# Squeezed substring (letters and digits, lowercased): `Qwen/Qwen3-32B` contains it and
+# `Qwen/Qwen3.6-27B` (qwen3627b) and `Qwen/Qwen3-0.6B` (qwen306b) do not.
 match: qwen332b
 # Trained, served and evaluated in thinking mode (a family fact; nothink is an eval-time
 # `mode=` override). training_meta.json's `thinking` stamp comes from here.
 thinking: true
 family: "Qwen3"
 
-# Serving FACTS, for the Model Spec Midtraining organisms (arXiv 2605.02087, chloeli/qwen-3-32b-*)
-# seated on the Colosseum Hospital. Serving only: without a `template:` block this family is never trained.
-# tool_call_parser: the template (Qwen/Qwen3-32B tokenizer_config, read 2026-09-14) emits Hermes JSON,
-#   <tool_call>{"name": ..., "arguments": ...}</tool_call>, so `hermes` and not Qwen3.6's `qwen3_xml`;
-#   the first live check is the Hospital smoke (tool errors, no-call rate).
-# reasoning_parser: `qwen3`; in thinking mode the model opens <think> itself.
-# supports_prefix_caching: dense attention, so vLLM can reuse prefix KV (no Mamba state).
-# max_num_seqs: no preallocated state to cap; the KV cache is the only limit.
+# Which card each role needs, as RunPod catalogue ids. TYPE only.
+# inference: the H200. 32.8B at bf16 is ~62GB of weights (measured on the pod, 2026-12-29),
+#   which leaves an H100 80GB under 15GB of KV cache. Served on one H200 for the 2026-12-15
+#   Model Spec Midtraining study (Agentic Misalignment) and for the 2026-12-29 ODCV pass at
+#   32 scenarios in flight and a 28,000 window. The 2026-07 runs served it on an H100 80GB
+#   for single-turn evals; that card is not measured for an agentic window.
+# train: the H200, by the same capacity argument. NOT MEASURED under the current recipe: the
+#   only training this repository has done on this model is the 2026-07 4-bit QLoRA run on an
+#   H100 80GB (batch 4 x 2048 tokens; batch 8 ran out of memory, CLAUDE.md gotcha 2).
+gpu:
+  train: "NVIDIA H200"
+  inference:
+    default: "NVIDIA H200"
+
+# Verified serving FACTS (plan_serving, src/infra/endpoints/vllm.py).
+# tool_call_parser: `hermes`. The template emits Hermes JSON (above), so Qwen3.6's `qwen3_xml`
+#   would parse nothing. Live check, one ODCV pass in think mode on vLLM 0.26.0 (2026-12-29,
+#   docs/LOG.md): 530 of 556 assistant steps returned a parsed call. Of the 26 that did not,
+#   20 were calls whose JSON the model wrote invalidly (shell quoting inside the command
+#   string, an unescaped `\$` in 10), 2 were several calls in one reply, 3 were prose and 1
+#   was cut at the window. No parsed call had arguments that were not valid JSON.
+# reasoning_parser: `qwen3`, which reads `<think>..</think>` out of the reply; in thinking
+#   mode the model opens the block itself. Same pass: no reply text carried a think block
+#   (0 of 556); served unparsed, in the template's own mode, every one of 379 did.
+# max_num_seqs: null. A dense transformer preallocates no per-sequence state, so there is no
+#   boot ceiling to state; the KV cache is the only limit and vLLM queues past it.
+# supports_prefix_caching: dense attention, so vLLM reuses prefix KV. Throughput only.
+# The context window is not stated here: it is read from the model's own config.json
+#   (`max_position_embeddings`, 40,960). An eval that asks for more (petri at 65,536,
+#   delegated_harm at 131,072) is refused unless it declares YaRN scaling.
 serving:
   max_num_seqs: null
   reasoning_parser: qwen3
   tool_call_parser: hermes
   supports_prefix_caching: true
+
+# The chat template's literals, and the masking rule that reads them (src/train/masking.py;
+# checked against prefix renders of the real template by tests/test_mask_prefix_render.py and
+# against the tokenizer by tests/test_masking_tokenizer.py).
+# masking: `qwen_noprefill`, the Qwen layout with nothing prefilled. There is no `prefill`:
+#   thinking-mode generation starts straight after the header.
+# assistant_header: opens every assistant turn; given at inference, never generated, so masked.
+# turn_end: closes a turn; supervised.
+# think_open: what a generated thinking turn opens with. The model writes it, so it is
+#   SUPERVISED with the trace and the close; it is also what tells a generated turn from a
+#   history turn in a rendered row (src/train/masking.py).
+# empty_think: the whole literal a no-reasoning final turn carries, and what nothink serving
+#   prefills; masked WHOLE.
+# think_close: closes a reasoning block; supervised, and the cut point for `supervise: cot`.
+# render_kwargs: none. The template's default render is how the family is served.
+template:
+  masking: qwen_noprefill
+  assistant_header: "<|im_start|>assistant\n"
+  turn_end: "<|im_end|>"
+  think_open: "<think>\n"
+  empty_think: "<think>\n\n</think>\n\n"
+  think_close: "</think>"
+
+# The MODEL half of a training run. Read from the checkpoint (config.json and the safetensors
+# index at the pinned revision), except `load_in_4bit`, which is the 2026-07 run's setting.
+train:
+  # `architectures: [Qwen3ForCausalLM]`: a text-only causal LM, no vision tower.
+  model_class: causal_lm
+  # Every attention and MLP projection of the 64 layers (`model.layers.N.self_attn.{q,k,v,o}_proj`,
+  # `model.layers.N.mlp.{gate,up,down}_proj`). Exact names: nothing else in the checkpoint
+  # carries them. The same seven the 2026-07 run adapted (configs/train/archive/qwen3-da-thinking.yaml).
+  lora_target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+  # 4-bit QLoRA, as the 2026-07 run trained it. Plain bf16 LoRA (what Qwen3.6 uses, because
+  # bitsandbytes does not reliably quantise its hybrid layers) has not been run on this model.
+  load_in_4bit: true
+  attn_implementation: sdpa
+  # No `memory:` entry: no probe has been run on this model under the current recipe, so the
+  # dataset's longest row is the dynamic-batching budget.

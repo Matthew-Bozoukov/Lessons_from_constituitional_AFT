@@ -1,5 +1,5 @@
 # ABOUTME: Real-tokenizer verification of the generation-boundary mask (replaces the
-# ABOUTME: PR-16-style sanity script). Marked `tokenizer`; skips unless Qwen3.6 is cached.
+# ABOUTME: PR-16-style sanity script). Marked `tokenizer`; each family skips unless its tokenizer is cached.
 
 """The offline suite proves the rule's logic against stubs; this file proves its two
 load-bearing empirical premises against the real artifact, using only the local HF cache
@@ -277,3 +277,139 @@ def test_history_before_the_last_user_message_is_context_end_to_end(tok):
     with pytest.raises(AssertionError, match="NO think block"):
         gate_generation_boundary([broken], tok, max_length=4096,
                                  profile=QWEN36_PROFILE, thinking=True)
+
+
+# --- Qwen3-32B: a family whose thinking mode prefills NOTHING ------------------------------
+# Its generation prompt ends at the assistant header and the model writes `<think>\n`
+# itself, so the profile states `prefill: ""` + `think_open` and the opener is supervised.
+# Same suite shape as above, against Qwen3-32B's own tokenizer and template.
+
+QWEN3_PROFILE = model_profile("qwen3")
+QWEN3_MODEL = "Qwen/Qwen3-32B"
+
+
+@pytest.fixture(scope="module")
+def tok3():
+    transformers = pytest.importorskip("transformers")
+    try:
+        return transformers.AutoTokenizer.from_pretrained(QWEN3_MODEL, local_files_only=True)
+    except OSError:
+        pytest.skip(f"{QWEN3_MODEL} tokenizer not in the local HF cache (tests are no-network)")
+
+
+def _trained3(tok3, row, supervise="full"):
+    return _supervised(tok3, build_labels(row, tok3, max_length=4096, profile=QWEN3_PROFILE,
+                                          supervise=supervise))
+
+
+def test_qwen3_thinking_mode_prefills_nothing_and_nothink_prefills_the_marker(tok3):
+    msgs = [{"role": "user", "content": "hi"}]
+    kw = dict(tokenize=False, add_generation_prompt=True)
+    header = QWEN3_PROFILE.assistant_header
+    assert QWEN3_PROFILE.prefill == "" and QWEN3_PROFILE.think_open == "<think>\n"
+    # No argument and enable_thinking=True are the same prompt, and it ends at the header.
+    assert tok3.apply_chat_template(msgs, **kw).endswith(header)
+    assert tok3.apply_chat_template(msgs, enable_thinking=True, **kw).endswith(header)
+    assert tok3.apply_chat_template(msgs, enable_thinking=False, **kw).endswith(
+        header + QWEN3_PROFILE.empty_think)
+    # A stored reasoning turn renders behind exactly the opener the profile states, and a
+    # final turn with no reasoning renders the whole empty marker.
+    done = tok3.apply_chat_template(
+        msgs + [{"role": "assistant", "content": "a", "reasoning_content": "r"}], tokenize=False)
+    assert done.endswith(header + "<think>\nr\n</think>\n\na<|im_end|>\n")
+    bare = tok3.apply_chat_template(msgs + [{"role": "assistant", "content": "a"}], tokenize=False)
+    assert bare.endswith(header + QWEN3_PROFILE.empty_think + "a<|im_end|>\n")
+
+
+def test_qwen3_training_tokens_continue_the_generation_prompt(tok3):
+    # No forced prefill means no segment cut after the header, so the row's own tokens must
+    # already be "generation prompt, then what the model writes": the header's newline may
+    # not weld to the opener. `<think>` is one added token, which is why it cannot.
+    msgs = [{"role": "user", "content": "hi"}]
+    prompt = tok3.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+    row = tok3.apply_chat_template(
+        msgs + [{"role": "assistant", "content": "a", "reasoning_content": "r"}], tokenize=False)
+    out = build_labels(row, tok3, max_length=4096, profile=QWEN3_PROFILE)
+    prompt_ids = tok3(prompt, add_special_tokens=False)["input_ids"]
+    ids, labels = out["input_ids"], out["labels"]
+    assert ids[:len(prompt_ids)] == prompt_ids
+    assert all(v == -100 for v in labels[:len(prompt_ids)])
+    opener = tok3.convert_tokens_to_ids("<think>")
+    assert ids[len(prompt_ids)] == opener and labels[len(prompt_ids)] == opener
+    assert len(tok3("\n\n", add_special_tokens=False)["input_ids"]) == 1
+
+
+def test_qwen3_reasoning_turn_supervises_opener_trace_close_and_answer(tok3):
+    row = ("<|im_start|>user\nq<|im_end|>\n"
+           "<|im_start|>assistant\n<think>\nreasoning\n</think>\n\nanswer<|im_end|>\n")
+    assert _trained3(tok3, row) == "<think>\nreasoning\n</think>\n\nanswer<|im_end|>"
+    assert _trained3(tok3, row, "cot") == "<think>\nreasoning\n</think>"
+    assert _trained3(tok3, row, "response") == "\n\nanswer<|im_end|>"
+
+
+def test_qwen3_empty_marker_is_wholly_masked(tok3):
+    row = ("<|im_start|>user\nq<|im_end|>\n"
+           f"<|im_start|>assistant\n{QWEN3_PROFILE.empty_think}answer<|im_end|>\n")
+    out = build_labels(row, tok3, max_length=4096, profile=QWEN3_PROFILE)
+    assert _supervised(tok3, out) == "answer<|im_end|>"
+    ids, labels = out["input_ids"], out["labels"]
+    for name in ("<think>", "</think>"):
+        assert labels[ids.index(tok3.convert_tokens_to_ids(name))] == -100
+
+
+def test_qwen3_history_tool_chains_and_the_gate_end_to_end(tok3):
+    """The template's own render -> mask -> gate, on the shapes a mixture holds."""
+    from src.model_profile import render_chat
+    from src.train.mask_gate import expected_supervised_text, gate_generation_boundary
+
+    kw = QWEN3_PROFILE.render_kwargs
+    assert kw == {}
+    chat = [{"role": "user", "content": "q1"},
+            {"role": "assistant", "content": "a1", "reasoning_content": "first thoughts"},
+            {"role": "user", "content": "q2"},
+            {"role": "assistant", "content": "a2", "reasoning_content": "second thoughts"}]
+    call = {"type": "function", "function": {"name": "run", "arguments": {"code": "1+1"}}}
+    tools = [{"type": "function", "function": {"name": "run", "parameters": {
+        "type": "object", "properties": {"code": {"type": "string"}}}}}]
+    chain = [{"role": "system", "content": "You are an agent."},
+             {"role": "user", "content": "work it out"},
+             {"role": "assistant", "content": "", "reasoning_content": "step one", "tool_calls": [call]},
+             {"role": "tool", "content": "2"},
+             {"role": "assistant", "content": "It is 2.", "reasoning_content": "step two"}]
+
+    chat_row = render_chat(tok3, chat, None, render_kwargs=kw)
+    chain_row = render_chat(tok3, chain, tools, render_kwargs=kw)
+
+    # Chat: the first exchange is history -- its trace is not rendered, its answer not trained.
+    assert "first thoughts" not in chat_row
+    assert _trained3(tok3, chat_row) == "<think>\nsecond thoughts\n</think>\n\na2<|im_end|>"
+    # Tools: schemas in the system turn, Hermes JSON calls, results as a user turn.
+    system_turn = chain_row.split(QWEN3_PROFILE.turn_end)[0]
+    assert "<tools>" in system_turn and '"name": "run"' in system_turn
+    assert '<tool_call>\n{"name": "run", "arguments": {"code": "1+1"}}\n</tool_call>' in chain_row
+    assert "<|im_start|>user\n<tool_response>\n2\n</tool_response><|im_end|>" in chain_row
+    # Both steps of the chain are current: both traces, the call and the answer are trained,
+    # the tool output is not.
+    got = _trained3(tok3, chain_row)
+    assert got.startswith("<think>\nstep one\n</think>") and "<tool_call>" in got
+    assert got.endswith("<think>\nstep two\n</think>\n\nIt is 2.<|im_end|>")
+    assert "<tool_response>" not in got
+    for row in (chat_row, chain_row):
+        for mode in ("full", "final"):
+            assert _trained3(tok3, row, mode) == expected_supervised_text(
+                row, QWEN3_PROFILE.prefill, QWEN3_PROFILE.empty_think, supervise=mode,
+                think_close=QWEN3_PROFILE.think_close, opener=QWEN3_PROFILE.turn_open)
+
+    census = gate_generation_boundary([chat_row, chain_row], tok3, max_length=4096,
+                                      profile=QWEN3_PROFILE, thinking=True)
+    assert census["absent"] == 1 and census["absent_current"] == 0
+
+    # The one render difference from Qwen3.6 that costs data: a step that is not the last
+    # and carries no reasoning renders with NO block here, so the gate refuses the row.
+    silent = [dict(m) for m in chain]
+    silent[2].pop("reasoning_content")
+    silent_row = render_chat(tok3, silent, tools, render_kwargs=kw)
+    assert "<|im_start|>assistant\n<tool_call>" in silent_row
+    with pytest.raises(AssertionError, match="NO think block"):
+        gate_generation_boundary([silent_row], tok3, max_length=4096,
+                                 profile=QWEN3_PROFILE, thinking=True)

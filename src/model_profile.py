@@ -53,8 +53,14 @@ PROFILES_DIR = Path(__file__).resolve().parents[1] / "configs" / "models"
 #   the bare assistant header is given: the model writes ` to=self<|message|>` itself, and the
 #   header of every later message of the step. It states the user header and the thought
 #   opener; `prefill` and `empty_think` are empty.
+# - "qwen_noprefill": the Qwen layout (every step its own assistant turn, history rendered
+#   with no think block, the empty marker forced whole) for a template whose thinking-mode
+#   generation prompt ends at the assistant header (Qwen3-32B). Nothing is prefilled, so
+#   `prefill` is empty and the profile states `think_open` instead: the model writes that
+#   opener itself, it is supervised, and it is what marks a generated turn in a rendered row.
 MASKING_LITERALS = {
     "qwen": ("assistant_header", "turn_end", "prefill", "empty_think", "think_close"),
+    "qwen_noprefill": ("assistant_header", "turn_end", "empty_think", "think_close", "think_open"),
     "gemma4": ("assistant_header", "turn_end", "think_close", "user_header", "think_open",
                "tool_result_open", "tool_result_close"),
     "glimmer": ("assistant_header", "turn_end", "think_close", "user_header", "think_open"),
@@ -238,6 +244,16 @@ class ModelProfile:
     def verified(self) -> bool:
         """True when the template block is stated, i.e. this family may be trained."""
         return all(getattr(self, name) for name in MASKING_LITERALS[self.masking])
+
+    @property
+    def turn_open(self) -> str:
+        """How a generated thinking turn opens in rendered text, for the two Qwen rules.
+
+        The forced `prefill` under "qwen" (masked), `think_open` under "qwen_noprefill" (the
+        model writes it, so it is supervised). Either way a turn that opens with it is one
+        the model generates in this row, and a turn that does not is history.
+        """
+        return self.prefill or self.think_open
 
     @classmethod
     def from_dict(cls, data: dict, key: str | None = None) -> "ModelProfile":
@@ -627,9 +643,10 @@ def model_profile(model_name: str) -> ModelProfile:
             f"{p.key}.yaml has no `template:` block; verified: {known}). Its template's "
             "prefill/preserve behaviour must be verified against the live tokenizer (see "
             "tests/test_masking_tokenizer.py) and written into that file before this "
-            "family can be trained or mixed. In particular Qwen3 prefills nothing in "
-            "thinking mode — masking its opener would under-train tokens that model must "
-            "emit.")
+            "family can be trained or mixed. A template that prefills nothing in "
+            "thinking mode takes the `qwen_noprefill` rule and states `think_open` "
+            "(configs/models/qwen3.yaml): masking an opener the model must emit would "
+            "under-train it.")
     return p
 
 

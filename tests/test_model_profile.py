@@ -44,13 +44,45 @@ def test_only_a_verified_family_may_be_trained_but_a_stub_is_still_named_and_ser
     assert p.verified and p.lora_target_modules and p.render_kwargs == {}
     assert p.model_class == "image_text_to_text" and p.load_in_4bit is False
     with pytest.raises(ValueError, match="no verified thinking profile"):
-        model_profile("Qwen/Qwen3-32B")
-    assert model_key("Qwen/Qwen3-32B") == "qwen3"
-    # A stub may still declare SERVING facts (Qwen3-32B's parsers, for the Model Spec
-    # Midtraining organisms): served with them, never trained. Declaring none: the defaults.
-    assert serving_params("Qwen/Qwen3-32B")["tool_call_parser"] == "hermes"
+        model_profile("Qwen/Qwen3-0.6B")
+    assert model_key("Qwen/Qwen3-0.6B") == "qwen306b"
+    # A stub may still declare SERVING facts: served with them, never trained. Declaring
+    # none (the Qwen3-0.6B stub, an unregistered model): the defaults.
+    declared = ModelProfile.from_dict(
+        {"model": "x/y", "serving": {"tool_call_parser": "hermes"}}, key="x")
+    assert not declared.verified and declared.serving == {"tool_call_parser": "hermes"}
     assert serving_params("mistralai/Mistral-7B") is DEFAULT_SERVING
-    assert gpu_for("Qwen/Qwen3-32B", "train") is None
+    assert gpu_for("Qwen/Qwen3-0.6B", "train") is None
+
+
+def test_a_family_that_prefills_nothing_takes_the_noprefill_rule_and_states_its_opener():
+    """Qwen3-32B's thinking-mode generation prompt ends at the assistant header: the model
+    writes `<think>\n` itself. Its profile names the `qwen_noprefill` rule and is verified."""
+    p = model_profile("Qwen/Qwen3-32B")
+    assert p.key == "qwen3" and p.verified and p.masking == "qwen_noprefill"
+    assert p.prefill == "" and p.think_open == "<think>\n" and p.turn_open == "<think>\n"
+    assert p.empty_think.startswith(p.turn_open)
+    assert p.model_class == "causal_lm" and "q_proj" in p.lora_target_modules
+    assert serving_params("Qwen/Qwen3-32B")["tool_call_parser"] == "hermes"
+    assert gpu_for("Qwen/Qwen3-32B", "inference", "odcv") == "NVIDIA H200"
+    # A family WITH a prefill opens every generated turn with it.
+    q = model_profile("qwen36")
+    assert q.masking == "qwen" and q.turn_open == q.prefill == "<think>\n"
+    # The stamp carries the rule and its literals, so a rerun rebuilds the same masking.
+    d = p.to_dict()
+    assert d["template"]["masking"] == "qwen_noprefill" and d["template"]["think_open"] == "<think>\n"
+    assert ModelProfile.from_dict(d) == p
+
+    block = {"masking": "qwen_noprefill", "assistant_header": "A", "turn_end": "E",
+             "empty_think": "<t></t>", "think_close": "</t>"}
+    # The rule reads the opener, so a block without it is missing a literal; the plain
+    # "qwen" rule still needs its prefill.
+    with pytest.raises(AssertionError, match="missing"):
+        ModelProfile.from_dict({"model": "x/y", "template": block}, key="x")
+    with pytest.raises(AssertionError, match="missing"):
+        ModelProfile.from_dict({"model": "x/y", "template": {**block, "masking": "qwen", "think_open": "<t>"}}, key="x")
+    ok = ModelProfile.from_dict({"model": "x/y", "template": {**block, "think_open": "<t>"}}, key="x")
+    assert ok.verified and ok.turn_open == "<t>"
 
 
 def test_gpu_and_serving_facts_come_from_the_file():

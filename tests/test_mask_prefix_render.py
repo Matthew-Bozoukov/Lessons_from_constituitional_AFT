@@ -31,7 +31,7 @@ from src.train.masking import build_labels
 
 pytestmark = pytest.mark.tokenizer
 
-FAMILIES = ["qwen36", "gemma4", "glimmer"]
+FAMILIES = ["qwen36", "qwen3", "gemma4", "glimmer"]
 
 _TOOLS = [{"type": "function", "function": {
     "name": "bash", "description": "Run a shell command",
@@ -161,6 +161,12 @@ def test_gemma_writes_list_content_differently_which_is_why_every_server_gets_st
     as_parts = [m if m["role"] == "tool" or m.get("content") is None
                 else {**m, "content": [{"type": "text", "text": m["content"]}]} for m in messages]
     kwargs = dict(render_kwargs=profile.render_kwargs, add_generation_prompt=False)
+    if profile.key == "qwen3":
+        # Qwen3-32B's template takes string content ONLY: it concatenates the system text, so a
+        # list of parts raises there (and a user turn given as parts would render empty).
+        with pytest.raises(TypeError):
+            render_chat(tok, as_parts, tools, **kwargs)
+        return
     same = render_chat(tok, messages, tools, **kwargs) == render_chat(tok, as_parts, tools, **kwargs)
     assert same == (profile.key != "gemma4")
 

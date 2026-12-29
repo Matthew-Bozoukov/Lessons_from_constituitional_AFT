@@ -97,7 +97,7 @@ def test_model_resolves_from_a_key_an_id_a_path_or_a_stamp():
     with pytest.raises(AssertionError, match="different runs"):
         resolve_model(OmegaConf.create({"model": "Qwen/Qwen3-32B", "profile": profile.to_dict()}))
     with pytest.raises(ValueError, match="no verified thinking profile"):
-        resolve_model(OmegaConf.create({"model": "qwen3"}))
+        resolve_model(OmegaConf.create({"model": "qwen306b"}))
 
 
 def test_wandb_is_checked_before_any_gpu_spend():

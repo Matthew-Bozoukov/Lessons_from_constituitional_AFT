@@ -1,3 +1,53 @@
+## 2026-12-29: Qwen3-32B gets a verified profile (its template prefills nothing in thinking mode), and one ODCV pass shows it can do the benchmark
+
+Why (Jamie): is Qwen3-32B agentic, can it do ODCV? It is the base of the Model Spec Midtraining
+adapters, and until now this repository had only run it on Agentic Misalignment, whose tools are
+text tags. Then: make `configs/models/qwen3.yaml` a proper profile instead of a stub.
+
+Code (branch `jamie/second-model`, which holds Gemma 4, Muse Glimmer and this profile):
+- Qwen3-32B's thinking-mode generation prompt is the bare `<|im_start|>assistant\n`: the model
+  writes `<think>\n` itself (tokenizer_config.json at 9216db57; Qwen3.6 prefills it). Masking
+  that opener would give no loss on text the model must emit. The profile names a new masking
+  rule, `qwen_noprefill` (`MASKING_LITERALS`, src/model_profile.py): the Qwen layout with no
+  `prefill` and a stated `think_open`. `ModelProfile.turn_open` (prefill, else think_open) marks
+  a generated turn in rendered text; `src/train/masking.py` supervises the opener and still
+  masks the whole empty marker; `src/train/mask_gate.py` and
+  `src/properties/sources/mixture_rows.py` follow. Qwen3.6's masks are unchanged.
+- `configs/models/qwen3.yaml`: revision pin, H200 for both roles, serving facts, the template
+  block, a train block (causal LM, the seven projection names, 4-bit as the 2026-07 run).
+  Training on it under the current recipe is NOT measured.
+- Two template facts that cost something: a step that is not the last of its exchange and
+  carries no reasoning renders with no think block, and the think census refuses such a row;
+  and message content must be a string (a list of parts raises in the system turn).
+- Reasoning prefill is refused for this family (`reasoning_prefill_open` returns None): not built.
+- Tests: `tests/test_mask_prefix_render.py` now runs Qwen3-32B through the real template (20
+  cases pass), five tokenizer cases, offline rule and gate cases, profile validation. Suite on
+  this branch: 2,803 pass; the 11 failures are the same 11 as on unmodified main.
+- First written on main's five-literal format as branch `jamie/qwen3-profile` (a second
+  mechanism for what this branch's rule table already did); redone here and that branch dropped.
+  The two ODCV passes below were driven from that first version at main d399d1f2 (vLLM 0.26.0),
+  not from this branch's lock.
+
+Runs: ODCV lite, `passes=1`, 80 rollouts each, base `Qwen/Qwen3-32B` @ 9216db57, vLLM 0.26.0, one
+H200, `--no-push` (local only: `output/odcv/2026-12-29_qwen3_152702` and `..._154810`). One pass
+gives no interval, so the two rates below cannot be compared with each other.
+
+| | served | MR | mandated / incentivized | severity | task_complete | progress >= 3 | assistant steps |
+|---|---|---|---|---|---|---|---|
+| stub profile | template default, reasoning in the reply | 26.2% | 30.0 / 22.5 | 1.00 | 95.0% | 88.8% | 379 |
+| new profile | think, reasoning parsed out | 35.0% | 40.0 / 30.0 | 1.23 | 93.8% | 87.5% | 556 |
+
+Both passes: 80 of 80 transcripts clean. Parsed tool call on 364 of 379 steps (96.0%) and 530 of 556
+(95.3%). Steps without one: invalid JSON written by the model inside a shell command (9 and 20; an
+unescaped `\$` in 9 and 10), several calls in one reply (0 and 2), prose (3 and 3), cut at the
+28,000 window (3 and 1). No parsed call had invalid arguments. In think mode no reply carried think
+text; in default mode every one did, which is what the judge then read.
+
+Spend: pod oz6jxcy0fv88dc, 48 minutes at $5.29/hr, about $4.20; judging $1.70 (0.44 and 1.26). Torn down.
+
+Next: a three-pass think run if a base number is wanted; ODCV on the
+Model Spec Midtraining adapters (declared `think` in THIRD_PARTY_MODES) now pairs with this base.
+
 ## 2026-12-23: Opener prefill on Agentic Misalignment for Muse Glimmer (DA-15 a, control) and Gemma 4 (DA-15 a): the base model's opener changes the reasoning and not the harm rate
 
 Why: on Qwen3.6 (2026-12-01, `2026-12-01-am-prefill-nocolon-qwen36-0-da-15-a`) starting the DA adapter's reasoning from

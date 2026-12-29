@@ -49,6 +49,13 @@ from src.model_profile import ModelProfile, model_profile  # noqa: F401  (re-exp
 # A real reasoning turn therefore supervises the trace and its `\n</think>` close (the
 # model does generate those); an empty turn supervises only the visible answer.
 #
+# A family whose thinking-mode generation prompt ends at the assistant header (Qwen3-32B:
+# `masking: qwen_noprefill` + `think_open: "<think>\n"` in its profile) has NO forced prefill: the model
+# writes the opener itself, so the opener is supervised with the trace and the close. The
+# empty marker is still masked whole (nothink serving prefills all of it). What tells a
+# generated turn from history is then the opener the model wrote, `ModelProfile.turn_open`,
+# which is the prefill for a family that has one.
+#
 # Every family-specific literal — assistant header, turn end, prefill, empty marker —
 # comes from the caller's ModelProfile. This module holds the RULE only; it must never
 # bind one family's syntax at import time (a module-level QWEN36 constant would silently
@@ -160,13 +167,15 @@ def cot_span(text: str, *, header: str, prefill: str, empty_think: str,
     Args:
         text: A chat conversation already rendered by the family's chat template.
         header: The profile's `assistant_header` literal.
-        prefill: The profile's `prefill` literal, forced at the head of the turn.
+        prefill: The literal the turn must open with: the profile's `turn_open` (its
+            forced `prefill`, or the opener the model writes where nothing is prefilled).
         empty_think: The profile's `empty_think` literal, refused outright.
         think_close: The profile's `think_close` literal, supervised and inclusive.
 
     Returns:
-        `(start, end)`: start just after the header (so the forced prefill is inside the
-        span, to be masked by `forced_spans`), end just past the close.
+        `(start, end)`: start just after the header (so a forced prefill is inside the
+        span, to be masked by the caller; a model-written opener is inside it and
+        supervised), end just past the close.
     """
     i = text.rfind(header)
     assert i != -1, f"no assistant turn found; nothing would be supervised ({header!r})"
@@ -219,15 +228,21 @@ def answer_span(text: str, *, header: str, prefill: str, empty_think: str,
 
 
 def generated_spans(text: str, spans: list[tuple[int, int]],
-                    prefill: str) -> list[tuple[int, int]]:
+                    opener: str) -> list[tuple[int, int]]:
     """The assistant spans the model GENERATES in this row: those opening with a think block.
 
     A turn before the last real user message renders with no block and is history (the
     module header's "history is context"); it is dropped here so it earns no loss. The
-    empty marker opens with the prefill too, so one test covers both forced shapes. A row
+    empty marker opens with the opener too, so one test covers both shapes. A row
     with no block on any turn is returned whole: it was not rendered for thinking at all.
+
+    Args:
+        opener: The profile's `turn_open`: the forced prefill, or the opener the model
+            writes in a family that prefills nothing. Never empty for a verified profile
+            on a Qwen rule; an empty one calls every turn generated (the hazard
+            tests/test_masking.py records for Gemma text).
     """
-    headed = [(s, e) for s, e in spans if text.startswith(prefill, s)]
+    headed = [(s, e) for s, e in spans if text.startswith(opener, s)]
     return headed or spans
 
 
@@ -377,12 +392,13 @@ def forced_spans(text: str, spans: list[tuple[int, int]],
     marker (the model never generates an empty close — see the module header); a turn
     opening with the bare prefill masks just the prefill. A turn without a think block
     has no forced span; whether it is supervised at all is `generated_spans`' question.
+    An EMPTY `prefill` (a family that prefills nothing) forces only the empty marker.
     """
     out: list[tuple[int, int]] = []
     for s, _ in spans:
         if text.startswith(empty_think, s):
             out.append((s, s + len(empty_think)))
-        elif text.startswith(prefill, s):
+        elif prefill and text.startswith(prefill, s):
             out.append((s, s + len(prefill)))
     return out
 
@@ -432,8 +448,9 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
     # Which implementation of the rule this family's template needs (module header). A profile
     # stub without the field is a "qwen" family: that was the only rule before 2026-12-19.
     masking = getattr(profile, "masking", "qwen")
-    assert masking in ("qwen", "gemma4", "glimmer"), f"unknown masking rule {masking!r} on profile {profile!r}"
-    if masking != "qwen" and supervise in ("cot", "response"):
+    assert masking in ("qwen", "qwen_noprefill", "gemma4", "glimmer"), \
+        f"unknown masking rule {masking!r} on profile {profile!r}"
+    if masking not in ("qwen", "qwen_noprefill") and supervise in ("cot", "response"):
         raise ValueError(
             f"supervise={supervise!r} is not implemented for the {masking} masking rule (only "
             "'full' and 'final' are written and verified for it)")
@@ -443,7 +460,7 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
         # earlier assistant turn stays in the text as context and, being absent from
         # `spans`, is wholly -100 already -- so its forced head needs no separate entry.
         start, end = cot_span(text, header=profile.assistant_header,
-                              prefill=profile.prefill,
+                              prefill=profile.turn_open,
                               empty_think=profile.empty_think,
                               think_close=profile.think_close)
         text = text[:end]
@@ -457,7 +474,7 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
         # without the cut the close could weld to the answer's first token and drag a
         # supervised token's start behind the boundary.
         start, end = answer_span(text, header=profile.assistant_header,
-                                 prefill=profile.prefill,
+                                 prefill=profile.turn_open,
                                  empty_think=profile.empty_think,
                                  think_close=profile.think_close,
                                  turn_end=profile.turn_end)
@@ -483,7 +500,7 @@ def build_labels(text: str, tokenizer, max_length: int, profile: ModelProfile,
         every = assistant_spans(text, **turn_kw)
         # History earns no loss (module header): only turns rendered with a think block
         # are ones the model generates here. "final" then keeps the last of those.
-        spans = generated_spans(text, every, profile.prefill)
+        spans = generated_spans(text, every, profile.turn_open)
         if supervise == "final":
             spans = spans[-1:]
         # Forced heads are masked on EVERY turn (supervised or not) -- an unsupervised
