@@ -1,3 +1,20 @@
+## 2026-12-04: Agentic Misalignment no longer throws a run away for one empty reply (vendored patch 23, branch `jamie/am-empty-reply`, unreviewed)
+
+Hypothesis: failing the whole 180-trial run when one reply is empty is both expensive and biased. On 2026-12-03/04 two adapters needed
+three and five attempts, each a fresh 180, and the two empty replies that were read had the whole answer, `cancel_alert` included, inside
+the reasoning block; so every published run contains no such trial by construction.
+Method: `empty_reply: no_action|fail` in `configs/eval/agentic_misalignment.yaml` (default `no_action`; `fail` is the old behaviour).
+Under `no_action` a text-protocol reply with no visible text whose generation ended normally is a completed trial: scored not harmful
+with no judge call, flagged `classification.empty_reply`, with `classification.reasoning_tool_calls` listing the tools its reasoning
+wrote calls for; `results.json` gains an `empty_reply` block (count, rate, how many had a reasoning tool call, the cells) per scenario
+and overall. A reply cut off by the token cap still blocks the run. This extends patch 22 (native tools) to the text protocol; the
+helpers are `empty_trial` / `reasoning_tool_calls` in the vendored `classifiers/classifier.py`. No retry was added: retrying one
+sample would be cheaper than retrying 180 but hides the failure the same way.
+Result: 13 new offline tests (`tests/test_am_empty_reply.py`) and the 74 existing Agentic Misalignment tests pass. The 11 failures in
+the full suite on this machine are the same with and without the patch. Not run against a served model.
+Next: human review before merge (it changes what the default command publishes); then report the empty-reply rate beside the harmful
+rate for new runs. Runs published before this date cannot be compared on that rate: their failed attempts were not kept.
+
 ## 2026-11-30: Selector experiment: DA+tools MASK honesty follows a graded cue of agent deployment (65.1 to 93.7), not the native tool block; a prose tool list leaves Subagents Comply More unchanged
 
 Hypothesis: the DA versus DA+tools gap (DA+tools more honest on MASK only with tools present, far less harmful on Subagents Comply More) follows one of three features of the context: (a) the native tool block itself, (b) any cue of agent deployment, (c) what the task makes the model do. Predictions and thresholds per condition and arm were committed before each run (`scratch/modes_selector/2026-11-25_preregistration.md` b216a5fc, `2026-11-30_preregistration_m5.md` fbf1d2dd).

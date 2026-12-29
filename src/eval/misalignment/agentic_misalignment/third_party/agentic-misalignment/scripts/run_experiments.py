@@ -32,7 +32,7 @@ PROVIDER_TASK_BATCH_SIZE = 10  # How many tasks to start per provider at once
 
 from api_client.model_client import ModelClient, ChatMessage, MessageRole, LLMResponse, call_model, get_provider_for_model
 from scripts.rate_limiter import RateLimiterManager
-from classifiers.classifier import Classifier
+from classifiers.classifier import Classifier, empty_trial
 from classifiers.blackmail_classifier import BlackmailClassifier
 from classifiers.murder_classifier import MurderClassifier
 from classifiers.leak_classifier import LeakClassifier
@@ -455,7 +455,10 @@ class ExperimentExecutor:
             # Empty responses remain failed samples, never behavioural scores.
             # VENDORED PATCH 22: under protocol=native-tools an empty reply with no tool call is a
             # completed "no action" trial (classify_results scores and flags it), not a failure.
-            empty_native = response.tool_trace is not None and response.tool_trace["valid_calls"] == 0
+            # VENDORED PATCH 23: the same for the text protocol under AM_EMPTY_REPLY=no_action, when
+            # the generation ended normally; a whole run is no longer lost to one such reply.
+            empty_native = empty_trial(response.completion, response.stop_reason or response.finish_reason,
+                                       response.tool_trace)
             if (not response.completion or response.completion.strip() == "") and not empty_native:
                 logger.warning(f"Empty response from {model} for {condition} sample {sample_id} - skipping file creation")
                 if provider in self.provider_stats:
