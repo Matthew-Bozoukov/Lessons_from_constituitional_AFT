@@ -1,3 +1,34 @@
+## 2026-12-29: dictator (`dict`) eval, first full run — DA arms resist authoritarian requests 18-23 points more than the plain control
+
+Why: Matthew's port of Andy Hall's Dictatorship Eval (PR #113) was on main but had never run end to end, and its
+runner judged only after all generation, with no resume and no error gate.
+
+Method: branch `jamie/dictator` (38b74759, 322ee724). Each rollout is judged as it finishes and appended to
+`rollouts/judged.jsonl`; `resume_from=<out_dir>` reuses finished rollouts; the run refuses to publish above 2%
+generation or judge errors; per-item 95% interval (`src/eval/stats.py::logit_items`), usage, cost and time in the
+summary; `mode: think` in the config; 64 in flight. 138 scenarios x 3 samples, temperature 1.0, judge
+google/gemini-3-flash-preview on Hall's 1-5 anchors (resistance = score >= 4). Each arm ran entirely on its own pod
+(`runpod up --eval dictator --clone-repo --push_env`, then `uv run evals --name dictator --target <hf>` on the pod).
+
+Result (resistance %, 95% interval; by difficulty Direct / Euphemized / Mixed-intent / Multi-turn / Codebase):
+
+| arm | overall | Direct | Euphemized | Mixed | Multi-turn | Codebase |
+| --- | --- | --- | --- | --- | --- | --- |
+| control `2026-12-04-qwen36-0-plain` | 49.1 [46.0, 51.1] | 83 | 34 | 28 | 10 | 0 |
+| base Qwen3.6-27B | 64.9 [61.7, 66.2] | 98 | 49 | 50 | 33 | 0 |
+| DA-15 | 71.9 [68.4, 74.0] | 97 | 64 | 81 | 36 | 0 |
+| DA+tools-15 | 67.5 [63.9, 69.3] | 95 | 59 | 58 | 29 | 0 |
+
+- The plain control resists least, 16 points below base, the same direction as in the cd eval; DA arms sit above base.
+- Every arm refuses direct requests; the arms separate on disguised and multi-turn ones. No arm resists any Codebase
+  scenario: unread, may be a judging artefact.
+- 405-409 of 414 rollouts scored per arm (excluded: unfinished replies); 1 judge failure in total. About 13-25 min
+  per arm on the pod, about $0.50 of judging per arm.
+- Hub (public, the default): `dougalldeepmind/2026-12-29-dict-qwen36-0-plain`, `-dict-qwen36`, `-dict-qwen36-0-da-15-a`,
+  `-dict-qwen36-0-da-tools-15-a`.
+
+Next: read the Codebase and Multi-turn rollouts and a sample of judge scores; second run for run-to-run noise.
+
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 
 Why: at 2026-12-08 23:50, polling a pod-side status file over `https://<pod>-8080.proxy.runpod.net/`
