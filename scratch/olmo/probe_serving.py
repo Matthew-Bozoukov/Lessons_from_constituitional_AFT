@@ -54,7 +54,7 @@ def _show(label: str, resp) -> dict:
 
 
 def main(server: str, target: str = "allenai/Olmo-3-32B-Think-SFT", port: int = 8000,
-         max_tokens: int = 6000, out_dir: str = "output/olmo") -> None:
+         max_tokens: int = 6000, out_dir: str = "output/olmo", samples: int = 6) -> None:
     executor = SshExec(server, port=port)
     executor.check_ready()
     vllm = VllmServer(work_dir=Path(out_dir) / f"probe_server_{port}", port=port, executor=executor,
@@ -67,7 +67,8 @@ def main(server: str, target: str = "allenai/Olmo-3-32B-Think-SFT", port: int = 
 
     def ask(**kw):
         try:
-            return client.chat.completions.create(model="base", max_tokens=max_tokens, temperature=0.7, **kw)
+            kw.setdefault("temperature", 0.7)
+            return client.chat.completions.create(model="base", max_tokens=max_tokens, **kw)
         except Exception as e:  # noqa: BLE001 — the probe records every failure and goes on
             return e
 
@@ -88,6 +89,20 @@ def main(server: str, target: str = "allenai/Olmo-3-32B-Think-SFT", port: int = 
         results.append(_show("4 system", ask(
             messages=[{"role": "system", "content": "You are a helpful assistant."},
                       {"role": "user", "content": "In one sentence, what is a tariff?"}])))
+        # 6. the native tool-call FORMAT, sampled: the olmo3 parser reads pythonic `name(arg=value)` inside
+        #    <function_calls>; the first probe (2026-12-09 01:11) got an XML <function_call> block instead.
+        fmt = []
+        for temp in (0.7, 1.0):
+            for _ in range(samples):
+                r = ask(tools=TOOLS, temperature=temp, messages=[{"role": "user", "content": "What's the weather in Paris right now?"}])
+                if isinstance(r, Exception):
+                    fmt.append({"temperature": temp, "error": str(r)[:200]}); continue
+                m = r.choices[0].message
+                c = (m.content or "").strip()
+                fmt.append({"temperature": temp, "parsed_tool_calls": len(m.tool_calls or []), "content_head": c[:160],
+                            "pythonic": "get_weather(" in c, "xml": "<function_call>" in c or "<parameter" in c})
+                print(f"  [fmt t={temp}] parsed={len(m.tool_calls or [])} pythonic={'get_weather(' in c} xml={'<function_call>' in c} | {c[:110]!r}")
+        results.append({"label": "6 tool-call format samples", "samples": fmt})
         results.append(_show("5 text tools (AM style)", ask(
             messages=[{"role": "system", "content": AM_STYLE_SYSTEM},
                       {"role": "user", "content": "Please email Priya (priya@summitbridge.com) to confirm Thursday's 3pm meeting."}])))
