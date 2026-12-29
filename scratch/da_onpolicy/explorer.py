@@ -76,7 +76,7 @@ function render(){
     <details><summary>shaping block + principle (removed before storage)</summary><pre>${esc(d.shaping)}</pre></details>
     <details><summary>original system prompt (kept)</summary><pre>${esc(d.system)}</pre></details>
     <details open><summary>user message</summary><pre>${esc(d.user)}</pre></details></div>
-    <div class="cands">` + cs.map(c => `<div class="card"><h2>${c.writer} · k${c.k} <span class="pill ${c.leak?'leak':'keep'}">${c.leak ? 'LEAK' : 'no leak'}</span> <span class="pill ${kept(c)?'keep':(c.min_score==null?'':'meh')}">score ${c.scores ? c.scores.join('/') : 'n/a'}</span> <span class="pill">${c.style}</span> <span class="pill">${c.finish}</span></h2>
+    <div class="cands">` + cs.map(c => `<div class="card"><h2>${c.writer} · k${c.k} <span class="pill ${c.leak?'leak':'keep'}">${c.leak ? 'LEAK' : 'no leak'}</span> <span class="pill ${kept(c)?'keep':(c.min_score==null?'':'meh')}">score ${c.scores ? c.scores.join('/') : 'n/a'}</span> <span class="pill">${c.style}</span> <span class="pill">${c.finish}</span>${c.scrub ? ` <span class="pill ${c.scrub==='ok'?'keep':'meh'}">scrub ${esc(c.scrub)}${c.scrub==='ok'?' (text shown is after the scrub)':''}</span>` : ''}</h2>
       <div class="note">lint: ${c.lint && c.lint.length ? esc(c.lint.join(' ; ')) : 'none'} · judge: ${esc(c.judge)} ${c.judge_note ? '· ' + esc(c.judge_note.slice(0,220)) : ''}</div>
       <h3>reasoning (${(c.reasoning||'').split(/\\s+/).filter(Boolean).length} words)</h3><div class="md">${mark(c.reasoning, quotes([c.judge_note]), quotes(c.judge_notes))}</div>
       <h3>reply</h3><div class="md">${mark(c.reply, quotes([c.judge_note]), quotes(c.judge_notes))}</div>
