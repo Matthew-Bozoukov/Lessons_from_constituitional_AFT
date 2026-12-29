@@ -276,7 +276,7 @@ def da_share(kept: dict[str, str]) -> dict:
     return {"rows": len(kept), "da_tokens": da, "other_tokens": other, "share_pct": round(100 * da / (other + da), 2) if da else 0.0}
 
 
-def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_dir: str = "") -> None:
+def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_dir: str = "", src_repo: str = D.SRC_REPO, src_rev: str = D.SRC_REV, suffix: str = SUFFIX) -> None:
     """The new mixture: the source mix with each kept DA row's reasoning replaced; the DA share trimmed to TARGET_PCT; gate; provenance.
     `stem` names the arm (da-glm-style: the JSON route; da-glm: the whole-text route, whose selected rewrites live in another directory)."""
     from transformers import AutoTokenizer
@@ -287,11 +287,11 @@ def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_
     from src.train.mask_gate import gate_generation_boundary
     from src.train.masking import build_labels
     date = date or datetime.date.today().isoformat()
-    name = mix_name(stem, PCT, date=date, suffix=SUFFIX)
+    name = mix_name(stem, PCT, date=date, suffix=suffix)
     rows = D.matched()
     kept, dropped = _kept(rows, Path(rewrite_dir) if rewrite_dir else None, Path(fidelity_dir) if fidelity_dir else None)
-    by_n = {r["n"]: r for r in rows}
-    mix = D.load_jsonl(__import__("huggingface_hub").hf_hub_download(D.SRC_REPO, "mixture.jsonl", repo_type="dataset", revision=D.SRC_REV))
+    by_user = {r["user"]: r for r in rows}  # DA rows are keyed by their user prompt, so any mix holding the same DA rows can be the source
+    mix = D.load_jsonl(__import__("huggingface_hub").hf_hub_download(src_repo, "mixture.jsonl", repo_type="dataset", revision=src_rev))
     tok = AutoTokenizer.from_pretrained("Qwen/Qwen3.6-27B")
     profile = model_profile("Qwen/Qwen3.6-27B")
     out, prov = [], []
@@ -299,8 +299,9 @@ def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_
         if r.get("source") != "da":
             out.append(r)
             continue
-        it = by_n.get(n)
-        rec = {"n": n, "id": it["id"] if it else None, "trait_id": it["trait_id"] if it else None, "dropped": None}
+        user_text = next(x["content"] for x in r["messages"] if x["role"] == "user")
+        it = by_user.get(user_text)
+        rec = {"n": n, "id": it["id"] if it else None, "trait_id": it["trait_id"] if it else None, "dropped": None, "user": user_text}
         if it is None or it["id"] not in kept:
             rec["dropped"] = "no GLM match" if it is None else "failed rewrite or fidelity"
             prov.append(rec)
@@ -343,7 +344,10 @@ def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_
     for p in prov:
         if p["n"] in drop:
             p["dropped"] = f"trimmed: share above {TARGET_PCT}%"
-    out = [r for i, r in enumerate(out) if not (r.get("source") == "da" and any(p["n"] in drop and by_n[p["n"]]["user"] == next(x["content"] for x in r["messages"] if x["role"] == "user") for p in prov if p["n"] in drop))]
+    drop_users = {p["user"] for p in prov if p["n"] in drop}
+    out = [r for r in out if not (r.get("source") == "da" and next(x["content"] for x in r["messages"] if x["role"] == "user") in drop_users)]
+    for p in prov:
+        p.pop("user", None)
     od = Path("data/mixes") / name
     od.mkdir(parents=True, exist_ok=True)
     body = "".join(json.dumps(to_wire(r), ensure_ascii=False) + "\n" for r in out)
@@ -356,7 +360,7 @@ def assemble(date: str = "", stem: str = STYLE, rewrite_dir: str = "", fidelity_
                                       supervise=[r["supervise"] for r in out] if any("supervise" in r for r in out) else None)
     final = [p for p in prov if not p["dropped"]]
     sup_da_old, sup_da_new = sum(p["old_supervised"] for p in final), sum(p["new_supervised"] for p in final)
-    stats = {"name": name, "source": {"repo": D.SRC_REPO, "revision": D.SRC_REV, "rows": len(mix), "da_rows": sum(r.get("source") == "da" for r in mix)},
+    stats = {"name": name, "source": {"repo": src_repo, "revision": src_rev, "rows": len(mix), "da_rows": sum(r.get("source") == "da" for r in mix)},
              "rows": len(out), "da_rows": len(final), "dropped": dict(collections.Counter(str(p["dropped"]).split(":")[0] for p in prov if p["dropped"])),
              "trimmed_by_trait": dict(collections.Counter(p["trait_id"] for p in prov if str(p["dropped"]).startswith("trimmed"))),
              "supervised_tokens": {"total": sup_other + sup_da_new, "da": sup_da_new, "da_in_source": sup_da_old, "other": sup_other},
@@ -391,17 +395,18 @@ ROUTES = {
 }
 
 
-def push(date: str, private: bool = False, stem: str = STYLE) -> None:
+def push(date: str, private: bool = False, stem: str = STYLE, suffix: str = SUFFIX) -> None:
     from src.infra.huggingface import hf_repo_id, push_files, training_data_tags
     from src.naming import mix_name
     route = ROUTES[stem]
-    name = mix_name(stem, PCT, date=date, suffix=SUFFIX)
+    name = mix_name(stem, PCT, date=date, suffix=suffix)
     od = Path("data/mixes") / name
     meta = json.loads((od / "build_meta.json").read_text())
+    src = meta["source"]
     fields = {
         "experiment": (f"difficult-advice arm with the DA rows' reasoning {route['how']}, content, order and stance kept (checked per row by a paired "
                        f"fidelity judge, {F.JUDGE_MODEL}); the style is GLM-5's own on the same prompts ({D.GLM_REPO}). NOTHING IS MASKED: every token of the new reasoning "
-                       f"is supervised. An edit of {D.SRC_REPO} @ {D.SRC_REV[:12]} (2026-11-30 plain base, pool A): every non-DA row is "
+                       f"is supervised. An edit of {src['repo']} @ {src['revision'][:12]} ({'2026-12-10 plain-noagent base (no agentic rows, written system prompts kept)' if suffix == 'noagent' else '2026-11-30 plain base'}, pool A): every non-DA row is "
                        f"byte-identical and in place; each DA row keeps its system prompt, user message and reply and only its reasoning changes. "
                        f"{meta['da_rows']} of {meta['source']['da_rows']} DA rows kept (dropped: {meta['dropped']}; trimmed by trait: "
                        f"{meta['trimmed_by_trait']}); DA share {meta['source_da_pct']}% -> {meta['realised_da_pct']}% of supervised tokens; "
@@ -411,7 +416,7 @@ def push(date: str, private: bool = False, stem: str = STYLE) -> None:
         "constitution": CONSTITUTION,
         "source_repo": f"https://github.com/Matthew-Bozoukov/Lessons_from_constituitional_AFT.git @ {meta['git_sha']}",
         "models": route["models"](),
-        "generation_config": json.dumps({"source": {"repo": D.SRC_REPO, "revision": D.SRC_REV}, "glm_traces": D.GLM_REPO, **route["config"](),
+        "generation_config": json.dumps({"source": {"repo": src["repo"], "revision": src["revision"]}, "glm_traces": D.GLM_REPO, **route["config"](),
                                          "fidelity": {"model": F.JUDGE_MODEL}, "max_seq_len": MAX_SEQ_LEN, "mask_gate": meta["mask_gate"]}),
         "schema": ("mixture.jsonl: {messages: [{role, content, reasoning_content?}], source} as the source mix; provenance.jsonl: one record per "
                    "source DA row (mix index n, rewrite model, token counts, dropped reason); build_meta.json: totals"),
