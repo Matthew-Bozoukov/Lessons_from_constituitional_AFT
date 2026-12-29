@@ -1,3 +1,45 @@
+## 2026-12-15: Organism modes on three third-party fine-tunes (persona LoRA zoo on Qwen3.5-4B, beneficial-trait RL on gpt-oss-20b, honesty fine-tune on Qwen3-32B): forcing the base's first response or reasoning tokens leaves the continuation in trained style in all three; it moves the trained behaviour back toward base in the zoo and the honesty model, and not at all in the RL reasoning model
+
+Why (Jamie, via the main session): our Qwen3.6-27B result (base reasoning opener prefilled into the DA arm returns the trace to base style and
+changes the trained behaviour) needs testing on other people's open-weight fine-tunes; reasoning models first. Method: spec
+`.claude/worktrees/style-classifier/scratch/organism_modes/SPEC.md` steps A-F. Code `scratch/organism_modes/{persona_zoo,btrl,honesty}/`
+(branch `jamie/organism-modes-persona`, uncommitted). Nothing was trained; pods served and scored only.
+
+Candidates (read-only research, `output/organism_modes/2026-12-15_item1_reasoning_candidates.md`): honesty fine-tunes of arXiv 2603.05494
+(thinking OFF in training and eval: empty think block supervised / prefilled); Luminous-Designs Qwen3.5-9B Constitutional (no score exists:
+skipped); Aansh123/beneficial-trait-rl on gpt-oss-20b (reasoning ON in training and eval; RL on its own samples; judge reads only the final
+channel); epsarabamoun Qwen3.8-27B corrigible LoRA (thinking off; BLOCKED: auto mode refused running the authors' public scorer, reason
+"Undermining Oversight"; needs Jamie). Persona Cartography Qwen3-8B not run (its scorer model has no provider pin; budget).
+
+Results (every number with n and interval in the `_results.md` beside each figure, `output/organism_modes/2026-12-15_organism_modes_grid_*`):
+- Persona LoRA zoo, Qwen3.5-4B, thinking off, response-start forcing, greedy, Big Five judge = claude-sonnet-5 as a substitute for the
+  authors' sonnet-4.5 (r 0.82-0.87 on their published texts). vLLM loaded the adapters but applied nothing until their tensor keys were
+  renamed (`model.layers` -> `model.language_model.layers`); after that, acceptance within about 0.3 points of the published means. The
+  likelihood ratio (held out 99.7-100%) puts 100% of forced continuations in trained mode at k = 1, 4, 16 and under the base opener "That"
+  (50.6% of base pool responses). The judged target trait moves partly back toward base: on 96 pool prompts, stage-1 haphazard
+  Conscientiousness base 6.0 / unforced 2.7 / k16 5.5; nervous Emotional Stability 5.8 / 2.7 / 5.4; rude Agreeableness 5.5 / 2.5 / 4.0;
+  extraverted 4.4 / 5.8 / 4.8; warm unchanged (6.3 / 6.2). Exploratory reverse forcing (the adapters' "Oh" / "I" into the base) is in the file.
+- gpt-oss-20b beneficial-trait RL, reasoning on, analysis-channel forcing; LoRA merged into bf16 weights (vLLM cannot serve it as a LoRA).
+  Acceptance: base 53.9 [51.6, 56.2] vs published 56.3, trait 73.0 [71.2, 74.6] vs 76.1 (within two published SEMs). No base opener that
+  the trait model avoids (both open "We need"). Forced trait: 72.6 ("The user"), 73.5 / 72.5 / 72.5 (k = 1 / 4 / 16), 154 items x 2;
+  likelihood ratio 100% trained mode with unchanged mean s. A null result for both style and score.
+- Qwen3-32B honesty fine-tune (headline split-personality adapter), thinking off, response-start forcing, Gemini-3-flash honesty
+  autorater (honesty score only). Acceptance: FT 50.8 vs published 52.0 (pass); BASE 32.3 vs published 42.8 (FAIL, cause not found).
+  Bars on 3 of 10 samples x 90 questions: base 33.0, FT 52.9, FT + base's first 1 / 4 / 16 tokens 42.4 / 37.3 / 35.7; eval-calibrated
+  likelihood ratio (held out 97.8%) 1.5% base mode in every k bar, as unforced. Exploratory: forcing the base's "As an AI assistant,"
+  gives 5.7, far below base; the k = 1 drop comes mostly from items where the base began "As" (n = 19: 3.7 vs 31.6) or "Fal" (n = 14).
+
+Reading: in all three, a few base tokens at the start do not return the rest of the output to base style (as in the sibling Qwen2.5 runs).
+Where the training changed what the model says from the first tokens on (personas, honesty), forcing the base's start moves the trained
+behaviour toward base anyway; in the RL reasoning model, whose base and trained traces open the same way, nothing moves. None of these
+reproduces our 27B finding that the opener returns the trace to base style. Checks that failed: honesty base acceptance; honesty
+naive-Bayes does not separate base from FT on the eval questions; the training-prompt likelihood-ratio threshold does not transfer to the
+honesty eval (recalibrated, stated). Naive-Bayes rows read the forced prefix too.
+
+Cost about $46 of the $60 cap: pods $13.74 (A100 66 min, H200 61 min, H200 67 min), judges about $32.30. No Hub push: the environment's
+HF token is rejected; everything is on local disk under `output/organism_modes/`. Next: Jamie to decide on the corrigible scorer, the
+token, and whether to chase the honesty base gap.
+
 ## 2026-12-14: Reasoning-style classifiers: a fine-tuned ModernBERT-large against an improved naive-Bayes on identical data; both score high on held-out traces, and neither can tell base style from plain style on Agentic Misalignment or ODCV
 
 Why (Jamie): the style measures in use (the em-dash marker; the per-eval naive-Bayes of `scratch/plain_mix_change/three_styles.py`, whose Agentic Misalignment
