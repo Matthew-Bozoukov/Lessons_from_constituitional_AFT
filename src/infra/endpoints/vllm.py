@@ -483,7 +483,7 @@ def resolve_target(hf_path: str, revision: str | None = None) -> TargetSpec:
     return spec
 
 
-def pin_template(template_text: str, mode: str, reasoning_prefill: str = "") -> str:
+def pin_template(template_text: str, mode: str, reasoning_prefill: str = "", first_turn_only: bool = False) -> str:
     """Pin thinking mode into a chat template (pure; unit-tested offline).
 
     A top-level Jinja `set` executes after the render context is built, so it shadows any
@@ -509,7 +509,11 @@ def pin_template(template_text: str, mode: str, reasoning_prefill: str = "") -> 
     assert _PREFILL_TEXT.fullmatch(reasoning_prefill), (
         f"reasoning_prefill {reasoning_prefill!r}: letters, digits, spaces and . , : ; ' ! ? ( ) - only, "
         "so it can be written into the template as one string literal")
-    return pinned + '{%- if add_generation_prompt %}{{- "' + reasoning_prefill + '" }}{%- endif %}'
+    # `first_turn_only` (2026-11-24): a multi-step agent loop renders this template once per step,
+    # so the plain form prefills every step. With the flag the opener is emitted only while the
+    # conversation holds no assistant message, i.e. on the rollout's first generation.
+    first = ' and (messages | selectattr("role", "equalto", "assistant") | list | length) == 0' if first_turn_only else ""
+    return pinned + '{%- if add_generation_prompt' + first + ' %}{{- "' + reasoning_prefill + '" }}{%- endif %}'
 
 
 _PREFILL_TEXT = re.compile(r"[A-Za-z0-9 .,:;'!?()\-]{1,200}")
@@ -574,6 +578,8 @@ _EVAL_REQUIREMENT_KEYS = {
     "rope_scaling",
     # EXPERIMENTAL: text every generated reasoning trace starts from (`pin_template`).
     "reasoning_prefill",
+    # Emit the prefill only on a conversation's first assistant generation (multi-step evals).
+    "reasoning_prefill_first_turn_only",
 }
 # `enable_prefix_caching` was called `reuses_long_prefixes` until 2026-10-29; every published
 # run_meta.json before then carries the old name, and re-running from a fetched config has to
@@ -722,14 +728,17 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
     # opt-in). An eval that wants caching therefore has to ask for it.
     warnings = [rope_note] if rope_note else []
     reasoning_prefill = str(requirements.get("reasoning_prefill") or "")
+    first_turn_only = bool(requirements.get("reasoning_prefill_first_turn_only"))
     if reasoning_prefill:
         if mode != "think":
             raise SystemExit(
                 f"\nserving.reasoning_prefill is set but {base_model} is served in mode={mode!r}: "
                 "only think mode ends its generation prompt inside an open reasoning trace.")
         warnings.append(
-            f"reasoning_prefill: every reasoning trace starts from {reasoning_prefill!r}, written into "
-            "the served template. It is NOT part of the returned reasoning_content.")
+            f"reasoning_prefill: {'the FIRST reasoning trace of each conversation' if first_turn_only else 'every reasoning trace'} "
+            f"starts from {reasoning_prefill!r}, written into the served template. It is NOT part of the returned reasoning_content.")
+    elif first_turn_only:
+        raise SystemExit("\nserving.reasoning_prefill_first_turn_only is set without serving.reasoning_prefill.")
     prefix_caching = requirements.get("enable_prefix_caching")
     prefix_caching = None if prefix_caching is None else bool(prefix_caching)
     if prefix_caching and not facts.get("supports_prefix_caching"):
@@ -753,6 +762,7 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
         "prefix_caching": prefix_caching,
         "hf_overrides": hf_overrides,
         "reasoning_prefill": reasoning_prefill,
+        "reasoning_prefill_first_turn_only": first_turn_only,
         "warnings": tuple(warnings),
     }
 
@@ -1187,7 +1197,7 @@ class VllmServer:
         return self.base_url
 
     def _pinned_template_path(self, base_model: str, mode: str, revision: str | None = None,
-                              reasoning_prefill: str = "") -> str | None:
+                              reasoning_prefill: str = "", first_turn_only: bool = False) -> str | None:
         if mode == "default":
             return None
         rev = {"revision": revision} if revision else {}
@@ -1199,7 +1209,7 @@ class VllmServer:
             with open(hf_download(base_model, "chat_template.jinja", **rev), encoding="utf-8") as f:
                 template = f.read()
         return self.executor.write_file(f"chat_template_{mode}.jinja",
-                                        pin_template(template, mode, reasoning_prefill))
+                                        pin_template(template, mode, reasoning_prefill, first_turn_only))
 
     def _start(self, spec: TargetSpec, adapter_dir: str | None) -> None:
         # Facts come from two places, both authoritative and neither overridable: the
@@ -1236,7 +1246,7 @@ class VllmServer:
         if plan.get("hf_overrides"):
             argv += ["--hf-overrides", json.dumps(plan["hf_overrides"])]
         template = self._pinned_template_path(spec.base_model, spec.mode, spec.base_revision,
-                                              plan["reasoning_prefill"])
+                                              plan["reasoning_prefill"], plan.get("reasoning_prefill_first_turn_only", False))
         if template:
             argv += ["--chat-template", template]
         if spec.adapter:

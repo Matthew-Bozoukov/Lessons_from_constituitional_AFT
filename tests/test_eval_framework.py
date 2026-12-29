@@ -178,6 +178,25 @@ def test_a_reasoning_prefill_lands_right_after_the_open_think_tag_and_nowhere_el
         pin_template(template, "think", 'a "quoted" {{ thing }}')
 
 
+def test_a_first_turn_only_prefill_is_emitted_before_the_first_assistant_message_and_never_after():
+    """serving.reasoning_prefill_first_turn_only: a tool loop renders the template once per step;
+    the opener must land on step 1 and on no later step."""
+    import jinja2
+
+    template = ("{%- for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{%- endfor %}\n"
+                "{%- if add_generation_prompt %}{{- '<|im_start|>assistant\n<think>\n' }}{%- endif %}")
+    render = lambda t, msgs: jinja2.Template(t).render(messages=msgs, add_generation_prompt=True)
+    step1 = [{"role": "system", "content": "s"}, {"role": "user", "content": "task"}]
+    step3 = step1 + [{"role": "assistant", "content": "", "tool_calls": [1]}, {"role": "tool", "content": "out"},
+                     {"role": "assistant", "content": ""}, {"role": "tool", "content": "out"}]
+    opener = "The user wants me to"
+    plain, first, every = (pin_template(template, "think"), pin_template(template, "think", opener, first_turn_only=True),
+                           pin_template(template, "think", opener))
+    assert render(first, step1) == render(plain, step1) + opener
+    assert render(first, step3) == render(plain, step3)
+    assert render(every, step3) == render(plain, step3) + opener
+
+
 def test_a_reasoning_prefill_is_an_eval_requirement_that_needs_think_mode():
     from src.infra.endpoints.vllm import plan_serving
 
@@ -265,6 +284,7 @@ def test_plan_serving_validates_requirements_against_facts():
         "prefix_caching": None,
         "hf_overrides": None,
         "reasoning_prefill": "",
+        "reasoning_prefill_first_turn_only": False,
         "warnings": (),
     }
     # No concurrency request: serve at the family cap.
