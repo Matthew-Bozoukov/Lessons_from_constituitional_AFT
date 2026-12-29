@@ -214,7 +214,7 @@ def assemble(arm: str = "style", date: str = "") -> None:
                                         build_labels(t, tok, MAX_SEQ_LEN, profile, mask_spans=sp)["labels"][1:]) if a != -100 and b == -100)
                   for t, sp in zip(texts, derived.pop("spans"))]
         head = sum(masked)
-        prov = {p["n"]: p for p in (json.loads(line) for line in fetch("provenance.jsonl").read_text(encoding="utf-8").splitlines())
+        prov = {p["n"]: p for p in (json.loads(line) for line in fetch("provenance.jsonl").read_text(encoding="utf-8").split("\n") if line)
                 if not p.get("topup")}
         want = [prov[n]["new_supervised"] + prov[n]["masked_tokens"] for n in indices]
         assert sup == want and masked == [prov[n]["masked_tokens"] for n in indices], \

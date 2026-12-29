@@ -91,7 +91,7 @@ def dh(repo: str) -> str:
 def _jsonl(repo: str, name: str, revision: str | None = None) -> list[dict]:
     from huggingface_hub import hf_hub_download
     path = hf_hub_download(f"{_hub.ORG}/{repo}", name, repo_type="dataset", revision=revision, token=_hub._token())
-    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line]
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").split("\n") if line]   # not splitlines(): U+2028 sits inside strings
 
 
 def trained_table() -> list[str]:
