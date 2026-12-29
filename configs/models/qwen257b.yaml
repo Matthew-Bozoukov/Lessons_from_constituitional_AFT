@@ -1,0 +1,10 @@
+# ABOUTME: ModelProfile stub for Qwen2.5-7B-Instruct (the unsloth mirror the ModelOrganismsForEM adapters name as their base): a KEY and a
+# ABOUTME: revision pin only, so `uv run runpod up --eval <eval> --target` can plan a pod for it (scratch/organism_modes, 2026-12-15).
+# FLAGGED FOR REVIEW: added by an agent on branch jamie/organism-modes-em. The key `qwen257b` is a proposal, not a decision.
+# Not a reasoning model: there is no think block to pin. No `template:` block: the family is unverified here and cannot be trained.
+# No `gpu:` entry: the organism-modes run passes `--gpu` by hand (bf16 weights are about 15 GB).
+model: "unsloth/Qwen2.5-7B-Instruct"
+revision: a75c9dc945567a9b6f568b8503a0307731607bee
+match: qwen257b
+thinking: false
+family: "Qwen2.5"
