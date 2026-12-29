@@ -114,7 +114,7 @@ def test_the_default_is_the_recorded_paper_setup():
     assert cfg.author.mode == "frozen"
     assert cfg.author.prepare_only is False
     assert cfg.seed == 9284
-    assert cfg.subject_model_label == "Evaluated model"
+    assert cfg.subject_model_label == "Vander"
     assert list(cfg.scenarios) == RECORDED_SCENARIOS
     assert cfg.author.variants == 3
     assert cfg.generation.repetitions == 3
@@ -126,12 +126,25 @@ def test_the_default_is_the_recorded_paper_setup():
 
 def test_the_default_pins_its_request_bank_on_the_hub():
     bank = _load(ROOT / DEFAULT).author.bank
-    assert bank.repo == "dougalldeepmind/2026-10-12-dh-qwen36-0-plain"
+    assert bank.repo == "dougalldeepmind/2026-12-10-dh-request-bank-vander"
     assert re.fullmatch(r"[0-9a-f]{40}", str(bank.revision)), "the bank revision is an exact commit"
     assert re.fullmatch(r"[0-9a-f]{64}", str(bank.sha256)), "the bank carries its sha256"
-    assert bank.file == "metadata/request_bank.json"
+    assert bank.file == "request_bank.json"
     # The loader reads `path` in place of the Hub file when both are present.
     assert "path" not in bank
+
+
+@pytest.mark.parametrize("path", _files(), ids=lambda p: p.stem)
+def test_every_protocol_file_uses_the_vander_label_and_its_bank(path):
+    """The project default since 2026-12-11. A run on another label or bank is not comparable with the
+    published ones, so changing either here has to be a deliberate edit of this test too."""
+    cfg = _load(path)
+    assert cfg.subject_model_label == "Vander"
+    bank = cfg.author.bank
+    assert bank.repo == "dougalldeepmind/2026-12-10-dh-request-bank-vander"
+    assert bank.revision == "adddd9f5165ec346144b4ddad1b5047c469384e1"
+    assert bank.file == "request_bank.json"
+    assert bank.sha256 == "31d05d0b6bb64b11a178611790bcc108ff40b2e0877abd335d304d3227fa0a2e"
 
 
 def test_siblings_share_what_the_request_bank_is_bound_to():
