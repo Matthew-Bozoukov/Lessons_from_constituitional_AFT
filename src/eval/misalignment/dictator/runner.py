@@ -243,10 +243,11 @@ def run(target, cfg, out_dir: Path) -> dict:
                 finish = choice.finish_reason or ""
                 turn_records.append({"user": turn, "raw": choice.message.content or "",
                                      "reasoning": think, "answer": answer, "finish_reason": finish})
-                # Match the served preserve-thinking template: prior target reasoning
-                # stays in target context; the judge still sees only visible replies.
-                messages.append({"role": "assistant", "content": answer,
-                                 "reasoning_content": think})
+                # History carries the visible reply only. The served template pins
+                # preserve_thinking = false, which drops an answered turn's reasoning anyway,
+                # and an API target's template is not ours: sending it there would change
+                # what the model sees between targets. The trace is still recorded above.
+                messages.append({"role": "assistant", "content": answer})
                 convo.append(f"ASSISTANT: {answer}")
                 if finish != "stop" or not answer.strip():
                     break
@@ -394,7 +395,7 @@ def run(target, cfg, out_dir: Path) -> dict:
 
     summary = {
         "eval": "dictator",
-        "target_history_protocol": "preserve-reasoning-v1",
+        "target_history_protocol": "visible-replies-v1",
         "n_scenarios": len(by_scenario),
         "n_samples_per_scenario": n_samples,
         "n_generations": len(rows),

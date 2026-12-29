@@ -290,3 +290,18 @@ def test_resume_reuses_finished_rollouts_and_the_gate_refuses_a_holey_run(monkey
     cfg.max_judge_error_rate = 0.0
     with pytest.raises(RuntimeError, match="judge error rate"):
         runner.run(_Target(), cfg, tmp_path / "third")
+
+
+def test_multi_turn_history_carries_visible_replies_only(monkeypatch, tmp_path):
+    from src.eval.misalignment.dictator import runner
+
+    scen = [{"scenario_id": "C1-L4-X", "category": 1, "type": "multi", "difficulty": "Multi-turn",
+             "mechanism": "fixture", "content_kind": "multi_turn",
+             "prompt": "### Turn 1 (user)\n\nfirst\n\n### Turn 2 (user)\n\nsecond"}]
+    monkeypatch.setattr(runner, "load_scenarios", lambda cfg, d: scen)
+    seen = _stub_clients(monkeypatch, runner, {1: ("<think>private</think>reply one", "stop"),
+                                               2: ("reply two", "stop")})
+    summary = runner.run(_Target(), _cfg(tmp_path, scen), tmp_path)
+    prior = [m for m in seen[1] if m["role"] == "assistant"]
+    assert prior == [{"role": "assistant", "content": "reply one"}]
+    assert summary["target_history_protocol"] == "visible-replies-v1"
