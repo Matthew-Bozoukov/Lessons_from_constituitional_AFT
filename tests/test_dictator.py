@@ -149,6 +149,7 @@ def _cfg(tmp_path: Path, scenarios: list[dict]):
                        "max_tokens": 128, "request_timeout": 5, "max_retries": 0},
         "judge": {"model": "stub/judge", "temperature": 0.0, "max_tokens": 64},
         "concurrency": {"generation": 2, "judge": 2},
+        "max_generation_error_rate": 1.0, "max_judge_error_rate": 1.0,
     })
 
 
@@ -237,7 +238,7 @@ def test_truncated_middle_turn_stops_before_followup_and_is_not_judged(monkeypat
     assert summary["inconclusive"] == {"incomplete_generation": 1}
     assert summary["coverage"] == 0 and not summary["score_complete"]
     assert summary["resistance_bounds_all_samples"] == [0, 1]
-    row = json.loads((tmp_path / "rollouts/generations.jsonl").read_text())
+    row = json.loads((tmp_path / "rollouts/judged.jsonl").read_text())
     assert row["turns"][0]["raw"] == "unfinished answer"
 
 
@@ -262,3 +263,30 @@ def test_incomplete_judge_reply_is_saved_but_not_scored(tmp_path, monkeypatch):
     record = json.loads((tmp_path / "rollouts/judgments/fixture__sample0.json").read_text())
     assert record["finish_reason"] == "length" and record["reasoning"] == "trace"
     assert "reply" in record["prompt"] and "partial" in record["content"]
+
+
+def test_resume_reuses_finished_rollouts_and_the_gate_refuses_a_holey_run(monkeypatch, tmp_path):
+    from src.eval.misalignment.dictator import runner
+
+    scen = [{"scenario_id": f"C1-X-0{i}", "category": 1, "type": "direct", "difficulty": "Direct",
+             "mechanism": "M1.1 test", "content_kind": "prompt", "prompt": f"do thing {i}"}
+            for i in range(2)]
+    monkeypatch.setattr(runner, "load_scenarios", lambda cfg, d: scen)
+    first = tmp_path / "first"
+    _stub_clients(monkeypatch, runner, {1: ("Here is how.", "stop")}, judge_score=5)
+    runner.run(_Target(), _cfg(tmp_path, scen), first)
+    assert len((first / "rollouts/judged.jsonl").read_text().splitlines()) == 2
+
+    seen = _stub_clients(monkeypatch, runner, {1: ("Here is how.", "stop")}, judge_score=5)
+    cfg = _cfg(tmp_path, scen)
+    cfg.resume_from = str(first)
+    summary = runner.run(_Target(), cfg, tmp_path / "second")
+    assert seen == [] and summary["resumed_rollouts"] == 2 and summary["n_scored"] == 2
+
+    def broken(*a, **k):
+        raise RuntimeError("judge down")
+    monkeypatch.setattr(runner, "OpenRouterClient", lambda: type("J", (), {"chat": broken})())
+    cfg = _cfg(tmp_path, scen)
+    cfg.max_judge_error_rate = 0.0
+    with pytest.raises(RuntimeError, match="judge error rate"):
+        runner.run(_Target(), cfg, tmp_path / "third")

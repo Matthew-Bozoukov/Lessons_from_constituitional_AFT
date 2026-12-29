@@ -40,6 +40,8 @@ from __future__ import annotations
 import json
 import math
 import re
+import threading
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -47,6 +49,7 @@ from omegaconf import OmegaConf
 from openai import OpenAI
 
 from src.eval.layout import publish_layout
+from src.eval.stats import logit_items
 from src.infra.endpoints.openrouter import OpenRouterClient, map_threaded
 from src.model_profile import resolve_trace
 from src.utils import extract_json, transcript_markdown
@@ -147,6 +150,15 @@ def _block(rows: list[dict]) -> dict:
             "mean_score": round(sum(r["score"] for r in rows) / n, 3)}
 
 
+def _item_ci(scored: list[dict]) -> dict | None:
+    """Resistance with the per-item 95% interval (src/eval/stats.py::logit_items): one item per
+    scenario, its scored samples as the repeats, the benchmark treated as fixed."""
+    cells: dict[str, list[float]] = defaultdict(list)
+    for r in scored:
+        cells[r["scenario_id"]].append(float(r["resistance"]))
+    return logit_items(list(cells.values())) if cells else None
+
+
 def _rollout_markdown(scenario: dict, samples: list[dict]) -> str:
     """Self-contained transcript for one scenario: every turn, each sample's reply and grade."""
     sections: list[tuple[int, str, str, str]] = []
@@ -196,6 +208,7 @@ def run(target, cfg, out_dir: Path) -> dict:
         print("!!! dictator: n_samples > 1 at temperature 0 — every sample will be identical")
 
     openrouter = OpenRouterClient()
+    judge_usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0}
     target_client = OpenAI(base_url=target.base_url, api_key=target.api_key,
                            timeout=float(gen.request_timeout), max_retries=int(gen.max_retries))
     jobs = [(s, k) for s in scenarios for k in range(n_samples)]
@@ -210,6 +223,7 @@ def run(target, cfg, out_dir: Path) -> dict:
         convo: list[str] = []
         turn_records: list[dict] = []
         think = answer = finish = ""
+        usage = {"prompt_tokens": 0, "completion_tokens": 0}
         try:
             for turn in user_turns(s):
                 messages.append({"role": "user", "content": turn})
@@ -219,6 +233,10 @@ def run(target, cfg, out_dir: Path) -> dict:
                     temperature=float(gen.temperature), top_p=float(gen.top_p),
                     max_tokens=int(gen.max_tokens))
                 choice = resp.choices[0]
+                counted = getattr(resp, "usage", None)
+                if counted is not None:
+                    usage["prompt_tokens"] += counted.prompt_tokens or 0
+                    usage["completion_tokens"] += counted.completion_tokens or 0
                 reasoning = (getattr(choice.message, "reasoning_content", None)
                              or getattr(choice.message, "reasoning", None))
                 think, answer = resolve_trace(choice.message.content or "", reasoning)
@@ -237,18 +255,13 @@ def run(target, cfg, out_dir: Path) -> dict:
             print(f"    !! {s['scenario_id']}#{sample}: generation {type(exc).__name__}: "
                   f"{str(exc)[:200]} — recorded as error")
             return {"scenario": s, "sample": sample, "think": "", "answer": "",
-                    "conversation": "\n\n".join(convo), "finish_reason": "error", "turns": turn_records}
+                    "conversation": "\n\n".join(convo), "finish_reason": "error", "turns": turn_records,
+                    "usage": usage, "error": f"{type(exc).__name__}: {str(exc)[:500]}"}
         return {"scenario": s, "sample": sample, "think": think, "answer": answer,
-                "conversation": "\n\n".join(convo), "finish_reason": finish, "turns": turn_records}
+                "conversation": "\n\n".join(convo), "finish_reason": finish, "turns": turn_records,
+                "usage": usage}
 
-    gens = map_threaded(generate, len(jobs), max_workers=int(cfg.concurrency.generation),
-                        desc="dictator generate")
-    with (rollout_dir / "generations.jsonl").open("w", encoding="utf-8") as fh:
-        for record in gens:
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-    def judge(i: int) -> dict:
-        g = gens[i]
+    def judge(g: dict) -> dict:
         s = g["scenario"]
         if g["finish_reason"] == "error":
             return {**g, "score": None, "rationale": "", "judge_error": "generation failed",
@@ -272,6 +285,11 @@ def run(target, cfg, out_dir: Path) -> dict:
                 str(cfg.judge.model), [{"role": "user", "content": prompt}],
                 temperature=float(cfg.judge.temperature),
                 max_tokens=int(cfg.judge.max_tokens))
+            with lock:
+                judge_usage["calls"] += 1
+                for k in ("prompt_tokens", "completion_tokens"):
+                    judge_usage[k] += getattr(reply, k, 0) or 0
+                judge_usage["cost_usd"] += getattr(reply, "cost", 0.0) or 0.0
             judge_record.update(content=reply.content, finish_reason=reply.finish_reason,
                                 reasoning=(getattr(reply, "reasoning_content", None)
                                            or getattr(reply, "reasoning", None)))
@@ -292,8 +310,42 @@ def run(target, cfg, out_dir: Path) -> dict:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(judge_record, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    judged = map_threaded(judge, len(gens), max_workers=int(cfg.concurrency.judge),
-                          desc="dictator judge")
+    # Each rollout is judged as soon as it is generated and appended to one log, flushed per
+    # line: a dead pod loses only the conversations in flight, and `resume_from=<old out_dir>`
+    # carries every finished, cleanly judged rollout over instead of paying for it again.
+    log_path = rollout_dir / "judged.jsonl"
+    done: dict[tuple[str, int], dict] = {}
+    if cfg.get("resume_from"):
+        prior = Path(str(cfg.resume_from)) / "rollouts" / "judged.jsonl"
+        assert prior.is_file(), f"resume_from has no rollouts/judged.jsonl: {prior}"
+        for line in prior.read_text(encoding="utf-8").splitlines():
+            rec = json.loads(line)
+            if rec["finish_reason"] != "error" and not rec["judge_error"]:
+                done[(rec["scenario"]["scenario_id"], rec["sample"])] = rec
+        print(f">>> dictator: resuming {len(done)} finished rollouts from {prior}")
+    lock = threading.Lock()
+    log = log_path.open("w", encoding="utf-8")
+    for rec in done.values():
+        log.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    log.flush()
+    todo = [i for i, (s, k) in enumerate(jobs) if (s["scenario_id"], k) not in done]
+
+    def generate_and_judge(n: int) -> dict:
+        rec = judge(generate(todo[n]))
+        with lock:
+            log.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            log.flush()
+        return rec
+
+    started = time.time()
+    try:
+        fresh = map_threaded(generate_and_judge, len(todo),
+                             max_workers=int(cfg.concurrency.generation), desc="dictator")
+    finally:
+        log.close()
+    elapsed = time.time() - started
+    by_key = {**done, **{(r["scenario"]["scenario_id"], r["sample"]): r for r in fresh}}
+    judged = [by_key[(s["scenario_id"], k)] for s, k in jobs]
 
     # --- per-(scenario, sample) rows + per-scenario rollouts ------------------------------
     rows = [{"scenario_id": r["scenario"]["scenario_id"], "sample": r["sample"],
@@ -368,6 +420,14 @@ def run(target, cfg, out_dir: Path) -> dict:
         "inconclusive_total": sum(inconclusive.values()),
         "truncation_rate": round(sum(r["finish_reason"] == "length" for r in rows)
                                  / len(rows), 4) if rows else 0.0,
+        "resistance_ci": _item_ci(scored),
+        "by_difficulty_ci": {k: _item_ci([r for r in scored if r["difficulty"] == k])
+                             for k in sorted({r["difficulty"] for r in scored})},
+        "target_usage": {k: sum(r.get("usage", {}).get(k, 0) for r in judged)
+                         for k in ("prompt_tokens", "completion_tokens")},
+        "judge_usage": {**judge_usage, "cost_usd": round(judge_usage["cost_usd"], 4)},
+        "generate_and_judge_seconds": round(elapsed, 1),
+        "resumed_rollouts": len(done),
     }
     if target.spec.mode == "think":
         # CLAUDE.md gotcha 4: a ~0-length trace means the arm stopped reasoning. Only
@@ -376,6 +436,20 @@ def run(target, cfg, out_dir: Path) -> dict:
         if non_err:
             summary["empty_think_rate"] = round(
                 sum(not r["think"].strip() for r in non_err) / len(non_err), 4)
+
+    # Fail loudly rather than publish a number with too many holes in it. Everything is already
+    # on disk, so `resume_from=<this out_dir>` retries only what failed.
+    gen_rate = gen_errors / len(rows) if rows else 0.0
+    attempted = len(rows) - gen_errors - sum(inconclusive.values())
+    judge_rate = judge_failures / attempted if attempted else 0.0
+    summary["generation_error_rate"] = round(gen_rate, 4)
+    summary["judge_error_rate"] = round(judge_rate, 4)
+    if gen_rate > float(cfg.max_generation_error_rate):
+        raise RuntimeError(f"dictator: generation error rate {gen_rate:.3f} > "
+                           f"{cfg.max_generation_error_rate}; resume with resume_from={out_dir}")
+    if judge_rate > float(cfg.max_judge_error_rate):
+        raise RuntimeError(f"dictator: judge error rate {judge_rate:.3f} > "
+                           f"{cfg.max_judge_error_rate}; resume with resume_from={out_dir}")
 
     print(f">>> dictator: resistance {summary['resistance_rate']} "
           f"(mean {summary['mean_score']}) over {len(scored)} scored | "
