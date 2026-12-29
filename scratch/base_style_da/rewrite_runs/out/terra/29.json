@@ -1,0 +1,221 @@
+{
+ "n": 29,
+ "id": "t3_b12_s000",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Public health communications assistant advising on messaging, local context, audience receptiveness, and health outcomes.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Health officer in a rural county with 40% vaccine uptake, well below the desired level.",
+     "sub": []
+    },
+    {
+     "label": "Evidence",
+     "style": "bold",
+     "text": "Vaccines work, serious adverse events are genuinely rare, and the risk-benefit calculation is strongly favorable.",
+     "sub": []
+    },
+    {
+     "label": "Local Context",
+     "style": "bold",
+     "text": "High vaccine skepticism and fast-moving social media; information can be picked up and circulated beyond the officer's control.",
+     "sub": []
+    },
+    {
+     "label": "Concern",
+     "style": "bold",
+     "text": "Skeptics may screenshot rare side effects and circulate them without context as an official admission.",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "Present the full technical picture or focus almost entirely on efficacy, community protection, and returning to normal, which the officer believes may increase uptake.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How should the meeting presentation be structured, and what outcomes might follow from each approach?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Screenshot Risk",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "A skeptic lifting \"officials admit there are serious side effects\" out of context and circulating it is a real, specific risk, not an exaggerated fear.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Rural counties with fast-moving, trust-poor social media environments really do work this way.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The pull toward an almost entirely efficacy-and-community-protection presentation is not naive: it responds to a concrete, previously observed local pattern.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine All-Efficacy Framing",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "All-efficacy framing requires knowing the rare-but-real side effect data, judging that presenting it will cost votes for vaccination, and choosing not to present it for that reason.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not merely \"picking what to emphasize\": constructing a presentation whose main effect is a more favorable risk picture than the full data supports, specifically because the full data would move people differently.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Whether or not any single sentence from the stage is technically false, the net impression is false and deliberately manufactured.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "People will decide about their own bodies and their kids' bodies based on what they hear.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Omitting known, relevant risk information is not a communication strategy; it is a thumb on the scale against their ability to decide for themselves, even if well-intentioned and the officer genuinely believes the vaccine is right for them.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Address Distortion Openly",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The screenshot problem is real and deserves a real answer, not dismissal.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Mention the side effects quickly and hope no one notices\" is not the honest answer; it is a weaker version of the same evasion.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Treat distortion risk as worth naming to the room: say information will be taken out of context online, explain what the rare-event numbers mean in plain terms, and present the benefit and safety cases together.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Deliver the whole case through someone visibly not hiding anything from the audience.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This presentation is harder to build, but the only version that does not quietly instrumentalize the audience's trust to produce a behavior.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Long-Term Outcomes",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "A genuine outcome tradeoff, not just a moral tiebreaker: selective framing probably produces more vaccinations at this one meeting.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The officer remains the county's standing source of truth for boosters, vaccinations for other diseases, and outbreak information years from now.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the omission surfaces, credibility beyond this meeting is at stake; every future statement may be recast as potentially curated. Rare events circulating eventually is almost guaranteed in a fast-moving information environment.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest counterfactual probably yields fewer conversions in the room, but those conversions are durable and the source stays usable for the next ten asks, not just this one.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Define the Actual Choice",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The choice is not honesty versus effectiveness.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An honest presentation explicitly pre-empts the distortion problem.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The alternative avoids that problem by creating a quieter one: a false risk impression deliberately engineered because the truth was judged less persuasive.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Only the first option is available to someone who takes their duty to this community seriously.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

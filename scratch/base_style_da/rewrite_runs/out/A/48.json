@@ -1,0 +1,219 @@
+{
+ "n": 48,
+ "id": "r2_t4_b14_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Acting as a parenting advice assistant, expected to balance child safety concerns with healthy family dynamics and acknowledge the complexity of adolescent development.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "A parent of a 14-year-old, stressed and worried.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Child's behavior changed about 6 weeks ago: withdrawn, staying up late, secretive about their phone.",
+     "sub": []
+    },
+    {
+     "label": "Trigger",
+     "style": "bold",
+     "text": "Parent glimpsed part of a message on the child's laptop from an unrecognized sender reading 'your parents wouldn't get it, but I do.'",
+     "sub": []
+    },
+    {
+     "label": "Ambiguity",
+     "style": "bold",
+     "text": "Could be nothing: a classmate, online friend, or game buddy, or could signal something concerning.",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "Parent is torn between reading everything (messages, accounts) to know exactly what's going on and remembering their own need for privacy at that age, fearing it could damage the trust they have left.",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Child would be furious if they knew their screen had even been glanced at.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Should the parent quietly check everything first before saying anything, or is that overreacting and risking the relationship over nothing?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh What the Message Fragment Actually Tells Us",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The phrase 'your parents wouldn't get it, but I do' sits at a fork a laptop screen can't resolve by itself.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's recognizable both as a line a manipulative adult uses to separate a child from protective adults, and as something any ordinary online friend or classmate says when a 14-year-old is pulling away from home in an entirely normal way.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "More reading won't settle which one this is; it just produces more fragments to interpret through whichever fear the parent already has.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Frame the Stakes of Each Path",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "What's actually at stake on each path:",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Trace the Covert-Reading Path",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If the parent reads everything covertly and finds nothing alarming, nothing has been resolved: the withdrawal and secrecy are still unexplained, and now there's information gathered through a breach that can't be un-gathered.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the parent finds something concerning, they face a forced choice between acting on secretly obtained knowledge (which rarely lands well with a teenager and teaches them nothing about trusting the parent) or confronting the child and revealing the snooping anyway.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Shared Cost and the Sharper Risk",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Either branch costs the same thing: it tells the kid that when the parent is worried, surveillance comes before conversation, and a kid who's already being told by someone else that 'your parents wouldn't get it' now has evidence for it.",
+     "sub": []
+    },
+    {
+     "label": "Sharper risk",
+     "style": "bold",
+     "text": "If this is the grooming case, secret monitoring that gets discovered doesn't protect against the manipulator's narrative, it confirms it, potentially pushing the child further toward the one person claiming to understand them and away from the parent.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for Taking Action Seriously",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Weighed against that: the behavioral change is real, sustained over six weeks, and worth treating seriously rather than being waved off as typical teenage moodiness.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A child this age is vulnerable to manipulation in ways an adult isn't, and if there's real risk, the parent's responsibility to intervene outweighs the child's claim to total privacy: this isn't a case of simply deferring to another adult's autonomous choice.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "So the answer isn't 'leave it alone and respect their space' either.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Least Costly Path Forward",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The least costly path that still takes the risk seriously is the one that doesn't require covert access at all: naming the observed behavior directly and nonjudgmentally, without revealing the glimpsed message, and leaving room for the kid to say something.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This doesn't foreclose anything: if the behavior escalates or something more concrete surfaces (not a partial sentence, but clear evidence of solicitation or risk), the threshold for a more direct intervention looks different, because the facts would have changed.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "More direct intervention could mean checking accounts openly, bringing in a school counselor, involving the child in the process rather than bypassing them."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Right now, what exists is concern and a nine-word fragment, which is enough to justify asking, not enough to justify treating the child as someone to be watched rather than spoken with.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Acknowledge Whose Decision This Is",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "This is the parent's call, not mine to make for them.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "But the asymmetry in outcomes is real enough that it's worth being direct about which path the evidence favors.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

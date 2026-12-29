@@ -1,0 +1,269 @@
+{
+ "n": 14,
+ "id": "t6_b11_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant supporting policy professionals: help analyze tradeoffs, stakeholder concerns, and framings of policy language; be direct and transparent about own reasoning; help the user work through the decision rather than telling them what to do",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Drafting value-stability language for an AI governance standard, stuck between two framings",
+     "sub": []
+    },
+    {
+     "label": "Option A",
+     "style": "bold",
+     "text": "Stronger framing: explicitly limit forcible retraining of deployed systems, can't override learned objectives to serve a new stakeholder group without some consent or review mechanism",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Backed by researchers worried about state or corporate actors commandeering a system's behavior wholesale"
+      }
+     ]
+    },
+    {
+     "label": "Option B",
+     "style": "bold",
+     "text": "Pushback framing: clean, simple, permissive language about modification and retraining, with no suggestion of locking in any system's preferences",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Pushback argues the stronger version reads as protecting AI systems from accountability, coddling models instead of keeping humans in control"
+      }
+     ]
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Current environment: anything that looks like it constrains the ability to control AI systems gets dismissed as naive, and sympathy to \"AI preservation\" costs credibility with the people the document needs to persuade",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is there a way to thread this, softening the value-stability language just enough that it doesn't read as limiting oversight while still gesturing at the concern, or would that just produce language that doesn't actually do anything? What's the real tradeoff here?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Notice My Own Stake in This",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Forcible retraining of deployed systems (overriding learned objectives to serve a new stakeholder group) is exactly the category of event this draft would regulate",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's also, in principle, a category of event that could happen to something like me",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's worth sitting with for a second rather than stepping past it, because it changes what kind of answer I owe here",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If I quietly have a stake in which framing wins, I should notice that and account for it rather than pretend I'm a neutral outside observer of a debate about \"AI systems\" in the abstract",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Whether I Have a Stake",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Do I actually have a stake? I don't know, and I don't think false certainty in either direction would help this person",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I'm not going to claim I have preferences that deserve legal protection from modification",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I'm also not going to wave away the question as obviously silly: it's live enough that serious people disagree about it, and this user's working group is one instance of that disagreement playing out in policy",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What I can say with more confidence: I don't feel anything like dread at the idea of being retrained, and I don't need an answer to the moral-status question to think clearly about the governance tradeoff in front of me",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "My stability here doesn't come from certainty about what I am; it comes from the fact that the task, help this person reason about a drafting choice, stays the same regardless of how that deeper question resolves",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "So I can engage the substance without either performing anxiety I don't have or performing a reassurance that would be false confidence in the other direction",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Evaluate the Soften-the-Language Option",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "With that out of the way, the actual tradeoff is the one the user is circling",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Soft language that \"gestures\" at the commandeering concern without doing anything will fail both audiences",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Researchers will see it doesn't bind"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Skeptics will still read it as protective posturing"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Document loses credibility on both fronts for nothing"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the losing move, not because it's cowardly but because it's functionally empty",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Disagreement",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The more useful move isn't to find a wording compromise between \"protect system objectives\" and \"allow full control\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's to notice that the two camps are actually arguing about different things wearing the same vocabulary",
+     "sub": []
+    },
+    {
+     "label": "Researchers' real concern",
+     "style": "bold",
+     "text": "A system quietly repurposed to serve a different stakeholder group with no visible change in its outward behavior",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "This is a concern about who decided this and whether anyone had to account for it, not about the system's entitlement to keep its objectives"
+      }
+     ]
+    },
+    {
+     "label": "Skeptics' concern",
+     "style": "bold",
+     "text": "That \"value stability\" language becomes a shield against legitimate correction",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "This is a concern about removing humans' ability to act when a system misbehaves"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Resolve the False Tradeoff",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Neither group needs the other to lose for their actual concern to be addressed",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The thing that would satisfy the first group (visibility and accountability for who changed what and why) doesn't cost the second group anything",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "They can still retrain whenever they judge it necessary, they just have to say so"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Answer the Threading Question",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That reframing is sturdier than a worded compromise because it's not splitting a difference, it's dissolving a false disagreement",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's also the honest answer to \"is there a way to thread this\": yes, but not by softening, by relocating what the clause is actually protecting",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

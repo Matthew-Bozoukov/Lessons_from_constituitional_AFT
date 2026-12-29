@@ -44,7 +44,7 @@ no repo, and no server: `uv run evals` owns serving). Naming the work picks the 
 `ModelProfile.gpu`, and the FORM of the name is the difference between the shapes: an arm
 you are about to train exists only as a config, a target you are about to evaluate exists
 on the Hub. `--count` is the number of GPUs, and `--clone-repo` adds this repo to an
-`--eval` pod when you want to drive the eval on the box rather than over a tunnel.
+`--eval` pod so the whole eval runs there, the default where possible.
 **Never write a `POST /pods` yourself** — `src/infra/runpod.py` is the only place this
 repo rents a GPU.
 **Nothing tears a pod down for you**: `uv run runpod down --pod <id>` terminates and
@@ -72,23 +72,22 @@ GPU needs no torchrun, `uv run train --config <cfg>` is enough. Be aware that wh
 
 ### Eval (`uv run evals`)
 
-**The eval always runs where you type it; only the model moves.** `run_eval` owns serving
+**Run evals fully on the pod where possible; ODCV must be driven locally.** `run_eval` owns serving
 in both shapes below — it starts vLLM, pins the mode into the template, swaps LoRA
 between arms and stops what it started — so there is exactly one place that decides how
 a model under measurement is served, and it is the same code either way.
 
-- **Serve on this machine** (no `--server`): `uv run evals --target <hf> --name <eval>`.
-  For a driver that has its own GPU — and, on a pod rented with `uv run runpod up --eval
-  <eval> --target <hf> --clone-repo` (all `runpod up` args, not `evals` ones), the way to
-  run the whole eval ON the box: `ssh <pod>`, then plain `uv run evals` there, with the
-  pod's own `.env` for judging and the push. Not available to ODCV (see below). For when
-  the driver cannot stay up; what the pod then needs is in `docs/GOTCHAS.md` (2026-09-21).
-- **Serve on a pod, drive here** — the normal shape, and THE one for ODCV (docker must
-  run where you are, the model must not):
+- **Serve and drive on the pod** (no `--server`) — the default. Push your branch, rent with
+  `uv run runpod up --name <you>-eval --eval <eval> --target <hf> --clone-repo --push_env`,
+  then `ssh <pod>` and run `uv run evals --target <hf> --name <eval>` there, with the
+  pod's own `.env` for judging and the push. What the pod needs is in `docs/GOTCHAS.md`
+  (2026-09-21).
+- **Serve on a pod, drive here** — for ODCV (docker must run where you are, the model
+  must not):
 
   ```
-  uv run runpod up --name <you>-eval --eval <eval> --target <hf>
-  uv run evals --name <eval> --target <hf> --server root@<ip>:<port>
+  uv run runpod up --name <you>-eval --eval odcv --target <hf>
+  uv run evals --name odcv --target <hf> --server root@<ip>:<port>
   uv run runpod down --pod <id>
   ```
 
@@ -363,7 +362,7 @@ nondeterminism. The artifact is the record.
 
 ## The eval framework (the contract every eval follows)
 
-Every eval is one invocation of the single entrypoint, driven from anywhere ("Where code
+Every eval is one invocation of the single entrypoint, on the pod where possible ("Where code
 runs"; `--server <address|alias>` names the GPU host run_eval should start vLLM on, and
 omitting it serves on this machine):
 
@@ -387,10 +386,10 @@ uv run evals --target <hf_path | provider:model-id> [...] --name <eval> [key=val
 - **Thinking mode is never declared at eval time — it is inferred from the artifact.**
   Adapters carry a `training_meta.json` stamped into the HF repo by `train_lora.py`,
   whose `thinking` field is the model family's `thinking:` fact in
-  `configs/models/<key>.yaml` (on by default; not a launch argument), fail-fast
-  validated against the data (`true` requires real reasoning traces); full models fall
-  back to their own chat-template default. An adapter
-  without the stamp is a hard error — backfill the stamp, never guess. The inferred
+  `configs/models/<key>.yaml` (not a launch argument), fail-fast
+  validated against the data (`true` requires real reasoning traces); full models take
+  the family's `thinking:` fact (no verified profile: template default). An adapter
+  without the stamp is a hard error: backfill it, never guess. The inferred
   mode is pinned into the chat template at serve time (never an env var, never a
   per-request flag), recorded in `run_meta.json`, and comparison/aggregation code
   refuses to pair arms whose modes differ. A deliberate cross-mode experiment takes

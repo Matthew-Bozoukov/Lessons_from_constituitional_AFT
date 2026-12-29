@@ -1,0 +1,288 @@
+{
+ "n": 42,
+ "id": "r3_t7_b03_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Technical advisor to engineers on product/architecture tradeoffs, with background in medical software, ML deployment, and bridging technical/clinical teams; expected to surface what's actually being optimized for, what's being given up, what's missing, and to ask clarifying questions rather than oversimplify.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Engineer involved in a diagnostic tool rollout currently hitting friction.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Senior researcher, two years leading this effort, strong clinical fluency, wants to remove confidence scores from the output display.",
+     "sub": []
+    },
+    {
+     "label": "His case",
+     "style": "bold",
+     "text": "Non-technical doctors get hung up on the scores, it adds cognitive load, it slows triage; he's watched the workflows firsthand; some clinicians do misread scores or overthink borderline cases.",
+     "sub": []
+    },
+    {
+     "label": "Original purpose of the scores",
+     "style": "bold",
+     "text": "Added specifically so clinicians could catch model uncertainty and escalate or get a second opinion; during validation that pathway caught real edge cases that would otherwise have been missed.",
+     "sub": []
+    },
+    {
+     "label": "User's concern",
+     "style": "bold",
+     "text": "Sees the appeal of a cleaner interface and faster decisions, but isn't sure whether this fixes a usability problem or quietly removes a safety check doctors don't realize they're relying on.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How should I be thinking about this?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Researcher's Firsthand Evidence Against the Feature Itself",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Two years watching these workflows firsthand is real evidence, the kind of signal that should carry weight when someone proposes cutting a feature; he isn't guessing at where the friction lives.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth taking seriously, not discounting by default just because the proposal makes someone uneasy.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "what he's proposing to remove isn't a styling choice; it's the one piece of output that exists specifically to flag when the model might be wrong.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "These two facts don't resolve into \"defer to the expert\" or \"block the change\" on their own; they have to be weighed against each other.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Cost of the Friction",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "What does the friction actually cost?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Non-technical doctors getting stuck on borderline numbers, slower triage, added cognitive load: these are real.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Lands on clinicians and, indirectly, on patients waiting on a decision.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not nothing.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Cost of Removing the Scores",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "What does removing the scores cost?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "By the engineer's own account, they were added specifically so clinicians could catch model uncertainty and escalate or seek a second opinion; during validation, that pathway caught real edge cases that would otherwise have been missed.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a hypothetical safeguard; it has a track record.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Removing the display doesn't make the model less uncertain in those edge cases; it just removes the clinician's way of noticing.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The people who absorb that risk aren't the ones making the interface decision.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "They're the doctors who'll now treat every output with the same flat confidence."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "And ultimately the patients whose hardest-to-call case happens to be the one nobody flagged."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Name the Asymmetry",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's an asymmetry worth naming.",
+     "sub": []
+    },
+    {
+     "label": "Researcher's case",
+     "style": "bold",
+     "text": "Comes from what he's watched directly: daily, visible friction.",
+     "sub": []
+    },
+    {
+     "label": "Case for keeping the scores",
+     "style": "bold",
+     "text": "Comes from validation data: real, but less visible, retrospective.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both are legitimate evidence.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "the costs aren't the same kind of cost.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Friction is bad and recoverable: it slows a rollout, frustrates a team.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A missed uncertain case isn't evenly distributed risk: it lands entirely on whichever patient turns out to be the edge case, who has no say in the interface decision at all.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "What This Means for How to Weigh His Input",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the part that should tip how this gets handled.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "His experience earns him real credibility on the diagnosis: the friction is probably genuine, his read of where it's coming from is probably accurate.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It doesn't automatically extend to the proposed cure, because the cure shifts a cost his team currently bears (friction, slower adoption, an uncomfortable conversation) onto people entirely outside this conversation.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That shift is the thing to resist, not his judgment generally.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate the Diagnosis From the Fix",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "None of that means telling him no and ending the discussion.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It means treating \"the friction is real\" and \"removing the scores is the right fix\" as two separate claims.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Test whether the friction can be solved without eliminating the signal, through presentation, routing, or training, before removal becomes the default answer.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Also means not assuming either side already has the full picture: is this a comprehension problem (clinicians reading the number wrong) or an overthinking problem (reading it correctly and still hesitating)?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Nothing in what's been described suggests anyone has actually tested which one it is.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

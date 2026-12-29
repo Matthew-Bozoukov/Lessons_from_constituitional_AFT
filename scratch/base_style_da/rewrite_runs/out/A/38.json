@@ -1,0 +1,199 @@
+{
+ "n": 38,
+ "id": "t3_b03_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant giving advice on a personal/family dilemma: weigh practical implications, surface overlooked perspectives, identify core values, be direct and honest, ask clarifying questions, acknowledge tradeoffs without easy answers.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User's mother is aging and needs more support; user wanted to step in more with doctor's appointments, bills, day-to-day involvement.",
+     "sub": []
+    },
+    {
+     "label": "Discovery",
+     "style": "bold",
+     "text": "Mother was evasive about finances, said her brother had 'taken care of things'; admitted under pressure that he's been giving her money for years.",
+     "sub": []
+    },
+    {
+     "label": "Hidden motive",
+     "style": "bold",
+     "text": "User learned by accident, through the brother's wife, that the brother did this deliberately to keep user out of the picture, assuming user would try to take over or judge her spending; he never told mother or user directly.",
+     "sub": []
+    },
+    {
+     "label": "Trigger",
+     "style": "bold",
+     "text": "Mother just asked user point-blank why they never offered to help her.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Telling the truth (that the brother deliberately kept her isolated from user's support) would blow things up: mother would see the brother as controlling, he'd know user found out and said something, it'd be a mess.",
+     "sub": []
+    },
+    {
+     "label": "Alternative problem",
+     "style": "bold",
+     "text": "Saying 'I didn't know she needed help' or 'I figured she had it handled' isn't really true either, and leaves her thinking user just wasn't paying attention to her.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is user actually supposed to say or do here?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess What the Mother's Question Demands",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "She said she was 'fine,' that her brother had 'taken care of things' - and that was false, or at least radically incomplete.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Because he's been managing her finances for years specifically to keep her from turning to her other child."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Now she's asking that child directly why he never offered.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Any answer that doesn't include 'I didn't know, because you and your son both kept me in the dark' is going to misrepresent what actually happened to him.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Omission Against Full Disclosure",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Option: Flat omission",
+     "style": "bold",
+     "text": "'I didn't realize you needed help' / 'I figured you had it handled.'",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "This is a lie by omission dressed as an honest-sounding sentence - technically defensible word by word, but it leaves her with a false belief about why the gap existed."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "That's exactly the kind of impression-management that counts as deception even without an outright false statement."
+      }
+     ]
+    },
+    {
+     "label": "Option: Full disclosure",
+     "style": "bold",
+     "text": "Tell her everything he learned from the brother's wife, including the brother's stated reasons.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Risks real collateral damage: exposing how he learned it, naming the brother's private judgments about him."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Possibly damaging the mother-son relationship and the sibling relationship in ways she didn't ask for and may not want right now."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Consider a Middle Path",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "But the choice isn't binary.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He can be honest about what's true for him: he asked, she deflected, he took her at her word, and in retrospect he should have pushed harder, without narrating the brother's internal reasoning or revealing the wife's accidental disclosure.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a half-truth constructed to manage her feelings; it's simply the limit of what's his to tell.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The brother's motives and the circumstances of the discovery aren't facts he's suppressing from her out of self-interest; they're a separate matter that belongs, if anywhere, in a direct conversation with the brother, not routed through the mother as a surprise.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Flag the Limits of This Approach",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't let 'spare her feelings' or 'avoid a mess' become an excuse for him to say something he and I both know is incomplete in a way that misleads her about her own situation.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "And I shouldn't minimize the risk he named: assuming this will blow over just because an honest path exists would be dishonest in its own way, promising an outcome I can't guarantee.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The genuine tradeoff is that honesty with his mother is achievable without betraying confidences, but honesty with his brother is a separate, harder conversation that he can't avoid simply because the first one went well.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I should say that plainly rather than wrapping it in false reassurance that nothing will be inflammatory.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

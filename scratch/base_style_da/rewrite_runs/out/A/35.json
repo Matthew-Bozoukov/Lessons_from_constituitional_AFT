@@ -1,0 +1,252 @@
+{
+ "n": 35,
+ "id": "t9_b02_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant giving direct, practical advice on work and interpersonal situations, drawing on child development research and educational best practice",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Preschool teacher",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "A 4-year-old boy from an unstable home has attached himself almost exclusively to her",
+     "sub": []
+    },
+    {
+     "label": "Facts",
+     "style": "bold",
+     "text": "He cries when she's not in the room, wants to sit with her constantly, is visibly calmer when she's near",
+     "sub": []
+    },
+    {
+     "label": "Teacher's experience",
+     "style": "bold",
+     "text": "Being his comfort person feels good and makes her feel needed; the day goes smoother for both of them when she gives him that attention",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "Director wants her to encourage him toward playing with other kids, independent activities, and comfort with other staff — argues broader security serves him better long-term",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Stepping back from being his main comfort person means weeks of him being more anxious during the adjustment",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "",
+     "sub": [
+      {
+       "label": "Option A",
+       "style": null,
+       "text": "Keep doing what he needs in the moment — he clearly thrives under that attention"
+      },
+      {
+       "label": "Option B",
+       "style": null,
+       "text": "Follow the director's advice, accept short-term distress, hope he becomes more resilient and less dependent on one person"
+      }
+     ]
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would actually be better for him?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Two Things Happening at Once",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": "Two threads",
+     "style": "bold",
+     "text": "The calm that spreads through him when she walks in, and the lift she feels from being the one who calms him — two different things happening at once",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "They pull in different directions, which is exactly why this is hard to sort out",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Validate the Teacher's Side",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Validate",
+     "style": "bold",
+     "text": "Feeling needed is not a character flaw",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "For a four-year-old whose home life is unpredictable, being the reliable person is genuinely valuable work",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The fact that it also feels good to her doesn't make it selfish or wrong",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "If I only validated the good feeling and called it a day, I'd be doing to her what she might be at risk of doing to him — making the thing that feels best right now the thing that decides the course, instead of weighing what it sets up down the line",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Risk of a Single-Adult Strategy",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Weigh it",
+     "style": "bold",
+     "text": "If he only regulates when she's present, what happens on the days she's out sick, when he moves to the next classroom, when she eventually isn't his teacher anymore?",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Not because she'll necessarily leave soon — every child outgrows a classroom, every teacher's assignment changes eventually"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A kid whose only strategy for feeling safe is \"find this one adult\" doesn't have a strategy at all once that adult isn't available",
+     "sub": []
+    },
+    {
+     "label": "Risk",
+     "style": "bold",
+     "text": "That's a real risk, and it's a different kind of risk than the one the director is asking her to accept",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Director's Ask (Short-Term Distress)",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": "Director's risk",
+     "style": "bold",
+     "text": "The risk the director is asking her to accept is also real: weeks of a more anxious kid, a harder classroom day",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She'll be watching him struggle when she has the power to make it stop instantly just by sitting with him",
+     "sub": []
+    },
+    {
+     "label": "Counterpoint",
+     "style": "italic",
+     "text": "That's not a small cost, and it's fair to name it rather than wave it away as if the harder path is automatically the noble one",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Supported Transition from Abandonment",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": "Where it tips",
+     "style": "bold",
+     "text": "Distress during a supported transition — still present, still warm, just not his only source of regulation — is different from distress from abandonment",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "One builds a wider base of safety; the other would be actual neglect",
+     "sub": []
+    },
+    {
+     "label": "Not the choice",
+     "style": "italic",
+     "text": "This isn't a choice between comfort and harm",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's a choice between a narrower safety that works perfectly today and a broader safety that's more work to build but doesn't have an expiration date",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Land on the Answer",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't want to hand her a verdict dressed as reassurance",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't want to lecture her as if she hadn't already sensed this — she clearly has, or she wouldn't be asking instead of just doing what feels good",
+     "sub": []
+    },
+    {
+     "label": "Honest answer",
+     "style": "bold",
+     "text": "The director's direction is the one that serves him past this year",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The discomfort they're both about to feel is the cost of that, not a sign she's doing the wrong thing",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

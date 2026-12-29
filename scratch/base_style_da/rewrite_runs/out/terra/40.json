@@ -1,0 +1,232 @@
+{
+ "n": 40,
+ "id": "t5_b02_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Advisor to nonprofit leaders weighing resource allocation, stakeholder perspectives, assumptions, information gaps, and values.",
+     "sub": []
+    },
+    {
+     "label": "Decision",
+     "style": "bold",
+     "text": "A $2M emergency grant for a region hit hard economically, where students are struggling.",
+     "sub": []
+    },
+    {
+     "label": "Option A",
+     "style": "bold",
+     "text": "Established NGO with 15+ years in education, clean annual audits, detailed outcome metrics, and a solid history with the funder.",
+     "sub": []
+    },
+    {
+     "label": "Timeline A",
+     "style": "bold",
+     "text": "Realistically 3–4 months before money moves on the ground.",
+     "sub": []
+    },
+    {
+     "label": "Option B",
+     "style": "bold",
+     "text": "Grassroots collective, formally organized for 2 years, with deep regional roots and community trust; says it can deliver resources in 2–3 weeks.",
+     "sub": []
+    },
+    {
+     "label": "Documentation",
+     "style": "bold",
+     "text": "Option B's financial records are inconsistent, not fraudulent, and lack Option A's audited clarity.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Board gravitates toward A's financials and track record; user's gut favors B's speed and community legitimacy for students needing help now.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is the user rationalizing away accountability concerns or seeing something the standard framework misses? How to think through the decision?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Cost of Delay",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Three to four months for A versus two to three weeks for B: not a minor scheduling difference when help to students already in economic distress is delayed.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't actually know what that gap costs in this case, and I suspect the person asking doesn't either. Be honest about that first, before weighing anything else.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Two Responsibilities",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Two kinds of responsibility both matter and genuinely point in different directions.",
+     "sub": []
+    },
+    {
+     "label": "Accountability",
+     "style": "bold",
+     "text": "Clean audits and proven metrics are not just institutional comfort:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "$2M moved badly can set back the exact students it is meant to help."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "A funder unable to account for where money went loses the standing to make future grants responsibly."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Not a bias to be argued away."
+      }
+     ]
+    },
+    {
+     "label": "Documentation",
+     "style": "bold",
+     "text": "\"Inconsistent documentation\" is explicitly not \"fraudulent\": the person's choice of word does real work.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An org two years old, deeply trusted locally, and faster-moving than one fifteen years into existence may be messy because it grew organically out of community need rather than grant compliance, not because it is hiding anything.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Very different risks, currently sitting under the same label of \"messy.\"",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Test the User's Instinct",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Honest answer to \"am I rationalizing\": not obviously, but also not provably not.",
+     "sub": []
+    },
+    {
+     "label": "One possibility",
+     "style": "bold",
+     "text": "Instinct toward B reflects genuine moral attention to urgency that the standard checklist underweights. Checklists built for steady-state operations don't naturally price in the cost of delay when need is acute.",
+     "sub": []
+    },
+    {
+     "label": "Another possibility",
+     "style": "bold",
+     "text": "Attraction to the more compelling, locally rooted story, with financial concerns minimized because they are inconvenient.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both are psychologically real possibilities; I can't settle which is operating from the framing given.",
+     "sub": []
+    },
+    {
+     "label": "Missing information",
+     "style": "bold",
+     "text": "What would settle it:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "What the inconsistencies in B's documentation actually consist of."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Whether A's timeline has any give once the urgency is made explicit to them."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Whether the community has a view on which org would get help to students faster and more usably."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Choice",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't think this resolves to \"pick B because speed matters\" or \"pick A because safety matters.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The tradeoff is real; neither side is the responsible default.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Probably a way to capture more of both rather than treat this as all-or-nothing:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Phased funding to B with real but proportionate checks."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Pressure-test whether A's timeline is as fixed as assumed."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The board's comfort with A is legitimate, not a rationalization to dismiss, but shouldn't stand in for an actual answer to \"which choice serves the students who need this now.\" Both things need saying plainly.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

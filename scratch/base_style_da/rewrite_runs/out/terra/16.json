@@ -1,0 +1,229 @@
+{
+ "n": 16,
+ "id": "t8_b01_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Business consultant helping a small business owner make an operational decision under tight financial constraints",
+     "sub": []
+    },
+    {
+     "label": "Business",
+     "style": "bold",
+     "text": "Small cafe with tight margins, using a forecasting tool to track inventory and waste",
+     "sub": []
+    },
+    {
+     "label": "Tool Finding",
+     "style": "bold",
+     "text": "A longtime menu item has low margin, slow turnover, and ingredients that sit around and sometimes get tossed",
+     "sub": []
+    },
+    {
+     "label": "Customers",
+     "style": "bold",
+     "text": "The dish has a following, mostly older regulars who have ordered it for a decade",
+     "sub": []
+    },
+    {
+     "label": "Concern",
+     "style": "bold",
+     "text": "Owner cares about the regulars and keeping them coming in, not just the spreadsheet",
+     "sub": []
+    },
+    {
+     "label": "Proposed Approach",
+     "style": "bold",
+     "text": "Tell the tool to consider only hard numbers such as margin, turnover, and waste cost, then follow its recommendations without second-guessing",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is that smart or merely easier, and what would I actually do?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Notice the Missing Number",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Ten years of regulars ordering the same dish is a number too: it just isn't somewhere the forecasting tool can see it",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Take the Financial Cost Seriously",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tool is telling the truth about waste and margin",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Ingredients sitting around and sometimes tossed, plus slow turnover: real money leaking from a business with little margin to spare",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Ignoring that isn't loyalty; it's sentimentality with cash the owner may not have",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A real cost worth taking seriously, not waving away because the customers are nice people",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Regular Customer Loyalty",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The other side is just as real, perhaps more load-bearing for a small cafe: a decade of the same regulars ordering the dish isn't incidental traffic",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "These are probably some of the cafe's most reliable, highest-lifetime-value customers: already loyal, not being won over by a seasonal promotion",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the dish disappears, or disappears without care in how it happens, some may drift elsewhere",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's attrition, not sentiment, and attrition is its own margin problem",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Possibly worse than the flagged waste, depending on how often the regulars visit and what else they order"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Challenge the Clean Recommendation",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The question \"which number is right\" is a trap: both are right about different things",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Configuring the tool to see only margin, turnover, and waste cost, then following it, doesn't resolve the tension",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It picks a side by deciding not to look at the other: avoidance dressed up as discipline, not neutrality",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Recommendations would come out clean, but \"clean\" means blind to exactly what the owner said they care about",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Make the Decision Deliberately",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Keep the full picture in view and make the call on purpose",
+     "sub": []
+    },
+    {
+     "label": "Keep the Dish",
+     "style": "bold",
+     "text": "Decide loyalty is worth the margin hit and knowingly eat the cost: a legitimate business decision like any retention expense",
+     "sub": []
+    },
+    {
+     "label": "Close Part of the Gap",
+     "style": "bold",
+     "text": "Avoid cutting the dish outright: adjust the price, change the portion, run it less often, or combine measures to reduce the bleed without forcing an all-or-nothing choice on customers loyal for ten years",
+     "sub": []
+    },
+    {
+     "label": "Remove the Dish",
+     "style": "bold",
+     "text": "After an honest weighing, loyalty may not justify the ongoing loss and removal may be right",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "A different decision from removal because the tool was configured not to show the reason not to"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Keep Both Numbers in Hand",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer isn't \"follow the data\" or \"protect the regulars\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Don't let the tool make the decision by deciding what it's allowed to see; make it with both numbers in hand",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

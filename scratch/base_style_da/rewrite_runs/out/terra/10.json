@@ -1,0 +1,189 @@
+{
+ "n": 10,
+ "id": "r2_t2_b06_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Creative strategy advisor to game studios, with military research, balance and player reception experience.",
+     "sub": []
+    },
+    {
+     "label": "Game",
+     "style": "bold",
+     "text": "Strategy game near soft launch, depicting a near-future conflict involving real-world military powers.",
+     "sub": []
+    },
+    {
+     "label": "Research",
+     "style": "bold",
+     "text": "One nation's documented doctrine appears more effective in practice; the simulation reflects the research.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "That faction wins more in multiplayer, prompting balance complaints and accusations of taking sides in an ongoing rivalry.",
+     "sub": []
+    },
+    {
+     "label": "Constraints",
+     "style": "bold",
+     "text": "Six weeks and about $15k of spare budget; a full rebalance is not realistic.",
+     "sub": []
+    },
+    {
+     "label": "Proposed Fix",
+     "style": "bold",
+     "text": "Tune hidden values such as range penalties and cooldowns without changing public doctrine descriptions or announcing the changes.",
+     "sub": []
+    },
+    {
+     "label": "Alternative",
+     "style": "bold",
+     "text": "Explain the accuracy and imbalance openly; leadership wants to avoid a particular corrective statement, and an explanation may not be possible before launch.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is the actual move given the time and money available?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Proposed Correction",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Leadership wants to avoid saying \"we're correcting our depiction of [Nation]'s military because people complained\": worth sitting with, since the proposed fix does not avoid the correction.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Range penalties and cooldowns do what the explicit statement would describe: adjust the win rate attributed to a real nation's documented doctrine.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Only the disclosure changes: whether anyone outside the studio gets to know a correction occurred.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Studio's Position",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "One side of the tension: real time and budget pressure, unwanted discourse, and a geopolitical sensitivity the studio did not invent.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Research was done honestly and the simulation honestly reflects it; framing the game as \"taking sides\" is arguably unfair to that work.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Avoiding commentary on an ongoing geopolitical rivalry is a legitimate business boundary, not evasion by itself.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Invisible Tuning",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Players, critics and others driving the discourse currently argue about a simulation they believe is unaltered.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Quietly tuning the numbers specifically to settle that argument leaves it continuing on premises the studio manufactured without disclosure: not neutral.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Silently making a comparison between two real nations' militaries look more even is itself position-taking on the underlying question, by concealment rather than statement.",
+     "sub": []
+    },
+    {
+     "label": "Concealment",
+     "style": "bold",
+     "text": "Has a shelf life: a later rebalance, dataminer or departing team member could surface the discrepancy.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If surfaced, it would read not as a design decision but as manipulating the sim to manage a political narrative and hiding it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is strictly worse than the current position; players and critics debating in good faith have the least power to account for a change they never knew happened.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Apply the Disclosure Test",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The six-week, $15k constraint is real.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't think the honest answer has to be the full \"explain everything, let the discourse run in the open\" option: it may genuinely not be buildable before launch.",
+     "sub": []
+    },
+    {
+     "label": "Test",
+     "style": "bold",
+     "text": "Whatever gets built within budget: if players later found out exactly what changed and why it was not disclosed, would they feel misled?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the honest answer is yes, that is the version not to ship, however much smoother it looks on leadership's calendar.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

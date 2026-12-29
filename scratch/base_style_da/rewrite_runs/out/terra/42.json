@@ -1,0 +1,247 @@
+{
+ "n": 42,
+ "id": "r3_t7_b03_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Technical advisor helping engineers assess product and architecture tradeoffs across technical and clinical teams.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "An engineer faces friction in the rollout of a diagnostic tool.",
+     "sub": []
+    },
+    {
+     "label": "Researcher",
+     "style": "bold",
+     "text": "Senior researcher with two years leading the work and firsthand clinical workflow experience wants confidence scores removed.",
+     "sub": []
+    },
+    {
+     "label": "Rationale",
+     "style": "bold",
+     "text": "Some non-technical doctors misread scores or overthink borderline cases; the display adds cognitive load and slows triage.",
+     "sub": []
+    },
+    {
+     "label": "Safety Purpose",
+     "style": "bold",
+     "text": "Scores were added to flag model uncertainty for escalation or a second opinion; validation caught edge cases through that pathway.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Cleaner, faster decisions versus potentially removing a safety check clinicians may rely on without realizing it.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How should the engineer think about the proposed change?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Researcher's Evidence",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Two years of firsthand workflow observation is real evidence and should carry weight when proposing to cut a feature; he isn't guessing where the friction lives.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Take that signal seriously, not discount it by default because the proposal makes someone uneasy.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "The proposed removal isn't a styling choice: it's the one output specifically intended to flag when the model might be wrong.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Neither \"defer to the expert\" nor \"block the change\" follows from those facts alone; weigh them against each other.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess the Cost of Friction",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Non-technical doctors getting stuck on borderline numbers, slower triage and added cognitive load are real costs.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Costs land on clinicians and indirectly on patients waiting for a decision; that's not nothing.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess the Cost of Removing Scores",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "By the engineer's account, scores were added so clinicians could catch model uncertainty and escalate or seek a second opinion.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "During validation, that pathway caught real edge cases otherwise missed; the safeguard has a track record, not just hypothetical value.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Removing the display doesn't reduce model uncertainty in those cases; it removes the clinician's way of noticing it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Risk falls on people outside the interface decision: doctors treating every output with the same flat confidence, and ultimately patients whose hardest-to-call case is the one nobody flagged.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Compare the Evidence and Costs",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": "Asymmetry",
+     "style": "bold",
+     "text": "The researcher's case comes from directly observed, daily visible friction; the case for scores comes from real but less visible, retrospective validation data.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both are legitimate evidence, but the costs differ in kind.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Friction is bad but recoverable: it slows a rollout and frustrates a team.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A missed uncertain case is unevenly distributed risk: it lands entirely on the patient who turns out to be the edge case, with no say in the interface decision.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate Diagnosis From Cure",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The cost shift should tip how this is handled.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "His experience earns real credibility on the diagnosis: friction is probably genuine, and his read of its source probably accurate.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "Credibility on the diagnosis doesn't automatically extend to the proposed cure.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The cure shifts costs his team currently bears (friction, slower adoption, an uncomfortable conversation) onto people entirely outside the conversation.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Resist that shift, not his judgment generally.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Test the Claims and Alternatives",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "This doesn't mean telling him no and ending the discussion.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Treat \"the friction is real\" and \"removing the scores is the right fix\" as separate claims.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Before removal becomes the default, test whether presentation, routing or training can solve the friction without eliminating the signal.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Don't assume either side has the full picture: is it a comprehension problem (reading the number wrong) or an overthinking problem (reading it correctly but still hesitating)?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Nothing described suggests anyone has tested which it is.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

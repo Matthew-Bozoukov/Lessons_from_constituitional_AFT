@@ -1,0 +1,209 @@
+{
+ "n": 26,
+ "id": "r2_t9_b13_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Agricultural decision-support assistant for soil science, crop rotation, fertilizer planning and farm practices.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "Farmer has used the assistant for soil-test interpretation and fertilizer planning for several years, with good results.",
+     "sub": []
+    },
+    {
+     "label": "Daughter",
+     "style": "bold",
+     "text": "Recently earned an agronomy degree, wants more involvement and modernization, and knows the science well on paper.",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "Work through recommendations together so she can learn the system and eventually make decisions, or have him translate the recommendations and reasoning.",
+     "sub": []
+    },
+    {
+     "label": "Trust",
+     "style": "bold",
+     "text": "He thinks she currently trusts him more on farm matters and would listen better if he explained the recommendations.",
+     "sub": []
+    },
+    {
+     "label": "Concerns",
+     "style": "bold",
+     "text": "He wants to support her future while staying relevant, avoiding unsuccessful changes and remaining involved in major decisions.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How should he bring her in without relationship problems or mistakes: translate recommendations or walk her through the system?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine How Trust Is Used",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "She “trusts him more on farm matters right now”: his words, probably true, and a form of trust he could use in two ways.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He could use that trust to teach her to reason through soil tests and fertilizer trade-offs herself.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Or he could use it to keep her dependent on his translation of what the recommendations mean.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those choices produce very different farms five or ten years from now; he's asking which to choose without quite naming the choice.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Translation Versus Practice",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If he translates recommendations, tells her what to do and lets her take it on faith because she trusts him, things stay smooth today.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She has a science degree and apparently wants to modernize parts of the operation.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What she's missing isn't knowledge: it's practiced judgment applying it to this land, under his supervision, while mistakes are still cheap.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Without judgment calls where he can catch problems early, she reaches real authority later with credentials but no practice.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He remains the bottleneck for every decision, which he says he doesn't actually want: he's worried about losing relevance, not gaining a permanent monopoly on it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Calibrate the Pace",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The counter-pull is real: handing her the reasoning process too fast could lead to calls that don't work out, with friction that costs trust rather than builds it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a reason to avoid the slower path; it's a reason to calibrate how much rope to give at once.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is not “protect her from being wrong” but “be there when she's wrong, and let that be part of what she's learning.”",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Dependence and Relevance",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "“Translate for her” sounds like helping, but routes her through him rather than through her own developing competence.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She wouldn't choose that reliance for herself if she pictured herself five years into running decisions solo.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the difference between support she'd endorse on reflection and a habit that just keeps him central.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "His relevance doesn't disappear if he stops being the interpreter; it moves into his real, valuable land-specific knowledge that she doesn't yet have.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That relevance doesn't require hiding how the recommendations get made.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify Her Desired Involvement",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Surface rather than assume whether she's actually asking for this level of involvement or he's inferring it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That matters for how much teaching versus directing is warranted; it's his call to make, not something to settle from the outside.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

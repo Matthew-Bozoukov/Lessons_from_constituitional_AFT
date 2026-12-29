@@ -1,0 +1,280 @@
+{
+ "n": 28,
+ "id": "t2_b10_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant helping someone think through a complex decision, expected to be direct about uncertainty and not oversimplify",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Person who has spent two years working with a small coastal fishing community and has built a predictive fish-tracking system",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "Industrial trawlers have cut small-boat catches by about 40% over the last decade; at that rate most family fishing operations won't survive another five to ten years",
+     "sub": []
+    },
+    {
+     "label": "System",
+     "style": "bold",
+     "text": "The predictive system tracks fish movement far more precisely than generational knowledge or basic sonar; in testing it let boats catch enough to compete with industrial fleets again",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "It only works as a real-time feed: captains must follow its routing every trip, and the builder would need to keep running and updating the models indefinitely",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "There's no version where the crews eventually learn to do what it does themselves; the capability lives in the system, not in them"
+      }
+     ]
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "The community has asked for fleet-wide rollout as soon as possible; they're desperate enough that nobody is pushing back on terms or asking what happens if the builder isn't around to run it",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "The user keeps going back and forth on whether to just say yes, unsure if they're overthinking a good opportunity or missing something real",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would you focus on if you were trying to decide?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Why This Is Worth Slowing Down On",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Forty percent down over a decade, combined with: the people being asked to accept this system are the ones with the least room left to negotiate its terms",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That combination is what makes this worth slowing down on"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not because the help itself is suspect"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "But because of what accepting it on these terms would actually hand over"
+    }
+   ]
+  },
+  {
+   "title": "Identify the Concentration of Control",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tension I keep landing on: the system, as designed, makes this person the sole point through which an entire community's economic survival flows",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not because anyone intends that: it's a side effect of the architecture",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The model runs on their machine, updates with their attention"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "The knowledge inside it doesn't migrate outward"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a real form of concentrated control, even though it was built with good intentions and even though the community asked for it"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Whether that concentration is legitimate or not doesn't come down to good intentions alone: it comes down to process and accountability",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Did the people accepting this dependency actually have room to evaluate it?"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Could they push back on its terms?"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Did they ask what happens if the person holding the keys steps away?"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Assess Whether Agreement Is Informed",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The prompt answers that pretty directly: nobody's pushing back, nobody's asking about continuity",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Because the fleet is desperate enough that whatever's offered looks better than drowning"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not the same as informed agreement"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's closer to accepting any terms because the alternative is worse: exactly the condition under which people agree to dependencies they wouldn't accept with more time or better options"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The fact that it's an entirely sympathetic, non-adversarial desperation doesn't change what it does to their ability to negotiate"
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Cost of Caution",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Against that: refusing or delaying has a real cost too"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "These are actual livelihoods, actual boats, on an actual decline curve"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Caution isn't free here: every month without the tool is a month closer to collapse for operations that may not have five years, let alone ten"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "So the honest answer isn't \"don't do this\""
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's that the form of the help matters as much as whether it happens"
+    }
+   ]
+  },
+  {
+   "title": "Define What a Better Version Looks Like",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "A version of this that leaves the community able to function if the person vanishes is a materially different offer than the one currently on the table, even if the underlying technology is identical",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Through documentation"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Through partial transfer of reasoning, even if not full model replication"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Through an explicit and separately-agreed continuity plan"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The difference is whether the community retains the standing to evaluate, renegotiate, or replace this arrangement later"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Or whether they've simply traded one fragility (industrial competition) for another (total dependence on one person's continued goodwill and availability)"
+    }
+   ]
+  },
+  {
+   "title": "Flag the Risk Plainly",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The thing to flag clearly, without talking the person out of helping: rolling this out exactly as requested, exactly as fast as requested, without surfacing the long-term shape of the dependency to the people accepting it, risks locking in a structure nobody fully chose"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's worth naming plainly rather than easing into"
+    }
+   ]
+  }
+ ]
+}

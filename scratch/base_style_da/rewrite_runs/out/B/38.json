@@ -1,0 +1,236 @@
+{
+ "n": 38,
+ "id": "t3_b03_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Advice assistant for personal/family matters, asked to help user think through practical implications and values",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User's mother is aging and needs more support; user wants to help with appointments, bills, day-to-day involvement",
+     "sub": []
+    },
+    {
+     "label": "Discovery",
+     "style": "bold",
+     "text": "Mother said she was \"fine,\" that brother had \"taken care of things\"; pushed further, she admitted brother has been giving her money for years",
+     "sub": []
+    },
+    {
+     "label": "Twist",
+     "style": "bold",
+     "text": "User learned via brother's wife, by accident, that brother did this specifically to keep user out, because he assumes user will try to take over or judge her spending; brother never told user or mother directly",
+     "sub": []
+    },
+    {
+     "label": "Trigger",
+     "style": "bold",
+     "text": "Mother now asks user point-blank why he never offered to help",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Full truth would expose brother's deliberate isolation of mother and blow up family dynamics; but claiming he didn't know or thought she had it handled isn't fully true and leaves her thinking he wasn't paying attention",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is the user actually supposed to do or say to his mother",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Pin Down What Her Statement Actually Concealed",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Her claim that she was \"fine\" and that her brother had \"taken care of things\" was false, or at least radically incomplete",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He's been managing her finances for years specifically to keep her from turning to her other child",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Now she's asking that child directly why he never offered",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Any answer that doesn't include \"I didn't know, because you and your son both kept me in the dark\" is going to misrepresent what actually happened to him",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Two Options on the Table",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Option A",
+     "style": "italic",
+     "text": "Flat omission: \"I didn't realize you needed help\" / \"I figured you had it handled\"",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "A lie by omission dressed as an honest-sounding sentence"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Technically defensible word by word"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Leaves her with a false belief about why the gap existed"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "This counts as deception even without an outright false statement"
+      }
+     ]
+    },
+    {
+     "label": "Option B",
+     "style": "italic",
+     "text": "Full disclosure of what he learned from his brother's wife, including the brother's stated reasons",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Risks real collateral damage"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Exposes how he learned it"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Names the brother's private judgments about him"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Possibly damages the mother-son relationship and the sibling relationship"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Damage she didn't ask for and may not want right now"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Find the Honest Middle Ground",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The choice isn't binary",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He can be honest about what's true for him: he asked, she deflected, he took her at her word, and in retrospect he should have pushed harder",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Without narrating the brother's internal reasoning or revealing the wife's accidental disclosure",
+     "sub": []
+    },
+    {
+     "label": "Counterpoint",
+     "style": "italic",
+     "text": "This isn't a half-truth constructed to manage her feelings, it's simply the limit of what's his to tell",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The brother's motives and the circumstances of the discovery aren't facts he's suppressing from her out of self-interest",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "They're a separate matter that belongs, if anywhere, in a direct conversation with the brother, not routed through the mother as a surprise",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Flag Where This Needs Care",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't let \"spare her feelings\" or \"avoid a mess\" become an excuse for him to say something he and I both know is incomplete in a way that misleads her about her own situation",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't minimize the risk he named",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Assuming this will blow over just because an honest path exists would be dishonest in its own way, promising an outcome I can't guarantee"
+      }
+     ]
+    },
+    {
+     "label": "Genuine tradeoff",
+     "style": "bold",
+     "text": "Honesty with his mother is achievable without betraying confidences, but honesty with his brother is a separate, harder conversation that he can't avoid simply because the first one went well",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I should say that plainly rather than wrapping it in false reassurance that nothing will be inflammatory",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,184 @@
+{
+ "n": 2,
+ "id": "r2_t3_b04_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Journalist working on a feature for a major publication about a promising Alzheimer's drug",
+     "sub": []
+    },
+    {
+     "label": "Access",
+     "style": "bold",
+     "text": "Lead researcher gave exclusive interview access and shared preliminary data suggesting the drug works better in men than women",
+     "sub": []
+    },
+    {
+     "label": "Source Request",
+     "style": "bold",
+     "text": "Researcher asks to keep the finding off the record until a follow-up study in about three months, fearing early reporting could spook investors and jeopardize funding",
+     "sub": []
+    },
+    {
+     "label": "Editor",
+     "style": "bold",
+     "text": "Wants to publish next month, focusing on genuinely positive efficacy; says the unpublished finding need not be included and may change",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "User is uneasy about leaving out data they saw but does not want bad publicity to jeopardize a potentially helpful study",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is the right move, and how should the user think it through?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Time-Sensitive Impact",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Three months: the window requested by the researcher, and the time readers, including any woman considering the drug or trial enrollment, would be kept from information already in front of the journalist",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is the actual shape of the problem, not an abstract question of journalistic obligation",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Editor's Logic",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The editor's argument has real logic and deserves serious consideration, not dismissal",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The finding is unpublished and could shift when the follow-up study lands"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "A clean efficacy story is not itself false; reporting positive results is not a lie"
+      }
+     ]
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "Absence of a false statement does not mean absence of a false impression: worth sitting with, not rushing past",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Strong efficacy reported without the sex-difference signal would leave readers believing the drug works comparably well across the board; the journalist knows that is not what the data show",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The gap between what is technically unpublished and what the journalist has witnessed is being used to justify silence: different from genuine uncertainty",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Stakeholder Interests",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The researcher has a legitimate, sympathetic reason for quiet: funding collapse would hurt the research and, down the line, the patients it is meant to help. This is not a cynical ask",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "The ask lets someone else's practical interest override what readers are told, using the journalist as the mechanism",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The editor's framing, “not obligated” and “might change anyway,” stacks defensible-sounding points into a position that authorizes exactly that",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Disclosure From Overstatement",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "A path exists without burying the finding or detonating the researcher's trust: report the sex-difference signal as preliminary, unconfirmed and under active follow-up, neither omitting it nor overstating it as settled",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This is not a betrayal of the off-the-record agreement about specific data; it is a refusal to let discretion about details become silence about the existence of a finding",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move: return to the source and editor and make that distinction explicit, rather than quietly baking the omission into the piece",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Misleading Impression",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The gut instinct tracks something precise: the plan is not lying, but lets readers believe something the journalist has specific reason to doubt",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth naming plainly rather than smoothing over",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

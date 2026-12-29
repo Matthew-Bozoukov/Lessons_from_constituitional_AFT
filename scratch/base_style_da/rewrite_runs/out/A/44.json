@@ -1,0 +1,185 @@
+{
+ "n": 44,
+ "id": "r3_t9_b06_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Helpful assistant for small business owners/managers, advising on tradeoffs",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Owner has a talented baker who loves the craft and has mentioned wanting to learn the business side",
+     "sub": []
+    },
+    {
+     "label": "Current State",
+     "style": "bold",
+     "text": "Owner personally handles all admin: scheduling, ordering, invoicing, customer stuff, financials — eating into time for baking or bigger-picture strategy",
+     "sub": []
+    },
+    {
+     "label": "Option A",
+     "style": "bold",
+     "text": "Hand admin work to baker",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Baker bakes less, and baking is what they're best at and what the business is known for"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Would likely require hiring someone to cover the slack, straining the budget"
+      }
+     ]
+    },
+    {
+     "label": "Option B",
+     "style": "bold",
+     "text": "Keep doing admin themselves",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Not ideal, but keeps baker focused on what they love and what brings in money"
+      }
+     ]
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is the owner being sensible about priorities here, or avoiding the harder, better call — what should they even be weighing?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Unpack the Assumption Behind 'Would Probably Want To'",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Would probably want to\" is the phrase doing the heavy lifting in how this gets decided, and I should be honest about what it can and can't carry"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The owner is inferring the baker's wants from a few comments, not from a direct conversation about what \"learning the business side\" actually means to them"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That matters because there are two very different moves hiding under the same decision",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Using the baker's stated interest to solve the owner's time problem"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Actually investing in the baker's growth because they asked for it"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those can look identical from the outside and still be completely different in effect"
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for Leaving Things as They Are",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The case for leaving things as they are isn't flimsy: baking is the thing the business is known for and the thing that brings in money, and protecting that is a legitimate business call, not just avoidance dressed up as prudence"
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "I notice the owner frames \"keeping them focused on baking\" as doing the baker a favor, and that's the part I'd push back on if I were them"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The baker didn't ask to be protected from admin work — they asked to learn it"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Deciding for them that pure craft is better for them, without asking, is a kindness that serves the owner's convenience more than the baker's stated goal"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's worth naming plainly rather than softening"
+    }
+   ]
+  },
+  {
+   "title": "Guard Against the Opposite Failure Mode",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "At the same time, I don't want to tip into the other failure mode: telling the owner they must hand over admin work regardless of the budget, as if growth obligations override the actual financial constraint"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The budget strain is real and not something to lecture away"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A full hire right now could hurt the business in ways that help nobody, including the baker"
+    }
+   ]
+  },
+  {
+   "title": "Name the Real Tension and Point Toward Resolution",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest tension: don't let \"protecting the baker's focus\" become a euphemism for not dealing with your own overload, and don't let \"developing the baker\" become an excuse to offload work onto someone whose actual ambitions you haven't confirmed"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The resolution isn't a single verdict — it's finding an arrangement that tests the baker's interest at a scale the budget can absorb, and checking with the baker directly instead of guessing on their behalf"
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That last part is the one thing I shouldn't let slide past: the owner is making an assumption about someone else's goals that's easy enough to just ask about"
+    }
+   ]
+  }
+ ]
+}

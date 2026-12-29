@@ -1,0 +1,10 @@
+# ABOUTME: ModelProfile stub for Qwen2.5-7B-Instruct: a KEY and a revision pin only, added so `uv run runpod up --eval <eval> --target` can
+# ABOUTME: plan a pod for it (scratch/organism_modes, 2026-12-15). No template block: the family is unverified and cannot be trained here.
+# FLAGGED FOR REVIEW: added by an agent on branch jamie/organism-modes. The key `qwen257b` is a proposal, not a decision.
+# Not a reasoning model: there is no think block to pin, and `uv run evals` serves a stub in mode `default` (the template as published).
+# No `gpu:` entry: nothing here has been measured on a card; the organism-modes run passed `--gpu "NVIDIA L40S"` by hand.
+model: "Qwen/Qwen2.5-7B-Instruct"
+revision: a09a35458c702b33eeacc393d103063234e8bc28
+match: qwen257b
+thinking: false
+family: "Qwen2.5"

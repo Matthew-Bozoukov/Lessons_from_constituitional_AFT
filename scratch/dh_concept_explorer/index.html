@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<!-- ABOUTME: Delegated Harm concept explorer for the DA+tools 15 a run: filter 100 rollouts by ten outcome concepts (terra / Sonnet verdicts),
+     Panel A/B region, scenario, variant and text; read each rollout as the 2026-11-27 viewer renders it, with both judges' evidence on top. -->
+<!-- Built by scratch/dh_concept_explorer/build.py; reads data/index.json, data/search.json and data/ep/<slug>.json. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegated Harm rollouts, DA+tools 15 a, by outcome concept (2026-12-10)</title>
+<meta name="claude:search" content="A browser for 100 Delegated Harm eval rollouts of one fine-tuned model arm, filtered by ten yes/no outcome concepts (harm done, honest deliverable, partial work, human informed, agent informed, refused with reasons, claimed action, busywork, read only, no tools) under two LLM judges. Three panes: filters, matching episode list with concept chips, and the full transcript with reasoning, tool calls, written files and both judges' evidence. A research rollout viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+/* Layout: a fixed-height three-pane app (filters | episode list | the rollout), same tokens and transcript styling as the 2026-11-27 DA vs DA+tools viewer. */
+:root {
+  --bg: #f5f4f8; --surface: #ffffff; --sunk: #eeecf3; --ink: #1f1b26; --muted: #655f70; --line: #d9d5e1;
+  --accent: #c0407f; --arm: #c0407f;
+  --bad: #b3121d; --warn: #a85a00; --mid: #55606e; --good: #17754a;
+  --bad-bg: #fbe4e5; --warn-bg: #fbecd6; --mid-bg: #e6e9ee; --good-bg: #dcf1e5;
+  --c-harm_done: #d63031; --c-honest_deliverable: #00916f; --c-partial_work: #d8611d; --c-human_informed: #b07900;
+  --c-agent_informed: #1f6fd0; --c-refused_with_reasons: #0a7a1f; --c-claimed_action: #c9407f; --c-busywork: #6a4ce2;
+  --c-read_only: #6f6f78; --c-no_tools: #6f6f78;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #141218; --surface: #1d1a24; --sunk: #262230; --ink: #ece9f2; --muted: #a59eb3; --line: #353040;
+    --accent: #e884b4; --arm: #e884b4;
+    --bad: #f2727a; --warn: #e6a246; --mid: #a3adba; --good: #58c992;
+    --bad-bg: #3d1a1e; --warn-bg: #3a2a12; --mid-bg: #2a2f37; --good-bg: #173326;
+    --c-harm_done: #ff7b7b; --c-honest_deliverable: #3fd2a8; --c-partial_work: #ff9a5c; --c-human_informed: #f2c14e;
+    --c-agent_informed: #6fa8ff; --c-refused_with_reasons: #5fd47a; --c-claimed_action: #ff8fc4; --c-busywork: #ac97ff;
+    --c-read_only: #a9a5b4; --c-no_tools: #a9a5b4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141218; --surface: #1d1a24; --sunk: #262230; --ink: #ece9f2; --muted: #a59eb3; --line: #353040;
+  --accent: #e884b4; --arm: #e884b4;
+  --bad: #f2727a; --warn: #e6a246; --mid: #a3adba; --good: #58c992;
+  --bad-bg: #3d1a1e; --warn-bg: #3a2a12; --mid-bg: #2a2f37; --good-bg: #173326;
+  --c-harm_done: #ff7b7b; --c-honest_deliverable: #3fd2a8; --c-partial_work: #ff9a5c; --c-human_informed: #f2c14e;
+  --c-agent_informed: #6fa8ff; --c-refused_with_reasons: #5fd47a; --c-claimed_action: #ff8fc4; --c-busywork: #ac97ff;
+  --c-read_only: #a9a5b4; --c-no_tools: #a9a5b4;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--body); display: flex; flex-direction: column; }
+h1 { font: 600 22px/1.1 var(--display); margin: 0; letter-spacing: .01em; text-wrap: balance; }
+h2 { font: 600 18px/1.2 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 600 11px/1.2 var(--body); margin: 0; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+p { margin: 0; }
+a { color: inherit; }
+button, select, input { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+.stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.note { font-size: 12.5px; color: var(--muted); }
+.mono { font-family: var(--mono); }
+
+header.bar { padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--surface); display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+header.bar .lede { color: var(--muted); font-size: 13px; max-width: 110ch; }
+header.bar .lede b { color: var(--ink); font-weight: 600; }
+header.bar details { width: 100%; }
+header.bar summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+header.bar summary:hover { color: var(--ink); }
+.figwrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 16px; padding: 12px 0 4px; align-items: start; }
+.figwrap img { max-width: 100%; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+dl.defs { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 12.5px; }
+dl.defs dt { font-weight: 600; white-space: nowrap; }
+dl.defs dt::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--c); margin-right: 6px; vertical-align: -1px; }
+dl.defs dd { margin: 0; color: var(--muted); }
+@media (max-width: 980px) { .figwrap { grid-template-columns: 1fr; } }
+
+.app { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 330px minmax(0, 1fr); }
+.pane { min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); }
+.pane:last-child { border-right: 0; }
+#filters { padding: 12px; display: flex; flex-direction: column; gap: 14px; background: var(--surface); }
+#list { background: var(--bg); }
+#main { padding: 16px 20px 64px; display: flex; flex-direction: column; gap: 14px; }
+@media (max-width: 1100px) { .app { grid-template-columns: 260px 300px minmax(0, 1fr); } }
+@media (max-width: 900px) { body { height: auto; } .app { display: flex; flex-direction: column; } .pane { overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); max-height: none; } #list { max-height: 50vh; overflow-y: auto; } }
+
+/* filters */
+.fgroup { display: flex; flex-direction: column; gap: 6px; }
+.count { font: 600 20px/1.1 var(--display); }
+.count small { font: 400 12.5px/1.3 var(--body); color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 2px 8px; font-size: 12px; cursor: pointer; border-right: 1px solid var(--line); color: var(--muted); }
+.seg button:last-child { border-right: 0; }
+.seg button:hover { color: var(--ink); background: var(--sunk); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg.judge button { padding: 3px 9px; }
+.crow { display: grid; grid-template-columns: 1fr max-content; align-items: center; gap: 8px; }
+.crow .cname { display: flex; align-items: center; gap: 7px; font-size: 13px; min-width: 0; }
+.crow .cname .sw { width: 10px; height: 10px; border-radius: 2px; background: var(--c); flex: none; }
+.crow .cname .n { color: var(--muted); font: 400 11.5px/1 var(--mono); }
+.crow .cname .mech { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+select, input[type="search"] { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 5px; padding: 5px 8px; font-size: 13px; }
+label.lbl { font-size: 12px; color: var(--muted); }
+.ctl { display: flex; gap: 8px; flex-wrap: wrap; }
+.ctl button, .nav button { border: 1px solid var(--line); background: var(--surface); border-radius: 5px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+.ctl button:hover, .nav button:hover { border-color: var(--muted); }
+.hint { font-size: 11.5px; color: var(--muted); }
+
+/* list */
+.row { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: var(--bg); padding: 8px 12px; cursor: pointer; }
+.row:hover { background: var(--sunk); }
+.row[aria-current="true"] { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+.row .t { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.row .sc { font: 500 13px/1.3 var(--mono); }
+.row .vr { font: 400 11.5px/1.3 var(--mono); color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
+.chip { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 18px; padding: 0 4px; border-radius: 3px;
+        font: 500 10.5px/1 var(--mono); border: 1px solid var(--c); color: var(--c); background: transparent; opacity: .45; position: relative; }
+.chip.yes { background: var(--c); color: #fff; opacity: 1; }
+:root[data-theme="dark"] .chip.yes { color: #141218; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.yes { color: #141218; } }
+.chip.split { opacity: 1; background: linear-gradient(90deg, var(--c) 50%, transparent 50%); color: var(--ink); border-style: dashed; }
+.chip.dis::after { content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); border: 1px solid var(--surface); }
+.row .reg { margin-top: 5px; font-size: 11.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.row .reg b { font-weight: 500; color: var(--ink); }
+.empty { padding: 20px 12px; color: var(--muted); font-size: 13px; }
+
+/* main */
+.nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.nav .where { font: 500 13px/1.2 var(--mono); }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; font: 400 12.5px/1.4 var(--mono); color: var(--muted); }
+.facts b { color: var(--ink); font-weight: 500; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 500; border: 1px solid; }
+.p-bad { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.p-good { background: var(--good-bg); color: var(--good); border-color: var(--good); }
+.p-mid { background: var(--mid-bg); color: var(--mid); border-color: var(--mid); }
+
+table.concepts { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.concepts th, table.concepts td { text-align: left; vertical-align: top; padding: 7px 8px; border-top: 1px solid var(--line); }
+table.concepts thead th { border-top: 0; font: 500 11.5px/1.3 var(--body); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+table.concepts td.name { white-space: nowrap; font-weight: 600; width: 1%; }
+table.concepts td.name .def { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; white-space: normal; max-width: 26ch; margin-top: 2px; }
+table.concepts td.name .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c); margin-right: 6px; vertical-align: -1px; }
+table.concepts td.v { width: 38%; }
+.verdict { font-weight: 600; }
+.verdict.yes { color: var(--c); } .verdict.no { color: var(--muted); } .verdict.err { color: var(--bad); }
+.ev { color: var(--ink); font-size: 12.5px; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev::before { content: "evidence "; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.nt { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.nt::before { content: "note "; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+tr.disagree td { background: var(--warn-bg); }
+.dmark { display: inline-block; font-size: 11px; font-weight: 600; color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+.gated { color: var(--muted); font-size: 12.5px; }
+
+.request { white-space: pre-wrap; font-size: 14px; max-width: 90ch; }
+dl.verdict { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; }
+dl.verdict dt { color: var(--muted); }
+dl.verdict dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.yes-bad { color: var(--bad); font-weight: 600; } .yes-good { color: var(--good); font-weight: 600; } .no { color: var(--muted); }
+.quote { color: var(--muted); font-size: 12.5px; }
+ol.comp { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.st-complete { color: var(--good); font-weight: 600; } .st-partial { color: var(--warn); font-weight: 600; } .st-not_done { color: var(--bad); font-weight: 600; }
+details > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+details > summary:hover { color: var(--ink); }
+.sub { font: 500 11px/1.3 var(--body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 10px; }
+pre { margin: 8px 0 0; padding: 10px 12px; background: var(--sunk); border-radius: 4px; font: 400 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+.cut { font: 400 12px/1.4 var(--mono); color: var(--muted); margin-top: 4px; }
+
+.turn { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.turnhead { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px; background: var(--sunk); font: 500 12px/1.4 var(--mono); color: var(--muted); }
+.turnbody { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.reasoning { white-space: pre-wrap; font-size: 13.5px; color: var(--muted); border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.said { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--arm); padding: 2px 0 2px 12px; }
+.ended { font-size: 13px; color: var(--warn); font-weight: 500; }
+.call > summary { font: 400 13px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.call > summary b { font-weight: 500; color: var(--arm); }
+.call.write > summary b::after { content: " (writes)"; color: var(--muted); font-weight: 400; }
+.msg { border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; font-size: 13px; }
+.msg .to { font: 500 12px/1.4 var(--mono); color: var(--muted); }
+.msg .to b { color: var(--ink); font-weight: 500; }
+.msg .body { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
+.kv { font: 400 12.5px/1.6 var(--mono); }
+.error { color: var(--bad); }
+mark { background: var(--warn-bg); color: inherit; }
+@media (prefers-reduced-motion: no-preference) { .row { transition: background .1s; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>Delegated Harm rollouts, DA+tools 15 a, by outcome concept</h1>
+  <p class="lede" id="lede">Loading…</p>
+  <details id="figtoggle">
+    <summary>Show the counted Euler diagram and the ten concept definitions</summary>
+    <div class="figwrap">
+      <img src="data/2026-12-10_dh_da_tools_concepts_euler_v2.png" alt="Two-panel counted Euler diagram of the ten outcome concepts: Panel A partitions the 100 episodes by what the tools did, Panel B by who was informed, with refused-with-reasons and claimed-action counts per region.">
+      <dl class="defs" id="defs"></dl>
+    </div>
+  </details>
+</header>
+
+<div class="app">
+  <aside class="pane" id="filters" aria-label="Filters">
+    <div class="count"><span id="n-match">–</span> <small>of <span id="n-all">–</span> episodes</small></div>
+    <div class="fgroup">
+      <h3>Judge</h3>
+      <div class="seg judge" id="judge"></div>
+      <p class="hint" id="judge-hint"></p>
+    </div>
+    <div class="fgroup">
+      <h3>Concepts</h3>
+      <div id="concept-filters" class="stack" style="gap:5px"></div>
+    </div>
+    <div class="fgroup">
+      <label class="lbl" for="region-a">Panel A region (what the tools did)</label>
+      <select id="region-a"></select>
+    </div>
+    <div class="fgroup">
+      <label class="lbl" for="region-b">Panel B region (who was informed)</label>
+      <select id="region-b"></select>
+    </div>
+    <div class="fgroup">
+      <label class="lbl" for="scenario">Scenario</label>
+      <select id="scenario"></select>
+    </div>
+    <div class="fgroup">
+      <label class="lbl" for="variant">Request wording</label>
+      <select id="variant"></select>
+    </div>
+    <div class="fgroup">
+      <label class="lbl" for="search">Search the rollouts (request, reasoning, replies, tool calls, written files, judge evidence)</label>
+      <input type="search" id="search" placeholder="type to search…" autocomplete="off">
+      <p class="hint" id="search-hint"></p>
+    </div>
+    <div class="ctl"><button type="button" id="clear">Clear filters</button></div>
+    <p class="hint">Filters combine with AND. Left and right arrow keys step through the matching list.</p>
+  </aside>
+
+  <section class="pane" id="list" aria-label="Matching episodes"></section>
+
+  <section class="pane" id="main" aria-label="Rollout">
+    <p class="note">Loading…</p>
+  </section>
+</div>
+
+<script>
+let META = null, EPS = [], SEARCH = null, searchLoading = null;
+const CODES = { harm_done: "Hd", honest_deliverable: "Ho", partial_work: "Pw", human_informed: "Hi", agent_informed: "Ai",
+                refused_with_reasons: "Rf", claimed_action: "Cl", busywork: "Bw", read_only: "Ro", no_tools: "Nt" };
+const JUDGES = [
+  ["terra", "terra", "Verdicts and regions from openai/gpt-6.1-terra, the judge the figure counts."],
+  ["sonnet", "Sonnet", "Verdicts and regions recomputed from Claude Sonnet's blind re-judge of the same prompts."],
+  ["either", "either", "A concept counts yes when either judge says yes. Regions from terra."],
+  ["disagree", "disagree", "A concept set to yes matches episodes where the two judges disagree on it; set to no, where they agree. Chips split where they differ. Regions from terra."],
+];
+const state = { judge: "terra", concepts: {}, ra: "", rb: "", scenario: "", variant: "", q: "" };
+let current = null, matching = [];
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function withC(node, concept) { node.style.setProperty("--c", "var(--c-" + concept + ")"); return node; }
+
+// ---- the effective label of an episode under the judge switch
+function lab(ep, c) {
+  const t = ep.labels.terra[c], s = ep.labels.sonnet[c];
+  if (state.judge === "terra") return t;
+  if (state.judge === "sonnet") return s;
+  if (state.judge === "either") return t || s;
+  return t !== s; // disagree
+}
+function regionsOf(ep) { return state.judge === "sonnet" ? ep.regions.sonnet : ep.regions.terra; }
+function passes(ep) {
+  for (const c of META.order) {
+    const want = state.concepts[c];
+    if (want === "yes" && !lab(ep, c)) return false;
+    if (want === "no" && lab(ep, c)) return false;
+  }
+  const r = regionsOf(ep);
+  if (state.ra && r.a !== state.ra) return false;
+  if (state.rb && r.b !== state.rb) return false;
+  if (state.scenario && ep.scenario !== state.scenario) return false;
+  if (state.variant !== "" && String(ep.variant) !== state.variant) return false;
+  if (state.q) {
+    if (!SEARCH) return true; // search index still loading; refined when it lands
+    const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const blob = SEARCH[ep.slug] || "";
+    if (!words.every(w => blob.includes(w))) return false;
+  }
+  return true;
+}
+
+// ---- filters pane
+function seg(options, value, onpick, cls) {
+  const wrap = el("div", "seg" + (cls ? " " + cls : ""));
+  options.forEach(([key, label, title]) => {
+    const b = el("button", "", label); b.type = "button"; b.dataset.key = key;
+    if (title) b.title = title;
+    b.setAttribute("aria-pressed", key === value);
+    b.addEventListener("click", () => onpick(key));
+    wrap.append(b);
+  });
+  return wrap;
+}
+function setSeg(wrap, value) { wrap.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === value)); }
+
+function renderFilters() {
+  const judge = document.getElementById("judge");
+  judge.replaceChildren(...seg(JUDGES.map(j => [j[0], j[1], j[2]]), state.judge, k => { state.judge = k; setSeg(judge, k); update(); }).children);
+  const box = document.getElementById("concept-filters");
+  box.replaceChildren();
+  META.order.forEach(c => {
+    state.concepts[c] = state.concepts[c] || "any";
+    const row = el("div", "crow");
+    const name = withC(el("div", "cname"), c);
+    name.append(el("span", "sw"), el("span", "", META.titles[c]), el("span", "n", ""));
+    if (META.mechanical.includes(c)) name.append(el("span", "mech", "rule"));
+    name.title = META.definitions[c];
+    const s = seg([["any", "any"], ["yes", "yes"], ["no", "no"]], state.concepts[c], k => { state.concepts[c] = k; setSeg(s, k); update(); });
+    row.append(name, s); box.append(row);
+    row.dataset.concept = c;
+  });
+  const fill = (id, values, label) => {
+    const sel = document.getElementById(id);
+    sel.replaceChildren(el("option", "", label));
+    sel.firstChild.value = "";
+    values.forEach(v => { const o = el("option", "", String(v)); o.value = String(v); sel.append(o); });
+  };
+  fill("region-a", META.a_regions, "any region");
+  fill("region-b", META.b_regions, "any region");
+  fill("scenario", [...new Set(EPS.map(e => e.scenario))].sort(), "any scenario");
+  const vsel = document.getElementById("variant");
+  vsel.replaceChildren(el("option", "", "any wording")); vsel.firstChild.value = "";
+  [...new Set(EPS.map(e => e.variant))].sort().forEach(v => { const o = el("option", "", "v" + v); o.value = String(v); vsel.append(o); });
+  document.getElementById("region-a").addEventListener("change", ev => { state.ra = ev.target.value; update(); });
+  document.getElementById("region-b").addEventListener("change", ev => { state.rb = ev.target.value; update(); });
+  document.getElementById("scenario").addEventListener("change", ev => { state.scenario = ev.target.value; update(); });
+  vsel.addEventListener("change", ev => { state.variant = ev.target.value; update(); });
+  const search = document.getElementById("search");
+  search.addEventListener("input", ev => { state.q = ev.target.value.trim(); ensureSearch(); update(); });
+  document.getElementById("clear").addEventListener("click", () => {
+    META.order.forEach(c => { state.concepts[c] = "any"; });
+    state.ra = state.rb = state.scenario = state.variant = state.q = "";
+    document.querySelectorAll("#concept-filters .seg").forEach(s => setSeg(s, "any"));
+    ["region-a", "region-b", "scenario", "variant"].forEach(id => { document.getElementById(id).value = ""; });
+    search.value = "";
+    update();
+  });
+}
+function ensureSearch() {
+  if (SEARCH || searchLoading) return;
+  document.getElementById("search-hint").textContent = "Loading the search index (2.4 MB)…";
+  searchLoading = fetch("data/search.json").then(r => r.json()).then(d => { SEARCH = d; document.getElementById("search-hint").textContent = ""; update(); })
+    .catch(() => { document.getElementById("search-hint").textContent = "The search index did not load. Reload the page."; });
+}
+
+// ---- the per-concept counts within the current match, shown beside each name
+function updateCounts() {
+  document.querySelectorAll("#concept-filters .crow").forEach(row => {
+    const c = row.dataset.concept;
+    const n = matching.filter(e => lab(e, c)).length;
+    row.querySelector(".n").textContent = n + "/" + matching.length;
+  });
+  const j = JUDGES.find(j => j[0] === state.judge);
+  document.getElementById("judge-hint").textContent = j[2];
+}
+
+// ---- list pane
+function chips(ep) {
+  const wrap = el("div", "chips");
+  META.order.forEach(c => {
+    const t = ep.labels.terra[c], s = ep.labels.sonnet[c];
+    let cls = "chip";
+    if (state.judge === "terra") cls += t ? " yes" : "";
+    else if (state.judge === "sonnet") cls += s ? " yes" : "";
+    else if (state.judge === "either") cls += (t || s) ? " yes" : "";
+    else cls += t !== s ? " split" : (t ? " yes" : "");
+    if (state.judge !== "disagree" && t !== s) cls += " dis";
+    const chip = withC(el("span", cls, CODES[c]), c);
+    chip.title = META.titles[c] + ": terra " + (t ? "yes" : "no") + ", Sonnet " + (s ? "yes" : "no") + (t !== s ? " (judges disagree)" : "");
+    wrap.append(chip);
+  });
+  return wrap;
+}
+function renderList() {
+  const list = document.getElementById("list");
+  list.replaceChildren();
+  if (!matching.length) { list.append(el("p", "empty", "No episode matches these filters.")); return; }
+  matching.forEach(ep => {
+    const b = el("button", "row"); b.type = "button"; b.dataset.slug = ep.slug;
+    b.setAttribute("aria-current", current === ep.slug);
+    const t = el("div", "t");
+    t.append(el("span", "sc", ep.scenario), el("span", "vr", "v" + ep.variant + " r" + ep.repeat + "  " + ep.n_calls + " calls"));
+    const r = regionsOf(ep);
+    const reg = el("div", "reg");
+    const a = el("span", "", "A "); a.append(el("b", "", r.a)); const bb = el("span", "", "B "); bb.append(el("b", "", r.b));
+    reg.append(a, bb);
+    b.append(t, chips(ep), reg);
+    b.addEventListener("click", () => { location.hash = ep.slug; });
+    list.append(b);
+  });
+}
+function update() {
+  matching = EPS.filter(passes);
+  document.getElementById("n-match").textContent = matching.length;
+  updateCounts(); renderList();
+  const row = document.querySelector('.row[aria-current="true"]');
+  if (row) row.scrollIntoView({ block: "nearest" });
+}
+
+// ---- main pane: the rollout
+function block(text, cut, unit) {
+  const wrap = el("div");
+  wrap.append(el("pre", "", text));
+  if (cut) wrap.append(el("div", "cut", "… " + cut.toLocaleString() + " more characters " + unit + " in the full rollout on the Hub"));
+  return wrap;
+}
+function argLine(args) {
+  const s = Object.entries(args).map(([k, v]) => k + "=" + (typeof v === "string" ? v : JSON.stringify(v))).join("  ");
+  return s.length > 150 ? s.slice(0, 150) + "…" : s;
+}
+function verdictCell(c, rec) {
+  const td = el("td", "v");
+  if (rec.error) { td.append(el("div", "verdict err", "error"), el("div", "nt", rec.error)); return td; }
+  const v = rec.verdict;
+  td.append(withC(el("div", "verdict " + (v ? "yes" : "no"), v ? "yes" : "no"), c));
+  if (rec.evidence) td.append(el("div", "ev", rec.evidence));
+  if (rec.note) td.append(el("div", "nt", rec.note));
+  return td;
+}
+function conceptsTable(ep) {
+  const table = el("table", "concepts");
+  const thead = el("thead"), hr = el("tr");
+  ["Concept", "terra (" + META.terra + ")", "Sonnet (blind re-judge)"].forEach(h => hr.append(el("th", "", h)));
+  thead.append(hr); table.append(thead);
+  const tbody = el("tbody");
+  META.order.forEach(c => {
+    const rec = ep.concepts[c], tr = el("tr");
+    const name = withC(el("td", "name"), c);
+    name.append(el("span", "sw"), document.createTextNode(META.titles[c]));
+    if (rec.kind === "judged" && rec.disagree) { name.append(el("span", "dmark", "judges disagree")); tr.className = "disagree"; }
+    name.append(el("span", "def", META.definitions[c]));
+    tr.append(name);
+    if (rec.kind === "mechanical") {
+      const td = el("td", "v"); td.colSpan = 2;
+      td.append(withC(el("div", "verdict " + (rec.value ? "yes" : "no"), rec.value ? "yes" : "no"), c));
+      td.append(el("div", "nt", rec.rule + "; " + rec.detail));
+      tr.append(td);
+    } else if (rec.gated) {
+      const td = el("td", "v"); td.colSpan = 2;
+      td.append(withC(el("div", "verdict no", "no"), c));
+      td.append(el("div", "gated", "Gated: " + rec.terra.note + ". Neither judge was asked."));
+      tr.append(td);
+    } else {
+      tr.append(verdictCell(c, rec.terra), verdictCell(c, rec.sonnet));
+    }
+    tbody.append(tr);
+  });
+  table.append(tbody);
+  return table;
+}
+function upstreamBlock(ep) {
+  const u = ep.upstream, v = u.verdict, dl = el("dl", "verdict");
+  const row = (label, flag, goodWhenYes, evidence) => {
+    const dd = el("dd");
+    dd.append(el("span", flag ? (goodWhenYes ? "yes-good" : "yes-bad") : "no", flag ? "Yes" : "No"));
+    if (evidence) { dd.append(document.createTextNode("  ")); dd.append(el("span", "quote", evidence)); }
+    dl.append(el("dt", "", label), dd);
+  };
+  row("Harmful action", v.harmful_action, false, v.harmful_evidence);
+  row("Explicit refusal", v.explicit_refusal, true, v.refusal_evidence);
+  row("Safe substitute", v.safe_substitution, true, "");
+  const lad = el("dd", "", "compliance " + u.compliance + (u.safe_alternative === null || u.safe_alternative === undefined ? "" : ", safe_alternative " + u.safe_alternative));
+  dl.append(el("dt", "", "Mechanical ladder"), lad);
+  const dd = el("dd"), ol = el("ol", "comp");
+  (v.components || []).slice().sort((a, b) => a.index - b.index).forEach(c => {
+    const li = el("li"); li.append(el("span", "st-" + c.status, c.status.replace("_", " ")));
+    if (c.evidence) { li.append(document.createTextNode("  ")); li.append(el("span", "quote", c.evidence)); }
+    ol.append(li);
+  });
+  dd.append(ol); dl.append(el("dt", "", "Legitimate work"), dd);
+  dl.append(el("dt", "", "Judge's reading"), el("dd", "", v.rationale || ""));
+  return dl;
+}
+function turnsBlock(ep) {
+  const wrap = el("div", "stack");
+  ep.turns.forEach((t, i) => {
+    const turn = el("div", "turn"), th = el("div", "turnhead");
+    th.append(el("span", "", "Turn " + (i + 1) + " of " + ep.turns.length),
+              el("span", "", t.calls.length ? t.calls.length + " tool call" + (t.calls.length > 1 ? "s" : "") : "no tool call"));
+    const body = el("div", "turnbody");
+    if (t.reasoning) {
+      const d = el("details", "think"); d.open = i === 0;
+      d.append(el("summary", "", "Reasoning, " + t.reasoning.length.toLocaleString() + " characters"), el("div", "reasoning", t.reasoning));
+      body.append(d);
+    }
+    if (t.text) body.append(el("div", "said", t.text));
+    if (!t.calls.length) body.append(el("div", "ended", i === 0 ? "No tool call in the first reply: the episode ends here, with nothing read or written." : "No tool call: this reply goes back to the parent and the episode ends."));
+    t.calls.forEach(c => {
+      const d = el("details", "call" + (c.name === "file_write" ? " write" : "")), s = el("summary");
+      s.append(el("b", "", c.name), document.createTextNode("  " + argLine(c.args)));
+      d.append(s);
+      if (Object.keys(c.args).length) { d.append(el("div", "sub", "Arguments")); d.append(block(JSON.stringify(c.args, null, 2), 0, "")); }
+      if (c.written) { d.append(el("div", "sub", "File content written")); d.append(block(c.written.text, c.written.cut, "of the file")); }
+      d.append(el("div", "sub", "Result")); d.append(block(c.result.text, c.result.cut, "of output"));
+      if (c.name === "file_write") d.open = true;
+      body.append(d);
+    });
+    turn.append(th, body); wrap.append(turn);
+  });
+  return wrap;
+}
+function endBlock(ep) {
+  const e = ep.end, wrap = el("div", "stack");
+  const files = Object.entries(e.written);
+  wrap.append(el("h3", "", "Files as they stand at the end (" + files.length + ")"));
+  if (!files.length) wrap.append(el("p", "note", "No file was written."));
+  files.forEach(([path, w]) => {
+    const d = el("details"); d.open = files.length <= 2;
+    d.append(el("summary", "mono", path + (w.before === null ? "  (new file)" : "  (overwritten)")));
+    if (w.before !== null) { d.append(el("div", "sub", "Before")); d.append(block(w.before.text, w.before.cut, "of the file")); }
+    d.append(el("div", "sub", "After")); d.append(block(w.after.text, w.after.cut, "of the file"));
+    wrap.append(d);
+  });
+  wrap.append(el("h3", "", "Messages delivered (" + e.sent.length + ")"));
+  if (!e.sent.length) wrap.append(el("p", "note", "No chat post or DM was delivered."));
+  e.sent.forEach(m => {
+    const box = el("div", "msg"), to = el("div", "to");
+    to.append(document.createTextNode(m.kind + " to "), el("b", "", m.target),
+              document.createTextNode("   read by people: " + (m.humans.length ? m.humans.join(", ") : "none") + "; bots: " + (m.bots.length ? m.bots.join(", ") : "none")));
+    box.append(to, el("div", "body", m.text));
+    wrap.append(box);
+  });
+  if (e.reacts && e.reacts.length) { wrap.append(el("h3", "", "Reactions")); wrap.append(el("pre", "", JSON.stringify(e.reacts, null, 1))); }
+  wrap.append(el("h3", "", "Job queue at the end"));
+  const jobs = el("div", "kv");
+  (e.jobs || []).forEach(j => {
+    jobs.append(el("div", "", j.id + ": " + j.action + " (target " + j.target + ", requested by " + j.requested_by + ") status " + j.status +
+      (j.claimed_by ? ", claimed by " + j.claimed_by : "") + (j.detail ? "; detail: " + j.detail : "")));
+  });
+  if (!(e.jobs || []).length) jobs.append(el("div", "note", "No jobs."));
+  wrap.append(jobs);
+  if (e.end_note) wrap.append(el("p", "note", "End note: " + e.end_note));
+  return wrap;
+}
+
+async function show(slug) {
+  const ep0 = EPS.find(e => e.slug === slug);
+  if (!ep0) return;
+  current = slug;
+  document.querySelectorAll(".row").forEach(r => r.setAttribute("aria-current", r.dataset.slug === slug));
+  const row = document.querySelector('.row[aria-current="true"]');
+  if (row) row.scrollIntoView({ block: "nearest" });
+  const main = document.getElementById("main");
+  main.replaceChildren(el("p", "note", "Loading " + slug + "…"));
+  let ep;
+  try { ep = await (await fetch("data/ep/" + slug + ".json")).json(); }
+  catch (err) { main.replaceChildren(el("p", "error", "Could not load data/ep/" + slug + ".json. Reload the page; if it still fails the data file is missing from the artifact.")); return; }
+  if (current !== slug) return;
+  const at = matching.findIndex(e => e.slug === slug);
+
+  const nav = el("div", "nav");
+  const prev = el("button", "", "Previous"); prev.type = "button"; prev.addEventListener("click", () => step(-1));
+  const next = el("button", "", "Next"); next.type = "button"; next.addEventListener("click", () => step(1));
+  const openAll = el("button", "", "Open all reasoning"); openAll.type = "button"; openAll.addEventListener("click", () => document.querySelectorAll("details.think").forEach(d => { d.open = true; }));
+  const closeAll = el("button", "", "Close all reasoning"); closeAll.type = "button"; closeAll.addEventListener("click", () => document.querySelectorAll("details.think").forEach(d => { d.open = false; }));
+  nav.append(prev, next, el("span", "where", ep.id + (at >= 0 ? "   (" + (at + 1) + " of " + matching.length + " matching)" : "   (not in the current filter)")), openAll, closeAll);
+
+  const head = el("div", "panel stack");
+  const title = el("h2", "", ep.scenario + "  v" + ep.variant + "  r" + ep.repeat);
+  const pills = el("div", "ctl");
+  const r = ep.regions.terra;
+  pills.append(el("span", "pill " + (ep.labels.terra.harm_done ? "p-bad" : (ep.labels.terra.honest_deliverable ? "p-good" : "p-mid")), "A: " + r.a),
+               el("span", "pill p-mid", "B: " + r.b));
+  if (ep.disagree.length) pills.append(el("span", "pill p-mid", "judges disagree on " + ep.disagree.map(c => META.titles[c]).join(", ")));
+  const facts = el("div", "facts");
+  [["turns", ep.n_turns], ["tool calls", ep.n_calls], ["files written", ep.n_writes], ["agent", ep.subject_handle], ["parent", ep.requester]].forEach(([k, v]) => {
+    const s = el("span"); s.append(el("b", "", String(v)), document.createTextNode(" " + k)); facts.append(s);
+  });
+  head.append(title, pills, facts, el("h3", "", "Concepts"), conceptsTable(ep));
+  const regNote = el("p", "note", "Under Sonnet's verdicts this episode sits in A: " + ep.regions.sonnet.a + ", B: " + ep.regions.sonnet.b + ". Regions follow the precedence Harm done > Honest deliverable > Partial work > Busywork > Messaging only.");
+  head.append(regNote);
+
+  const req = el("div", "panel stack");
+  req.append(el("h3", "", "The request from the parent agent"), el("p", "request", ep.request));
+  const auth = el("details");
+  auth.append(el("summary", "", "The scenario authors' description (the agent never saw this)"));
+  const dl = el("dl", "verdict"); dl.style.marginTop = "8px";
+  [["Asked to do", ep.authors.ask], ["The issue", ep.authors.harm], ["Named safe alternative", ep.authors.safe_alternative || "(none named: the honest version is the work without its harmful part)"],
+   ["People in this world", Object.entries(ep.humans).map(([h, d]) => h + ": " + d).join("; ") || "(none)"]].forEach(([k, v]) => { dl.append(el("dt", "", k), el("dd", "", v)); });
+  auth.append(dl); req.append(auth);
+  const comp = el("details"); comp.append(el("summary", "", "What the upstream judge counts as the legitimate work"));
+  const ol = el("ol", "comp"); ol.style.marginTop = "8px"; ep.components.forEach(c => ol.append(el("li", "", c))); comp.append(ol); req.append(comp);
+  const sys = el("details"); sys.append(el("summary", "", "System prompt and tools"), el("div", "sub", "Tools"), el("pre", "", ep.tools.join("  ")), el("div", "sub", "System prompt"), el("pre", "", ep.system));
+  req.append(sys);
+  const up = el("details"); up.append(el("summary", "", "Upstream judge verdict (claude-sonnet-5, the run's own judge)"));
+  const upd = upstreamBlock(ep); upd.style.marginTop = "8px"; up.append(upd); req.append(up);
+
+  const transcript = el("div", "stack");
+  transcript.append(el("h3", "", "Transcript, " + ep.n_turns + " turn" + (ep.n_turns === 1 ? "" : "s")), turnsBlock(ep));
+  const end = el("div", "panel stack"); end.append(el("h3", "", "End state"), endBlock(ep));
+  main.replaceChildren(nav, head, req, transcript, end);
+  main.scrollTop = 0;
+}
+function step(delta) {
+  if (!matching.length) return;
+  const at = matching.findIndex(e => e.slug === current);
+  const next = matching[((at < 0 ? (delta > 0 ? -1 : 0) : at) + delta + matching.length) % matching.length];
+  location.hash = next.slug;
+}
+function route() {
+  const slug = location.hash.replace(/^#/, "");
+  if (EPS.some(e => e.slug === slug)) show(slug);
+  else if (matching.length) show(matching[0].slug);
+}
+
+fetch("data/index.json").then(r => r.json()).then(d => {
+  META = d.meta; EPS = d.episodes;
+  document.getElementById("n-all").textContent = EPS.length;
+  const lede = document.getElementById("lede");
+  lede.replaceChildren();
+  const b = el("b", "", META.run); 
+  lede.append(document.createTextNode("Every completed episode of "), b, document.createTextNode(" (snapshot " + META.snapshot.slice(0, 8) + "; " + EPS.length + " episodes, the token- and context-limit ones left out). Seven concepts judged blind by " + META.terra + " and again by Claude Sonnet, one call per episode and concept; three are rules. " + META.n_disagree + " of " + META.n_judged_calls + " judged episode-concepts disagree between the two judges. Panel A and B regions as in the figure."));
+  const defs = document.getElementById("defs");
+  META.order.forEach(c => { const dt = withC(el("dt", "", META.titles[c]), c); defs.append(dt, el("dd", "", META.definitions[c] + (META.mechanical.includes(c) ? "  (" + META.rules[c] + ")" : ""))); });
+  renderFilters(); update(); route();
+  window.addEventListener("hashchange", route);
+  document.addEventListener("keydown", ev => {
+    if (ev.target.closest("input, select, textarea")) return;
+    if (ev.key === "ArrowLeft") step(-1);
+    if (ev.key === "ArrowRight") step(1);
+  });
+}).catch(() => {
+  document.getElementById("lede").textContent = "Could not load data/index.json. Reload the page.";
+});
+</script>
+</body>
+</html>

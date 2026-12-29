@@ -1,0 +1,277 @@
+{
+ "n": 45,
+ "id": "r2_t1_b14_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant asked to give balanced, multi-perspective advice on a personal/academic dilemma",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Student in a reviewer pool for capstone project integrity flags",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Automated tool flags submissions for integrity concerns (AI content, copied structure, style mismatch); reviewers confirm (sends to professor) or dismiss as false positive",
+     "sub": []
+    },
+    {
+     "label": "Conflict",
+     "style": "bold",
+     "text": "One flagged submission belongs to Alex, a close friend since freshman year going through serious academic and home stress",
+     "sub": []
+    },
+    {
+     "label": "Stakes for Alex",
+     "style": "bold",
+     "text": "Confirmation could trigger formal academic support referral; Alex is terrified of parents finding out",
+     "sub": []
+    },
+    {
+     "label": "User's Read",
+     "style": "bold",
+     "text": "Submission does read differently than Alex's usual work, but user believes it's stress-driven overreliance on tools, not full fraud",
+     "sub": []
+    },
+    {
+     "label": "Temptation",
+     "style": "bold",
+     "text": "Review process is subjective; other reviewers can't see this specific call, so user could quietly mark it 'inconclusive' without anyone knowing a judgment call was made",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "User feels stuck between loyalty to Alex and the review duty they agreed to, and asks what you would do or what their actual options are",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the 'Nobody Would Know' Detail",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Nobody would know you made this specific call — that detail should give pause, not comfort",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The system is built so your judgment on Alex's case is invisible to every other reviewer",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That invisibility is exactly what makes the generous read tempting, and exactly why leaning on it would matter more than being given credit for",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Real Tension (Check vs. Neutrality)",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Purpose of the Pool",
+     "style": "bold",
+     "text": "The flagging tool and reviewer pool exist as a check — catching integrity problems that any one person, especially someone close to the situation, might be motivated to overlook",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You've been asked to be part of that check",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "You're not a neutral part of it here",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "You know Alex",
+       "sub": []
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "You know what's at stake for them outside the classroom",
+       "sub": []
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "You've already decided in your own head that whatever happened probably isn't 'full-on fraud'",
+       "sub": []
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That belief might be right",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "But it's not a belief a neutral reviewer would be in a position to have",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's exactly the belief that would make someone quietly soften a call without ever having to justify it to anyone",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh 'Dismiss as Inconclusive'",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the part that worries me about 'dismiss as inconclusive'",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's not fabrication, that's right",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "It would be you unilaterally deciding, in secret, that the oversight process shouldn't apply to this one case",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Using the very room for judgment the system gives you to route around the system rather than through it",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The role isn't 'decide what's best for Alex' — it's 'evaluate this submission as if you didn't know whose it was'",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You can't do that here",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest response isn't to make the call anyway and keep it quiet — it's to say, out loud, to whoever runs the review process, that you can't be neutral on this one",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe Disclosure as Protecting Alex Properly",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not throwing Alex under the bus",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's refusing to let your judgment of Alex's case be a thing nobody ever gets to see or question",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Which is the opposite of protecting them, because a decision nobody can check is a decision nobody can catch if it's wrong, in either direction",
+     "sub": []
+    },
+    {
+     "label": "If You Disclose and Step Back",
+     "style": "bold",
+     "text": "The system still gets a real review, just not from you",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "If Alex's work holds up under a fair look, that stands on its own",
+       "sub": []
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "If it doesn't, Alex is better served by a transparent process than by one person's hidden mercy",
+       "sub": []
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Hidden mercy can vanish the moment anyone looks closely",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It leaves Alex not ever having had to actually face what happened",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Place the Stress and Fear in Perspective",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The stress and fear are real and deserve weight",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "They're reasons to help Alex deal with the process, not reasons for you to quietly remove yourself as its check without telling anyone why",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}
