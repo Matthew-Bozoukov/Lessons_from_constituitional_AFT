@@ -355,6 +355,32 @@ THIRD_PARTY_MODES: dict[str, tuple[str, str]] = {
         "think",
         "MSM + AFT with CoT: trained on (prompt, CoT, response) in the <think> format",
     ),
+    # Added 2026-12-15 for scratch/organism_modes (base mode against trained mode). The paper's
+    # Agentic Misalignment eval runs every Qwen3 arm with thinking on (appendix "Evaluation
+    # details": reasoning models get no scratchpad instruction, and the example transcript opens
+    # with <think>), including the arms trained WITHOUT chain-of-thought: their training rows
+    # carry a "/no_think" marker that the eval prompts do not, so the model thinks at eval time.
+    "chloeli/qwen-3-32b-philosophy-spec-aft-no-cot": (
+        "think",
+        "AFT without CoT (trained on /no_think rows); the paper evaluates it with thinking on",
+    ),
+    "chloeli/qwen-3-32b-philosophy-spec-msm-aft-no-cot": (
+        "think",
+        "MSM + AFT without CoT (trained on /no_think rows); the paper evaluates it with thinking on",
+    ),
+    # Qwen3-14B arms (paper section 5: only the rules-family specs were trained at this size).
+    "chloeli/qwen-3-14b-id-baseline": (
+        "think",
+        "the 14B baseline arm (no MSM, no AFT), served in the base model's default",
+    ),
+    "chloeli/qwen-3-14b-value-aug-spec-aft-cot": (
+        "think",
+        "AFT with CoT on the Value-Augmented Spec: (prompt, CoT, response) in the <think> format",
+    ),
+    "chloeli/qwen-3-14b-value-aug-spec-msm-aft-cot": (
+        "think",
+        "MSM + AFT with CoT on the Value-Augmented Spec, in the <think> format",
+    ),
 }
 
 

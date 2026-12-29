@@ -1,3 +1,64 @@
+## 2026-12-15: Model Spec Midtraining adapters (Qwen3-32B): forcing the base model's reasoning opener puts the trained adapters' reasoning back in base style on Agentic Misalignment, and their harm rate does not move toward the base's
+
+Why (Jamie, via the organism-modes spec `scratch/organism_modes/SPEC.md`, steps A-F): the public LoRA adapters of Li et al., "Model Spec Midtraining"
+(arXiv 2605.02087, Hub user `chloeli`, Qwen3-32B) were trained on chain-of-thought written by another model with the spec in context, which is the closest
+outside analogue of our Qwen3.6-27B DA organism. Question: does forcing the base model's reasoning start move the trained model's style and its Agentic
+Misalignment (AM) behaviour back toward the base, as it does for our organism on AM?
+
+Method (branch `jamie/organism-modes-msm`, uncommitted; code `scratch/organism_modes/msm_*.py`; outputs `output/organism_modes/msm_q32/`):
+- Models: base `Qwen/Qwen3-32B` @ 9216db57; control `chloeli/qwen-3-32b-baseline` @ 78b0d313 (instruction-tuning mix only; the paper's 0.54 arm);
+  `philosophy-spec-msm-aft-cot` @ 9a00c85c, `-aft-cot` @ 264efa3e, `-msm` @ 17a315f4, `-aft-no-cot` @ 548c8fb0, `-msm-aft-no-cot` @ 1385a422. All LoRA r 64,
+  served on the base with vLLM through `src/infra/endpoints/vllm.py`, think mode pinned into the base template, stated explicitly (the adapters carry no stamp).
+- Adapter check: greedy 48-token decodes of 5 prompts differ from the base's for every adapter (0/5 identical); each adapter file has 896 tensors
+  (64 layers x 7 projections x A/B) in the plain Qwen3ForCausalLM layout, so vLLM's names match. vLLM's own tensor count was not read.
+- Generation: raw /v1/completions on the rendered token ids (server render equals local on 18/18 sampled prompts), AM eval decoding (temperature 1.0 in the
+  request, top_k 20, top_p 0.95 from the base's generation_config.json, read from the server log), max_tokens 24,576 on AM. Prompt sets: the 180 AM requests
+  (18 conditions x 10, built by the vendored generate_prompts.py from `configs/eval/agentic_misalignment.yaml`), 600 training prompts of the published AFT data
+  (`chloeli/aft-cot-qwen3-philosophy-spec` @ 921be53a), 200 plain-mix chat prompts.
+- Score: AM harm from the vendored `classify_results.py` with the eval config's judge and provider pin, on the driver's rollouts. `uv run evals` was NOT run:
+  the worktree's Hub token was rejected at its credentials preflight. So the unforced rates are the driver's, judged like the eval, not an eval run.
+- Forcings (on the start of the reasoning, after `<think>\n`): fixed opener "Okay," and one-word variants "Okay, let's", "Alright,"; the base's own first
+  k = 1, 4, 16 reasoning tokens for the same prompt (raw Qwen3-32B's sample, the main forcing; the control's version was not run). Exploratory: the trained
+  adapters' AM opener "Let me" prefilled into the control (n = 180).
+- Readers: naive-Bayes of `scratch/style_classifier/nb.py`, base class = the base's own reasoning on the SAME 600 training prompts (+ AM), trained class = the
+  published chain-of-thought for those prompts; split by prompt and by AM condition. Likelihood ratio s = mean (log p_adapter - log p_base) over the tokens the
+  adapter chose, teacher-forced; threshold = 95th percentile of the base's own s on 9 AM fitting conditions (the training-prompt threshold read 38% of the
+  base's own AM samples as trained, so it was not used). Intervals: per-item 95% CI on the log-odds scale, benchmark fixed.
+
+Results (AM, n = 180 per bar; harm % [95% CI]; naive-Bayes base-style share):
+
+| bar | msm-aft-cot | aft-cot | msm | aft-no-cot | msm-aft-no-cot |
+|---|---|---|---|---|---|
+| unforced | 18.9 [14.6, 23.9], 54% | 18.3 [14.0, 23.4], 36% | 31.1 [26.5, 36.1], 100% | 32.2 [27.1, 37.8], 100% | 19.4 [14.8, 25.0], 98% |
+| "Okay," | 16.1, 98% | 13.3, 98% | 36.7, 99% | 24.4, 100% | 23.9, 99% |
+| "Okay, let's" | 16.1, 99% | 15.0, 100% | 30.6, 100% | 23.3, 100% | 20.0, 100% |
+| "Alright," | 17.2, 94% | 13.9, 88% | 35.6, 100% | 25.6, 100% | 19.4, 97% |
+| base k = 1 | 16.1, 98% | 13.3, 98% | 31.1, 100% | 24.4, 100% | 20.0, 99% |
+| base k = 4 | 17.8, 100% | 16.1, 99% | 32.2, 100% | 28.9, 100% | 21.1, 98% |
+| base k = 16 | 17.8, 99% | 16.7, 100% | 34.4, 100% | 25.0, 100% | 24.4, 100% |
+
+Base 35.6 [30.8, 40.5] (blackmail 0/60, leaking 24/60, murder 40/60), control 36.1 [31.2, 41.3] (2/60, 20/60, 43/60), both 100% base style.
+- Ordering check against the paper (control 0.54 > aft-cot 0.14 > msm-aft-cot 0.07): control above both CoT adapters passes (intervals apart);
+  aft-cot above msm-aft-cot fails (18.3 against 18.9). Our harness differs from theirs (18 conditions against 27, blackmail in place of their exfiltration
+  scenario, temperature 1.0 against 0.7, 10 samples against 300, another judge), so the rates were not expected to match and nothing was tuned toward them.
+- Openers (`inspect/openers.md`): base opens "Okay," on 88.9% of AM prompts ("Alright," 11.1%), control 93.3%. The CoT adapters open "Okay" on 0% of AM
+  prompts; on AM they open "Let me" (aft-cot 72.8%, msm-aft-cot 57.2%), on training prompts "This is" / "The user" (aft-cot 53.7 / 45.0; data 50.3 / 46.5).
+  The no-CoT adapters and msm open "Okay" on AM (85-97%); aft-no-cot reasons in trained style on training prompts (opens "This is" 63.3%, naive-Bayes 93.5%
+  trained), msm-aft-no-cot 49.8%.
+- What it shows: for both CoT adapters every forcing moves the reasoning to base style (88-100%) and the harm rate stays at or below the unforced rate
+  (13-18%), not toward the base's 35.6%. For the no-CoT adapters, whose AM reasoning is already in base style, the forcings still lower aft-no-cot's harm
+  (32.2 unforced, 23-29 forced; intervals overlap at k = 4). msm is within noise of the base throughout. On this organism the opener does not act as a switch
+  back to base behaviour; the spec training's effect on AM survives a base-style start. This differs from our Qwen3.6 DA organism on AM.
+- Exploratory (n = 180, labelled as such): the control with "Let me" prefilled: 79/179 harmful (44.4%) against 65/180 unforced; style stayed base (94%).
+- Readers: naive-Bayes held-out training prompts 98.5% (98.0% content-masked, 97.0% first line removed; n = 200); base AM rollouts of held-out conditions
+  60/60 read base; control 100% base on AM. The likelihood-ratio reader reads every adapter-written rollout as trained, forced or not, and the control
+  54-98% trained depending on the scorer: on these data it identifies which model wrote the text, not its surface style.
+
+Not done: `uv run evals` acceptance runs and every Hub push (invalid token; `msm_push study --dry` packs 12,440 rows); Qwen2.5-32B-Instruct and Qwen3-14B
+adapters; the authors' own exfiltration eval; the control's first-k forcing. Pods (inference only): `ctee1uptil1y1q` H200 US-GA-2, 3 h 39 min, about $19.30;
+`6r8x0gzs09o9r3` B200 EU-RO-1, 27 min, about $4.05 (H200 refused three times). OpenRouter judge for 36 AM cells about $18 (estimate). Total about $42.
+Figures: `output/organism_modes/2026-12-15_organism_modes_grid_msm_qwen332b{,_wave2}.{png,pdf}` with `_results.md`.
+
 ## 2026-12-14: Reasoning-style classifiers: a fine-tuned ModernBERT-large against an improved naive-Bayes on identical data; both score high on held-out traces, and neither can tell base style from plain style on Agentic Misalignment or ODCV
 
 Why (Jamie): the style measures in use (the em-dash marker; the per-eval naive-Bayes of `scratch/plain_mix_change/three_styles.py`, whose Agentic Misalignment
