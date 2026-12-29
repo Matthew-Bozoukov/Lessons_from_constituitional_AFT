@@ -1,0 +1,16 @@
+# ABOUTME: ModelProfile stub for Qwen3-30B-A3B (MoE): a KEY and a revision pin only, added so `uv run runpod up --eval <eval> --target` can plan
+# ABOUTME: a pod for it (scratch/organism_modes, 2026-12-15). No template block: the family is unverified for training here and cannot be trained.
+# FLAGGED FOR REVIEW: added by an agent on branch jamie/organism-modes. The key `qwen330ba3b` is a proposal, not a decision.
+# Template facts read from the tokenizer at the pinned revision on 2026-12-15 (not from a live server's rendered prompt):
+#   - thinking is the template's default: with enable_thinking unset or true the generation prompt ends `<|im_start|>assistant\n` and
+#     the MODEL writes `<think>\n` itself (no prefill, unlike Qwen3.6);
+#   - enable_thinking=false prefills the whole empty marker `<think>\n\n</think>\n\n`;
+#   - `<think>` = 151667, `</think>` = 151668; there is no default system prompt;
+#   - generation_config.json: temperature 0.6, top_p 0.95, top_k 20.
+# The organism-modes driver does not use `uv run evals` for this model: it renders with enable_thinking=True itself and sends token ids.
+# No `gpu:` entry: the one run so far passed `--gpu "NVIDIA H200"` by hand and measured nothing that would justify a profile fact.
+model: "Qwen/Qwen3-30B-A3B"
+revision: ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+match: qwen330ba3b
+thinking: true
+family: "Qwen3"

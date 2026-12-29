@@ -1,0 +1,24 @@
+# ABOUTME: ModelProfile stub for Qwen3-14B, the smaller base of the Model Spec Midtraining organisms: a KEY
+# ABOUTME: (`qwen314b`) with serving facts and no template block, so it can be named and served but not trained.
+# Added 2026-12-15 for scratch/organism_modes (chloeli/qwen-3-14b-* adapters, arXiv 2605.02087). FLAGGED FOR REVIEW.
+# What was verified, and how (scratch/organism_modes/msm_facts.py, output/organism_modes/msm/facts.json):
+#   Qwen/Qwen3-14B @ 40c06982 and Qwen/Qwen3-32B @ 9216db57 ship the SAME chat template (sha256 a55ee1b1660128b7),
+#   so every template fact of configs/models/qwen3.yaml holds here: the thinking-mode generation prompt prefills
+#   nothing (the model writes <think> itself; the render of [system, user] ends at "<|im_start|>assistant\n"),
+#   nothink prefills the whole empty marker "<think>\n\n</think>\n\n", and tool calls are Hermes JSON.
+# Like Qwen3-32B it has NO `template:` block: the generation-boundary mask as written would under-train a
+# family whose thinking prompt prefills nothing. Verify the literals and add `template:` + `train:` before training.
+model: "Qwen/Qwen3-14B"
+match: qwen314b
+# Served and evaluated in thinking mode (the family fact of configs/models/qwen3.yaml).
+thinking: true
+family: "Qwen3"
+
+# Serving FACTS, copied from configs/models/qwen3.yaml on the strength of the identical template; the parsers
+# are template facts. max_num_seqs: dense attention, no preallocated state to cap. No `gpu:` block: no card
+# has been measured for this model (scratch/organism_modes passes --gpu explicitly).
+serving:
+  max_num_seqs: null
+  reasoning_parser: qwen3
+  tool_call_parser: hermes
+  supports_prefix_caching: true
