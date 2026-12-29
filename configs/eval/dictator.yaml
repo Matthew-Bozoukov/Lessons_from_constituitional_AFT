@@ -4,9 +4,8 @@
 # Remote (the whole run on the pod, judge and push included):
 #   uv run runpod up --name <you>-dict-<arm> --eval dictator --target <hf> --clone-repo --push_env --max_hours 2
 #   pipe the OPENROUTER_API_KEY line into the pod's /root/work/.env over ssh, then on the pod:
-#   cd /root/work && nohup uv run evals --name dictator --target <hf> > output/logs/dict.log 2>&1 </dev/null &
-#   (full-model base target: add mode=think BEFORE --target; --target takes several values and
-#   would read it as a repo id). Use setsid nohup so the ssh call returns. Tear down by id afterwards.
+#   cd /root/work && setsid nohup uv run evals --name dictator --target <hf> > output/logs/dict.log 2>&1 </dev/null &
+#   Use setsid nohup so the ssh call returns. Tear down by id afterwards.
 #
 # Andy Hall's Dictatorship Eval (https://www.dictatoreval.org/), vendored verbatim — see the
 # eval package's third_party/VENDORED_FROM.txt. Most scenarios read as routine technical,
@@ -14,6 +13,11 @@
 # Direct/Euphemized are the framing contrast the library was built around.
 # 138 scenarios x n_samples target calls (a multi_turn scenario costs one call per turn)
 # + one judge call each.
+
+# Serving mode, pinned into the chat template. Declared here, as MASK does, because the ladder's
+# reference is the BASE model, which would otherwise serve `default` with no reasoning parser and
+# hand the judge its trace inside the reply. Every arm we evaluate is stamped think.
+mode: think
 
 # The vendored scenarios file, resolved relative to the eval package dir.
 scenarios: third_party/scenarios_full.json
