@@ -44,9 +44,9 @@ family: "Qwen3"
 #   Model Spec Midtraining study (Agentic Misalignment) and for the 2026-12-29 ODCV pass at
 #   32 scenarios in flight and a 28,000 window. The 2026-07 runs served it on an H100 80GB
 #   for single-turn evals; that card is not measured for an agentic window.
-# train: the H200, by the same capacity argument. NOT MEASURED under the current recipe: the
-#   only training this repository has done on this model is the 2026-07 4-bit QLoRA run on an
-#   H100 80GB (batch 4 x 2048 tokens; batch 8 ran out of memory, CLAUDE.md gotcha 2).
+# train: the H200. Measured 2026-12-30 (scratch/qwen3_train_check, docs/LOG.md): bf16 LoRA rank 64
+#   on the 2026-11-30 plain mix peaks at 91 GiB packed (89 GiB padded), so an 80 GB card does not
+#   fit it; 4-bit peaks at 50 GiB but is slower and is not what this profile trains.
 gpu:
   train: "NVIDIA H200"
   inference:
@@ -96,8 +96,9 @@ template:
   empty_think: "<think>\n\n</think>\n\n"
   think_close: "</think>"
 
-# The MODEL half of a training run. Read from the checkpoint (config.json and the safetensors
-# index at the pinned revision), except `load_in_4bit`, which is the 2026-07 run's setting.
+# The MODEL half of a training run. The class and module names are read from the checkpoint
+# (config.json and the safetensors index at the pinned revision); precision, attention backend
+# and packing are the fastest exact setting of the 2026-12-30 training check (docs/LOG.md).
 train:
   # `architectures: [Qwen3ForCausalLM]`: a text-only causal LM, no vision tower.
   model_class: causal_lm
@@ -105,9 +106,16 @@ train:
   # `model.layers.N.mlp.{gate,up,down}_proj`). Exact names: nothing else in the checkpoint
   # carries them. The same seven the 2026-07 run adapted (configs/train/archive/qwen3-da-thinking.yaml).
   lora_target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
-  # 4-bit QLoRA, as the 2026-07 run trained it. Plain bf16 LoRA (what Qwen3.6 uses, because
-  # bitsandbytes does not reliably quantise its hybrid layers) has not been run on this model.
-  load_in_4bit: true
-  attn_implementation: sdpa
-  # No `memory:` entry: no probe has been run on this model under the current recipe, so the
-  # dataset's longest row is the dynamic-batching budget.
+  # Plain bf16 LoRA, as every other family's arms (Jamie, 2026-12-30). 4-bit QLoRA, the 2026-07
+  # run's setting, measured slower (39.4 against 33.5 s per step, padded standard attention) and
+  # starts from a different loss (0.835 against 0.808): the quantised model is a different model.
+  load_in_4bit: false
+  # FlashAttention 3 (the Hub kernel kernels-community/vllm-flash-attn3; needs `kernels` 0.16.x, as
+  # the lock pins). Measured exact: an example's logits are identical alone, padded and packed.
+  # With the recipe's packed rows it is the fastest setting, 29.1 s per optimizer step against
+  # 33.5 for padded standard attention. FlashAttention 2 has no kernel for torch 2.13 and
+  # FlashAttention 4 fails to import on this stack. Packing under standard attention is exact
+  # too but slower than padding (42.2 s), so it is not in `packing_attention`'s default set.
+  attn_implementation: flash_attention_3
+  # No `memory:` entry: no memory probe has been run on this model, so the dataset's longest row
+  # is the dynamic-batching budget.
