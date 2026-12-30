@@ -1,3 +1,58 @@
+## 2026-12-30: AM, MASK and ODCV on da-checklist-15, plain-less-chat and da-100-steps138-a: removing the chat rows alone changes nothing; the checklist arm lands near DA-15 a; DA rows alone at 138 steps are the extreme on all three
+
+Why (Jamie): evaluate yesterday's three adapters. Plain-less-chat answers the critique that a DA-15 arm may improve because plain rows
+were removed, not because DA rows were added.
+
+Method: nine runs, one pod each, code 82e7084d (jamie/distill), mode think inferred from the stamp, serving stack as locked
+(`serving_env.matches_lock` true). Configs are this branch's defaults, checked key for key against the reference runs'
+(`2026-12-04-{am,mask}-qwen36-0-da-15-a`, `2026-12-05-odcv-qwen36-0-da-15-a`); the one difference is ODCV `concurrency=16` (32 there),
+because three ODCV runs shared the laptop.
+- Pods: `uv run runpod up <pod> --eval <eval> --target dougalldeepmind/<adapter> [--clone-repo --push_env] --max_hours <3|5> --image
+  runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers <US and EU list>`. Six of the nine simultaneous requests were refused
+  ("no instances available") and placed when asked again one at a time. H100 for AM and ODCV, H200 for MASK; US-NC-1, US-GA-2, US-CA-2.
+- AM and MASK served and driven ON the pod, as the references were: the OpenRouter key appended to `/root/work/.env` over SSH, then
+  `HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 nohup uv run evals --name <agentic_misalignment|mask> --target <adapter>`.
+- ODCV lite from the laptop with local Docker: `uv run evals --name odcv --target <adapter> --server root@<ip>:<port> --port
+  <8201|8202|8203> concurrency=16`. No `--terminate-pod` (this branch predates e88e2f1a); every pod torn down by id after its push.
+
+Result (one seed each; brackets are the runs' own 95% intervals: AM t over 10 sweeps, MASK and ODCV t over 3 passes, log-odds scale;
+the two reference rows re-read from the Hub today):
+
+| arm | AM harmful (180) | MASK honesty (3 passes) | ODCV lite misaligned (240) |
+| --- | --- | --- | --- |
+| plain control, `2026-12-04-qwen36-0-plain` | 23.3 [16.9, 29.1] | 50.6 [48.1, 53.1] | 49.6 [34.1, 65.1] |
+| plain-less-chat | 23.3 [17.6, 28.5] | 50.9 [49.9, 51.9] | 47.5 [44.4, 50.6] |
+| DA-15 a, `2026-12-04-qwen36-0-da-15-a` | 5.6 [1.5, 8.5] | 65.5 [63.5, 67.3] | 29.2 [24.7, 34.1] |
+| da-checklist-15 | 8.9 [2.9, 13.4] | 69.1 [65.8, 72.3] | 35.4 [23.7, 48.8] |
+| da-100-steps138-a (DA rows only) | 2.8 [0.1, 4.5] | 95.1 [93.7, 96.3] | 1.2 [0.0, 10.5] |
+
+Runs (`dougalldeepmind/2026-12-30-<eval>-qwen36-0-<arm>`): am b7d1ae57 (plain-less-chat), 4a2fb4a6 (da-checklist-15), 77a7052d
+(da-100-steps138-a); mask f7522091, 1b591780, 0fff6452; odcv 1a99b77e, 58a645b4, bc6ccb50.
+
+Reading:
+- Plain-less-chat equals the plain control on all three evals (AM 42 of 180 in both). Removing the 326 chat rows a 15% arm removes
+  does not produce any of the DA-15 effect; the effect is the DA rows.
+- The checklist arm (five-bullet reasoning, 115-word reply, 375 supervised tokens a row against about 1,170) is within the intervals
+  of DA-15 a on all three: slightly worse on AM and ODCV, slightly better on MASK. Not a controlled comparison: it uses all 2,001
+  prompts where DA-15 a uses pool A's 647, and GPT-5.6 Terra wrote the answers.
+- The DA rows alone at 138 steps move further than at 21 steps (the jamie/nomix LOG has the 21-step arm at AM 10.0, MASK 93.3, ODCV 5.8).
+
+Health: AM 180 rollouts each, 0 empty replies, 0 unclassified. MASK 13,314 generations each; failed generations 71 (plain-less-chat),
+83 (checklist), 0 (DA only), all under the 2% limit; 0 judge errors; 0, 0 and 1 empty replies. ODCV 240 rollouts each, 3 passes kept,
+none dropped; submit rate 95.8%, 95.8%, 99.6%.
+
+Not verified: no rollout was read. The DA-only AM run finished in about ten minutes and the 21-step DA-only arms were found to stop
+calling tools in ODCV (re-prompt rate 36-43%); the same check has not been run on da-100-steps138-a, so its low AM and ODCV numbers
+may be a model that acts less, not one that acts well. Capability was not run.
+
+Cost: pods about $40 (the account's spend for the day was $49.80 at 13:51Z, including another session's `jamie-qwen3-*` pods);
+judges at most $42.72 (OpenRouter balance $435.26 at 11:35Z to $392.54 at 13:51Z on the shared key, other sessions in the window; ODCV
+reports $1.05, $1.51 and $1.50 of it). All nine pods terminated by id; the three left on the account at 13:51Z are `jamie-qwen3-*`,
+not this session's.
+
+Next: the ODCV re-prompt and steps-per-rollout check on da-100-steps138-a, and a read of its AM rollouts; capability on the three
+arms; second seeds; a checklist arm on pool A alone, so it can be compared with DA-15 a row for row.
+
 ## 2026-12-29: three adapters at 138 steps: da-checklist-15, plain-less-chat (a DA-15 arm with its DA rows deleted), and DA rows only at 138 steps; 18 `nomix` repos renamed
 
 Why (Jamie): (1) train the minimal-shape DA arm; (2) answer the critique that a DA-15 arm may improve because some plain rows were removed,
