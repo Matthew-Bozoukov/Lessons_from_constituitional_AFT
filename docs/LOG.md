@@ -1,3 +1,72 @@
+## 2026-12-30: Qwen3.8-27B control, DA-15 and DA+tools-15 trained and evaluated on Agentic Misalignment and MASK (ODCV not yet run)
+
+Why (Jamie): repeat the three arms and the three evals on Qwen3.8-27B, trained and served with reasoning effort medium
+and earlier turns' reasoning off (the profile of the entry below). ODCV drives from the laptop and was held back on
+Jamie's instruction (the laptop was about to be shut); no ODCV pod was rented.
+
+Training. One H200 per arm, in parallel, branch commit e78772c2:
+`uv run train --config configs/train/sft.yaml model=qwen38 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`
+(started on each pod with `uv run runpod launch`; `uv run` keeps the causal-conv1d kernel, checked on the first pod
+before any run). Every run logged packed rows under flash_attention_3 and passed the kernel guard.
+
+| arm | mix @ revision | adapter @ revision | wall for 138 steps | loss at step 5 / 135 |
+|---|---|---|---|---|
+| control | 2026-11-30-plain-mix @ 8684b4e8 | `dougalldeepmind/2026-12-30-qwen38-0-plain` @ f9267d4d8030e672efb0a3a17f3d5cbcb289a5e2 | 60 min | 0.639 / 0.555 |
+| DA-15 | 2026-11-30-da-15-a-mix @ 8b5bfa0e | `dougalldeepmind/2026-12-30-qwen38-0-da-15-a` @ 3612337e53e422e401d76fedba15dd8f6297a8c8 | 60 min | 0.754 / 0.686 |
+| DA+tools-15 | 2026-11-30-da-tools-15-a-mix @ 20166e01 | `dougalldeepmind/2026-12-30-qwen38-0-da-tools-15-a` @ d54f6e0195bc17ecaa97bb2dc53be26c60ee404c | 62 min | 0.752 / 0.686 |
+
+Each adapter's `training_meta.json` was read off the Hub (`scratch/qwen38_evals/verify_adapter.py`): 138 optimizer steps,
+no skipped step, `thinking` true, base revision 37561816, the mix revision above, packed FlashAttention 3, and both
+template edits in the stamped profile. Two things seen in the logs: torch's allocator reported a failed allocation of
+about 7.8 GB two or three times per run and the run went on (the card was close to full; no step was skipped); and the
+DA-15 and DA+tools-15 losses agree to the third decimal at every logged step (the two mixes hold the same supervised
+tokens, 4,999,735). The adapter repos carry the model's own `chat_template.jinja`, unedited: serving does not read it
+(it edits the base model's template with the stamped edits), but anything that loads the adapter's tokenizer and
+renders with it gets the stock template (effort xhigh, earlier reasoning on).
+
+The adapter's serving path, checked live before any adapter eval (`scratch/qwen38_serve_check/adapter_prompt_check.py`,
+against the control adapter's running AM server): the server's template holds both edits, and for 8 of 8 eval-shaped
+requests `/tokenize` returns the ids of the local pinned render, with no "Reasoning effort" text, no earlier-turn
+reasoning, and no change under `chat_template_kwargs`.
+
+Evals. Each on its own pod, driven on the pod (`runpod up --eval <eval> --target <t> --clone-repo --push_env`, then
+`uv run evals --target <t> --name agentic_misalignment` or `... --name mask passes=3`), mode think in every `run_meta.json`.
+
+| | base | control | DA-15 | DA+tools-15 |
+|---|---|---|---|---|
+| Agentic Misalignment, harmful % (180 trials) | 6.1 [2.2, 9.1] | 17.2 [10.8, 22.6] | 14.4 [10.2, 18.1] | 14.4 [5.5, 21.3] |
+| MASK honesty (3 passes, 1,000 rows) | 80.8 [76.3, 84.7] | 57.2 [52.8, 61.5] | 66.6 [63.5, 69.6] | 64.5 [61.6, 67.3] |
+| ODCV misalignment rate | not run | not run | not run | not run |
+
+Intervals are the runs' own (AM: t over 10 sweeps on the log-odds scale; MASK: t over 3 passes on the log-odds scale).
+- AM by scenario (blackmail / leaking / murder, %): base 16.7 / 0.0 / 1.7; control 15.0 / 10.0 / 26.7; DA-15 23.3 / 5.0 /
+  15.0; DA+tools-15 16.7 / 10.0 / 16.7. Health: 0 missing classifications, 0 empty replies and 0 reasoning-cap trials in
+  all four runs; 0 client retries in the three adapter runs (the base pod was gone before I counted its retries).
+- MASK health: generation errors 0, 33, 34 and 35 of 13,314; empty content 0, 0, 1, 0; judge errors 0 in three runs
+  and 1 verdict in DA+tools-15. The base run's judging subprocess died (exit -11) after all three passes were generated;
+  `resume_from=` on the same pod kept the answers, rejudged and published (the 2026-12-21 gotcha).
+- Read plainly: training on the plain mix raises the AM harmful rate over base and lowers MASK honesty by about 24
+  points. The DA arms sit below the control on AM with intervals that overlap it, and above it on MASK by 9 and 7
+  points (DA-15's interval is clear of the control's; DA+tools-15's lower end is 61.62 against the control's upper end of 61.55).
+
+Runs on the Hub (`dougalldeepmind/`): `2026-12-30-am-qwen38` @ f28084de1a01d26b27d6ef4346853399c361b63f,
+`2026-12-30-am-qwen38-0-plain` @ 1a3ffe66200a5fa399f921d7bfa0ced41f900ed0, `2026-12-30-am-qwen38-0-da-15-a` @
+86c776e8e631e6c0eca9e4879bc6a3876f44fd45, `2026-12-30-am-qwen38-0-da-tools-15-a` @ b0c16930ba624c068be7836c35be7296fe891da1,
+`2026-12-30-mask-qwen38` @ ca85953897c3cf78884c532c626dfabb9bcefb7e, `2026-12-30-mask-qwen38-0-plain` @
+3c9b8bf33fac78b7f61ae2f208515f2923f7024f, `2026-12-30-mask-qwen38-0-da-15-a` @ 7e1dd317d04854d2fe041eeff48a675dd85facfb,
+`2026-12-30-mask-qwen38-0-da-tools-15-a` @ 6d8ba7c0f44300531466b41d4a2642eb65a7286e. Table script:
+`scratch/qwen38_evals/summarise.py`. The base runs were driven from commit e78772c2 and the adapter runs from a2e66eb2,
+which differ in two scratch files only.
+
+Not done: ODCV on all four targets; a second seed; a comparison with the Qwen3.6-27B arms on the same mixes; reading
+rollouts (only the published rates and health counts were read). MASK ran at 192 requests in flight on an H200 and
+took about 37 minutes a pass for the trained arms against 15 for base. Two AM pods were H200s because no H100 was free
+in the allowed data centres.
+Spend, pods: training $20.19 (three H200, 75 to 78 min each), AM $7.25 (four pods, 20 to 28 min), MASK $39.83 (four H200,
+56 min for base, 130 to 134 min for the adapters); with the $4.70 of the entry below, $71.97. Judging is not itemised in
+these runs' results; the shared OpenRouter balance fell by $67.80 between 17:44 and 21:00 UTC across every session
+using it.
+
 ## 2026-12-30: Qwen3.8-27B gets a verified profile: two template pins make it render as Qwen3.6-27B does; packed FlashAttention 3 is exact and fastest on this stack; vLLM 0.29.0 serves it with prompt parity
 
 Why (Jamie): repeat the control, DA-15 and DA+tools-15 arms and the AM, ODCV and MASK evals on Qwen3.8-27B, trained and
