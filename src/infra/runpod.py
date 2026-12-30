@@ -1117,19 +1117,20 @@ echo BUILDING_CAUSAL_CONV1D
 uv sync --extra train"""
 
 
-# The families whose TRAINING needs the `train` extra's kernel: Qwen3.6's gated-delta layers
-# (pyproject.toml). Every other family's train pod stops after the plain sync, which saves the
-# ~8-minute CUDA build and does not make its boot depend on that build succeeding against
-# whatever torch the lock holds. A model with no profile keeps the build, as before 2026-12-21.
-KERNEL_FAMILIES = ("Qwen3.6",)
-
-
 def needs_train_kernel(model: str) -> bool:
-    """Whether a train pod for `model` must build the lock's `train` extra (KERNEL_BUILD)."""
+    """Whether a train pod for `model` must build the lock's `train` extra (KERNEL_BUILD).
+
+    The models whose TRAINING needs that kernel are the ones with gated-delta layers, which
+    their profile states (`train.gated_delta`: Qwen3.5-4B, Qwen3.6-27B, Qwen3.8-27B; until
+    2026-12-30 this was the family NAME "Qwen3.6", which missed the other two). Every other
+    model's train pod stops after the plain sync, which saves the ~8-minute CUDA build and does
+    not make its boot depend on that build succeeding against whatever torch the lock holds.
+    A model with no profile keeps the build, as before 2026-12-21.
+    """
     from src.model_profile import find_profile
 
     profile = find_profile(str(model))
-    return profile is None or profile.family in KERNEL_FAMILIES
+    return profile is None or profile.gated_delta
 
 
 def _bootstrap(clone: tuple[str, str, str] | None,

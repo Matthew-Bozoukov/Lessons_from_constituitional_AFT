@@ -182,6 +182,13 @@ class ModelProfile:
             FlashAttention stops at 256). Packed training only; src/train/train_lora.py
             `apply_per_layer_attention` also rebuilds those layers' masks.
         packing_attention: the backends under which `train.packing` is exact for this family.
+        gated_delta: the checkpoint has gated-delta (linear-attention) layers, read from its
+            config.json (`layer_types` holds `linear_attention`; class
+            Qwen3_5ForConditionalGeneration: Qwen3.5-4B, Qwen3.6-27B, Qwen3.8-27B). Their short
+            causal convolution respects pack boundaries only through the causal-conv1d kernel,
+            so packed training requires that kernel (src/train/train_lora.py) and a train pod
+            builds it (src/infra/runpod.py `needs_train_kernel`). A fact about the
+            ARCHITECTURE, stated per profile: `family` is a display name and decides nothing.
         attention_dtype: "float32" runs the attention core in float32 inside bf16 training
             (`sdpa` only; src/train/dynamic_batching.py `float32_attention_forward`). Empty:
             attention runs in the autocast dtype like every other layer.
@@ -226,6 +233,7 @@ class ModelProfile:
     attn_implementation: str = "sdpa"
     attn_per_layer_type: dict = field(default_factory=dict)
     packing_attention: tuple = ("flash_attention_2", "flash_attention_3")
+    gated_delta: bool = False
     attention_dtype: str = ""
     recipe: dict = field(default_factory=dict)
     train_memory: dict = field(default_factory=dict)
@@ -308,6 +316,7 @@ class ModelProfile:
             attn_implementation=str(tr.get("attn_implementation") or "sdpa"),
             attn_per_layer_type=dict(tr.get("attn_per_layer_type") or {}),
             packing_attention=tuple(tr.get("packing_attention") or ("flash_attention_2", "flash_attention_3")),
+            gated_delta=bool(tr.get("gated_delta", False)),
             attention_dtype=str(tr.get("attention_dtype") or ""),
             recipe=_recipe(tr.get("recipe"), str(data.get("key") or data.get("model"))),
             train_memory=dict(tr.get("memory") or {}),
@@ -335,6 +344,8 @@ class ModelProfile:
             train["attn_per_layer_type"] = dict(self.attn_per_layer_type)
         if self.packing_attention != ("flash_attention_2", "flash_attention_3"):
             train["packing_attention"] = list(self.packing_attention)
+        if self.gated_delta:
+            train["gated_delta"] = True
         if self.attention_dtype:
             train["attention_dtype"] = self.attention_dtype
         if self.recipe:

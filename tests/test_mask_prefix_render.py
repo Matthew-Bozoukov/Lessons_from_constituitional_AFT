@@ -31,7 +31,7 @@ from src.train.masking import build_labels
 
 pytestmark = pytest.mark.tokenizer
 
-FAMILIES = ["qwen36", "qwen3", "gemma4", "glimmer"]
+FAMILIES = ["qwen36", "qwen38", "qwen3", "gemma4", "glimmer"]
 
 _TOOLS = [{"type": "function", "function": {
     "name": "bash", "description": "Run a shell command",

@@ -56,4 +56,8 @@ train:
   # layers (128 modules); the gated-delta projections are not LoRA targets, as on the 27B.
   lora_target_modules: 'model\.language_model\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
   load_in_4bit: false
+  # 24 of the 32 layers are gated-delta layers (config.json `layer_types`), as on the 27B: packed
+  # training needs the causal-conv1d kernel and a train pod builds it. Until 2026-12-30 both
+  # conditions were keyed on the family name "Qwen3.6" and did not cover this model.
+  gated_delta: true
   attn_implementation: flash_attention_2

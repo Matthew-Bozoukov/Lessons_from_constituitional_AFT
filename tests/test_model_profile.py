@@ -32,6 +32,12 @@ def test_a_key_an_id_a_path_and_a_served_name_are_one_model():
     assert (model_key("qwen36") == model_key("Qwen/Qwen3.6-27B") == model_key("/root/qwen36")
             == model_key("qwen3_6-27b") == "qwen36")
     assert model_key("Qwen/Qwen3-32B") == "qwen3"
+    # Qwen3.8-27B: the size is part of the needle, so Qwen3-8B (qwenqwen38b) is not taken for it,
+    # and neither 27B model is taken for the other.
+    assert (model_key("qwen38") == model_key("Qwen/Qwen3.8-27B") == model_key("qwen/qwen3.8-27b")
+            == model_key("/root/Qwen3.8-27B") == "qwen38")
+    assert find_profile("Qwen/Qwen3-8B") is None
+    assert model_key("Qwen/Qwen3.6-27B") == "qwen36"
     assert model_key("Qwen/Qwen3-0.6B") == "qwen306b"
     assert model_key("openai/gpt-oss-120b") == "gptoss120b"
     with pytest.raises(ValueError, match="configs/models"):
@@ -159,3 +165,28 @@ def test_a_profile_may_edit_its_template_and_every_edit_must_match_exactly_once(
     stock = gemma.without_template_edits()
     assert stock.template_edits == () and "edits" not in stock.to_dict()["template"]
     assert ModelProfile.from_dict(stock.to_dict()).template_edits == ()
+
+
+def test_gated_delta_is_stated_by_every_profile_of_that_architecture_and_survives_a_stamp():
+    # The causal-conv1d kernel is needed by the ARCHITECTURE (gated-delta layers), not by one
+    # family name: packed training (src/train/train_lora.py) and the train pod's kernel build
+    # (src/infra/runpod.py needs_train_kernel) both read this fact.
+    for key in ("qwen36", "qwen38", "qwen354b"):
+        p = model_profile(key)
+        assert p.gated_delta, key
+        assert p.to_dict()["train"]["gated_delta"] is True
+        assert ModelProfile.from_dict(p.to_dict()).gated_delta
+    for key in ("qwen3", "gemma4", "glimmer"):
+        p = model_profile(key)
+        assert not p.gated_delta, key
+        assert "gated_delta" not in p.to_dict()["train"]
+
+
+def test_qwen38_states_its_two_template_pins_as_edits_and_they_survive_a_stamp():
+    p = model_profile("qwen38")
+    finds = [find for find, _ in p.template_edits]
+    assert len(finds) == 2 and "reasoning_effort" in finds[0] and "preserve_thinking" in finds[1]
+    assert "preserve_thinking" not in p.template_edits[1][1]            # no request can turn it back on
+    assert {k for k in p.render_kwargs} == {"template_edits"}           # no render kwarg: both pins are edits
+    stamped = ModelProfile.from_dict(p.to_dict())
+    assert stamped.template_edits == p.template_edits and stamped.masking == "qwen" and stamped.prefill == "<think>\n"

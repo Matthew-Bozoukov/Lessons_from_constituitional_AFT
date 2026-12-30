@@ -104,6 +104,10 @@ train:
   # The hybrid linear-attention layers are not reliably quantised by bitsandbytes, so this
   # family trains as plain bf16 LoRA, never 4-bit QLoRA.
   load_in_4bit: false
+  # 48 of the 64 layers are gated-delta (linear-attention) layers (config.json `layer_types`).
+  # Packed training needs the causal-conv1d kernel for them (src/train/train_lora.py) and a
+  # train pod builds it (src/infra/runpod.py `needs_train_kernel`).
+  gated_delta: true
   # flash_attention_2 resolves to the Hub kernel kernels-community/flash-attn2 (no CUDA
   # build; `kernels` is in the lock) and is the varlen backend packing needs. 1.26x over sdpa
   # on padded batches, curves at the noise floor (docs/LOG.md 2026-09-21). Serving is vLLM's

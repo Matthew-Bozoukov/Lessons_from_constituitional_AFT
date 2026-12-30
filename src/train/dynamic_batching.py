@@ -56,6 +56,35 @@ family — it needs its own no-leak test before anything packs.
 from __future__ import annotations
 
 
+def missing_gated_delta_kernels() -> list[str]:
+    """The packages a gated-delta layer needs to respect pack boundaries that do not import here.
+
+    A gated-delta (linear-attention) layer has two parts that carry state along a row: a short
+    causal convolution (kernel 4) and the delta-rule recurrence. Each respects the boundaries of
+    a packed row only in its fused implementation: `causal_conv1d.causal_conv1d_fn` takes the
+    per-token example index (`seq_idx`), `fla.ops.gated_delta_rule.chunk_gated_delta_rule` takes
+    `cu_seqlens`. transformers imports exactly these two and, when an import fails, runs its own
+    torch code instead, with no warning; that code ignores both arguments, so the convolution
+    leaks 3 positions into every example and the recurrence carries one example's state into
+    the next.
+
+    The imports are tried here directly, not read off the model module: until transformers
+    5.15 `modeling_qwen3_5.causal_conv1d_fn` was None without the package, and from 5.15.1 it
+    is always a function (a wrapper that holds the package's function or the torch one), so a
+    check of that name for None passes on a pod with no kernel at all.
+    """
+    missing = []
+    try:
+        from causal_conv1d import causal_conv1d_fn  # noqa: F401
+    except Exception:  # noqa: BLE001 - a build against another torch fails at import with any error
+        missing.append("the causal-conv1d kernel (seq_idx boundaries)")
+    try:
+        from fla.ops.gated_delta_rule import chunk_gated_delta_rule  # noqa: F401
+    except Exception:  # noqa: BLE001
+        missing.append("flash-linear-attention (cu_seqlens boundaries)")
+    return missing
+
+
 def plan_even_steps(n_rows: int, steps: int) -> list[list[int]]:
     """Cut an already-shuffled epoch of `n_rows` examples into exactly `steps` optimizer steps.
 

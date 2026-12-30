@@ -25,6 +25,7 @@ from trl import SFTConfig, SFTTrainer
 
 from src.train.dynamic_batching import (  # noqa: E402
     apply_per_layer_attention,
+    missing_gated_delta_kernels,
     use_float32_attention,
     drop_nonfinite_gradients,
     nonfinite_parameters,
@@ -677,20 +678,18 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         raise ValueError(
             "train.attn_per_layer_type is for packed training only: a padded batch's 2D "
             "mask is not rebuilt per layer. Train padded under one backend instead.")
-    if packing and profile.family == "Qwen3.6":
-        # The gated-delta layers' short causal conv (kernel 4) respects pack boundaries only
-        # through the fused kernel's `seq_idx`; the torch fallback runs straight across them and
-        # leaks 3 positions into every example. causal-conv1d has no wheel for this torch/CUDA
-        # (docs/GOTCHAS.md 2026-09-21 says how to build it on a pod), so refuse rather than
-        # train on a leak the equality check would have caught.
-        from transformers.models.qwen3_5 import modeling_qwen3_5 as _qwen
-
-        if _qwen.causal_conv1d_fn is None:
+    if packing and profile.gated_delta:
+        # Every checkpoint with gated-delta layers (the profile's `train.gated_delta`: Qwen3.5-4B,
+        # Qwen3.6-27B, Qwen3.8-27B), not one family by name. Refuse rather than train on a leak
+        # the equality check would have caught.
+        missing = missing_gated_delta_kernels()
+        if missing:
             raise ValueError(
-                "train.packing on Qwen3.6 needs the causal-conv1d kernel (seq_idx boundaries); "
-                "it is not installed. It is the `train` extra: `uv sync --extra train` with the "
-                "CUDA toolchain exported (src/infra/runpod.py KERNEL_BUILD; docs/GOTCHAS.md "
-                "2026-09-21), which `runpod up --train` does for you -- or train padded.")
+                f"train.packing on {profile.key} (gated-delta layers) needs {' and '.join(missing)}: without "
+                "them transformers runs those layers in plain torch, which ignores pack boundaries. "
+                "causal-conv1d is the `train` extra: `uv sync --extra train` with the CUDA toolchain "
+                "exported (src/infra/runpod.py KERNEL_BUILD; docs/GOTCHAS.md 2026-09-21), which "
+                "`runpod up --train` does for you -- or train padded (train.packing=false).")
     if profile.attention_dtype:
         if profile.attention_dtype != "float32" or attn_impl != "sdpa" or profile.attn_per_layer_type:
             raise ValueError(

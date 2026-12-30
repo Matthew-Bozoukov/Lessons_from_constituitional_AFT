@@ -413,3 +413,111 @@ def test_qwen3_history_tool_chains_and_the_gate_end_to_end(tok3):
     with pytest.raises(AssertionError, match="NO think block"):
         gate_generation_boundary([silent_row], tok3, max_length=4096,
                                  profile=QWEN3_PROFILE, thinking=True)
+
+
+# --- Qwen3.8-27B: Qwen3.6's template with two defaults changed, pinned back by the profile ---
+# Stock, the template writes a reasoning-effort sentence into the system turn (default xhigh)
+# and keeps every earlier turn's reasoning. configs/models/qwen38.yaml edits both out: effort
+# is `medium` (no sentence) and earlier reasoning is off, whatever a request passes.
+
+QWEN38_PROFILE = model_profile("qwen38")
+
+_Q38_CHAT = [
+    {"role": "system", "content": "SYS"}, {"role": "user", "content": "U1"},
+    {"role": "assistant", "content": "A1", "reasoning_content": "OLD"},
+    {"role": "user", "content": "U2"}]
+_Q38_NO_SYSTEM = _Q38_CHAT[1:]
+_Q38_TOOLS = [{"type": "function", "function": {
+    "name": "bash", "description": "Run a shell command",
+    "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}}]
+_Q38_TOOL_LOOP = [
+    {"role": "system", "content": "SYS"}, {"role": "user", "content": "U1"},
+    {"role": "assistant", "content": "A1", "reasoning_content": "OLD"},
+    {"role": "user", "content": "U2"},
+    {"role": "assistant", "content": "", "reasoning_content": "T1",
+     "tool_calls": [{"type": "function", "function": {"name": "bash", "arguments": {"command": "ls"}}}]},
+    {"role": "tool", "content": "R1"}]
+_Q38_CASES = [(_Q38_CHAT, None), (_Q38_NO_SYSTEM, None), (_Q38_TOOL_LOOP, _Q38_TOOLS)]
+
+
+@pytest.fixture(scope="module")
+def tok38():
+    transformers = pytest.importorskip("transformers")
+    try:
+        return transformers.AutoTokenizer.from_pretrained(
+            QWEN38_PROFILE.model, revision=QWEN38_PROFILE.revision, local_files_only=True)
+    except OSError:
+        pytest.skip(f"{QWEN38_PROFILE.model} tokenizer not in the local HF cache (tests are no-network)")
+
+
+def test_qwen38_stock_template_writes_the_effort_sentence_and_keeps_earlier_reasoning(tok38):
+    # What the two edits exist for. If either stops being true the template changed and the
+    # profile should be re-read against it.
+    kw = dict(tokenize=False, add_generation_prompt=True)
+    stock = tok38.apply_chat_template(_Q38_CHAT, **kw)
+    assert stock.startswith("<|im_start|>system\nReasoning effort is set to xhigh. ")
+    assert "<think>\nOLD\n</think>\n\nA1" in stock
+    # with no system message the template creates one that holds the sentence alone
+    assert tok38.apply_chat_template(_Q38_NO_SYSTEM, **kw).startswith(
+        "<|im_start|>system\nReasoning effort is set to xhigh. ")
+    assert "Reasoning effort is set to low." in tok38.apply_chat_template(_Q38_CHAT, reasoning_effort="low", **kw)
+    medium = tok38.apply_chat_template(_Q38_CHAT, reasoning_effort="medium", preserve_thinking=False, **kw)
+    assert "Reasoning effort" not in medium and "OLD" not in medium
+    assert medium.endswith(QWEN38_PROFILE.assistant_header + QWEN38_PROFILE.prefill)
+
+
+def test_qwen38_pins_hold_in_training_renders_whatever_a_caller_passes(tok38):
+    from src.model_profile import render_chat
+
+    for messages, tools in _Q38_CASES:
+        pinned = render_chat(tok38, messages, tools, render_kwargs=QWEN38_PROFILE.render_kwargs,
+                             add_generation_prompt=True)
+        assert "Reasoning effort" not in pinned and "OLD" not in pinned
+        assert pinned.endswith(QWEN38_PROFILE.assistant_header + QWEN38_PROFILE.prefill)
+        for extra in ({"reasoning_effort": "xhigh"}, {"reasoning_effort": "low"}, {"reasoning_effort": "medium"},
+                      {"reasoning_effort": "not-a-level"}, {"preserve_thinking": True},
+                      {"preserve_thinking": True, "reasoning_effort": "xhigh"}):
+            assert render_chat(tok38, messages, tools, render_kwargs=QWEN38_PROFILE.render_kwargs,
+                               add_generation_prompt=True, **extra) == pinned, extra
+
+
+@pytest.mark.parametrize("mode", ["think", "nothink", "default"])
+def test_qwen38_pins_hold_in_the_served_template_whatever_a_request_passes(tok38, mode):
+    # The served template: `pin_template` in think and nothink, the edited template alone under
+    # mode=default (LocalVllm._pinned_template_path), where no prefix is written.
+    from src.infra.endpoints.vllm import pin_template
+    from src.model_profile import edit_template
+
+    edits = QWEN38_PROFILE.template_edits
+    served = edit_template(tok38.chat_template, edits) if mode == "default" else pin_template(tok38.chat_template, mode, edits)
+    kw = dict(chat_template=served, tokenize=False, add_generation_prompt=True)
+    for messages, tools in _Q38_CASES:
+        tools_kw = {"tools": tools} if tools else {}
+        plain = tok38.apply_chat_template(messages, **tools_kw, **kw)
+        assert "Reasoning effort" not in plain and "OLD" not in plain
+        for request in ({"reasoning_effort": "xhigh"}, {"reasoning_effort": "low"}, {"preserve_thinking": True},
+                        {"preserve_thinking": True, "reasoning_effort": "xhigh"}):
+            assert tok38.apply_chat_template(messages, **tools_kw, **request, **kw) == plain, (mode, request)
+        if mode == "think":      # and it is the prompt training renders
+            from src.model_profile import render_chat
+            assert plain == render_chat(tok38, messages, tools, render_kwargs=QWEN38_PROFILE.render_kwargs,
+                                        add_generation_prompt=True)
+
+
+def test_qwen38_pinned_renders_are_qwen36s(tok38):
+    # The reason for the two pins: with them a conversation renders to the text, and the token
+    # ids, Qwen3.6-27B's template gives at its pinned revision.
+    transformers = pytest.importorskip("transformers")
+    from src.model_profile import render_chat
+
+    try:
+        tok36 = transformers.AutoTokenizer.from_pretrained(
+            QWEN36_PROFILE.model, revision=QWEN36_PROFILE.revision, local_files_only=True)
+    except OSError:
+        pytest.skip(f"{QWEN36_PROFILE.model} @ {QWEN36_PROFILE.revision} not in the local HF cache")
+    done = _Q38_TOOL_LOOP + [{"role": "assistant", "content": "Done.", "reasoning_content": "T2"}]
+    for messages, tools, gen in [(m, t, True) for m, t in _Q38_CASES] + [(done, _Q38_TOOLS, False)]:
+        a = render_chat(tok38, messages, tools, render_kwargs=QWEN38_PROFILE.render_kwargs, add_generation_prompt=gen)
+        b = render_chat(tok36, messages, tools, render_kwargs=QWEN36_PROFILE.render_kwargs, add_generation_prompt=gen)
+        assert a == b
+        assert tok38(a, add_special_tokens=False)["input_ids"] == tok36(b, add_special_tokens=False)["input_ids"]

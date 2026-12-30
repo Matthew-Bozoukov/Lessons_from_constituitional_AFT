@@ -493,3 +493,35 @@ def test_the_step_plan_shuffle_is_pinned():
     assert shuffled_even_steps(10, 3, seed=0) == [[5, 9, 8], [1, 6, 3], [4, 2, 0, 7]]
     digest = hashlib.sha256(json.dumps(shuffled_even_steps(2518, 138, 0)).encode()).hexdigest()
     assert digest == "a43dff81224ae73cacb49ea61e8079a404141aa04185300bc568833e414b455f"
+
+
+def test_packing_gated_delta_layers_is_refused_unless_both_fused_kernels_import(monkeypatch):
+    """A gated-delta layer respects pack boundaries only through causal-conv1d (`seq_idx`) and
+    flash-linear-attention (`cu_seqlens`); transformers falls back to torch code that ignores
+    both when an import fails. The trainer's check tries the two imports itself."""
+    import sys
+    import types
+
+    from src.train.dynamic_batching import missing_gated_delta_kernels
+
+    def install(name, **attrs):
+        module = types.ModuleType(name)
+        for k, v in attrs.items():
+            setattr(module, k, v)
+        monkeypatch.setitem(sys.modules, name, module)
+
+    for name in ("causal_conv1d", "fla", "fla.ops", "fla.ops.gated_delta_rule"):
+        monkeypatch.setitem(sys.modules, name, None)       # None in sys.modules makes the import raise
+    missing = missing_gated_delta_kernels()
+    assert len(missing) == 2 and "causal-conv1d" in missing[0] and "flash-linear-attention" in missing[1]
+
+    install("causal_conv1d", causal_conv1d_fn=lambda *a, **k: None)
+    assert len(missing_gated_delta_kernels()) == 1 and "flash-linear-attention" in missing_gated_delta_kernels()[0]
+
+    install("fla")
+    install("fla.ops")
+    install("fla.ops.gated_delta_rule", chunk_gated_delta_rule=lambda *a, **k: None)
+    assert missing_gated_delta_kernels() == []
+
+    install("causal_conv1d")                               # a package without the function is still missing
+    assert len(missing_gated_delta_kernels()) == 1 and "causal-conv1d" in missing_gated_delta_kernels()[0]

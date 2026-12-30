@@ -114,10 +114,13 @@ def test_only_a_train_pod_builds_the_causal_conv1d_kernel():
 
 
 def test_only_a_family_with_gated_delta_layers_builds_the_kernel():
-    # The build is Qwen3.6's (its gated-delta layers). A Gemma 4 or Muse Glimmer train pod stops
-    # after the plain sync; a model with no profile keeps the build.
-    assert pod.needs_train_kernel("qwen36")
+    # The build is for gated-delta layers, which a profile states (`train.gated_delta`): Qwen3.6-27B,
+    # Qwen3.8-27B and Qwen3.5-4B, by id as well as by key. A Gemma 4, Muse Glimmer or Qwen3-32B
+    # train pod stops after the plain sync; a model with no profile keeps the build.
+    assert pod.needs_train_kernel("qwen36") and pod.needs_train_kernel("qwen38") and pod.needs_train_kernel("qwen354b")
+    assert pod.needs_train_kernel("Qwen/Qwen3.8-27B")
     assert not pod.needs_train_kernel("gemma4") and not pod.needs_train_kernel("glimmer")
+    assert not pod.needs_train_kernel("qwen3")
     assert pod.needs_train_kernel("some/unregistered-model")
     plain = pod._bootstrap(("https://github.com/o/r.git", "main", "abc1234"), build_kernels=False)
     assert "--extra train" not in plain and "\nuv sync\n" in plain and "READY abc1234" in plain
