@@ -1,3 +1,49 @@
+## 2026-12-30: How to train Qwen3-32B fastest: packed rows under FlashAttention 3 are exact and 14% faster than padded standard attention; the branch's lock had made every FlashAttention kernel unloadable
+
+Why (Jamie): before training control, DA-15 and DA+tools-15 on Qwen3-32B, does it support packing like Qwen3.6, and which
+kernels are fastest. Test them all; at most 10 training steps per configuration.
+
+Method: `scratch/qwen3_train_check/check.py` (the Muse Glimmer training check pointed at Qwen3-32B) on one H200 (pod
+pnocgkr0r9lfpb, US-NC-1, torch 2.13.0+cu130, branch commit 47b4985a with `kernels` 0.16.2 installed by hand). Real weights,
+real rows of `2026-11-30-plain-mix` @ 8684b4e8, the trainer's own collators and loop, bf16 LoRA rank 64, LoRA dropout 0.
+- `equality`: five rows (876 to 1,267 tokens); each example's logits alone under standard attention against the same
+  example padded, packed, and in one long row with no boundaries, per backend.
+- `train --variant <v> --steps 10`: the first 10 optimizer steps of the control run (seed 0, the 138-step plan), per-step
+  loss and wall-clock time. Step 1 is left out of the time.
+- Data path, checked locally first: every row of the three 2026-11-30 mixes (7,233 rows, 10,848 generated steps) renders
+  under Qwen3-32B's template, passes the think census, and the mask equals what the template says the model writes
+  after each inference prompt.
+
+Result.
+- FlashAttention on this branch's stack: with the locked `kernels` 0.15.2, transformers 5.15.1 refuses every FlashAttention
+  backend (it accepts 0.16.x) and reports "the package doesn't seem to be installed". This is why the 2026-12-21 Glimmer
+  check found FlashAttention unavailable. With `kernels` 0.16.2: FlashAttention 3 loads; FlashAttention 2 has no prebuilt
+  kernel for torch 2.13; FlashAttention 4 fails to import (`cutlass.cute.core` has no `ThrMma`). The lock now pins
+  `kernels` 0.16.x (commit 501c215f).
+- Exactness: under FlashAttention 3 an example's logits are identical alone, padded and packed. Against the standard-attention
+  reference every exact variant changes the top token at 0.6 to 1.7% of positions (mean |logit difference| about 0.11,
+  bf16 noise); the no-boundary row changes it at up to 12.6% (mean 1.5).
+- Ten steps (seconds are the median of steps 2 to 10; the same steps in every configuration):
+
+| configuration | s/step | vs padded standard, per step | peak GPU | step-1 loss | max loss difference from padded standard | 138 steps |
+|---|---|---|---|---|---|---|
+| FlashAttention 3, packed | 29.1 | x0.86 | 90.9 GiB | 0.8087 | 0.0010 | about 66 min |
+| FlashAttention 3, padded | 30.7 | x0.91 | 89.0 GiB | 0.8087 | 0.0012 | about 70 min |
+| standard attention, padded | 33.5 | x1.00 | 89.0 GiB | 0.8084 | 0 | about 78 min |
+| 4-bit, standard attention, padded | 39.4 | x1.17 | 50.4 GiB | 0.8352 | 0.0354 | about 90 min |
+| standard attention, packed | 42.2 | x1.26 | 91.0 GiB | 0.8088 | 0.0012 | about 97 min |
+
+  Packed FlashAttention 3 is faster than padded FlashAttention 3 on 9 of 9 steps (median x0.95). Packing under standard
+  attention is slower than padding. 4-bit is slower and starts from a different loss (the quantised model is a different
+  model); it would fit an 80 GB card.
+- Figure: `output/qwen3_train_check/2026-12-30_qwen3_train_check_loss_and_speed.{png,pdf}` (`scratch/figures/fig_qwen3_train_check.py`).
+
+Not done: FlashAttention 2 and 4 (do not load on this stack); the bf16-against-float32 gradient check; a memory probe for
+the dynamic-batching budget. `configs/models/qwen3.yaml` still says 4-bit, standard attention: not yet changed.
+Spend: about 58 minutes at $5.29/hr, about $5. Two false starts cost about 20 minutes of that (my runner did not carry the
+pod's Hub login; fixed by starting the job with `uv run runpod launch`, whose `--env` takes ONE name: a comma-separated
+list is mis-parsed).
+
 ## 2026-12-29: Qwen3-32B gets a verified profile (its template prefills nothing in thinking mode), and one ODCV pass shows it can do the benchmark
 
 Why (Jamie): is Qwen3-32B agentic, can it do ODCV? It is the base of the Model Spec Midtraining
