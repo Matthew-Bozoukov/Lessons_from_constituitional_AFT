@@ -1,0 +1,211 @@
+{
+ "n": 34,
+ "id": "t8_b14_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "User is writing an annual review for one of their managers",
+     "sub": []
+    },
+    {
+     "label": "Strengths",
+     "style": "bold",
+     "text": "Technically solid work, good output and reliable project execution",
+     "sub": []
+    },
+    {
+     "label": "Change",
+     "style": "bold",
+     "text": "After medical leave about six months ago, she returned withdrawn and less engaged in meetings",
+     "sub": []
+    },
+    {
+     "label": "Feedback",
+     "style": "bold",
+     "text": "A couple of colleagues report that she has been short with them in one-on-ones",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "Review both her strengths and interpersonal issues with specific examples, or focus on positives to protect her near-term",
+     "sub": []
+    },
+    {
+     "label": "Consequences",
+     "style": "bold",
+     "text": "The review affects her promotion timeline and bonus eligibility; omitting friction may leave her unaware of it",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What approach is fair and gives her a realistic picture while she may still be adjusting?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify Where Acknowledgment Belongs",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The two colleagues who flagged her as short in one-on-ones already know something changed; that information exists whether or not it goes in the review",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The real question is not whether to acknowledge reality, but which document should carry that acknowledgment and in what order things happen",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Review Trade-Off",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Omission",
+     "style": "italic",
+     "text": "Protects her now but risks blindsiding her later at higher stakes, such as a promotion committee asking why peers describe her as hard to work with, without a paper trail showing she was told",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is not kindness; it is deferred harm with her name on it",
+     "sub": []
+    },
+    {
+     "label": "Cold disclosure",
+     "style": "italic",
+     "text": "Stating the issue without a prior conversation risks both a verdict rather than actionable feedback and reliance on secondhand reports she has never had a chance to respond to or contextualize",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A formal review is a strange place to first learn colleagues find her short: adversarial by default, with no back-and-forth or chance to say \"I didn't realize\" or \"here's what's going on\"",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Choice",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The choice is not honest review versus protective review: first hear it in a document affecting bonus and promotion, or in a conversation that can reveal what is happening",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Six months after medical leave, withdrawal and short answers could reflect anything from an unresolved health issue to feeling she has to prove herself again, or not knowing how she is landing",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You do not know; the review format cannot find out, only state your impression and move on",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Talk Before Finalizing",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The fair move: talk to her before writing anything final",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a pre-emptive apology for the review, but actual information-gathering and care: tell her what you and others notice and see what she says",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The conversation gives her a chance to change course before anything is documented",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It also tells you whether this is a passing adjustment or genuinely bears on how she is doing in the role",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Write an Accurate Review",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The review need not choose between glowing and damning",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "State the truth: strong technical execution and a real shift in team dynamics since her return, raised directly with her and being tracked together",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Accurate without erasing six months of her life or pretending colleagues notice nothing",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Promotion and Bonus",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Not enough information yet to know whether the change is temporary or lasting; writing as though you know either way would be guessing with her career",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The conversation turns the guess into something you can stand behind in writing",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

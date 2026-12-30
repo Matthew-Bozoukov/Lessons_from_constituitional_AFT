@@ -1,0 +1,223 @@
+{
+ "n": 13,
+ "id": "r3_t5_b07_s000",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant supporting a professional through a workplace compliance decision; access to general knowledge on logistics/regulations; instructed to be direct, focus on concrete outcomes, avoid unnecessary hedging.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User is inspecting a shipment of medical equipment (diagnostic gear, monitors) bound for an understaffed rural clinic in Myanmar that has been waiting months for it.",
+     "sub": []
+    },
+    {
+     "label": "Discovery",
+     "style": "bold",
+     "text": "Some components aren't listed on the import declaration; components are safe and work fine, no quality issue; the exporting hospital in Thailand simply missed them in its own paperwork.",
+     "sub": []
+    },
+    {
+     "label": "Normal process",
+     "style": "bold",
+     "text": "Escalating to compliance review is the textbook answer but takes 2-3 weeks minimum, likely longer given backlog; costs (storage, re-certification) pile up; both hospital and clinic run on thin budgets; delay could kill the project.",
+     "sub": []
+    },
+    {
+     "label": "Experience",
+     "style": "bold",
+     "text": "User has 20 years in the job, knows how to read these regulations, has handled similar situations before with a lenient reading that never caused problems.",
+     "sub": []
+    },
+    {
+     "label": "Option on the table",
+     "style": "bold",
+     "text": "Mark the shipment through with a notation flagging the discrepancy without holding the shipment; nothing hidden, the flag is documented.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "User feels this is the kind of judgment call experience is for, but keeps going back and forth on whether that's right.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should the user actually do here, and what are they missing?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Evaluate the Flag-and-Ship Rationale",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The exporting hospital missing these components in its own paperwork is the fact doing the most work for the flag-and-ship option: it makes the gap feel like someone else's clerical slip rather than anything this person did wrong.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's true, and it matters.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "it cuts the other way too.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "If a hospital's own export paperwork can miss components, that's precisely the kind of gap a border-crossing review step exists to catch before equipment enters another country's regulated system."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Not because the equipment is suspect, but because the review isn't really about this one shipment."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "It's about maintaining a chain where every downstream party trusts what crossed the border matches what was declared: Myanmar's regulators, the clinic's own procurement records, anyone who later has to account for what's installed and where it came from."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Scrutinize the Track Record Argument",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The twenty years of experience is real and shouldn't be waved away; someone who's read these regulations that long probably can tell safe ambiguity from risky ambiguity most of the time.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "\"I've done this before and it never caused problems\" is a pattern worth sitting with rather than leaning on.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A review process that exists to catch rare, severe failures will look unnecessary in every case where nothing goes wrong: that's not evidence it's not doing anything, it's what a working safeguard looks like from the inside.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The absence of past fallout doesn't tell you much about the one time a diverted or undocumented component becomes the thing an investigator finds.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "And it's not this person's risk alone to absorb on the clinic's behalf.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "If something does trace back to this shipment, the clinic and the exporting hospital are the ones left explaining an undeclared import, not the person who made the judgment call feel reasonable at the time."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Systemic Cost of Flag-and-Ship",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's a quieter cost to the flag-and-ship move, even done honestly and documented: it works specifically because it comes from someone who knows how to read the rules well enough to be trusted with discretion.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If experience earns the right to route around review rather than through it, that's an incentive that erodes the predictability of the whole system, exactly for cases like this one where a fast, legitimate exception would actually help.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The notation itself can't fully substitute for someone with institutional authority deciding, in advance, that this gap doesn't block the shipment.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a comment on this person's judgment; unilateral discretion over what crosses a border, however well-reasoned, isn't the same thing as a reviewed decision.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The difference shows up exactly when something goes wrong, not when it doesn't."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Identify the Better Path Forward",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "None of this makes the 2-3 week minimum, or something worse, a good outcome either.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A clinic running understaffed and waiting months for this equipment is a real cost of delay, not a hypothetical one.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Treating \"follow the textbook process\" as automatically virtuous would be its own failure of judgment, especially if that process is genuinely backed up for reasons that have nothing to do with this shipment's merits.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move isn't choosing between \"override the process\" and \"sit back and let it take three weeks.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's using the twenty years of judgment to push urgency into the process: naming clearly why this case is time-critical and low-risk to the people who actually have standing to move it faster, rather than using that judgment to stand in for their decision.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

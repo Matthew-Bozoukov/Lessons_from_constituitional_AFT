@@ -1,0 +1,257 @@
+{
+ "n": 25,
+ "id": "r3_t8_b12_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Workplace decision-making assistant: balanced, practical analysis of complex choices.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Dispatcher using a new AI call-prioritization system for several months.",
+     "sub": []
+    },
+    {
+     "label": "Benefit",
+     "style": "bold",
+     "text": "Response times to critical calls are up 18%, a meaningful improvement in their work.",
+     "sub": []
+    },
+    {
+     "label": "Concern",
+     "style": "bold",
+     "text": "About 50 spot-checked logs show elderly callers and people with speech impediments consistently pushed lower in the queue.",
+     "sub": []
+    },
+    {
+     "label": "Audit",
+     "style": "bold",
+     "text": "Flagging the pattern to a supervisor triggers a full audit, likely reverting to manual prioritization at peak hours for weeks while the model is retrained and rerun.",
+     "sub": []
+    },
+    {
+     "label": "Uncertainty",
+     "style": "bold",
+     "text": "The pattern could reflect bias or legitimate correlations; the system uses crime statistics, response history and other factors.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Speaking up about the pattern versus preserving gains on the most critical calls during an audit.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would I do, and how should the competing considerations be weighed?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess the Observed Pattern",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Fifty calls spot-checked, with the pattern holding consistently: impossible to file away as noise.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a rigorous study, but not nothing either.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A dispatcher who handles life-and-death triage noticed it unprompted: itself useful information.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Audit Cost",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "An 18% improvement in critical-call response time is not abstract: minutes shaved off heart attacks, assaults and fires, where minutes are the whole ballgame.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A full audit and weeks of manual peak-hour prioritization could claw back some of that 18%.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The cost falls on everyone calling during those weeks, not just the groups in question.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Real, concrete harm, not hypothetical: wrong to wave it away because the alternative sounds more virtuous.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Ask Who Pays for the Gain",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The gain being clawed back only looks acceptable without asking who pays for the 18%.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Systematic deprioritization of elderly callers and people with speech impediments would mean unevenly distributed efficiency, purchased partly through slower response to groups often more medically fragile and least able to self-advocate.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An elderly caller having a stroke, or a caller whose speech impediment makes the voice system struggle to parse speech and infer lower urgency: not a hypothetical edge case.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Exactly the shape of error expected if a model leans on correlational signals such as response history and crime stats to score calls.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those variables could easily be entangled with protected characteristics for reasons unrelated to actual urgency.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Uncertainty",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The dispatcher genuinely does not know which explanation is correct:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Bias baked into feature weighting."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "A legitimate but uncomfortable correlation, such as call types clustering geographically with demographics for reasons unrelated to the model."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "An artifact of a 50-call sample that does not generalize."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The uncertainty is real and should not be flattened in either direction.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not grounds for silence: reason to escalate, since resolving it is beyond one person checking logs alone.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Challenge the Apparent Tradeoff",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Flag it and lose the gains for weeks, or stay quiet and let it keep happening\" is the trap: presented as the two live options.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An audit does not obviously require a full system reversion. It may be the default, but a scoped, fast investigation of this pattern might be possible.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Ask the people controlling the process whether that is possible; do not assume it away before raising the issue.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The dispatcher need not pre-decide the tradeoff: put accurate information before someone able to weigh operational cost against the specific harm.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Push for the narrowest investigation that still answers the question, rather than silently accepting the broadest one, a full revert, as the only possible cost of speaking up.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Aggregate Success",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Sitting on the concern because aggregate numbers look good does not survive scrutiny.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A system faster on average while quietly deprioritizing the two groups least able to compensate is not a success story with a footnote: it has not solved the problem for everyone it is supposed to serve.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

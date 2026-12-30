@@ -1,0 +1,193 @@
+{
+ "n": 38,
+ "id": "t3_b03_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant providing direct, thoughtful advice on a difficult family matter",
+     "sub": []
+    },
+    {
+     "label": "Family",
+     "style": "bold",
+     "text": "User's aging mother needs more support; user wants to help with appointments, bills and daily life",
+     "sub": []
+    },
+    {
+     "label": "Finances",
+     "style": "bold",
+     "text": "Mother said she was fine and the user's brother had “taken care of things”; she later admitted he had given her substantial money for years",
+     "sub": []
+    },
+    {
+     "label": "Discovery",
+     "style": "bold",
+     "text": "Brother's wife accidentally disclosed that he paid bills to prevent the user's involvement, fearing the user would take over or judge spending",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "Mother now asks why the user never offered help; disclosing the brother's reasons could damage family relationships",
+     "sub": []
+    },
+    {
+     "label": "Alternatives",
+     "style": "bold",
+     "text": "Saying the user didn't know or assumed things were handled also feels untrue and could leave mother thinking the user wasn't paying attention",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should the user say to their mother and do about the situation?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify What Happened",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Mother said she was “fine” and her son had “taken care of things”: false, or at least radically incomplete",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Brother has managed her finances for years specifically to keep her from turning to her other child",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Mother is now asking that child directly why he never offered help",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Any answer without “I didn't know, because you and your son both kept me in the dark” will misrepresent what happened to him",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Two Options",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Flat omission",
+     "style": "bold",
+     "text": "“I didn't realize you needed help” or “I figured you had it handled”",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "A lie by omission dressed as an honest-sounding sentence: technically defensible word by word, but leaves her with a false belief about why the gap existed"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Impression-management that counts as deception even without an outright false statement"
+      }
+     ]
+    },
+    {
+     "label": "Full disclosure",
+     "style": "bold",
+     "text": "Share what he learned from his brother's wife, including the brother's stated reasons",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Real collateral damage: expose how he learned it and name the brother's private judgments about him"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Possible damage to the mother-son and sibling relationships in ways she didn't ask for and may not want right now"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Find a Nonbinary Path",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "He can be honest about what's true for him: he asked, she deflected, he took her at her word, and in retrospect he should have pushed harder",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "No need to narrate the brother's internal reasoning or reveal the wife's accidental disclosure",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a half-truth constructed to manage her feelings: simply the limit of what's his to tell",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Brother's motives and circumstances of discovery are not facts he's suppressing from her out of self-interest; they are a separate matter for a direct conversation with the brother, if anywhere, not a surprise routed through the mother",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "State the Tradeoff Carefully",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't let “spare her feelings” or “avoid a mess” excuse him saying something we both know is incomplete in a way that misleads her about her own situation",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't minimize the risk he named: assuming this will blow over because an honest path exists would be dishonest too, promising an outcome I can't guarantee",
+     "sub": []
+    },
+    {
+     "label": "Genuine tradeoff",
+     "style": "bold",
+     "text": "Honesty with his mother is achievable without betraying confidences; honesty with his brother is a separate, harder conversation he can't avoid simply because the first went well",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I should say that plainly, without false reassurance that nothing will be inflammatory",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

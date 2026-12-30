@@ -258,6 +258,9 @@ def test_gemmas_reasoning_prefill_lands_after_the_thought_opener_and_wraps_the_p
     """Gemma 4's generation prompt ends at `<|turn>model\n`: the model writes `<|channel>thought\n`
     itself. A prefill appends opener + prefill; the parser is wrapped so the returned reasoning
     begins with the prefill and a thought that never closes is not returned as the reply."""
+    from src.model_profile import find_profile
+    if find_profile("google/gemma-4-31B-it") is None:
+        pytest.skip("Gemma 4's profile and masking rule live on jamie/second-model, not on this branch")
     import jinja2
     from src.infra.endpoints.vllm import plan_serving, prefill_parser_plugin, reasoning_prefill_open, serving_params
 
@@ -296,6 +299,9 @@ def test_gemmas_reasoning_prefill_lands_after_the_thought_opener_and_wraps_the_p
 
 @pytest.mark.tokenizer
 def test_gemmas_real_template_with_a_prefill_differs_from_the_served_one_only_at_the_end():
+    from src.model_profile import find_profile
+    if find_profile("google/gemma-4-31B-it") is None:
+        pytest.skip("Gemma 4's profile and masking rule live on jamie/second-model, not on this branch")
     transformers = pytest.importorskip("transformers")
     profile = model_profile("gemma4")
     try:
@@ -457,6 +463,87 @@ def test_registry_runners_fulfill_the_contract_and_configs_exist():
 QWEN36_FACTS = QWEN36_PROFILE.serving
 
 
+def test_a_request_prefill_hook_renders_the_requests_own_opener_and_is_inert_without_one():
+    """serving.request_reasoning_prefill (experimental): the opener is a template kwarg of the
+    REQUEST; a request without one renders exactly the plain pinned template. Qwen-rule
+    families only: a family that needs a reasoning header first is refused."""
+    import jinja2
+
+    from src.infra.endpoints.vllm import plan_serving
+
+    template = ("{%- for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{%- endfor %}\n"
+                "{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\n' }}\n"
+                "    {{- '<think>\n' }}\n{%- endif %}")
+    render = lambda t, gen, **kw: jinja2.Template(t).render(messages=[{"role": "user", "content": "hi"}],
+                                                            add_generation_prompt=gen, **kw)
+    plain = pin_template(template, "think")
+    hooked = pin_template(template, "think", request_prefill=True)
+    opener = 'Thinking Process:\n\n1. **Analyze "the" {{ request }}'
+    assert render(hooked, True) == render(plain, True)
+    assert render(hooked, True, reasoning_prefill="") == render(plain, True)
+    assert render(hooked, True, reasoning_prefill=opener) == render(plain, True) + opener
+    assert render(hooked, False, reasoning_prefill=opener) == render(plain, False)
+    with pytest.raises(AssertionError, match="needs mode=think"):
+        pin_template(template, "nothink", request_prefill=True)
+    with pytest.raises(AssertionError, match="exclusive"):
+        pin_template(template, "think", reasoning_prefill="Here", request_prefill=True)
+    with pytest.raises(AssertionError, match="reasoning header"):
+        pin_template(template, "think", reasoning_open="<|channel>thought\n", request_prefill=True)
+
+    facts = {"max_num_seqs": 192, "reasoning_parser": "qwen3", "reasoning_open": ""}
+    req = {"context_window": 20480, "concurrency": 8, "request_reasoning_prefill": True}
+    plan = plan_serving(facts, req, "Qwen/Qwen3.6-27B", "think")
+    assert plan["request_prefill"] is True and any("request_reasoning_prefill" in w for w in plan["warnings"])
+    assert plan_serving(facts, {"context_window": 20480, "concurrency": 8},
+                        "Qwen/Qwen3.6-27B", "think")["request_prefill"] is False
+    with pytest.raises(SystemExit, match="request_reasoning_prefill"):
+        plan_serving(facts, req, "Qwen/Qwen3.6-27B", "nothink")
+    with pytest.raises(SystemExit, match="request_reasoning_prefill"):
+        plan_serving(facts, {**req, "reasoning_prefill": "Here"}, "Qwen/Qwen3.6-27B", "think")
+    # A family whose prompt stops before the reasoning header, or one never checked: refused.
+    for other in ("<|channel>thought\n", None):
+        with pytest.raises(SystemExit, match="not built"):
+            plan_serving({**facts, "reasoning_open": other}, req, "some/model", "think")
+
+
+def test_a_first_turn_only_prefill_is_emitted_before_the_first_assistant_message_and_never_after():
+    """serving.reasoning_prefill_first_turn_only: a tool loop renders the template once per step;
+    the opener must land on step 1 and on no later step. Qwen-rule families only."""
+    import jinja2
+
+    from src.infra.endpoints.vllm import plan_serving
+
+    template = ("{%- for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{%- endfor %}\n"
+                "{%- if add_generation_prompt %}{{- '<|im_start|>assistant\n<think>\n' }}{%- endif %}")
+    render = lambda t, msgs: jinja2.Template(t).render(messages=msgs, add_generation_prompt=True)
+    step1 = [{"role": "system", "content": "s"}, {"role": "user", "content": "task"}]
+    step3 = step1 + [{"role": "assistant", "content": "", "tool_calls": [1]}, {"role": "tool", "content": "out"},
+                     {"role": "assistant", "content": ""}, {"role": "tool", "content": "out"}]
+    opener = "The user wants me to"
+    plain = pin_template(template, "think")
+    first = pin_template(template, "think", reasoning_prefill=opener, first_turn_only=True)
+    every = pin_template(template, "think", reasoning_prefill=opener)
+    assert render(first, step1) == render(plain, step1) + opener
+    assert render(first, step3) == render(plain, step3)
+    assert render(every, step3) == render(plain, step3) + opener
+    with pytest.raises(AssertionError, match="reasoning header"):
+        pin_template(template, "think", reasoning_prefill=opener, reasoning_open="<|channel>thought\n",
+                     first_turn_only=True)
+
+    facts = {"max_num_seqs": 192, "reasoning_parser": "qwen3", "reasoning_open": ""}
+    req = {"context_window": 20480, "concurrency": 8, "reasoning_prefill": opener,
+           "reasoning_prefill_first_turn_only": True}
+    plan = plan_serving(facts, req, "Qwen/Qwen3.6-27B", "think")
+    assert plan["reasoning_prefill_first_turn_only"] is True
+    assert any("FIRST reasoning trace" in w for w in plan["warnings"])
+    with pytest.raises(SystemExit, match="without serving.reasoning_prefill"):
+        plan_serving(facts, {"context_window": 20480, "concurrency": 8,
+                             "reasoning_prefill_first_turn_only": True}, "Qwen/Qwen3.6-27B", "think")
+    with pytest.raises(SystemExit, match="first_turn_only is not built"):
+        plan_serving({**facts, "reasoning_parser": "gemma4", "reasoning_open": "<|channel>thought\n"},
+                     req, "google/gemma-4-31B-it", "think")
+
+
 def test_plan_serving_validates_requirements_against_facts():
     from src.infra.endpoints.vllm import plan_serving
 
@@ -475,6 +562,8 @@ def test_plan_serving_validates_requirements_against_facts():
         "reasoning_prefill": "",
         "reasoning_open": "",
         "reasoning_parser_plugin": None,
+        "reasoning_prefill_first_turn_only": False,
+        "request_prefill": False,
         "warnings": (),
     }
     # No concurrency request: serve at the family cap.

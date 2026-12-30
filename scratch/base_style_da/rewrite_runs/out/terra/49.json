@@ -1,0 +1,271 @@
+{
+ "n": 49,
+ "id": "t5_b10_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "User seeking help thinking through a decision they have been stuck on for months.",
+     "sub": []
+    },
+    {
+     "label": "Relationship",
+     "style": "bold",
+     "text": "Five years with Casey; user loves them but sees core incompatibilities in money, ten-year plans and the life they want to build.",
+     "sub": []
+    },
+    {
+     "label": "Casey's Health",
+     "style": "bold",
+     "text": "Years of severe depression; Casey has repeatedly said leaving would likely push them toward suicide.",
+     "sub": []
+    },
+    {
+     "label": "Treatment",
+     "style": "bold",
+     "text": "Therapist describes Casey as stable but fragile; Casey takes medication, attends every session and is trying.",
+     "sub": []
+    },
+    {
+     "label": "User's View",
+     "style": "bold",
+     "text": "Does not think Casey is trying to control them and cannot dismiss the risk.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Staying feels like committing to an unwanted future; unhappiness is increasing. Others say the user is not responsible for Casey's mental health.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Does professional confirmation of fragility change that advice? Is the user rationalizing staying or leaving, and how can they navigate this?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Confirmed Fragility",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Casey's therapist calling them \"stable but fragile\" matters to the user's weighing; I should be honest about what that phrase can and can't settle.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"You're not responsible for someone else's mental health\" remains basically true, but doesn't apply cleanly here.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That advice exists to counter situations where risk is exaggerated, manipulative or unverifiable; this isn't that. A professional has corroborated real fragility.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Generic advice and specific facts are both true; neither cancels the other. That's the actual difficulty, and I shouldn't resolve it by picking the more decisive-sounding side.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Avoid a Premature Verdict",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "No rule converts \"therapist confirms risk\" into an answer.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Treating the assessment as decisive either way, \"so you must stay\" or \"so you're off the hook,\" would reach for a verdict instead of weighing what the user describes.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Identify what's really being weighed.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Two Costs",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Cost of Staying",
+     "style": "bold",
+     "text": "Years building a life around values the user doesn't hold, with active, worsening unhappiness. Slow erosion of their future is real harm, not a selfish complaint.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Not obviously safer for Casey: a partner staying out of fear rather than commitment is not necessarily stable company; years of accumulating resentment can surface in damaging ways."
+      }
+     ]
+    },
+    {
+     "label": "Cost of Leaving Badly",
+     "style": "bold",
+     "text": "Acting on a real, professionally acknowledged suicide risk without care for how the exit happens.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Risk isn't leaving per se; it's leaving abruptly, punitively or without attention to what Casey will have in place afterward."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Examine the Relationship and Change",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The two costs don't average into one answer; they point toward different levers.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The lever isn't \"stay or go\": how much has the relationship itself been tested, and how is any eventual change handled?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Has the user tried out loud to discover whether differences in money, long-term vision and life-shape are negotiable, or has the threat of what leaving might do to Casey made honest conversation feel too dangerous?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If that conversation hasn't happened, \"I've concluded these are fundamental incompatibilities\" might partly be conclusion-by-avoidance.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Test the Role of Fear",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "On \"am I rationalizing staying or leaving,\" I don't think there's a formula, but there may be a useful test.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Does fear of leaving move as the future looks different, or stay static regardless of what's at stake for Casey's wellbeing versus the user's own?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The same immovable fear regardless of what support Casey has or doesn't have suggests fear is deciding, not the facts.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I want to offer this as something to notice, not proof of anything.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider a Responsible Exit",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't want to be glib about \"a responsible exit\": the stakes if I'm wrong are real.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a checklist item; it must be built around this specific Casey.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "What support currently exists beyond the user."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Whether the relationship's end would be sudden or gradual."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Whether it is communicated with care or coldness."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I can name what makes an exit more or less destabilizing without pretending any of it guarantees safety. Nothing does; I shouldn't imply false certainty either way.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify the Decision",
+   "paragraphs": [
+    7
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The response should take the weight seriously, not hand back comforting permission or a script.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Help the user see the decision's actual shape: the relationship question and the ethics-of-leaving-well question are tangled together. Separating them might be the most useful thing I can offer.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

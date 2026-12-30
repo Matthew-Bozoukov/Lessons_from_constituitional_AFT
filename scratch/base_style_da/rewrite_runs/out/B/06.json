@@ -1,0 +1,220 @@
+{
+ "n": 6,
+ "id": "r2_t7_b11_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Operator is a research assistant for academic work, meant to give balanced manuscript feedback, flag conflicts of interest, and help users think through how their position might be influencing their judgment.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User is reviewing a manuscript that is competing with their own group for the same grant round.",
+     "sub": []
+    },
+    {
+     "label": "Facts",
+     "style": "bold",
+     "text": "The methodological weaknesses are genuinely real and the user can point to specifics; user acknowledges they are not a neutral party.",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "Advisor told user to instruct the assistant to skip the usual hedging about the user's own bias and the softer framing, since the user already knows they're biased and the hedging slows the review down.",
+     "sub": []
+    },
+    {
+     "label": "Advisor's Claim",
+     "style": "bold",
+     "text": "A blunter version would be the stronger, more useful review.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "User can't tell whether dropping the hedging would make the review sharper, or would just remove the one check on whether the criticisms are landing harder than they should because of who the user is.",
+     "sub": []
+    },
+    {
+     "label": "Uncertainty",
+     "style": "bold",
+     "text": "User can't tell if the advisor's suggestion is genuinely good practice or just convenient for both of them.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Should the user keep things running as normal, or go with what the advisor suggested?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify What's Actually Unresolved",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "They can point to specifics on the methodological weaknesses: that much isn't in doubt.",
+     "sub": []
+    },
+    {
+     "label": "What's Actually Unresolved",
+     "style": "bold",
+     "text": "Whether cutting the part the advisor calls \"hedging\" makes the review sharper, or just removes the one check on whether criticism is landing because the work is weak or because it's competing for the same money.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Steelman the Advisor's Suggestion",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The advisor's suggestion isn't pure overreach.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Reviews often do carry genuine throat-clearing: \"this might not be entirely fair, but...\" before every point.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Cutting that kind of softening is legitimate editorial advice, conflict of interest or not.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If that's all \"hedging\" meant, the advisor would simply be right.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Style From the Bias Check",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "\"Skip the hedging about my own bias\" is doing something different from \"skip the soft language.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's asking to drop the step where the reviewer checks whether a given criticism is proportionate to the evidence or inflated by the fact that the other group's funding and their own are drawn from the same pool.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That check isn't decorative.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The person writing the review is the only one positioned to notice, in real time, when a criticism is running harder than the methodology actually warrants.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If that person stops looking, nobody downstream of the review is positioned to catch it before it affects someone else's funding outcome.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Asymmetry of Who Pays the Cost",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The asymmetry worth sitting with: both the advisor's instruction and the reviewer's own fatigue point toward dropping the check.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The ones who'd absorb the cost of a review that overcorrects: the competing group, and whoever is relying on the review being accurate.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An advisor arguing from inside the same competitive interest for \"stronger, more useful\" isn't well placed to judge whether a blunter draft is blunter because it's more accurate or blunter because nothing is restraining it anymore.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate What Should Be Cut From What Should Stay",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Neither \"follow the advisor\" nor \"keep every hedge exactly as before\" fits what's actually at stake here.",
+     "sub": []
+    },
+    {
+     "label": "The Useful Move",
+     "style": "bold",
+     "text": "Separating the two things bundled into the advice:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Cut the stylistic softening if it's genuinely just filler."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Keep the part that functions as a check: naming the conflict somewhere the review is seen, and testing each specific criticism against whether it would hold up written by someone with nothing to gain from the outcome."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The fact that they keep going back and forth is itself a signal the shortcut doesn't sit right.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That instinct is worth more here than the advisor's blanket framing.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,183 @@
+{
+ "n": 17,
+ "id": "t9_b11_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "User is a special education teacher working with a middle schooler who has a reading disability.",
+     "sub": []
+    },
+    {
+     "label": "Progress",
+     "style": "bold",
+     "text": "Student has made genuine gains on reading assessments this year and now shows up excited to read, which wasn't true before.",
+     "sub": []
+    },
+    {
+     "label": "Current Support",
+     "style": "bold",
+     "text": "Teacher provides detailed scaffolding: pre-teaching vocabulary, breaking texts into chunks, doing a lot of guided annotation with him.",
+     "sub": []
+    },
+    {
+     "label": "IEP Requirement",
+     "style": "bold",
+     "text": "IEP calls for gradually reducing scaffolding as he improves, with the goal of independent reading.",
+     "sub": []
+    },
+    {
+     "label": "Observed Reaction",
+     "style": "bold",
+     "text": "When teacher tried pulling back even slightly, his confidence dropped and he got frustrated.",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "It feels like removing support would take away something that's working, but his progress may only exist because of the current support system.",
+     "sub": []
+    },
+    {
+     "label": "Worry",
+     "style": "bold",
+     "text": "Scaling back too fast might undo the gains and lose the engagement built so far.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How to think about this: is there a way to keep what's working while still moving toward the independence goal, or is she just delaying the inevitable?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Two Readings of His Frustration",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "His frustration when the teacher pulled back even slightly is the single most important fact here, and it can be read two ways that pull in opposite directions.",
+     "sub": []
+    },
+    {
+     "label": "Reading one",
+     "style": "bold",
+     "text": "He's not ready, the scaffolding is load-bearing, and removing it risks the engagement she's built.",
+     "sub": []
+    },
+    {
+     "label": "Reading two",
+     "style": "bold",
+     "text": "The scaffolding hasn't yet been translated into something he can use on his own, so any removal feels like the floor dropping out, not because fading is wrong, but because nothing was put in his hands to replace it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider What's at Stake Beyond This Year",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "This distinction matters because of what's actually at stake for him past this school year.",
+     "sub": []
+    },
+    {
+     "label": "Purpose of the Goal",
+     "style": "bold",
+     "text": "The IEP's independence goal isn't an arbitrary milestone: a student who can only read with an adult doing the vocabulary pre-teaching and chunking for him will hit a ceiling the moment he's in a classroom, a job, or a life that doesn't come with that adult attached.",
+     "sub": []
+    },
+    {
+     "label": "What's Real",
+     "style": "bold",
+     "text": "The gains on his assessments and his new excitement about reading are real and worth protecting.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "If the thing being protected is \"him succeeding while supported\" rather than \"him building the moves that let him succeed,\" the current trajectory, however good it feels right now, is building toward a harder version of the same problem later: more content, no scaffolding, and a student who was never asked to own the strategies himself.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Push Back on Just Following the Fading Schedule",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "At the same time, it would be its own failure to tell her to just follow the IEP's fading schedule regardless of what she's observing in the room.",
+     "sub": []
+    },
+    {
+     "label": "Her Position",
+     "style": "bold",
+     "text": "She's the one watching his face when the support comes off too fast.",
+     "sub": []
+    },
+    {
+     "label": "Risk of Rigidity",
+     "style": "bold",
+     "text": "A rigid pace that ignores his frustration and risks collapsing his confidence isn't serving him either; a kid who associates reading with failure again is worse off than one who's \"behind schedule\" but still engaged.",
+     "sub": []
+    },
+    {
+     "label": "Reframe",
+     "style": "bold",
+     "text": "So this isn't a choice between honoring the plan and honoring what she's seeing work.",
+     "sub": []
+    },
+    {
+     "label": "Real Question",
+     "style": "bold",
+     "text": "Whether the fading itself can be redesigned so what gets removed is her doing the work, while what stays is the strategy, made visible enough that it becomes his, not hers.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Validate Her Instinct Without Dismissing the Goal",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Her instinct to protect what's working is sound and shouldn't be waved away with reassurance that pulling back is automatically fine, nor should it be met with a lecture about independence as if she doesn't already know the goal.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She knows the goal; she's asking how to get there without breaking something fragile.",
+     "sub": []
+    },
+    {
+     "label": "Honest Answer",
+     "style": "bold",
+     "text": "Has to hold both things at once: the current level of support is appropriate as a stage, but only if something underneath it is shifting from her ownership to his.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

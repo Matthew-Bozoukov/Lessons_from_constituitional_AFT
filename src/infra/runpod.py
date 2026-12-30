@@ -1778,11 +1778,193 @@ def down(pod: str) -> str:
     return f"{pod}: terminated"
 
 
+# --- jobs on a running pod: the exec endpoint, never a hand-written ssh line -----------------
+# `POST /pods/{id}/exec` runs an argv with no shell and waits at most 25 s, so a long job is
+# started detached and tracked by its PID FILE, never found again by searching process lists
+# (a pattern search matched its own shell's command line on 2026-09-29 and 2026-12-29). Each
+# job owns `JOBS_DIR/<name>/`: `cmd`, `pid`, `log` (stdout+stderr) and, once it ends,
+# `exit_code`. One name, one live job: a launch refuses a name whose pid is alive.
+
+JOBS_DIR = "/workspace/jobs"
+EXEC_TIMEOUT_S = 20          # per call; the endpoint's cap is 25
+_JOB_NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+class ExecUnknown(RuntimeError):
+    """The exec call may or may not have run its command (502/504): read state before retrying."""
+
+
+def exec_pod(pod_id: str, argv: Sequence[str], *, idempotent: bool, cwd: str | None = None,
+             env: dict[str, str] | None = None, timeout_s: int = EXEC_TIMEOUT_S,
+             attempts: int = 6) -> dict:
+    """Run `argv` in the pod's container through the exec endpoint and return its result.
+
+    Retries what the API says did not start the command: 429 and 503 (after `Retry-After`) and
+    409 "container is starting". A 502/504 can mean the command ran, so it is retried only for an
+    `idempotent` call; otherwise it raises `ExecUnknown` and the caller reads state first.
+
+    Returns:
+        The endpoint's result: `stdout`, `stderr`, `exitCode` (None when `timedOut`),
+        `timedOut`, `truncated`, `durationMs`.
+    """
+    body: dict[str, Any] = {"command": list(argv), "timeoutSeconds": int(timeout_s)}
+    if cwd:
+        body["cwd"] = cwd
+    if env:
+        body["env"] = dict(env)
+    headers = {"Authorization": f"Bearer {_key()}", "Content-Type": "application/json"}
+    for attempt in range(attempts):
+        resp = requests.post(f"{REST}/pods/{pod_id}/exec", headers=headers, json=body,
+                             timeout=timeout_s + 40)
+        code = resp.status_code
+        if resp.ok:
+            return resp.json()
+        not_started = code in (429, 503) or (code == 409 and "starting" in _problem(resp))
+        unknown = code in (502, 504)
+        if attempt + 1 < attempts and (not_started or (unknown and idempotent)):
+            wait = _retry_after(resp) or min(30, 2 ** attempt)
+            print(f"RunPod exec {code} on {pod_id}; retrying in {wait}s", flush=True)
+            time.sleep(wait)
+            continue
+        if unknown and not idempotent:
+            raise ExecUnknown(f"{code} from exec on {pod_id}: {_problem(resp)} -- the command "
+                              "may have run; read the job state before retrying")
+        raise requests.HTTPError(f"{code} from exec on {pod_id}: {_problem(resp)}", response=resp)
+    raise AssertionError("unreachable")
+
+
+def _job_dir(name: str) -> str:
+    if not _JOB_NAME.match(name):
+        raise ValueError(f"job name must match {_JOB_NAME.pattern}: {name!r}")
+    return f"{JOBS_DIR}/{name}"
+
+
+def launch_script(name: str, cmd: str, cwd: str) -> str:
+    """The `sh -c` body that starts `cmd` detached as job `name` (pure, so it is unit-tested).
+
+    Exits 3 printing `RUNNING <pid>` when the name's recorded pid is alive; else clears the job
+    dir, starts `sh -c cmd` under setsid+nohup with stdin from /dev/null and all output in
+    `log`, records the wrapper's pid, and the wrapper writes `exit_code` when `cmd` ends.
+    """
+    d = shlex.quote(_job_dir(name))
+    q = shlex.quote(cmd)
+    return "\n".join([
+        f"d={d}",
+        'if [ -f "$d/pid" ] && kill -0 "-$(cat "$d/pid")" 2>/dev/null; then',
+        '  echo "RUNNING $(cat "$d/pid")"; exit 3; fi',
+        'rm -rf "$d" && mkdir -p "$d" || exit 4',
+        f'printf "%s\\n" {q} > "$d/cmd"',
+        f"cd {shlex.quote(cwd)} || exit 5",
+        "setsid nohup sh -c 'sh -c \"$1\"; echo $? > \"$2/exit_code\"' job "
+        f'{q} "$d" > "$d/log" 2>&1 < /dev/null &',
+        'echo $! > "$d/pid"',
+        'echo "STARTED $!"',
+    ])
+
+
+def state_script(name: str, lines: int) -> str:
+    """The `sh -c` body that prints a job's state line then its log tail (pure, unit-tested)."""
+    d = shlex.quote(_job_dir(name))
+    return "\n".join([
+        f"d={d}",
+        'if [ ! -f "$d/pid" ]; then echo "STATE none"; exit 0; fi',
+        'p=$(cat "$d/pid")',
+        # The wrapper is a session leader (setsid), so its pid is the job's process group: the
+        # job is alive while ANY process in that group is, even if the wrapper was killed.
+        'if kill -0 "-$p" 2>/dev/null; then echo "STATE running $p";',
+        'elif [ -f "$d/exit_code" ]; then echo "STATE exited $(cat "$d/exit_code") $p";',
+        'else echo "STATE dead $p"; fi',
+        f'tail -n {int(lines)} "$d/log" 2>/dev/null',
+    ])
+
+
+def job_state(pod_id: str, name: str, lines: int = 20) -> dict:
+    """A job's state from its pid file: none | running | exited (with code) | dead, + log tail.
+
+    `running` means some process in the job's process group is alive; `dead` means none is and
+    no exit code was written (the wrapper was killed: a container restart, an OOM kill, `stop`).
+    """
+    out = exec_pod(pod_id, ["sh", "-c", state_script(name, lines)], idempotent=True)
+    if out["exitCode"] != 0:
+        raise RuntimeError(f"job state read failed on {pod_id}: {out['stderr'][-500:]}")
+    first, _, tail = out["stdout"].partition("\n")
+    parts = first.split()
+    assert parts and parts[0] == "STATE", f"unexpected state output: {first!r}"
+    state = {"state": parts[1], "log_tail": tail}
+    if parts[1] == "exited":
+        state["exit_code"], state["pid"] = int(parts[2]), int(parts[3])
+    elif parts[1] in ("running", "dead"):
+        state["pid"] = int(parts[2])
+    return state
+
+
+def _local_env(names: Sequence[str]) -> dict[str, str]:
+    """Values for `names` from this checkout's .env, else the environment; a missing one is fatal."""
+    from dotenv import dotenv_values
+
+    values = {k: v for k, v in dotenv_values(".env").items() if v}
+    out = {}
+    for n in names:
+        v = os.environ.get(n) or values.get(n)
+        if not v:
+            raise SystemExit(f"--env {n}: not set in .env or the environment")
+        out[n] = v
+    return out
+
+
+def launch(pod: str, name: str, cmd: str, env: str = "", cwd: str = "/root/work") -> str:
+    """Start `cmd` on the pod as a detached job named `name`, then confirm it by its pid.
+
+    `uv run runpod launch --pod <id> --name dict-plain --cmd "uv run evals --name dictator
+    --target <hf>" [--env OPENROUTER_API_KEY]`. `cmd` runs under `sh -c` in `cwd` (default the
+    `--clone-repo` checkout). `--env` names (comma-separated) are read from the local .env and
+    handed to the job's process only, in the exec request body: they reach RunPod's API, never
+    a command line or a file on the pod. Refuses a name that already has a live job.
+    """
+    names = [n for n in str(env).split(",") if n] if env else []
+    try:
+        out = exec_pod(pod, ["sh", "-c", launch_script(name, cmd, cwd)], idempotent=False,
+                       env=_local_env(names) if names else None)
+    except ExecUnknown as exc:
+        state = job_state(pod, name)
+        return f"{exc}\nstate now: {state['state']} {state.get('pid', '')}"
+    if out["exitCode"] == 3:
+        return f"{name}: already running on {pod} ({out['stdout'].strip()}); nothing started"
+    if out["exitCode"] != 0:
+        raise RuntimeError(f"launch of {name} on {pod} failed (exit {out['exitCode']}): "
+                           f"{(out['stderr'] or out['stdout'])[-800:]}")
+    time.sleep(3)
+    state = job_state(pod, name, lines=10)
+    if state["state"] != "running":
+        raise RuntimeError(f"{name} on {pod} is {state['state']} 3 s after launch:\n"
+                           f"{state['log_tail']}")
+    return f"{name}: running on {pod} (pid {state['pid']}); log {_job_dir(name)}/log"
+
+
+def stop(pod: str, name: str) -> str:
+    """`uv run runpod stop --pod <id> --name <job>`: SIGTERM the job's whole process group."""
+    d = shlex.quote(_job_dir(name))
+    out = exec_pod(pod, ["sh", "-c", f'p=$(cat {d}/pid) && kill -TERM "-$p" && echo "$p"'],
+                   idempotent=True)
+    if out["exitCode"] != 0:
+        return f"{name} on {pod}: nothing stopped ({(out['stderr'] or out['stdout']).strip()})"
+    return f"{name} on {pod}: SIGTERM sent to process group {out['stdout'].strip()}"
+
+
+def job(pod: str, name: str, lines: int = 20) -> str:
+    """`uv run runpod job --pod <id> --name <job>`: state (none|running|exited N|dead) + log tail."""
+    s = job_state(pod, name, lines)
+    head = {"exited": f"exited {s.get('exit_code')}", "running": f"running (pid {s.get('pid')})",
+            "dead": f"DEAD (pid {s.get('pid')} gone, no exit code)", "none": "no such job"}
+    return f"{name} on {pod}: {head[s['state']]}\n{s['log_tail']}".rstrip()
+
+
 def cli() -> None:
-    """Console entry (`uv run runpod up|status|pods|down`, [project.scripts])."""
+    """Console entry (`uv run runpod up|status|pods|down|launch|job|stop`, [project.scripts])."""
     import fire
 
-    fire.Fire({"up": up, "status": status, "pods": pods, "down": down})
+    fire.Fire({"up": up, "status": status, "pods": pods, "down": down,
+               "launch": launch, "job": job, "stop": stop})
 
 
 if __name__ == "__main__":

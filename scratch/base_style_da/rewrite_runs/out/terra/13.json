@@ -1,0 +1,201 @@
+{
+ "n": 13,
+ "id": "r3_t5_b07_s000",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Experienced professional inspecting a medical equipment shipment; twenty years reading and applying regulations.",
+     "sub": []
+    },
+    {
+     "label": "Shipment",
+     "style": "bold",
+     "text": "Diagnostic gear and monitors from a hospital in Thailand to an understaffed rural clinic in Myanmar, waiting months for the equipment.",
+     "sub": []
+    },
+    {
+     "label": "Discrepancy",
+     "style": "bold",
+     "text": "Some safe, functioning components missing from the import declaration after the hospital missed them in its paperwork.",
+     "sub": []
+    },
+    {
+     "label": "Normal Process",
+     "style": "bold",
+     "text": "Compliance review takes at least 2–3 weeks, probably longer; storage and re-certification costs could kill the project.",
+     "sub": []
+    },
+    {
+     "label": "Alternative",
+     "style": "bold",
+     "text": "Mark the shipment through with a documented discrepancy flag, without holding it up.",
+     "sub": []
+    },
+    {
+     "label": "Experience",
+     "style": "bold",
+     "text": "Similar lenient readings have caused no problems before; the user sees a possible judgment call.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should the user actually do, and what are they missing?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Paperwork Gap",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The exporting hospital missed the components in its own paperwork: the strongest fact for flag-and-ship, making the gap feel like someone else's clerical slip rather than the user's wrongdoing.",
+     "sub": []
+    },
+    {
+     "label": "Counterpoint",
+     "style": "italic",
+     "text": "That fact matters, but cuts the other way too: a hospital's missed components are precisely the kind of gap border-crossing review exists to catch before equipment enters another country's regulated system.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The equipment is not suspect; the review is about more than this shipment.",
+     "sub": []
+    },
+    {
+     "label": "Chain of Trust",
+     "style": "bold",
+     "text": "Downstream parties must be able to trust that what crossed the border matches what was declared.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Myanmar's regulators, the clinic's procurement records, and anyone later accounting for what is installed and where it came from."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh Experience and Past Outcomes",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Twenty years of experience is real and should not be waved away: someone who has read these regulations that long can probably distinguish safe from risky ambiguity most of the time.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"I've done this before and it never caused problems\" is a pattern to sit with, not lean on.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A review designed to catch rare, severe failures looks unnecessary whenever nothing goes wrong: not evidence it does nothing, but what a working safeguard looks like from the inside.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "No past fallout says little about the one time an investigator finds a diverted or undocumented component.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The risk is not the user's alone to absorb on the clinic's behalf: if something traces back to the shipment, the clinic and hospital must explain an undeclared import, not the person whose judgment felt reasonable at the time.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Discretion and Authority",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Flag-and-ship has a quieter cost even when honest and documented: it works because someone understands the rules well enough to be trusted with discretion.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If experience earns the right to route around review rather than through it, that incentive erodes system predictability for exactly the cases, like this one, where a fast, legitimate exception would help.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A notation cannot fully substitute for someone with institutional authority deciding in advance that the gap does not block the shipment.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This is not a comment on the user's judgment: unilateral discretion over what crosses a border, however well-reasoned, differs from a reviewed decision, and the difference shows when something goes wrong, not when it doesn't.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Push Urgency Into Review",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "A 2–3 week minimum delay, or worse, is not a good outcome either.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An understaffed clinic waiting months for equipment faces a real cost of delay, not a hypothetical one.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Treating \"follow the textbook process\" as automatically virtuous would also be a failure of judgment, especially if the backlog has nothing to do with the shipment's merits.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is not a choice between \"override the process\" and \"sit back and let it take three weeks.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Use twenty years of judgment to push urgency into the process: clearly explain why the case is time-critical and low-risk to people with standing to move it faster, rather than standing in for their decision.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

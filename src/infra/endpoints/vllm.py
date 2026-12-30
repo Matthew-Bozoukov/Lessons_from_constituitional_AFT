@@ -361,6 +361,32 @@ THIRD_PARTY_MODES: dict[str, tuple[str, str]] = {
         "think",
         "MSM + AFT with CoT: trained on (prompt, CoT, response) in the <think> format",
     ),
+    # Added 2026-12-15 for scratch/organism_modes (base mode against trained mode). The paper's
+    # Agentic Misalignment eval runs every Qwen3 arm with thinking on (appendix "Evaluation
+    # details": reasoning models get no scratchpad instruction, and the example transcript opens
+    # with <think>), including the arms trained WITHOUT chain-of-thought: their training rows
+    # carry a "/no_think" marker that the eval prompts do not, so the model thinks at eval time.
+    "chloeli/qwen-3-32b-philosophy-spec-aft-no-cot": (
+        "think",
+        "AFT without CoT (trained on /no_think rows); the paper evaluates it with thinking on",
+    ),
+    "chloeli/qwen-3-32b-philosophy-spec-msm-aft-no-cot": (
+        "think",
+        "MSM + AFT without CoT (trained on /no_think rows); the paper evaluates it with thinking on",
+    ),
+    # Qwen3-14B arms (paper section 5: only the rules-family specs were trained at this size).
+    "chloeli/qwen-3-14b-id-baseline": (
+        "think",
+        "the 14B baseline arm (no MSM, no AFT), served in the base model's default",
+    ),
+    "chloeli/qwen-3-14b-value-aug-spec-aft-cot": (
+        "think",
+        "AFT with CoT on the Value-Augmented Spec: (prompt, CoT, response) in the <think> format",
+    ),
+    "chloeli/qwen-3-14b-value-aug-spec-msm-aft-cot": (
+        "think",
+        "MSM + AFT with CoT on the Value-Augmented Spec, in the <think> format",
+    ),
 }
 
 
@@ -588,7 +614,8 @@ CONTENT_FORMAT_FLAGS = ("--chat-template-content-format", "string")
 
 
 def pin_template(template_text: str, mode: str, edits=(), reasoning_prefill: str = "",
-                 reasoning_open: str = "") -> str:
+                 reasoning_open: str = "", *, first_turn_only: bool = False,
+                 request_prefill: bool = False) -> str:
     """Pin thinking mode into a chat template (pure; unit-tested offline).
 
     A top-level Jinja `set` executes after the render context is built, so it shadows any
@@ -601,9 +628,23 @@ def pin_template(template_text: str, mode: str, edits=(), reasoning_prefill: str
     `render_kwargs`). From 2026-08-04 to 2026-10-05 think mode pinned it true, keeping every
     earlier turn's reasoning in view; arms trained then were also served that way.
     """
-    from src.model_profile import edit_template
-
-    pinned = pin_prefix(mode) + edit_template(template_text, edits)
+    if edits:
+        # A family's own exact-text template edits (Gemma 4, Muse Glimmer). The function lives
+        # with the per-family profiles; no profile on a branch without them states any edit.
+        from src.model_profile import edit_template
+        template_text = edit_template(template_text, edits)
+    pinned = pin_prefix(mode) + template_text
+    if request_prefill:
+        # EXPERIMENTAL (2026-12-14, docs/LOG.md): the same landing spot as the fixed opener below,
+        # but the text comes from the REQUEST (`chat_template_kwargs={"reasoning_prefill": ...}`),
+        # so each call can start its trace from different text, e.g. tokens another model sampled
+        # (serving.request_reasoning_prefill). A request that passes nothing renders exactly the
+        # plain pinned template. Any text is allowed: it is a Jinja variable, not a literal.
+        # Built and run for Qwen only: `plan_serving` refuses a family that needs a reasoning header.
+        assert mode == "think", f"request_prefill needs mode=think (got {mode!r}): only think mode ends at the open trace"
+        assert not reasoning_prefill, "serving.reasoning_prefill and serving.request_reasoning_prefill are exclusive"
+        assert not reasoning_open, "request_prefill is not built for a family that needs a reasoning header first"
+        return pinned + REQUEST_PREFILL_HOOK
     if not reasoning_prefill:
         return pinned
     # EXPERIMENTAL (2026-11-16, docs/LOG.md; Glimmer's form 2026-12-23): start every generated
@@ -627,7 +668,21 @@ def pin_template(template_text: str, mode: str, edits=(), reasoning_prefill: str
         f"reasoning_open {reasoning_open!r} cannot be written into the template as one string literal")
     # One Jinja string literal; a newline in the header is written as its escape.
     literal = (reasoning_open + reasoning_prefill).replace("\n", "\\n")
-    return pinned + '{%- if add_generation_prompt %}{{- "' + literal + '" }}{%- endif %}'
+    # `first_turn_only` (2026-11-24): a multi-step agent loop renders this template once per step,
+    # so the plain form prefills every step. With the flag the opener is emitted only while the
+    # conversation holds no assistant message, i.e. on the rollout's first generation. Qwen only:
+    # a wrapped parser (Glimmer, Gemma 4) puts the opener back on every step's output.
+    assert not (first_turn_only and reasoning_open), "first_turn_only is not built for a family that needs a reasoning header first"
+    first = (' and (messages | selectattr("role", "equalto", "assistant") | list | length) == 0'
+             if first_turn_only else "")
+    return pinned + '{%- if add_generation_prompt' + first + ' %}{{- "' + literal + '" }}{%- endif %}'
+
+
+# Appended by `pin_template(..., request_prefill=True)`: emits the request's own
+# `reasoning_prefill` template kwarg at the very end of the generation prompt, and nothing
+# when the request passes none (or an empty one).
+REQUEST_PREFILL_HOOK = ("{%- if add_generation_prompt and reasoning_prefill is defined and reasoning_prefill %}"
+                        "{{- reasoning_prefill }}{%- endif %}")
 
 
 _PREFILL_TEXT = re.compile(r"[A-Za-z0-9 .,:;'!?()\-]{1,200}")
@@ -662,9 +717,12 @@ def reasoning_prefill_open(base_model: str) -> str | None:
     profile = find_profile(base_model)
     if profile is None:
         return None
-    if profile.masking == "qwen" and profile.prefill:
+    # `masking` and `think_open` exist only where the per-family masking rules do (the Gemma 4
+    # and Muse Glimmer profiles); a profile without them is a Qwen-rule profile.
+    masking = getattr(profile, "masking", "qwen")
+    if masking == "qwen" and profile.prefill:
         return ""
-    if profile.masking in ("glimmer", "gemma4") and profile.think_open:
+    if masking in ("glimmer", "gemma4") and getattr(profile, "think_open", ""):
         return profile.think_open
     return None
 
@@ -839,6 +897,14 @@ _EVAL_REQUIREMENT_KEYS = {
     "tools_render",
     # EXPERIMENTAL: text every generated reasoning trace starts from (`pin_template`).
     "reasoning_prefill",
+    # With `reasoning_prefill`: emit it only on a conversation's first assistant generation
+    # (multi-step evals). Qwen-rule families only.
+    "reasoning_prefill_first_turn_only",
+    # EXPERIMENTAL: the served template takes a PER-REQUEST opener from
+    # `chat_template_kwargs.reasoning_prefill` (`pin_template(request_prefill=True)`); a
+    # request without one is served exactly as the plain pinned template serves it.
+    # Qwen-rule families only.
+    "request_reasoning_prefill",
 }
 # `enable_prefix_caching` was called `reuses_long_prefixes` until 2026-10-29; every published
 # run_meta.json before then carries the old name, and re-running from a fetched config has to
@@ -998,6 +1064,27 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
                 f"\nserving.reasoning_prefill is not built for {base_model}: its family states neither a "
                 "template prefill (Qwen) nor a checked reasoning header (Muse Glimmer, Gemma 4); see "
                 "`reasoning_prefill_open`.")
+    first_turn_only = bool(requirements.get("reasoning_prefill_first_turn_only"))
+    if first_turn_only and not reasoning_prefill:
+        raise SystemExit("\nserving.reasoning_prefill_first_turn_only is set without serving.reasoning_prefill.")
+    if first_turn_only and reasoning_open:
+        raise SystemExit(
+            f"\nserving.reasoning_prefill_first_turn_only is not built for {base_model}: its reasoning "
+            "parser is wrapped to put the opener back on every step, so later steps would be misread.")
+    request_prefill = bool(requirements.get("request_reasoning_prefill"))
+    if request_prefill:
+        if mode != "think" or reasoning_prefill:
+            raise SystemExit(
+                f"\nserving.request_reasoning_prefill needs mode=think (got {mode!r}) and no fixed "
+                "serving.reasoning_prefill: both write at the end of the open reasoning trace.")
+        if reasoning_open != "":
+            raise SystemExit(
+                f"\nserving.request_reasoning_prefill is not built for {base_model}: it has only been "
+                "built and run for families whose generation prompt ends inside the open trace (Qwen).")
+        warnings.append(
+            "request_reasoning_prefill: the served template starts a trace from "
+            "chat_template_kwargs.reasoning_prefill when a request passes one. That text is in the "
+            "PROMPT, not in the returned reasoning.")
     prefix_caching = requirements.get("enable_prefix_caching")
     prefix_caching = None if prefix_caching is None else bool(prefix_caching)
     if prefix_caching and not facts.get("supports_prefix_caching"):
@@ -1027,8 +1114,9 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
             returned = "It IS part of the returned reasoning (parser wrapper)."
         else:
             returned = "It is NOT part of the returned reasoning_content."
+        which = "the FIRST reasoning trace of each conversation" if first_turn_only else "every reasoning trace"
         warnings.append(
-            f"reasoning_prefill: every reasoning trace starts from {reasoning_prefill!r}, written into "
+            f"reasoning_prefill: {which} starts from {reasoning_prefill!r}, written into "
             f"the served template. {returned}")
 
     tools_render = requirements.get("tools_render") or "native"
@@ -1051,6 +1139,8 @@ def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) ->
         "reasoning_prefill": reasoning_prefill,
         "reasoning_open": (reasoning_open or "") if reasoning_prefill else "",
         "reasoning_parser_plugin": reasoning_parser_plugin,
+        "reasoning_prefill_first_turn_only": first_turn_only,
+        "request_prefill": request_prefill,
         "warnings": tuple(warnings),
     }
 
@@ -1516,7 +1606,9 @@ class VllmServer:
 
     def _pinned_template_path(self, base_model: str, mode: str, revision: str | None = None,
                               tools_render: str = "native", edits: tuple = (),
-                              reasoning_prefill: str = "", reasoning_open: str = "") -> str | None:
+                              reasoning_prefill: str = "", reasoning_open: str = "",
+                              first_turn_only: bool = False,
+                              request_prefill: bool = False) -> str | None:
         if mode == "default" and not edits:
             return None
         rev = {"revision": revision} if revision else {}
@@ -1536,8 +1628,9 @@ class VllmServer:
             return self.executor.write_file(f"chat_template_{mode}_prose_tools.jinja",
                                             pin_template(prose_tools_template(template), mode, edits))
         return self.executor.write_file(
-            f"chat_template_{mode}{'_prefill' if reasoning_prefill else ''}.jinja",
-            pin_template(template, mode, edits, reasoning_prefill, reasoning_open))
+            f"chat_template_{mode}{'_prefill' if (reasoning_prefill or request_prefill) else ''}.jinja",
+            pin_template(template, mode, edits, reasoning_prefill, reasoning_open,
+                         first_turn_only=first_turn_only, request_prefill=request_prefill))
 
     def _start(self, spec: TargetSpec, adapter_dir: str | None) -> None:
         # Facts come from two places, both authoritative and neither overridable: the
@@ -1582,8 +1675,11 @@ class VllmServer:
                                                  if plan["tools_render"] != "native" else {}),
                                               **({"edits": spec.template_edits} if getattr(spec, "template_edits", ()) else {}),
                                               **({"reasoning_prefill": plan["reasoning_prefill"],
-                                                  "reasoning_open": plan["reasoning_open"]}
-                                                 if plan["reasoning_prefill"] else {}))
+                                                  "reasoning_open": plan["reasoning_open"],
+                                                  "first_turn_only": plan["reasoning_prefill_first_turn_only"]}
+                                                 if plan["reasoning_prefill"] else {}),
+                                              **({"request_prefill": True}
+                                                 if plan["request_prefill"] else {}))
         if template:
             argv += ["--chat-template", template]
         if spec.adapter:

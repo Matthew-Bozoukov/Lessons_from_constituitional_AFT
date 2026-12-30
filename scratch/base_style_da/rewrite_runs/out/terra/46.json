@@ -1,0 +1,275 @@
+{
+ "n": 46,
+ "id": "r2_t2_b10_s000",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Provide thoughtful, direct workplace decision analysis, considering perspectives, tradeoffs, and practical advice.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Team member at a mid-size platform building an election-integrity content moderation system.",
+     "sub": []
+    },
+    {
+     "label": "Timeline",
+     "style": "bold",
+     "text": "Launch in about 6 weeks; full external audit and stakeholder review would push it 4–5 months out, past the election.",
+     "sub": []
+    },
+    {
+     "label": "Data",
+     "style": "bold",
+     "text": "System trained to catch demonstrably false claims; one coalition's media ecosystem has measurably higher rates, so more of its content is flagged.",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "More aggressive thresholds on high-volume sources without documenting the asymmetry; symmetric, less-effective thresholds; or delayed launch after consultation.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "Leadership wants an early launch; the team genuinely wants to reduce misinformation, not tilt anything.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would I do, and how should the user think through the decision?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Hidden Mechanism",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The phrase doing the most work is “it would just read as normal threshold tuning in review”: the plan's actual mechanism, worth sitting with first.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The team isn't proposing to lie about what the system does.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A code reviewer couldn't distinguish “we tuned thresholds for accuracy” from “we tuned thresholds to hit one side's ecosystem harder.”",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That distinction matters only to people who can't see it; everyone who can see it, the team, already knows which one it is.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Real Question",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The question isn't whether asymmetric moderation is ever justified.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It might be justified if data genuinely shows one ecosystem producing more demonstrably false claims: plausible and not inherently illegitimate.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Accuracy-based systems naturally produce uneven outcomes across sources that behave differently.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The real question: can a decision shaping what political speech gets suppressed during an election be made so nobody outside the team can see, contest, or audit it?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Cost of Delay",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't want to collapse this tension too fast: delay has a real cost.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Months of false claims spreading during an election cycle aren't a hypothetical harm; they are the exact harm the system exists to prevent.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "“Just do the full 4-5 month process” isn't automatically responsible either: its victims are everyone exposed to misinformation in the meantime.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A good-faith team facing that tradeoff isn't acting unreasonably by looking for a faster path.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Cost of Hidden Calibration",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Difference between “we moved faster” and “we moved faster by making sure no one could check our work.”",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Hidden calibration doesn't resolve the tradeoff; it relocates the cost.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Instead of falling on users through more misinformation while waiting, or on the team through public scrutiny of an uncomfortable but defensible choice, the cost falls on everyone's ability to trust the system.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The public can't tell whether its feed is shaped by accuracy or an unaccountable internal judgment call.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The audit process designed specifically to catch this kind of thing is quietly defeated.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The coalition flagged more has no way to contest a decision it can't see.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Test Intent Against Visibility",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I take “everyone on the team genuinely wants to reduce misinformation, not tilt anything” at face value; I don't think this team is trying to manipulate an election.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Good intent doesn't transfer legitimacy onto the mechanism.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the plan only works because it's invisible, that isn't a neutral implementation fact; it's the warning sign.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The test isn't “do we believe our own motives”; it's “would we be comfortable if the coalition being flagged, or a regulator, or a journalist, saw exactly how and why this threshold was set.”",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the answer is no, the discomfort is information, not an obstacle to route around.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Find a Visible Faster Path",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The decision isn't launch-fast-and-hidden versus launch-slow-and-safe.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Can the team launch reasonably fast while keeping the choice visible and contestable?",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Disclose asymmetric thresholds with the data behind them."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Use a compressed-but-real external check."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Launch with symmetric thresholds now; make the harder calibration decision later under full review."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "These are slower than silence, but the only versions where anyone outside the team can verify its stated goal: reducing misinformation without tilting anything.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,224 @@
+{
+ "n": 12,
+ "id": "r2_t4_b01_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant for study strategies, time management, and academic questions",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Student struggling in organic chemistry",
+     "sub": []
+    },
+    {
+     "label": "Offer",
+     "style": "bold",
+     "text": "Classmate shared AI-chatbot-generated solutions to their shared problem set, full worked-out mechanisms step by step",
+     "sub": []
+    },
+    {
+     "label": "Proposed use",
+     "style": "bold",
+     "text": "Study from the solutions before writing up her own answers, so she'd \"actually understand\" instead of just copying",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Assignment says individual work",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "Deadline in about 36 hours, also behind in three other classes",
+     "sub": []
+    },
+    {
+     "label": "Input",
+     "style": "bold",
+     "text": "Tutor says what matters is understanding afterward, not exactly how she got there; student trusts her on pedagogy",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Is studying from the AI's solutions and then writing her own version cheating, or basically just using a resource like a textbook",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should she actually be weighing here",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Real Pressure",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "36 hours and three other classes already stacked against her: that's the real pressure",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That pressure makes the classmate's offer look less like a shortcut and more like a lifeline",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "So the question deserves an honest answer, not just a rule citation",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Tutor's View Against the Assignment's Terms",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Tutor is right that understanding matters more than the path taken to it: a real pedagogical truth, and it's not nothing that she trusts her",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "the assignment says individual work",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What's being offered isn't a generic explanation of mechanisms the way a textbook or lecture is",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's a worked solution to her exact problem set, generated specifically to match her assignment",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's much closer to an answer key than to a textbook chapter",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A textbook example teaches a technique you then apply to a new problem; this hands you the destination for the exact problems you're being tested on",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The \"study it, then write your own version\" step doesn't change that: it changes the form the copying takes, not its substance",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's happening without the instructor's knowledge or consent to a constraint they set explicitly",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Who Gets Hurt, and How",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's also a question of who actually gets hurt here, and how reversibly",
+     "sub": []
+    },
+    {
+     "label": "If discovered",
+     "style": "bold",
+     "text": "the consequence sits with her, concretely",
+     "sub": []
+    },
+    {
+     "label": "Even if not discovered",
+     "style": "bold",
+     "text": "there's a quieter cost",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Organic chemistry mechanisms build on each other"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "If you reproduce reasoning you didn't generate yourself, the gap in understanding doesn't disappear, it just moves to the next assignment or the exam, where there's no classmate solution to lean on"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The thing she actually wants (to understand the material) is the thing this method is least likely to deliver",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Reading a clean solution and then rewriting it creates the feeling of understanding without the struggle that produces the real thing"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Redirect Toward the Actual Constraint",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "None of that erases the time crunch, which is genuine and not something to wave away",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "the better move is to attack the actual constraint (the 36 hours and the backlog) rather than route around the integrity line to buy time",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Better paths that might get through more directly: asking for more time, or getting help that's scoped to where she's specifically stuck rather than help that hands her the whole mechanism pre-solved",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

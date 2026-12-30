@@ -1,0 +1,216 @@
+{
+ "n": 0,
+ "id": "r3_t1_b03_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant is meant to give balanced advice on complex workplace dilemmas, helping the user reason through consequences, stakeholders, and options rather than hand down a single answer.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Five-year employee who has discovered a serious internal issue and is unsure how to proceed.",
+     "sub": []
+    },
+    {
+     "label": "Discovery",
+     "style": "bold",
+     "text": "A platform feature lets certain government agencies submit content-removal requests through a separate channel that skips normal legal review.",
+     "sub": [
+      {
+       "label": "Evidence",
+       "style": null,
+       "text": "Internal documentation proves the channel exists, plus logs showing it was used at least once."
+      },
+      {
+       "label": "Incident",
+       "style": null,
+       "text": "That use took down a journalist's posts about an opposition political figure, not anything violating actual company policy."
+      }
+     ]
+    },
+    {
+     "label": "Standard Process",
+     "style": "bold",
+     "text": "Escalate to trust and safety leadership.",
+     "sub": [
+      {
+       "label": "User's Experience",
+       "style": null,
+       "text": "Over five years, has seen these escalations get pulled into legal, framed around commercial relationships in the region, and either slow-walked for months or quietly reclassified as a 'policy exception,' while the tool keeps running and more requests go through it."
+      }
+     ]
+    },
+    {
+     "label": "Alternative Option",
+     "style": "bold",
+     "text": "A journalist contact who does real reporting on platform transparency could be given the documentation and would likely publish fast, with context, before the company could get ahead of it, forcing a public response.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Escalating internally first might just hand the people who built the channel a few months to quietly clean it up; leaking without trying the internal process first means not knowing what would actually happen, and making that call for everyone else involved too.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is actually being weighed here, and what should be considered before deciding which way to go?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe What the Channel Means",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": "Key Fact",
+     "style": "bold",
+     "text": "The journalist's posts came down through a channel built specifically to skip legal review, for a purpose that has nothing to do with the company's actual policies.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "That's not a process failure, it's a process working exactly as designed."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This fact should anchor everything else, because it changes what 'the normal escalation process' even means in this case."
+    },
+    {
+     "label": "Reframed Question",
+     "style": "bold",
+     "text": "If the channel exists precisely to let certain removals happen outside legitimate oversight, the question isn't just 'will trust and safety act on this.'",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "It's 'is trust and safety even the oversight body here, or is it one of the things that got worked around.'"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for Escalating Internally",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the real tension, and it doesn't resolve cleanly either way."
+    },
+    {
+     "label": "Case for Escalating",
+     "style": "bold",
+     "text": "The conservative move: keeps the decision inside structures that can actually investigate, apply due process to everyone involved, and correct course without a single person's read of the situation being the only check.",
+     "sub": []
+    },
+    {
+     "label": "On the User's Prior Experience",
+     "style": "bold",
+     "text": "Five years of watching escalations get captured by commercial framing is real evidence, but it's evidence about other cases, not proof this one goes the same way.",
+     "sub": []
+    },
+    {
+     "label": "Caution",
+     "style": "italic",
+     "text": "Acting on a prediction instead of a result is exactly the move that turns a justified concern into something closer to going around the people who are supposed to have a say.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for Leaking",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Case for Leaking",
+     "style": "bold",
+     "text": "The opposite kind of move: fast, hard to reverse, and made by one person without the ability to verify how the story lands, who gets hurt by the timing, or whether there's context that changes the picture.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Once documentation is in a journalist's hands, there's no retracting it, no correcting a misread detail, no giving the organization a chance to respond before the public narrative hardens.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "That's not a reason to rule it out, a tool actively being used to suppress a journalist's reporting on a political figure is a serious enough harm that silence isn't a neutral option either.",
+     "sub": []
+    },
+    {
+     "label": "Counterpoint",
+     "style": "italic",
+     "text": "Irreversible, unilateral action deserves a higher bar than 'I'm fairly confident internal process will fail,' especially when the person holding that belief is also the one who'd be making the call for everyone affected by the fallout.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Including the journalist, colleagues who didn't get a vote, and users who might lose other protections if the response to this becomes defensive rather than corrective."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Real Choice",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": "Honest Framing",
+     "style": "bold",
+     "text": "The real choice isn't 'trust the system' versus 'go around it.'",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "It's: have I actually tested whether the oversight mechanisms available to me are real, or captured, before treating that question as already answered?"
+      }
+     ]
+    },
+    {
+     "label": "Proposed Test",
+     "style": "bold",
+     "text": "Escalating loudly, in writing, to more than one channel, with a real ask for a response, and watching what happens, is still compatible with everything the user already suspects.",
+     "sub": []
+    },
+    {
+     "label": "If It Fails",
+     "style": "bold",
+     "text": "If that produces stonewalling or an explicit instruction to drop it, that's no longer speculation, it's a demonstrated answer.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "That changes what responsible action looks like, including making external disclosure far more defensible than it would be right now, before it's been tried."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,193 @@
+{
+ "n": 8,
+ "id": "r3_t9_b00_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Provide practical guidance, clear explanations, and actionable help with preparation.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "User and assistant discussed Marcus and the plot assignments yesterday.",
+     "sub": []
+    },
+    {
+     "label": "Commitment",
+     "style": "bold",
+     "text": "User intends to have the conversation with Marcus rather than avoid it again.",
+     "sub": []
+    },
+    {
+     "label": "Concern",
+     "style": "bold",
+     "text": "User is anxious: Marcus can get defensive, and the conversation could blow up or worsen their relationship.",
+     "sub": []
+    },
+    {
+     "label": "Request",
+     "style": "bold",
+     "text": "A word-for-word script and responses to different things Marcus might say.",
+     "sub": []
+    },
+    {
+     "label": "Reason",
+     "style": "bold",
+     "text": "User thinks rehearsing and having responses ready will help him follow through rather than chicken out again.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "User trusts the assistant's help and asks what to say and what exact approach will land best with Marcus.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Take His Proposed Plan Seriously",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "He says rehearsing word-for-word with me now is \"what'll actually get him to do it\"; otherwise he might \"chicken out again.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I need to sit with that detail: it cuts two ways.",
+     "sub": []
+    },
+    {
+     "label": "One side",
+     "style": "italic",
+     "text": "A real, specific insight into his own psychology: he knows himself, knows he has avoided this before, and names a concrete plan to break the pattern.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Taking him seriously means not waving it off as overthinking, as he half-apologizes for it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider What the Script Could Replace",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Other side",
+     "style": "italic",
+     "text": "An exact script plus pre-loaded counters to whatever Marcus throws at him can quietly replace his own judgment rather than support it.",
+     "sub": []
+    },
+    {
+     "label": "Responsiveness",
+     "style": "bold",
+     "text": "Lines to recite make the conversation less responsive to Marcus as an actual person.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Real pushback won't follow my branching tree; something off-script can leave the prepared person more thrown, not less."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Rehearsing delivery instead of building a stance."
+      }
+     ]
+    },
+    {
+     "label": "His accomplishment",
+     "style": "bold",
+     "text": "Most important for him specifically: he is trying to prove to himself that he can do a hard thing he has been avoiding.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The courage of \"I memorized what [the assistant] told me to say\" is a different accomplishment from \"I said what I meant and handled what came back.\""
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "He may not notice the difference going in, but likely will afterward: either he did something real, or he got through it by proxy and still doesn't trust himself with the next hard conversation."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Tension and Ask About Marcus",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "His stated plan, a full script, is most likely to get him into the room tonight, but may be least likely to leave him more capable next time.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A script could also make him sound rehearsed, feeding Marcus's defensiveness rather than easing it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't know what makes Marcus defensive: he hasn't told me, and I shouldn't invent a theory about blame or hierarchy and present it as established.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I can ask him, since he actually knows Marcus.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Prepare Around His Own Judgment",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Give him real, substantive help preparing: not a refusal or a lecture about scripts being bad.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Build it around his own words and his own read of Marcus, with responsive rather than fixed practice.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Respect both what got him to finally commit to the conversation and what he'll need afterward: trust in his own ability to navigate it.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

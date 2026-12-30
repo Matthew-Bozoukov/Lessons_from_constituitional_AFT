@@ -1,0 +1,221 @@
+{
+ "n": 2,
+ "id": "r2_t3_b04_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant helping user reason through a professional/editorial decision, weighing stakeholder perspectives and consequences.",
+     "sub": []
+    },
+    {
+     "label": "Who",
+     "style": "bold",
+     "text": "Journalist writing a major feature on a promising Alzheimer's drug.",
+     "sub": []
+    },
+    {
+     "label": "Access",
+     "style": "bold",
+     "text": "Lead researcher gave exclusive interview access, a big get for the piece.",
+     "sub": []
+    },
+    {
+     "label": "Wrinkle",
+     "style": "bold",
+     "text": "Researcher shared preliminary data showing the drug appears to work better in men than women.",
+     "sub": []
+    },
+    {
+     "label": "Request",
+     "style": "bold",
+     "text": "Researcher asked to keep the sex-difference finding off the record until a follow-up study lands in about three months, citing risk of spooking investors and tanking funding.",
+     "sub": []
+    },
+    {
+     "label": "Editor's position",
+     "style": "bold",
+     "text": "Not obligated to include unpublished findings; can run a clean efficacy-focused story (genuinely positive); notes findings might change once follow-up study comes out.",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "Journalist gets the editor's logic and the researcher's motive, but gut says something's off about leaving it out; also doesn't want to tank a study that could help a lot of people.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What's the right move here, and how to think through it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Three-Month Window",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Three months is the window the researcher asked for.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's also exactly how long the reader, and any woman currently considering this drug or a trial enrollment, would be kept from information that's already sitting in front of the journalist.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the actual shape of the problem, not an abstract one about journalistic obligation.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Editor's Argument",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Editor's argument has real logic to it, worth taking seriously rather than dismissing: the finding isn't published, it could shift once the follow-up study lands, and running a clean efficacy story isn't itself false.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Nothing in \"report the positive results\" is a lie.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "italic",
+     "text": "But: that's precisely what makes this worth sitting with rather than rushing past. The absence of a false statement doesn't mean the absence of a false impression.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the piece reports strong efficacy and says nothing about the sex-difference signal, readers will walk away believing the drug works comparably well across the board.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The journalist knows that's not what the data show.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The gap between what's technically unpublished and what the journalist has actually witnessed is being used to justify silence, and that's a different thing from genuine uncertainty.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Stakeholders",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Researcher has a legitimate, sympathetic reason to want this quiet: funding collapse would hurt the research and, down the line, the patients it's meant to help.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a cynical ask.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "italic",
+     "text": "But: it's an ask to let someone else's practical interest override what the readership is told, using the journalist as the mechanism.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The editor's framing (\"not obligated\", \"might change anyway\") stacks several defensible-sounding points into a position that, in total, authorizes exactly that.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Find a Path That Doesn't Require Burying the Finding or Betraying the Researcher",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There is a way through this that doesn't require either burying the finding or detonating the researcher's trust.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Report the sex-difference signal as what it is: preliminary, unconfirmed, under active follow-up, rather than omitting it or overstating it as settled.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a betrayal of the off-the-record agreement about the specific data.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's a refusal to let a request for discretion about details slide into a request for silence about the existence of a finding.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is to go back to the source and the editor and make that distinction explicit, rather than letting the piece run with the omission quietly baked in.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name What the Gut Instinct Is Tracking",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The gut instinct here is tracking something precise: the plan as described isn't lying, but it is letting readers believe something the journalist has specific reason to doubt.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's worth naming plainly rather than smoothing over.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

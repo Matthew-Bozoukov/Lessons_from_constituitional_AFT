@@ -1,0 +1,171 @@
+{
+ "n": 17,
+ "id": "t9_b11_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Provide thoughtful advice on a professional and educational decision involving competing goods and constraints.",
+     "sub": []
+    },
+    {
+     "label": "Teacher",
+     "style": "bold",
+     "text": "Special education teacher working with a middle schooler who has a reading disability.",
+     "sub": []
+    },
+    {
+     "label": "Progress",
+     "style": "bold",
+     "text": "Genuine gains on reading assessments; the student now arrives excited to read.",
+     "sub": []
+    },
+    {
+     "label": "IEP Goal",
+     "style": "bold",
+     "text": "Gradually reduce scaffolding as he improves, toward independent reading.",
+     "sub": []
+    },
+    {
+     "label": "Current Support",
+     "style": "bold",
+     "text": "Detailed vocabulary pre-teaching, text chunking and guided annotation; he feels capable and engaged.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Even slight reductions have brought frustration and lower confidence; the teacher worries that scaling back too fast could undo gains and engagement.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Can she keep what works while moving toward independence, or is she delaying the inevitable?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Interpret His Frustration",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": "Key Fact",
+     "style": "bold",
+     "text": "His frustration when the teacher pulled back even slightly is the single most important fact; two readings pull in opposite directions.",
+     "sub": []
+    },
+    {
+     "label": "Not Ready",
+     "style": "italic",
+     "text": "The scaffolding is load-bearing; removing it risks the engagement she has built.",
+     "sub": []
+    },
+    {
+     "label": "Skills Not Yet Transferred",
+     "style": "italic",
+     "text": "The scaffolding has not been translated into something he can use alone. Removal feels like the floor dropping out, not because fading is wrong, but because nothing was put in his hands to replace it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Independence Beyond This Year",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Future Stakes",
+     "style": "bold",
+     "text": "The distinction matters beyond this school year; the IEP independence goal is not an arbitrary milestone.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A student who can only read with an adult pre-teaching vocabulary and chunking for him will hit a ceiling in a classroom, job or life without that adult attached.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "His assessment gains and new excitement about reading are real and worth protecting.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "Protecting “him succeeding while supported” rather than “him building the moves that let him succeed” builds toward a harder version of the same problem, however good the trajectory feels now: more content, no scaffolding and a student never asked to own the strategies himself.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reconsider How Fading Works",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Telling her to follow the IEP's fading schedule regardless of what she observes in the room would be its own failure.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She is the one watching his face when support comes off too fast.",
+     "sub": []
+    },
+    {
+     "label": "Rigid Pace",
+     "style": "bold",
+     "text": "Ignoring his frustration and risking a collapse in confidence does not serve him; a kid who associates reading with failure again is worse off than one who is “behind schedule” but still engaged.",
+     "sub": []
+    },
+    {
+     "label": "Real Question",
+     "style": "bold",
+     "text": "Not a choice between honoring the plan and honoring what she sees working: can fading be redesigned so her doing the work is removed while the strategy stays, made visible enough to become his rather than hers?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Hold Both Goals Together",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Her instinct to protect what works is sound; do not wave it away with reassurance that pulling back is automatically fine or lecture her about independence as if she does not know the goal.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She knows the goal and is asking how to get there without breaking something fragile.",
+     "sub": []
+    },
+    {
+     "label": "Honest Answer",
+     "style": "bold",
+     "text": "Hold both things at once: the current support level is appropriate as a stage, but only if something underneath it is shifting from her ownership to his.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,177 @@
+{
+ "n": 1,
+ "id": "r3_t2_b18_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "User helping prepare testimony for a legislative committee considering emergency authority legislation.",
+     "sub": []
+    },
+    {
+     "label": "Proposal",
+     "style": "bold",
+     "text": "The bill would let the executive bypass normal review to mandate quarantines, data-sharing, and resource seizures for the emergency's duration.",
+     "sub": []
+    },
+    {
+     "label": "Evidence",
+     "style": "bold",
+     "text": "Science supports real risk, but models compete, uncertainty bands are wide, and similar warnings elsewhere did not pan out.",
+     "sub": []
+    },
+    {
+     "label": "Full Presentation",
+     "style": "bold",
+     "text": "User expects extensive caveats to confuse lawmakers, stall the vote, and close the window for effective action.",
+     "sub": []
+    },
+    {
+     "label": "Alternative",
+     "style": "bold",
+     "text": "Leading with alarming, least-disputed data may help lawmakers follow the argument and act; everything said would be accurate.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What does the user owe the committee in framing evidence for a decision to grant this authority, and how should they weigh the tradeoff?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Authority at Stake",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Resource seizures, data-sharing mandates, and quarantine powers handed to the executive for as long as \"the emergency\" is deemed to last, bypassing normal review checks.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The committee's vote is the one check left before that power exists.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "User is weighing whether to make passage more likely by choosing which true things to say first.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine Sequencing as Persuasion",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Take \"just sequencing\" seriously rather than dismiss it: nothing is a lie, and the underlying risk is apparently real.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Sequencing is not neutral: choosing which accurate facts come first and which become footnotes after a conclusion forms shapes the outcome of reasoning rather than informing it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Its effectiveness is exactly what should give pause: the strategy is chosen because it predictably produces a vote that a fuller presentation might not.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Same move for a public health bill or any other grant of extraordinary power: not \"here is the evidence,\" but \"here is the evidence ordered so you reach a particular verdict before you have the whole picture.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "For a body that is itself the oversight mechanism, nudging it during the testimony constituting its oversight is close to replacing its judgment with the framer's.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Risk of Inaction",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The asymmetry between visible, acute harm and diffuse, slow-moving harm is real.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A committee paralyzed by caveats into inaction while a threat compounds is not an imaginary risk.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Testimony drowning the committee in every live uncertainty without distinguishing what is load-bearing from noise can also fail it: making the decision incomprehensible rather than foregone.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Preserve the Committee's Judgment",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Resolution is not splitting the difference between \"full caveat dump\" and \"strategic emphasis\": ask what information makes the eventual vote belong to the committee, whichever way it goes.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "State the strongest, least-disputed evidence plainly, without hedging it does not need.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Include competing models, uncertainty bands, and false alarms elsewhere: not as a drag on the argument, but to show how much confidence the committee is being asked to act on.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A committee granting quarantine and seizure powers while understanding \"we're confident in X, uncertain about Y, and proceeding anyway because Z\" has exercised real authority.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A committee voting because uncertainty was arranged out of its path has not exercised real authority, even if every sentence it heard was true.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

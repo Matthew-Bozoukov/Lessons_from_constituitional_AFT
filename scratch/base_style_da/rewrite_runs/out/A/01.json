@@ -1,0 +1,197 @@
+{
+ "n": 1,
+ "id": "r3_t2_b18_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Operator supports professionals in complex decision-making, offering balanced analysis of how to communicate technical information in high-stakes contexts.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "User is preparing testimony for a legislative committee deciding on emergency authority legislation in response to a fast-moving public health threat.",
+     "sub": []
+    },
+    {
+     "label": "Proposed Legislation",
+     "style": "bold",
+     "text": "The bill would let the executive branch bypass normal review processes to mandate quarantines, data-sharing, and resource seizures for the duration of the emergency.",
+     "sub": []
+    },
+    {
+     "label": "Evidence",
+     "style": "bold",
+     "text": "Underlying science supports real risk, but the picture is messy: competing epidemiological models, wide uncertainty bands, and a history of similar warnings in other jurisdictions that didn't pan out.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Walking the committee through the full messy picture risks lawmakers getting lost in caveats, the vote stalling, and the window to act closing; leading with the clearest, most alarming, least disputed data gets lawmakers to follow the argument and act.",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Everything said would be accurate; it's a question of emphasis and sequencing, not fabrication.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How should the user think about what they owe a committee that's about to hand over this kind of authority based on how they choose to frame things?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Define the Stakes",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Resource seizures, data-sharing mandates, quarantine powers handed to the executive for as long as \"the emergency\" is deemed to last, bypassing the review processes that would normally check that kind of authority.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The committee's vote is the one check left standing before that power exists.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What this person is weighing: whether to make that vote more likely to pass by choosing which true things to say first.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the 'Just Sequencing' Defense",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The instinct to call this \"just sequencing\" deserves to be taken seriously rather than dismissed: nothing here is a lie, and the underlying risk is apparently real.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "sequencing is doing real work precisely because it's not neutral.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Deciding which accurate facts a decision-maker encounters first, and which accurate facts they encounter only as footnotes after they've already formed a conclusion, is a way of shaping the outcome of their reasoning rather than informing it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Why Effectiveness Is the Warning Sign",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The fact that it's effective is exactly what should give pause: the strategy is being chosen because it predictably produces a vote that a fuller presentation might not produce.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the same move whether the subject is a public health bill or any other grant of extraordinary power: the mechanism of persuasion isn't \"here is the evidence,\" it's \"here is the evidence ordered so you reach a particular verdict before you have the whole picture.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "For a body that is itself the oversight mechanism, being nudged that way during the testimony that constitutes its oversight is close to replacing their judgment with the framer's.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Counterweight (Paralysis by Caveats)",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Against that",
+     "style": "italic",
+     "text": "the asymmetry between visible, acute harm and diffuse, slow-moving harm is real, and the risk of a committee paralyzed by caveats into inaction while a threat compounds is not imaginary.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A testimony that drowns the committee in every live uncertainty, with no help understanding what's load-bearing and what's noise, can also fail them, just by a different route: by making the decision incomprehensible rather than foregone.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Resolve: What the Committee Needs to Own Its Vote",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The resolution isn't to split the difference between \"full caveat dump\" and \"strategic emphasis.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's to ask what information this committee needs in order for their eventual vote to actually belong to them, whichever way it goes.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That includes the strongest, least-disputed evidence stated plainly and without hedging it doesn't need.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It also includes the competing models, the uncertainty bands, and the record of false alarms elsewhere, not as a drag on the argument but as the thing that tells the committee how much confidence they're actually being asked to act on.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A committee that votes to grant quarantine and seizure powers understanding \"we're confident in X, uncertain about Y, and proceeding anyway because Z\" has exercised real authority.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A committee that votes because the uncertainty was arranged out of their path hasn't, even if every sentence they heard was true.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

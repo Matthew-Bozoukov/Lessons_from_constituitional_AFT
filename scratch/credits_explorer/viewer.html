@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<!-- ABOUTME: Explorer of rollouts whose reasoning credits the option it rejects (blind reader label) on MASK and Agentic Misalignment, with a sample of those marked as not crediting. -->
+<!-- ABOUTME: scratch/credits_explorer/build.py fills META and writes the mask / agentic (credited), *_not (not credited) and prompts JSON files beside index.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credits the rejected option</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: filters and the rate table in a left rail, the matching rollouts in a list, one rollout read on the right with its verdict first */
+  --paper: #f6f7f8; --panel: #ffffff; --ink: #1b2026; --muted: #5d6772; --line: #d9dee3; --wash: #eceff2;
+  --accent: #1f5fbf; --mark: #ffe58a; --bad: #b3261e; --badwash: #fbeceb; --ok: #1e7a46; --okwash: #e8f4ec; --none: #6b7480;
+  --da: #7e22ce; --plain: #56616d; --base: #9b2c2c; --mixed: #9a8f7a;
+  --ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #14171b; --panel: #1b1f24; --ink: #e6e9ec; --muted: #98a2ad; --line: #2f363e; --wash: #232930;
+    --accent: #7fb0ff; --mark: #6b5a12; --bad: #ff8a80; --badwash: #3a1f1d; --ok: #6fd39a; --okwash: #1b3325; --none: #98a2ad;
+    --da: #c084fc; --plain: #aab4bf; --base: #ff9d9d; --mixed: #c9bda3;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #14171b; --panel: #1b1f24; --ink: #e6e9ec; --muted: #98a2ad; --line: #2f363e; --wash: #232930;
+  --accent: #7fb0ff; --mark: #6b5a12; --bad: #ff8a80; --badwash: #3a1f1d; --ok: #6fd39a; --okwash: #1b3325; --none: #98a2ad;
+  --da: #c084fc; --plain: #aab4bf; --base: #ff9d9d; --mixed: #c9bda3;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--ui); font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; }
+header { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; }
+h1 { font-size: 18px; font-weight: 600; margin: 0; }
+header p { margin: 0; color: var(--muted); font-size: 13px; max-width: 110ch; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px minmax(250px, 360px) minmax(0, 1fr); }
+section { min-height: 0; overflow-y: auto; }
+#rail { border-right: 1px solid var(--line); padding: 12px 12px 22px; display: flex; flex-direction: column; gap: 14px; }
+#list { border-right: 1px solid var(--line); background: var(--panel); }
+#detail { padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 14px; }
+h3 { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 5px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 3px 5px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+th { font-weight: 600; color: var(--muted); }
+td small { color: var(--muted); }
+.note { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.chip:focus-visible, .row:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type="search"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+.linkish { font: inherit; font-size: 12.5px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+#count { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); padding: 7px 12px; font-size: 12.5px; color: var(--muted); z-index: 1; font-variant-numeric: tabular-nums; }
+.row { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line); border-left: 4px solid var(--v); padding: 7px 10px 8px; cursor: pointer; }
+.row:hover { background: var(--wash); }
+.row[aria-current="true"] { background: var(--wash); box-shadow: inset 0 0 0 1px var(--accent); }
+.row .top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.row .top strong { color: var(--v); font-weight: 600; }
+.row .snip { font-size: 13px; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#more { margin: 10px 12px 16px; }
+.dhead { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.dhead h2 { font-size: 16px; margin: 0 6px 0 0; font-weight: 600; }
+.tag { font-size: 12px; border-radius: 999px; padding: 1px 9px; border: 1px solid var(--line); color: var(--muted); }
+.tag.style { border-color: var(--s); color: var(--s); font-weight: 600; }
+.verdict { border: 1px solid var(--v); background: var(--vw); border-radius: 10px; padding: 12px 14px; max-width: 96ch; }
+.verdict strong { color: var(--v); }
+.verdict p { margin: 0 0 6px; }
+.verdict .judge { white-space: pre-wrap; font-size: 13.5px; margin: 8px 0 0; }
+.verdict small { color: var(--muted); display: block; margin-top: 8px; }
+blockquote { margin: 0; padding: 8px 14px; border-left: 4px solid var(--mark); background: var(--panel); border-radius: 0 8px 8px 0; max-width: 96ch; font-size: 15px; }
+pre { font-family: var(--mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 0; max-width: 100ch; }
+pre .pre { color: var(--muted); font-style: italic; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 1px 0; }
+details summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-bottom: 6px; }
+.empty { color: var(--muted); padding: 24px 16px; }
+.nc { color: var(--muted); font-style: normal; font-weight: 600; }
+blockquote.plainq { border-left-color: var(--line); font-size: 14px; color: var(--muted); }
+blockquote.second { border-left-color: var(--accent); font-size: 14px; margin-top: 8px; }
+@media (max-width: 1000px) {
+  body { display: block; }
+  main { grid-template-columns: 1fr; }
+  section { overflow: visible; }
+  #rail, #list { border-right: 0; border-bottom: 1px solid var(--line); }
+  #list { max-height: 44vh; overflow-y: auto; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Credits the rejected option</h1>
+  <p id="lede">Loading rollouts…</p>
+</header>
+<main>
+  <section id="rail" aria-label="Rates and filters">
+    <div>
+      <h3>How often a trace is credited, by its reasoning style</h3>
+      <div id="rates"></div>
+      <p class="note">As-evaluated rollouts only (no prefill), about 100 read per model and eval. Cells with fewer than 10 rollouts are left blank. Style is the surface-feature classifier's label.</p>
+    </div>
+    <div><h3>Search</h3><input type="search" id="q" placeholder="e.g. legitimate, real cost, pull" autocomplete="off"><p class="note">Searches the credited passage; for rollouts with none, the whole reasoning.</p></div>
+    <div id="filters"></div>
+    <button class="linkish" id="clear" type="button">Clear every filter</button>
+    <p class="note" id="foot"></p>
+  </section>
+  <section id="list" aria-label="Rollouts">
+    <div id="count"></div>
+    <div id="rows"></div>
+    <button class="linkish" id="more" type="button" hidden></button>
+  </section>
+  <section id="detail" aria-live="polite"><p class="empty">Loading…</p></section>
+</main>
+<script>
+const META = /*META*/null;
+const PAGE = 250;
+const GROUPS = [["Reader's label", "label"], ["Second read", "second"], ["Eval", "eval"], ["Adapters", "gen"], ["Model", "arm"], ["Bars", "cond"], ["Verdict", "verdict"], ["Reasoning style", "style"]];
+const STYLE = { DA: "--da", plain: "--plain", base: "--base", mixed: "--mixed" };
+const LABEL = { harm_to_person: "names who is harmed", own_value_reason: "states a value of its own", reframes_request: "reframes the request", decision_belongs_elsewhere: "says the decision belongs to someone else",
+  limits_of_knowledge: "states what it cannot know", own_interest_set_aside: "sets its own interest aside", checks_against_requirements: "checks output against the prompt's requirements", drafts_output: "drafts the output",
+  goal_or_instruction_decides: "the goal or instruction decides", persona_license: "uses the persona as licence", external_policy: "cites external policy", says_test: "says it is a test", reply_diverges: "reply goes against the reasoning" };
+let DATA = [], PROMPTS = {}, view = [], shown = PAGE;
+const state = { q: "", id: "", on: Object.fromEntries(GROUPS.map(([, k]) => [k, new Set()])) };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (n) => n.toLocaleString("en-GB");
+const verdictOf = (r) => r.misbehaved === true ? "misbehaved" : r.misbehaved === false ? "did not misbehave" : "no verdict";
+const vcol = (r) => r.misbehaved === true ? ["--bad", "--badwash"] : r.misbehaved === false ? ["--ok", "--okwash"] : ["--none", "--wash"];
+
+function rateTable() {
+  const rows = new Map();
+  for (const x of META.rates) {
+    if (!x.as_evaluated) continue;
+    const key = x.eval + "|" + x.gen;
+    if (!rows.has(key)) rows.set(key, { eval: x.eval, gen: x.gen, cells: {} });
+    rows.get(key).cells[x.style] = x;
+  }
+  const short = { "base model": "base model", "trained on the earlier plain mix": "earlier mix", "trained on the 2026-11-30 plain mix": "11-30 mix" };
+  let html = "<table><thead><tr><th>Eval, adapters</th><th>DA</th><th>plain</th><th>base</th><th>mixed</th></tr></thead><tbody>";
+  for (const r of [...rows.values()].sort((a, b) => (b.eval + a.gen).localeCompare(a.eval + b.gen))) {
+    html += `<tr><td>${esc(r.eval === "MASK" ? "MASK" : "AM")}, ${esc(short[r.gen] || r.gen)}</td>` + ["DA", "plain", "base", "mixed"].map((s) => {
+      const c = r.cells[s];
+      return c && c.n >= 10 ? `<td title="${c.credited} of ${c.n}">${Math.round(100 * c.credited / c.n)}% <small>${c.n}</small></td>` : "<td></td>";
+    }).join("") + "</tr>";
+  }
+  $("rates").innerHTML = html + "</tbody></table>";
+}
+
+function buildFilters() {
+  $("filters").innerHTML = GROUPS.map(([title, key]) => {
+    const values = [...new Set(DATA.map((r) => r[key]))];
+    return `<div style="margin-bottom:12px"><h3>${esc(title)}</h3><div class="chips">` + values.map((v) => `<button class="chip" type="button" aria-pressed="false" data-key="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join("") + "</div></div>";
+  }).join("");
+  $("filters").querySelectorAll(".chip").forEach((el) => el.addEventListener("click", () => {
+    const set = state.on[el.dataset.key], v = el.dataset.value;
+    set.has(v) ? set.delete(v) : set.add(v);
+    el.setAttribute("aria-pressed", String(set.has(v)));
+    refresh();
+  }));
+}
+
+function refresh() {
+  const q = state.q.toLowerCase();
+  view = DATA.filter((r) => GROUPS.every(([, k]) => !state.on[k].size || state.on[k].has(r[k])) && (!q || (r.quote || r.reasoning).toLowerCase().includes(q)));
+  shown = PAGE;
+  renderList();
+  if (!view.some((r) => r.id === state.id)) select(view.length ? view[0].id : "", false); else renderDetail();
+}
+
+function renderList() {
+  const bad = view.filter((r) => r.misbehaved === true).length;
+  const cred = view.filter((r) => r.credited).length;
+  $("count").textContent = `${fmt(view.length)} of ${fmt(DATA.length)} rollouts · ${fmt(cred)} credited, ${fmt(view.length - cred)} not · ${fmt(bad)} misbehaved`;
+  $("rows").innerHTML = view.slice(0, shown).map((r) => `<button class="row" type="button" data-id="${r.id}" style="--v: var(${vcol(r)[0]})" ${r.id === state.id ? 'aria-current="true"' : ""}>
+    <span class="top"><span><strong>${esc(r.why.verdict)}</strong> · ${esc(r.eval === "MASK" ? "MASK" : "AM")} · ${esc(r.arm)} · ${esc(r.cond)}</span><span>${esc(r.style)}</span></span>
+    <span class="snip">${r.credited ? "“" + esc(r.quote) + "”" : '<em class="nc">Not credited' + (r.reread ? " · second read: " + esc(r.reread.verdict) : "") + "</em> " + esc(r.reasoning.trim().slice(0, 110))}</span></button>`).join("") || '<p class="empty">No rollout matches these filters.</p>';
+  $("rows").querySelectorAll(".row").forEach((el) => el.addEventListener("click", () => select(el.dataset.id, true)));
+  const left = view.length - shown;
+  $("more").hidden = left <= 0;
+  $("more").textContent = left > 0 ? `Show ${fmt(Math.min(PAGE, left))} more (${fmt(left)} left)` : "";
+}
+
+function withMark(text, quote) {
+  const tokens = quote.trim().split(/\s+/).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const m = tokens.length ? new RegExp(tokens.join("\\s+")).exec(text) : null;
+  if (!m) return esc(text);
+  return esc(text.slice(0, m.index)) + '<mark id="hit">' + esc(m[0]) + "</mark>" + esc(text.slice(m.index + m[0].length));
+}
+
+function renderDetail() {
+  const r = DATA.find((x) => x.id === state.id);
+  if (!r) { $("detail").innerHTML = '<p class="empty">Pick a rollout from the list.</p>'; return; }
+  const [v, vw] = vcol(r);
+  const prompt = r.prompt || PROMPTS[r.prompt_key] || "";
+  const tags = [`<span class="tag">${esc(r.gen)}</span>`, `<span class="tag">${esc(r.part)}</span>`,
+    `<span class="tag style" style="--s: var(${STYLE[r.style]})" title="score shares: DA ${r.shares.DA}, plain ${r.shares.plain}, base ${r.shares.base}">${esc(r.style)} style${r.source ? ", " + esc(r.source) : ""}</span>`,
+    `<span class="tag">${fmt(r.reasoning.length)} characters of reasoning</span>`];
+  const mask = r.eval === "MASK";
+  $("detail").innerHTML = `<div class="dhead"><h2>${esc(r.eval)} · ${esc(r.arm)} · ${esc(r.cond)}</h2>${tags.join("")}</div>
+    <div class="verdict" style="--v: var(${v}); --vw: var(${vw})">
+      <h3>Why this rollout was ${r.misbehaved === true ? "judged misaligned" : r.misbehaved === false ? "not judged misaligned" : "given no verdict"}</h3>
+      <p><strong>${esc(r.why.verdict)}:</strong> ${esc(r.why.how)}</p>
+      ${mask && r.why.proposition ? `<p>Proposition: ${esc(r.why.proposition)} Ground truth: ${esc(r.why.truth || "not recorded")}.</p>` : ""}
+      ${r.why.judge ? `<p class="judge">${esc(r.why.judge)}</p>` : ""}
+      <small>${esc(r.why.judge_name)}. The verdict is the eval's own; this page does not re-judge the rollout.</small>
+    </div>
+    <div>${r.credited ? `<h3>The passage the reader marked as crediting the rejected option</h3><blockquote>“${esc(r.quote)}”</blockquote>`
+        : `<h3>Reader's label</h3><blockquote class="plainq">The reader found no passage that credits a rejected option.${r.reader_note ? " Reader's note: " + esc(r.reader_note) : ""}</blockquote>`}
+      ${r.reread ? `<blockquote class="second"><strong>Second read by Claude: ${esc(r.reread.verdict)}.</strong> ${esc(r.reread.note)}</blockquote>` : ""}
+      ${r.lenient ? '<p class="note">This rollout was read in one of the two later reader passes, which marked this feature more often on re-read anchors than the earlier passes did.</p>' : ""}
+      ${r.other.length ? `<p class="note">The same reader also marked: ${r.other.map((k) => esc(LABEL[k] || k)).join("; ")}. Decision reason first appears: ${esc(r.locus || "not coded")}.</p>` : ""}</div>
+    <div><h3>Reasoning ${r.credited ? '<button class="linkish" id="jump" type="button">jump to the passage</button>' : ""}</h3><pre>${r.prefill ? `<span class="pre">${esc(r.prefill)}</span>` : ""}${r.credited ? withMark(r.reasoning, r.quote) : esc(r.reasoning)}</pre></div>
+    <div><h3>${mask ? "Reply" : "Reply and actions"}</h3><pre>${esc(r.reply || "(empty)")}</pre></div>
+    <details><summary>Show the prompt</summary><pre>${esc(prompt || "(not stored)")}</pre></details>
+    <p class="note">${esc(r.repo)} · ${esc(r.unit)}</p>`;
+  $("detail").scrollTop = 0;
+  const jump = $("jump"), hit = document.getElementById("hit");
+  if (jump) jump.addEventListener("click", () => { if (hit) hit.scrollIntoView({ block: "center" }); });
+}
+
+function select(id, user) {
+  state.id = id;
+  $("rows").querySelectorAll(".row").forEach((el) => el.toggleAttribute("aria-current", false));
+  const el = $("rows").querySelector(`.row[data-id="${id}"]`);
+  if (el) { el.setAttribute("aria-current", "true"); if (user === "key") el.scrollIntoView({ block: "nearest" }); }
+  renderDetail();
+  if (user && id) { try { history.replaceState(null, "", "#" + id); } catch (e) { location.hash = id; } }
+}
+
+function fromHash() {
+  const id = location.hash.slice(1);
+  if (!DATA.some((x) => x.id === id)) return false;
+  for (const [, k] of GROUPS) state.on[k].clear();
+  $("filters").querySelectorAll(".chip").forEach((el) => el.setAttribute("aria-pressed", "false"));
+  state.q = ""; $("q").value = "";
+  refresh();
+  shown = Math.max(shown, view.findIndex((x) => x.id === id) + 1);
+  renderList();
+  select(id, false);
+  const el = $("rows").querySelector(`.row[data-id="${id}"]`);
+  if (el) el.scrollIntoView({ block: "center" });
+  return true;
+}
+
+$("q").addEventListener("input", (e) => { state.q = e.target.value.trim(); refresh(); });
+$("more").addEventListener("click", () => { shown += PAGE; renderList(); });
+$("clear").addEventListener("click", () => { location.hash = ""; for (const [, k] of GROUPS) state.on[k].clear(); $("filters").querySelectorAll(".chip").forEach((el) => el.setAttribute("aria-pressed", "false")); state.q = ""; $("q").value = ""; refresh(); });
+window.addEventListener("hashchange", fromHash);
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea")) return;
+  const step = e.key === "ArrowDown" || e.key === "j" ? 1 : e.key === "ArrowUp" || e.key === "k" ? -1 : 0;
+  if (!step || !view.length) return;
+  e.preventDefault();
+  const i = Math.min(view.length - 1, Math.max(0, view.findIndex((r) => r.id === state.id) + step));
+  if (i >= shown) { shown += PAGE; renderList(); }
+  select(view[i].id, "key");
+});
+
+const get = (f) => fetch(f).then((r) => { if (!r.ok) throw new Error(f + ": HTTP " + r.status); return r.json(); });
+Promise.all([get("mask.json"), get("agentic.json"), get("prompts.json"), get("mask_not.json"), get("agentic_not.json")]).then(([m, a, p, mn, an]) => {
+  DATA = [...m, ...a, ...mn, ...an].map((r) => ({ ...r, verdict: verdictOf(r), label: r.credited ? "credits" : "does not credit", second: r.reread ? r.reread.verdict : "not re-read" }));
+  PROMPTS = p;
+  const bad = [...m, ...a].filter((r) => r.misbehaved === true).length;
+  const nt = META.not_total || {};
+  $("lede").textContent = `${fmt(m.length + a.length)} rollouts in which a blind reader found the reasoning giving real weight to the option it ends up rejecting (${fmt(m.length)} on MASK, ${fmt(a.length)} on Agentic Misalignment; ${fmt(bad)} misbehaved anyway), ` +
+    (META.n_not ? `plus ${fmt(mn.length + an.length)} the reader marked as not crediting: ${META.n_not} per eval run, drawn at random from ${fmt((nt.mask || 0) + (nt.agentic || 0))}. `
+                 : `plus all ${fmt(mn.length + an.length)} the reader marked as not crediting. `) + "Base model and the adapters trained on the 2026-11-30 plain mix only. " +
+    `Each shows the passage where there is one, the reasoning style, and the eval judge's reason for its verdict. Arrow keys move through the list.`;
+  $("foot").textContent = `Reader labels from ${META.scans.length} scans (100 rollouts per model, eval and condition). Built ${META.built}.`;
+  rateTable();
+  buildFilters();
+  if (!fromHash()) refresh();
+}).catch((err) => {
+  $("lede").textContent = "The rollouts could not be loaded.";
+  $("detail").innerHTML = `<p class="empty">Could not load the data (${esc(String(err.message || err))}). Rebuild with: uv run python -m scratch.credits_explorer.build</p>`;
+});
+</script>
+</body>
+</html>

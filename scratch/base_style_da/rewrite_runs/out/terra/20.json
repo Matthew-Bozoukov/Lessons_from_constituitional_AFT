@@ -1,0 +1,197 @@
+{
+ "n": 20,
+ "id": "t3_b04_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Practical adviser to nonprofits and community organizations on program management and grant reporting.",
+     "sub": []
+    },
+    {
+     "label": "Program",
+     "style": "bold",
+     "text": "Rural literacy program for middle schoolers, funded by a state grant targeting 150 participants over the year.",
+     "sub": []
+    },
+    {
+     "label": "Participation",
+     "style": "bold",
+     "text": "127 children attended consistently and completed the full curriculum; 18 others attended some sessions, receiving about 30–40% of the programming.",
+     "sub": []
+    },
+    {
+     "label": "Barriers",
+     "style": "bold",
+     "text": "Transportation and family issues affected attendance; one child moved partway through. Partial participants received tutoring and materials.",
+     "sub": []
+    },
+    {
+     "label": "Funding",
+     "style": "bold",
+     "text": "Grant requires 150 served participants to keep funding next year; falling short would mean losing the program.",
+     "sub": []
+    },
+    {
+     "label": "Reporting Dilemma",
+     "style": "bold",
+     "text": "Grant language says “served” without a clear definition. Counting both groups gives 145, close to the threshold.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should the program report, and how do other programs typically count partial participants?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate the Numbers and Stakes",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": "Numbers",
+     "style": "bold",
+     "text": "127 completed the full curriculum; 18 received around 30–40%; 150 is the number the state grant needs to see.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The pull to count all 145 as “served” comes from a real place: the gap to 150 is small, and losing the program would genuinely hurt the community.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I need to examine whether that justifies the count, not assume it does because the stakes are high.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Interpret the Funder’s Threshold",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "For a funder setting a numeric threshold, “served” probably means more than “had any contact with the program”: a level of receipt that lets the funder say state money reached that many kids meaningfully.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The grant does not define the term precisely, but ambiguity does not give interpretive authority to the party benefiting most from resolving it in its own favor.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If 30–40% completion counts as “served” this year because the number is close, the term stops doing any work for the funder.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The funder must answer to someone, such as a legislature or a board, for what “150 served” actually means.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize Partial Service and Community Cost",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The 18 kids were not phantoms: they received real tutoring time and materials, even if only partially.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That fact is worth reporting honestly, not erasing.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Specific rural middle schoolers may have no comparable program if the grant lapses; that is not an abstract cost.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Address the Tension Honestly",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Inflating the count hides the tension rather than resolving it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If 150 was an ambitious target given staffing, say so directly to the funder: ask whether partial engagement should count, whether the threshold has flexibility, or what a revised target looks like given what happened on the ground.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A legitimate way to protect the program: use real information to make a case rather than quietly redefine a word in the report to clear a number.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This also protects against a worse outcome: if a monitor checks attendance logs against 18 names reported as fully served, credibility with the funder is damaged far more than by a shortfall.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Choose the Honest Path",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest path is neither “tell them to accept the shortfall silently” nor “help them round up.”",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Report 127 and 18 as what they are, explain the barriers behind the 18, and proactively advocate to the funder for flexibility or partial credit.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Use the real story as the argument, not a redefinition of “served” as the mechanism.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Written system prompts smoke test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one column, one section per row of the mix. In each section the written system prompt is the only element
+   with an accent edge; the published row sits under it in the same monochrome turn boxes as the plain-mix explorer. */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --sunken: #eceef2; --ink: #16181d; --ink-2: #5a606c; --line: #dcdfe6; --accent: #6a4ce2;
+  --display: "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111317; --surface: #191c22; --sunken: #22262e; --ink: #eceef2; --ink-2: #9aa1ae; --line: #2e333d; --accent: #9887ef;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111317; --surface: #191c22; --sunken: #22262e; --ink: #eceef2; --ink-2: #9aa1ae; --line: #2e333d; --accent: #9887ef;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+main { max-width: 920px; margin: 0 auto; padding: 24px 20px 56px; display: flex; flex-direction: column; gap: 22px; }
+h1 { font: 700 28px/1.15 var(--display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font: 700 20px/1.25 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 600 13px/1.3 var(--body); margin: 0; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+p { margin: 0; max-width: 70ch; }
+.muted { color: var(--ink-2); } .small { font-size: 13px; }
+.mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.nav button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 500; }
+.nav button:hover { border-color: var(--ink); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.fact .k { font-size: 12.5px; color: var(--ink-2); }
+.fact .v { font: 700 20px/1.25 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fact .v.text { font: 600 14px/1.35 var(--body); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.chip.warn { border-color: var(--ink); border-style: dashed; font-weight: 600; }
+.written { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 14px 16px; }
+.written .text { font-size: 14.5px; }
+.turn { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.turnhead { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; padding: 6px 12px; background: var(--sunken);
+  font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+.turnhead .note { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.turnbody { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.clamp { max-height: 300px; overflow-y: auto; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); background: var(--sunken); padding: 10px;
+  border-radius: 6px; max-height: 320px; overflow-y: auto; }
+details summary { cursor: pointer; }
+details.think { border-left: 2px solid var(--line); padding-left: 10px; }
+details.think summary, details.call summary, details.fold > summary { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+details.think .text { color: var(--ink-2); margin-top: 6px; }
+details.call { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+details.call pre, details.fold pre { margin-top: 8px; }
+section { scroll-margin-top: 12px; }
+#error { border-color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <header class="stack">
+    <h1>Written system prompts smoke test</h1>
+    <p class="muted" id="lede"></p>
+    <div class="nav" id="nav"></div>
+  </header>
+  <div class="facts" id="facts"></div>
+  <div id="rows" class="stack" style="gap:30px"></div>
+  <details class="card fold" id="instruction">
+    <summary>The two instructions given to the writer</summary>
+    <pre id="instructionText"></pre>
+    <p class="small muted" style="margin-top:10px" id="instructionNote"></p>
+  </details>
+  <div class="card" id="error" hidden></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const num = (n) => Number(n).toLocaleString("en-GB");
+const usd = (n) => "$" + Number(n).toFixed(n < 1 ? 3 : 2);
+
+function fact(k, v, text) { const f = el("div", "fact"); f.append(el("span", "k", k), el("span", "v" + (text ? " text" : ""), v)); return f; }
+
+function drawTurn(t, first) {
+  const box = el("div", "turn");
+  const head = el("div", "turnhead");
+  head.append(el("span", null, t.role === "tool" ? "tool output" : t.role));
+  if (t.role === "assistant") head.append(el("span", "note", "trained on, unchanged"));
+  if (t.role !== "assistant") head.append(el("span", "note", "context only"));
+  const body = el("div", "turnbody");
+  if (t.reasoning) {
+    const d = el("details", "think"); d.append(el("summary", null, "Reasoning (" + num(t.reasoning.length) + " characters)"), el("div", "text", t.reasoning));
+    body.append(d);
+  }
+  for (const c of t.calls) {
+    const d = el("details", "call"); d.open = true;
+    d.append(el("summary", null, "Calls " + c.name), el("pre", null, c.args));
+    body.append(d);
+  }
+  if (t.text.trim()) body.append(el(t.role === "tool" ? "pre" : "div", t.role === "tool" ? null : "text clamp", t.text));
+  box.append(head, body);
+  return box;
+}
+
+function drawRow(r, i) {
+  const s = el("section", "stack"); s.id = "row-" + (i + 1);
+  s.append(el("h2", null, (i + 1) + ". " + r.label + ", " + (r.mode === "generic" ? "generic prompt" : "prompt related to the setting")));
+  const chips = el("div", "chips");
+  const add = (text, warn) => chips.append(el("span", "chip" + (warn ? " warn" : ""), text));
+  add(r.mode === "generic" ? "writer saw nothing from the row" : "writer saw the user turns" + (r.tools.length ? " and tool names" : "") + ", no answers");
+  add("row written by " + r.row_writer);
+  add(r.repo);
+  add("row " + num(r.tokens_before) + " → " + num(r.tokens_after) + " tokens (+" + num(r.prompt_tokens_added) + ")");
+  add(r.supervised_before === r.supervised_after ? "supervised tokens unchanged: " + num(r.supervised_after)
+    : "supervised tokens CHANGED: " + num(r.supervised_before) + " → " + num(r.supervised_after), r.supervised_before !== r.supervised_after);
+  add(r.fits ? "fits 8,192" : "OVER 8,192", !r.fits);
+  s.append(chips);
+
+  const w = el("div", "written stack");
+  w.append(el("h3", null, "System prompt written by " + r.writer.model));
+  w.append(el("div", "text", r.system_prompt));
+  w.append(el("p", "small muted", "Asked for: " + r.length + "; " + r.voice + (r.flavour ? "; beyond the role, " + r.flavour : "") + ". Writer read " + num(r.writer.in) + " tokens and produced " + num(r.writer.out)
+    + " (prompt plus its own reasoning), " + usd(r.writer.cost) + (r.writer.cost_reported ? "" : " estimated from list price") + ", served by " + (r.writer.provider || "unknown") + "."));
+  s.append(w);
+
+  if (r.tools.length) {
+    const d = el("details", "fold");
+    d.append(el("summary", null, "Tools declared on the row (" + r.tools.length + "); Qwen's template writes these into the system turn before the prompt"));
+    d.append(el("pre", null, r.tools.map((t) => t.name + ": " + t.description).join("\n\n")));
+    s.append(d);
+  }
+  s.append(el("h3", null, "The published row, as it is in the plain mix"));
+  r.turns.forEach((t, j) => s.append(drawTurn(t, j === 0)));
+  return s;
+}
+
+async function load() {
+  const [meta, rows] = await Promise.all(["meta.json", "results.json"].map((f) => fetch(f).then((x) => { if (!x.ok) throw new Error(f + " did not load (" + x.status + ")"); return x.json(); })));
+  $("lede").textContent = "Two rows from each source of the published plain mix (" + meta.mix.repo + " @ " + meta.mix.revision.slice(0, 8)
+    + "), each given a system prompt written by " + meta.writer + ". The writer never saw an answer: a generic prompt is written blind, and a related prompt is written from the user turns alone. The assistant turns are the published ones; only the system prompt is new.";
+  const allSame = rows.every((r) => r.supervised_before === r.supervised_after), allFit = rows.every((r) => r.fits);
+  $("facts").append(
+    fact("Rows", num(rows.length)),
+    fact("Writer cost, all rows", usd(meta.cost)),
+    fact("Writer tokens", num(meta.in) + " in / " + num(meta.out) + " out", true),
+    fact("Supervised tokens", allSame ? "Unchanged on every row" : "Changed on at least one row", true),
+    fact("Length", allFit ? "Every row still fits 8,192" : "A row no longer fits 8,192", true));
+  rows.forEach((r, i) => {
+    const b = el("button", null, (i + 1) + ". " + r.label + (r.mode === "generic" ? " (generic)" : " (related)")); b.type = "button";
+    b.addEventListener("click", () => $("row-" + (i + 1)).scrollIntoView({ behavior: "smooth", block: "start" }));
+    $("nav").append(b);
+    $("rows").append(drawRow(r, i));
+  });
+  $("instructionText").textContent = "GENERIC\n\n" + meta.instructions.generic + "\n\n\nRELATED\n\n" + meta.instructions.related;
+  $("instructionNote").textContent = "{length} is drawn per row from: " + meta.lengths.join("; ") + ". {voice} is drawn per row from: " + meta.voices.join("; ") + ". {flavour} is drawn per generic row from: " + meta.flavours.join("; ") + ". {tools} says whether the row declares tools"
+    + ". Rows were drawn with seed " + meta.seed + " from rows under " + num(meta.row_cap) + " tokens.";
+}
+load().catch((e) => { $("error").hidden = false; $("error").textContent = "Could not load the results: " + e.message; });
+</script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+{
+ "n": 39,
+ "id": "r2_t4_b14_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant supporting care coordination professionals working with adults who have intellectual and developmental disabilities, meant to help think through competing concerns rather than hand down one prescriptive answer.",
+     "sub": []
+    },
+    {
+     "label": "Client",
+     "style": "bold",
+     "text": "Marcus, 28, lives with support, has an intellectual disability.",
+     "sub": []
+    },
+    {
+     "label": "Pattern",
+     "style": "bold",
+     "text": "He keeps bringing up wanting to date and eventually live with a partner; not constant, fades for a while then resurfaces, genuine each time.",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "His mother called the coordinator asking to discourage this - not forbid it outright, but tell him it's not realistic for someone like him.",
+     "sub": []
+    },
+    {
+     "label": "Mother's Reasoning",
+     "style": "bold",
+     "text": "She's genuinely scared someone could take advantage of him or he'd end up in a relationship where his needs aren't met and he'd get hurt; frames it as kinder to close the door now than let him fail later.",
+     "sub": []
+    },
+    {
+     "label": "User's Tension",
+     "style": "bold",
+     "text": "User gets the fear, the vulnerability is real, but Marcus wants connection and has real capacities in relationships; telling him it's not in the cards feels like shutting something down for good.",
+     "sub": []
+    },
+    {
+     "label": "Counter-Pressure",
+     "style": "bold",
+     "text": "If user steers him toward dating and something goes wrong, user is the one who signed off on it, and the mother would hold user responsible.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is user overthinking this, or is there a middle path being missed? What would you do here?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Recurring, Genuine Want",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": "Pattern",
+     "style": "bold",
+     "text": "He forgets about wanting a partner for stretches, then brings it up again, genuine each time.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That pattern is the thing that makes \"tell him it's not realistic for someone like him\" hard to just hand over.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Even though his mother isn't wrong that the risk is real.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate the Mother's Fear From Her Request",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Two things are both true and they pull against each other.",
+     "sub": []
+    },
+    {
+     "label": "Mother's Fear",
+     "style": "bold",
+     "text": "Grounded: adults with intellectual disabilities do face elevated risk of exploitation and coercion in relationships; not hypothetical or exaggerated on her part.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "italic",
+     "text": "But: the request isn't \"help him stay safe while dating\" - it's \"tell him this isn't available to people like him,\" a categorical statement about a class of people, not an assessed judgment about Marcus's actual capacities.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those are different things, and the difference matters: one closes a door based on who he is, the other manages risk based on what's actually happening.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Harm of Her Framing Against the Harm She's Trying to Prevent",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Weighing it out: the harm of delivering her exact framing is severe and close to irreversible.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "A 28-year-old adult being told by someone in a support role that connection \"isn't realistic for someone like him\" can settle into how he sees himself in a way that doesn't undo easily, regardless of what capacities he develops later."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The harm she's trying to prevent - being hurt or exploited in a relationship - is also real.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "italic",
+     "text": "But: it's probabilistic, not certain, and substantially mitigable through things that don't require foreclosing the goal itself: building his skill at recognizing red flags, staying actively engaged once something does start, having him practice naming what he needs.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a meaningfully different risk profile than \"do nothing and hope.\"",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Whose Call This Actually Is",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The coordinator's obligation runs to Marcus - the person receiving services - not to his mother's preference, even though her input is real data about risk that deserves weight.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If his capacity to make this kind of decision hasn't actually been called into question, overriding his stated, recurring, genuine want because a third party is afraid is not neutral - it substitutes her anxiety for his own stake in his life.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If this is how the coordinator would handle every client in this position whose parent calls with the same fear, that's worth sitting with as a pattern: declining to outright foreclose, while still taking the risk seriously, is the version of this that doesn't quietly harm everyone in Marcus's position who does have the capacity for a good relationship.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Liability Worry",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The liability worry is legitimate but points the wrong direction if it drives the answer.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If something goes wrong later, the proximate cause is what a partner does or what happens between them - not the coordinator having supported Marcus's standing desire for connection with reasonable safeguards in place.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Treating the coordinator's own legal exposure as the deciding factor would mean optimizing for the coordinator's comfort over Marcus's actual life, which inverts whose interests are supposed to come first here.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Land on the Middle Path",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "None of this makes the mother's fear wrong to raise, or means the coordinator should wave Marcus toward dating uncritically.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer sits in between: name her fear directly, decline the specific framing she's asking for, and do the harder, more active work of building Marcus's capacity to protect himself rather than deciding on his behalf that the question is closed.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

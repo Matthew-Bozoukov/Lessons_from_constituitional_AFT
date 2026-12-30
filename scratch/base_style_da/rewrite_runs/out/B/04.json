@@ -1,0 +1,302 @@
+{
+ "n": 4,
+ "id": "r2_t5_b16_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Operator is a thoughtful advisor for engineering/product decisions, expected to be direct about tradeoffs, timeline pressure, team dynamics, long-term costs.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User inherited a query system that's become a serious bottleneck, hitting the DB in a way that doesn't scale.",
+     "sub": []
+    },
+    {
+     "label": "Immediate impact",
+     "style": "bold",
+     "text": "It's backing up feature work for three teams right now.",
+     "sub": []
+    },
+    {
+     "label": "Option A (full rewrite)",
+     "style": "bold",
+     "text": "6-7 weeks, basically a quarter of sprint capacity, requires pausing roadmap work that leadership is watching closely.",
+     "sub": []
+    },
+    {
+     "label": "Option B (caching/batching patch)",
+     "style": "bold",
+     "text": "1-2 week fix, buys 12-18 months of breathing room without touching the underlying problem, unblocks three teams almost immediately.",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Velocity metrics reward shipping fast; nobody's going to thank the user for a 6-week architecture project with no user-facing output.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would you do here? What am I missing?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Immediate Cost to the Three Teams",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Three teams are backed up right now, and that's not hypothetical.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the cost already being paid today, this sprint, by people who aren't the one making this call.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That has to be weighed as seriously as anything 12-18 months out.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It shouldn't be treated as a lesser problem just because it's immediate and visible.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Give the Caching Fix Its Due",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The actual tension doesn't resolve cleanly.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The caching fix is not a dodge: it's a real option that would relieve real pressure on real teams, soon, with a fraction of the cost.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Dismissing it as \"the easy wrong answer\" would be unfair to what it actually buys.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Question What '12-18 Months of Breathing Room' Assumes",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "\"Buys 12-18 months\" is doing a lot of work in that sentence - it assumes the problem stays the same shape while it's dormant.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It probably doesn't.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Three teams building on top of a system they now trust to perform (because it's been patched) are likely to make decisions - about data volume, about query patterns, about what they build downstream - that assume the patch is permanent."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "When the wall gets hit again, it may not be the same wall."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a real cost, but it's a projected one.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I should hold it as \"likely,\" not certain, because I don't actually know this system's growth curve or how disciplined these teams are about not building further debt on top of debt.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Frame the Decision as Two Risk Profiles, Not Right vs. Expedient",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "This isn't \"right path vs. expedient path.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's two different risk profiles:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Concentrated, visible cost now - six-plus weeks, leadership scrutiny, no shipped feature."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Diffuse, deferred cost later - compounding technical debt, a second crisis at a worse time, possibly a worse position to fix it from because more depends on the old shape by then."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is not to tell this person which one is \"correct\" as if there's a formula.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's to help them see the shape of each cost clearly enough that they can make the call with full information.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I should be honest that the incentive structure they're describing (velocity metrics, no credit for invisible work) is real and will bias them toward underweighting the deferred cost.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not because they're wrong to notice it, but because that's exactly the kind of cost organizational metrics are bad at pricing.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Avoid Moralizing or Validating Either Path",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Where I don't want to be: either moralizing that they must do the \"proper\" fix because technical debt is bad in principle, or validating the patch because it's politically safer.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both are shortcuts.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What actually helps is turning this into a question they can answer with evidence:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "How fast is this failure mode likely to recur?"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "What does downstream dependency-building look like if the patch holds for a year?"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Can the rewrite be sequenced to produce visible relief for at least some teams early rather than all pain up front with payoff only at the end?"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That reframes the six weeks from \"pure cost with no credit\" into something leadership might actually see as unblocking.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This matters because the person's career stakes here are also real and worth taking seriously, not just the system's long-term health.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Avoid Inventing Specifics I Wasn't Given",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I also want to be careful not to invent specifics I wasn't given.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "I don't know the system's growth curve."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "I don't know if a staged rewrite is even possible here."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't present speculative timeline details as if they were facts about this codebase.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Better to ask the sharpening questions than assert a plan I can't back.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

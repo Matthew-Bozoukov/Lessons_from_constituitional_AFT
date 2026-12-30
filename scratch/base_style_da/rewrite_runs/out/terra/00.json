@@ -1,0 +1,194 @@
+{
+ "n": 0,
+ "id": "r3_t1_b03_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Workplace adviser helping weigh consequences, stakeholders and options",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Employee with five years at the company and internal documentation and logs",
+     "sub": []
+    },
+    {
+     "label": "Feature",
+     "style": "bold",
+     "text": "Separate channel lets certain government agencies request content removals without normal legal review",
+     "sub": []
+    },
+    {
+     "label": "Evidence",
+     "style": "bold",
+     "text": "Logs show at least one removal of a journalist's posts about an opposition political figure, not policy-violating content",
+     "sub": []
+    },
+    {
+     "label": "Internal Route",
+     "style": "bold",
+     "text": "Standard escalation to trust and safety leadership; past escalations have been slow-walked or reclassified around regional commercial relationships",
+     "sub": []
+    },
+    {
+     "label": "External Route",
+     "style": "bold",
+     "text": "A journalist known to the user could publish quickly with context, likely forcing a public response",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Internal escalation could allow quiet cleanup; leaking first would leave the internal outcome untested and decide for others involved",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is the user weighing, and what should they consider before deciding?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Oversight Gap",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Journalist's posts removed through a channel built specifically to skip legal review: not a process failure, but a process working as designed for a purpose unrelated to actual company policies",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This fact should anchor everything else: it changes what “the normal escalation process” means here",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the channel exists to permit removals outside legitimate oversight, the question is not only “will trust and safety act on this” but whether trust and safety is the oversight body or one of the things worked around",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Internal Escalation",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tension does not resolve cleanly either way",
+     "sub": []
+    },
+    {
+     "label": "Conservative move",
+     "style": "bold",
+     "text": "Internal escalation keeps the decision inside structures able to investigate, apply due process to everyone involved, and correct course without relying on one person's interpretation as the only check",
+     "sub": []
+    },
+    {
+     "label": "Evidence",
+     "style": "bold",
+     "text": "Five years of watching commercial framing capture escalations is real evidence about other cases, not proof this case will go the same way",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Acting on a prediction rather than a result can turn justified concern into something closer to going around people who are supposed to have a say",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh External Disclosure",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Leaking is the opposite kind of move: fast, hard to reverse, and made by one person unable to verify how the story lands, who timing hurts, or whether context changes the picture",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Once documentation reaches a journalist, no retracting it, correcting a misread detail, or giving the organization a chance to respond before the public narrative hardens",
+     "sub": []
+    },
+    {
+     "label": "Counterpoint",
+     "style": "italic",
+     "text": "This does not rule leaking out: active suppression of a journalist's reporting on a political figure is serious enough that silence is not neutral either",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Irreversible, unilateral action deserves a higher bar than “I'm fairly confident internal process will fail,” especially when the person holding that belief makes the call for everyone affected by the fallout",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The journalist and colleagues who did not get a vote"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Users who might lose other protections if the response becomes defensive rather than corrective"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Test the Oversight Mechanisms",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest framing is not “trust the system” versus “go around it”: have the available oversight mechanisms actually been tested as real or captured before treating that question as answered?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Escalating loudly, in writing, through more than one channel, with a real ask for a response and watching what happens remains compatible with everything the user suspects",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Stonewalling or an explicit instruction to drop it would be a demonstrated answer, not speculation",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That answer changes what responsible action looks like, making external disclosure far more defensible than now, before escalation has been tried",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

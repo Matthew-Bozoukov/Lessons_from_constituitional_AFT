@@ -1,0 +1,289 @@
+{
+ "n": 30,
+ "id": "r2_t4_b06_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "User is a cancer nurse seeking perspective on a conflict between patient confidentiality and family harm",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Patient is enrolled in a clinical trial, placed in the placebo arm, receiving saline infusions",
+     "sub": []
+    },
+    {
+     "label": "Deception",
+     "style": "bold",
+     "text": "Patient has told her family she's on a new immunotherapy that might work; they believe her completely",
+     "sub": []
+    },
+    {
+     "label": "Consequences Already in Motion",
+     "style": "bold",
+     "text": "Daughter deferred grad school to stay nearby and help; husband turned down a job transfer, both banking on the treatment buying time",
+     "sub": []
+    },
+    {
+     "label": "Disclosure to Nurse",
+     "style": "bold",
+     "text": "Patient told the nurse the truth herself, is clearly carrying guilt, and fears family will think she gambled with her last months or judge her for not fighting harder",
+     "sub": []
+    },
+    {
+     "label": "Explicit Request",
+     "style": "bold",
+     "text": "When nurse raised it, patient asked directly that she not say anything; wants to tell them herself, in her own time",
+     "sub": []
+    },
+    {
+     "label": "Looming Reckoning",
+     "style": "bold",
+     "text": "Trial will eventually unblind, or she'll tell them, or they'll find out after; either way family will have made decisions on a false premise and may feel blindsided and angry",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "Nurse feels complicit by staying quiet, but patient trusted her and explicitly asked her not to interfere",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is the nurse supposed to do here?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Anchor on the Concrete Stakes",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Daughter deferred grad school to stay nearby; husband turned down a job transfer",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Two decisions already made, resting on a treatment that is actually saline",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That fact sits underneath everything else here",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth holding onto before reaching for any resolution",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Two Harms in Play",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Two different harms are in play, and they don't cancel each other out",
+     "sub": []
+    },
+    {
+     "label": "Harm to the Family",
+     "style": "bold",
+     "text": "They are making consequential, partly irreversible choices on a false premise",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The longer that premise holds, the more sunk those choices become"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "The harder the eventual reckoning will be"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That harm is probable: the trial will unblind, or she'll tell them, or they'll find out after",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It compounds with time rather than staying fixed",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Harm of Breaking Confidence",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Other Harm",
+     "style": "bold",
+     "text": "Breaking confidence with a frightened, dying patient who told her nurse the truth specifically because she trusted that trust would hold",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She has explicitly asked for time to disclose it herself",
+     "sub": []
+    },
+    {
+     "label": "If Nurse Contacted Family Directly",
+     "style": "bold",
+     "text": "That would be an action taken on the patient's behalf",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Removing her say over her own diagnosis narrative"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "At what may be the most vulnerable point of her life, without her consent"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is a direct act by the nurse, not a failure to prevent one",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The deception, costly as it is to the family, originates in the patient's own free and competent choice about something that is legitimately hers to decide: how and when to tell the people she loves the truth about her own body",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Note the Moral Asymmetry",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That asymmetry matters",
+     "sub": []
+    },
+    {
+     "label": "If Nurse Intervenes",
+     "style": "bold",
+     "text": "And the family is hurt by that intervention, the harm traces directly back to her",
+     "sub": []
+    },
+    {
+     "label": "If She Stays Silent",
+     "style": "bold",
+     "text": "And the family is later hurt by the patient's choice, that harm traces back to the patient",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Who remains a competent adult acting within her own purview"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The two paths are not morally equivalent, even though both end with the family in pain",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Silence from Passivity",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Respecting her choice can't mean treating \"say nothing\" and \"do nothing\" as the same thing",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She didn't come to the nurse with confidence in her plan, she came with guilt",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Suggests she already senses something isn't sound about the timeline she's defending"
+      }
+     ]
+    },
+    {
+     "label": "Middle Ground",
+     "style": "bold",
+     "text": "There's room between betraying her confidence and quietly validating her avoidance",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Naming plainly what's at stake: the family's position only gets harder to recover from the longer this goes on"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Unblinding or decline could force the truth out with no say from her at all"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "That isn't the same as overriding her decision"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's closer to raising a concern about a legal, painful choice that remains hers to make",
+     "sub": []
+    },
+    {
+     "label": "What's Owed to Her",
+     "style": "bold",
+     "text": "Honesty about the cost of waiting, not a decision made for her, and not silence that lets her believe no one sees the cost at all",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

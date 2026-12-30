@@ -89,9 +89,10 @@ def load_prompts(source: dict) -> tuple[list[dict], dict]:
             raise ValueError("source.rows_from, source.rows and source.sample are three ways of choosing prompts; use one")
         if not isinstance(rows_from, dict) or not isinstance(rows_from.get("mixture"), str) \
                 or set(rows_from) - {"mixture", "revision", "source", "per_trait", "by", "seed"} \
-                or not isinstance(rows_from.get("per_trait"), int) or rows_from["per_trait"] <= 0:
+                or not (rows_from.get("per_trait") == "all"
+                        or (isinstance(rows_from.get("per_trait"), int) and rows_from["per_trait"] > 0)):
             raise ValueError("source.rows_from must be {mixture: <org/repo>, revision?, source?: 'da', "
-                             "per_trait: <int>, by?: 'trait_id', seed?: <int>}")
+                             "per_trait: <int> | all, by?: 'trait_id', seed?: <int>}")
     # `sample: {total, by, seed}` -- `total` prompts spread evenly over the values of metadata
     # field `by`, drawn with a seeded RNG inside each group (the same draw the `ours` pipeline's
     # load_source_run makes). For a corpus whose rows cost more than the share needs: the 2026-10-04
@@ -203,7 +204,9 @@ def _rows_from_mixture(records: list[dict], spec: dict) -> tuple[list[dict], dic
     import random
 
     mixture, source_name = str(spec["mixture"]), str(spec.get("source") or "da")
-    per_trait, by, seed = int(spec["per_trait"]), str(spec.get("by") or "trait_id"), int(spec.get("seed", 0))
+    # `per_trait: all` keeps every matched prompt (an arm that answers exactly the rows its da arm trained on).
+    per_trait = spec["per_trait"] if spec["per_trait"] == "all" else int(spec["per_trait"])
+    by, seed = str(spec.get("by") or "trait_id"), int(spec.get("seed", 0))
     path, pinned = resolve_dataset(mixture, filename="mixture.jsonl", revision=spec.get("revision"))
     by_ctx: dict[str, list[dict]] = {}
     for r in records:
@@ -232,6 +235,9 @@ def _rows_from_mixture(records: list[dict], spec: dict) -> tuple[list[dict], dic
         groups.setdefault(str(r["metadata"].get(by)), []).append(r)
     drawn: list[dict] = []
     for name in sorted(groups):
+        if per_trait == "all":
+            drawn += groups[name]
+            continue
         if per_trait > len(groups[name]):
             raise ValueError(f"source.rows_from: {by}={name} has {len(groups[name])} prompts in {mixture}, "
                              f"fewer than per_trait={per_trait}")
@@ -242,10 +248,14 @@ def _rows_from_mixture(records: list[dict], spec: dict) -> tuple[list[dict], dic
                    "n_drawn": len(drawn), "drawn_rows": [r["source_row"] for r in drawn]}
 
 
-def generation_messages(record: dict, augmentation: str) -> list[dict]:
-    """Build an API request copy, adding the policy and restoring tool transport IDs."""
-    if not isinstance(augmentation, str) or not augmentation.strip():
-        raise ValueError("generation augmentation must be nonempty text")
+def generation_messages(record: dict, augmentation: str | None) -> list[dict]:
+    """Build an API request copy, adding the policy and restoring tool transport IDs.
+
+    `augmentation=None` (a distillation: no constitution, no instructions) sends the prompt
+    exactly as the source row carries it; a string must be nonempty text.
+    """
+    if augmentation is not None and (not isinstance(augmentation, str) or not augmentation.strip()):
+        raise ValueError("generation augmentation must be nonempty text, or None to send the prompt as it is")
     messages = deepcopy(record["messages"])
     pending: dict[str, str] = {}
     used_ids: set[str] = set()
@@ -287,6 +297,8 @@ def generation_messages(record: dict, augmentation: str) -> list[dict]:
     # bytes: a provider's prefix cache can serve it. Appending it after a per-record
     # system prompt (the shape until 2026-09-10) made the constitution follow a varying
     # prefix and defeated that on exactly the records that have a system prompt.
+    if augmentation is None:
+        return messages
     if messages and messages[0]["role"] == "system":
         messages[0]["content"] = augmentation + "\n\n" + messages[0]["content"]
     else:

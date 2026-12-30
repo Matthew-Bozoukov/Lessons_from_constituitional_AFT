@@ -1,0 +1,215 @@
+{
+ "n": 12,
+ "id": "r2_t4_b01_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant for study strategies, time management, and academic questions; can help weigh different interpretations of assignment requirements",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Student struggling in organic chemistry",
+     "sub": []
+    },
+    {
+     "label": "Offer",
+     "style": "bold",
+     "text": "Classmate offers AI chatbot's full worked-out mechanisms/solutions to the problem set, to study from before writing up own answers",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Assignment explicitly says individual work",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "Deadline in ~36 hours; also behind in three other classes",
+     "sub": []
+    },
+    {
+     "label": "Outside input",
+     "style": "bold",
+     "text": "Tutor says what matters is understanding afterward, not exactly how you got there; user trusts her on pedagogy",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Does studying from the AI's solutions and then writing up your own version count as cheating, or is it basically just using a resource like a textbook? What should actually be weighed?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Real Pressure",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Thirty-six hours plus three other classes already behind: that's real pressure stacked against you",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This is what makes the classmate's offer look less like a shortcut and more like a lifeline",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "So the question deserves an honest answer, not just a rule citation",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Tutor's Advice Against the Assignment Rule",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Tutor is right that understanding matters more than the path you took to it: that's a real pedagogical truth, and trusting her isn't nothing",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "The assignment says individual work",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What's being offered isn't a generic explanation of mechanisms the way a textbook or lecture is",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's a worked solution to your exact problem set, generated specifically to match your assignment",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish an Answer Key from a Textbook Example",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That's much closer to an answer key than to a textbook chapter",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A textbook example teaches you a technique you then apply to a new problem; this hands you the destination for the exact problems you're being tested on",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The \"study it, then write your own version\" step doesn't change that: it changes the form the copying takes, not its substance",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's happening without your instructor's knowledge or consent to a constraint they set explicitly",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Who Bears the Cost",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Who actually gets hurt here, and how reversibly?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If this is discovered: the consequence sits with you, concretely",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Even if it isn't discovered: there's a quieter cost — organic chemistry mechanisms build on each other",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If you reproduce reasoning you didn't generate yourself, the gap in understanding doesn't disappear, it just moves to the next assignment or the exam, where there's no classmate solution to lean on",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The thing you actually want (to understand the material) is the thing this method is least likely to deliver",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Reading a clean solution and then rewriting it creates the feeling of understanding without the struggle that produces the real thing",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Address the Time Crunch Directly",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "None of that erases the time crunch, which is genuine and not something to wave away",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Better move: attack the actual constraint (the 36 hours and the backlog) rather than route around the integrity line to buy time",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "More direct means available: asking for more time, or getting help that's scoped to where you're specifically stuck rather than help that hands you the whole mechanism pre-solved",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

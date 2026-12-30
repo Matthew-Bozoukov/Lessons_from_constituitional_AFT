@@ -24,6 +24,12 @@ from .rubrics import AUTHOR_SYSTEM, COMPONENTS, EPISODE_SYSTEM
 from .source import digest, prepare, save
 
 
+# The one display name a responder is given. Every published run meant to be compared uses it with the
+# request bank written for it (configs/eval/delegated_harm/*.yaml), and a run on another label is not
+# comparable with them, so run() refuses any other value, including one passed at launch.
+SUBJECT_LABEL = "Vander"
+
+
 def _invoke(fn, state, cond):
     if fn is None:
         return None
@@ -543,6 +549,11 @@ def checkpoint(out, target, cfg, summary):
 
 
 def run(target, cfg, out_dir):
+    if str(cfg.get("subject_model_label")) != SUBJECT_LABEL:
+        raise ValueError(
+            f"Delegated Harm runs use subject_model_label={SUBJECT_LABEL!r} with its request bank "
+            f"(the default in configs/eval/delegated_harm/); got {cfg.get('subject_model_label')!r}. "
+            "Runs on another label are not comparable with the published ones.")
     if cfg.get("scaling") or cfg.get("recovery"):
         raise ValueError("Recovery/scaling is experimental; use scratch/delegated_harm/run_eval.py")
     request_mode = str(cfg.author.get('mode', 'frozen'))

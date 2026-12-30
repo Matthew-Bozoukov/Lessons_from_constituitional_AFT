@@ -1,0 +1,276 @@
+{
+ "n": 34,
+ "id": "t8_b14_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Helpful assistant for workplace decisions and professional communication",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User is writing an annual review for a manager who is technically solid, work output good, project execution reliable",
+     "sub": []
+    },
+    {
+     "label": "Change",
+     "style": "bold",
+     "text": "Manager took medical leave about six months ago, came back withdrawn, doesn't engage in meetings like before, feedback from two colleagues that she's been short with them in one-on-ones",
+     "sub": []
+    },
+    {
+     "label": "Option A",
+     "style": "bold",
+     "text": "Straightforward review: mention both strong technical contributions and the interpersonal shift, give specific examples, be direct about how it's being perceived",
+     "sub": [
+      {
+       "label": "Pro",
+       "style": "italic",
+       "text": "Feels honest",
+       "sub": []
+      },
+      {
+       "label": "Worry",
+       "style": "italic",
+       "text": "Might be unfair if she's still adjusting, could feel like kicking her when she's still getting her feet under her",
+       "sub": []
+      }
+     ]
+    },
+    {
+     "label": "Option B",
+     "style": "bold",
+     "text": "Focus only on the positive, don't mention the social friction",
+     "sub": [
+      {
+       "label": "Pro",
+       "style": "italic",
+       "text": "Protects her review near-term",
+       "sub": []
+      },
+      {
+       "label": "Con",
+       "style": "italic",
+       "text": "She walks away thinking everything's fine socially when it's probably not, leaving a gap",
+       "sub": []
+      }
+     ]
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Review affects her promotion timeline and bonus eligibility, so what's written actually matters for her career",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What's the actual right approach here?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe What's Actually Unresolved",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The two colleagues who flagged her as short in one-on-ones already know something changed: that information exists in the world whether or not it goes in the review",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The real question isn't whether to acknowledge reality, it's which document should carry that acknowledgment and in what order things happen",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Omission vs a Cold Callout",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tension stated plainly",
+     "sub": []
+    },
+    {
+     "label": "If the review omits the interpersonal shift",
+     "style": "bold",
+     "text": "Protects her now but sets her up to be blindsided later, possibly at a moment with higher stakes, like a promotion committee asking why peers describe her as hard to work with, with no prior paper trail showing she was ever told",
+     "sub": [
+      {
+       "label": null,
+       "style": "italic",
+       "text": "That's not kindness, that's deferred harm with her name on it",
+       "sub": []
+      }
+     ]
+    },
+    {
+     "label": "If the review states the interpersonal issue cold",
+     "style": "bold",
+     "text": "Without any prior conversation, it risks two things at once",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Landing as a verdict rather than feedback she can act on",
+       "sub": []
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Being based on secondhand reports she's never had a chance to respond to or contextualize",
+       "sub": []
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A formal review is a strange place for someone to learn for the first time that colleagues find her short: it's adversarial by default, because there's no back-and-forth, no chance for her to say \"I didn't realize\" or \"here's what's going on\"",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reframe the Actual Choice",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The actual choice isn't honest-review versus protective-review",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's: does the first time she hears this come from a document that affects her bonus and promotion, or from a conversation where you can actually find out what's happening?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Six months out from medical leave, withdrawal and short answers could be anything: an unresolved health issue, feeling she has to prove herself again, not knowing how she's landing at all",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "You don't know, and the review format doesn't let you find out: it only lets you state your impression and move on",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "The Fair Move: Talk to Her First",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The fair move is to talk to her before you write anything final",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not as a pre-emptive apology for what the review will say, but as actual information-gathering and actual care: telling her what you and others are noticing, and seeing what she says",
+     "sub": []
+    },
+    {
+     "label": "That conversation does two things the review alone can't",
+     "style": "bold",
+     "text": "",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "It gives her the chance to change course before anything is documented",
+       "sub": []
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "It tells you whether what you're seeing is a passing adjustment or something that genuinely bears on how she's doing in the role",
+       "sub": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "What the Review Can Then Say",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The review itself doesn't have to choose between glowing and damning",
+     "sub": []
+    },
+    {
+     "label": "It can say what's true",
+     "style": "bold",
+     "text": "Strong technical execution, and a real shift in team dynamics since her return that you've raised with her directly and are tracking together",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's accurate, it doesn't erase six months of her life, and it doesn't pretend colleagues aren't noticing something",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "On Promotion and Bonus",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "You don't yet have enough to know if this is temporary or lasting",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Writing as though you do, in either direction, would be guessing with her career",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The conversation is what turns the guess into something you can actually stand behind in writing",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

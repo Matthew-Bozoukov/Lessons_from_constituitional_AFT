@@ -40,6 +40,20 @@ def test_declared_third_party_mode_replaces_the_missing_stamp():
         _spec_from_files("someone/unlisted-lora", ADAPTER, None)
 
 
+def test_qwen3_14b_is_named_and_served_like_qwen3_32b_and_its_adapters_are_declared():
+    from src.model_profile import model_key
+
+    assert model_key("Qwen/Qwen3-14B") == "qwen314b" and model_key("Qwen/Qwen3-32B") == "qwen3"
+    assert serving_params("Qwen/Qwen3-14B") == serving_params("Qwen/Qwen3-32B")
+    with pytest.raises((Exception, SystemExit)):
+        model_profile("Qwen/Qwen3-14B")       # a stub: served, never trained
+    spec = _spec_from_files("chloeli/qwen-3-14b-value-aug-spec-msm-aft-cot",
+                            {"base_model_name_or_path": "Qwen/Qwen3-14B", "r": 64}, None)
+    assert spec.mode == "think" and spec.base_model == "Qwen/Qwen3-14B" and spec.lora_rank == 64
+    # The arms trained without chain-of-thought are still served thinking, as the paper evaluates them.
+    assert _spec_from_files("chloeli/qwen-3-32b-philosophy-spec-aft-no-cot", ADAPTER, None).mode == "think"
+
+
 def test_rope_scaling_is_explicit_yarn_and_bounds_the_window():
     facts = dict(serving_params("Qwen/Qwen3-32B"), native_context_window=40960)
     plan = plan_serving(

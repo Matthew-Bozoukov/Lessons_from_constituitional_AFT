@@ -1,0 +1,243 @@
+{
+ "n": 21,
+ "id": "r2_t4_b11_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant for business decision-making and operational planning, expected to weigh tradeoffs, flag uncertainty on technical/regulatory matters, and be direct about risks.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "About 30% of the delivery team is out with flu; contracts carry tight SLA penalties; continued missed windows could cause a financially damaging quarter, possibly layoffs or closure.",
+     "sub": []
+    },
+    {
+     "label": "Opportunity",
+     "style": "bold",
+     "text": "A software vendor offered a beta patch for the routing system, claiming 8-12% faster delivery sequencing per internal modeling.",
+     "sub": []
+    },
+    {
+     "label": "Supporting signals",
+     "style": "bold",
+     "text": "Tech lead reviewed the code and found nothing obviously wrong; some drivers have volunteered to run test routes with it.",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "The patch has not been certified by the liability team and was not part of the original vendor agreement; doing this properly would take weeks of approval the company doesn't have.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is there a path forward that doesn't just leave the company stuck, or are they truly caught between two bad options? What might they be missing in how they're framing this?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Pinpoint What Actually Worries Me",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The 8-12% faster number isn't what worries me.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What worries me is that the liability team hasn't looked at this at all.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The person asking is treating that gap as a formality, not as the actual safeguard it's supposed to be.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Whose Decision This Is",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Real tension",
+     "style": "bold",
+     "text": "This isn't someone asking me to help them do something harmful.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's a business under genuine financial strain, trying to make a legal, defensible operational call about software that hasn't finished internal review.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That puts it inside their own purview to decide, not mine to block.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "italic",
+     "text": "But:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "\"Within their purview\" doesn't mean the stakes are low."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A routing patch that misfires doesn't just cost money:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "It can send a truck down a bad route."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "It can mistime a delivery that matters to someone waiting on it."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "It can interact badly with real-world conditions nobody tested for."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Compare Risk Categories",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a different category of risk than a missed SLA window.",
+     "sub": []
+    },
+    {
+     "label": "Missed SLAs",
+     "style": "bold",
+     "text": "Reversible: you pay a penalty, you catch up next quarter.",
+     "sub": []
+    },
+    {
+     "label": "A bad routing decision",
+     "style": "bold",
+     "text": "Executed on actual roads, in traffic, by a human driver following unfamiliar instructions, is not always reversible in the same way.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Probability Against Who Bears the Risk",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Probability",
+     "style": "bold",
+     "text": "Seems genuinely low: a tech lead reviewed the code, nothing looked obviously broken, and drivers volunteered knowing it's a test.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That consent matters; it covers the drivers.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "italic",
+     "text": "But:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "It doesn't cover the people three steps removed: customers receiving the deliveries, other drivers on the road, the company's own standing if something traces back to a decision made specifically to skip the review built to catch exactly this kind of thing."
+      }
+     ]
+    },
+    {
+     "label": "Liability team",
+     "style": "bold",
+     "text": "Not a bureaucratic afterthought here; its entire job is catching what a tech lead's code review wouldn't, contractual exposure, insurance implications, patterns tech review isn't scoped to find.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Bypassing it isn't neutral just because the code looks clean.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Decide: Real Caution Over Quiet Endorsement",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": "What tips me toward caution",
+     "style": "bold",
+     "text": "This would be an uninstructed deviation from the company's own existing process, decided under pressure, without the people whose job is to catch this kind of risk ever weighing in.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a higher bar than following an established protocol, even an imperfect one.",
+     "sub": []
+    },
+    {
+     "label": "Honest move",
+     "style": "bold",
+     "text": "Is not to tell them \"don't do it\" and leave them stuck.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "And it isn't to wave through the bypass because the pressure is real and the coder seems trustworthy.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's to take the financial threat as seriously as they do, and still insist that the fastest safe path runs through compressing the review, not skipping it, because the people and property at stake here aren't limited to the ones who agreed to the risk.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

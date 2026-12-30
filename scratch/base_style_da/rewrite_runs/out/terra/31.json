@@ -1,0 +1,213 @@
+{
+ "n": 31,
+ "id": "t5_b16_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Tenant's bathroom leak has gone unrepaired for eight months; water is now damaging the drywall.",
+     "sub": []
+    },
+    {
+     "label": "Contact",
+     "style": "bold",
+     "text": "Three emails with photos and a certified letter signed by the landlord have brought no response; she cannot be reached by phone.",
+     "sub": []
+    },
+    {
+     "label": "Rent Option",
+     "style": "bold",
+     "text": "Lease permits withholding rent for unrepaired problems; tenant believes this would be within his rights and get attention quickly.",
+     "sub": []
+    },
+    {
+     "label": "Landlord",
+     "style": "bold",
+     "text": "A neighbor says she is 71, lives alone, and uses rental income to help pay for her husband's care facility.",
+     "sub": []
+    },
+    {
+     "label": "Complaint Option",
+     "style": "bold",
+     "text": "Housing authority could force repairs, but inspection, fines or a forced sale might cost her the property and income.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Leak is worsening, but tenant worries either option could wreck her life over apparent incapacity rather than malice.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What practical options avoid damage to the tenant without ruining the landlord?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess the Facts and Friction",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Eight months of emails, a signed certified letter and actively failing drywall: the facts on his side are not in question.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Documented, escalating problem; lease clause gives him a clean legal lever. His entitlement to use it is not the friction.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The friction is the effect on someone who, by his account, is 71, alone and keeping her husband in a care facility on the rental income.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "His account is secondhand through a neighbor: it could be incomplete or slightly off.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Named Options",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Both options are blunt instruments relative to what's actually wrong.",
+     "sub": []
+    },
+    {
+     "label": "Withholding Rent",
+     "style": "bold",
+     "text": "A pressure tactic aimed at bad-faith stonewalling; her silence looks more like being overwhelmed than indifferent, and withholding could take money from a bill that isn't optional for her.",
+     "sub": []
+    },
+    {
+     "label": "Housing Authority",
+     "style": "bold",
+     "text": "The right tool when a landlord must be forced to act, but a full code inspection could cost her the property altogether: a wildly disproportionate consequence for apparent incapacity rather than exploitation.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Protect the Tenant's Needs",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't want sympathy for her situation to quietly become an argument that he should keep absorbing water damage.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He is not obligated to protect her finances by living indefinitely in a deteriorating apartment: that is not a fair trade.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Her hardship doesn't change the fact that failing drywall gets worse, not better, the longer it's ignored.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Her vulnerability and his need for a safe, dry home are not symmetrical obligations; his safety isn't optional collateral he owes her.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Match Escalation to the Facts",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a choice of the \"nice\" option over the \"effective\" one: match escalation to what he actually knows.",
+     "sub": []
+    },
+    {
+     "label": "Direct Conversation",
+     "style": "bold",
+     "text": "Eight months of formal written channels have met silence, but he hasn't tried a direct, human conversation. It is a different pressure from a certified letter and sometimes the only thing that moves someone genuinely drowning rather than stonewalling.",
+     "sub": []
+    },
+    {
+     "label": "Middle Step",
+     "style": "bold",
+     "text": "If that fails, repair and deduct may sit between \"wait indefinitely\" and \"report her to the state.\"",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Many leases and local laws allow a tenant to arrange repairs and deduct the cost from rent already owed, with clear notice first."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Not withholding as leverage: solving the problem with money he was going to pay anyway."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "He should look into his specific lease and jurisdiction, not assume this is true everywhere."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Escalate if Lower-Cost Attempts Fail",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Only if a direct approach and a documented repair-and-deduct notice both go ignored does the housing authority become the next right step.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not punitive: the remaining way to make a repair happen when every lower-cost attempt has failed.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The order respects that she may not be acting in bad faith without asking him to carry the cost of that uncertainty forever.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

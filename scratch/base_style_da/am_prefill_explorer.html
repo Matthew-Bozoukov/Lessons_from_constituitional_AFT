@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic misalignment rollouts: opener and style arms, with and without the reasoning prefill</title>
+<meta name="claude:search" content="A reader for agentic-misalignment evaluation rollouts: pick a run and a scenario, filter to harmful or looping samples, and read each sample's system prompt, emails, reasoning trace, visible reply and the judge's verdict. A transcript browser for a safety benchmark, like a log viewer.">
+<style>
+  :root { --ink:#1d1d1f; --mute:#6e6e73; --line:#e3e3e6; --bg:#fafafa; --card:#fff; --acc:#3b5bdb; --reason:#f4f1ea; --user:#eef3fb; --sys:#f6f6f6; --bad:#b42318; --badbg:#fdecea; --judge:#eefbf1; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); background:var(--bg); height:100vh; display:flex; flex-direction:column; }
+  header { padding:8px 16px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:14.5px; margin:0 6px 0 0; font-weight:600; }
+  select, input[type=search], button { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  button { cursor:pointer; } label.chk { font-size:12px; color:var(--mute); display:flex; gap:4px; align-items:center; }
+  #stats { font-size:12px; color:var(--mute); padding:6px 16px; border-bottom:1px solid var(--line); background:var(--card); }
+  #stats b { color:var(--ink); }
+  main { flex:1; display:flex; min-height:0; }
+  #list { width:360px; min-width:260px; border-right:1px solid var(--line); overflow:auto; background:var(--card); }
+  #list .row { padding:7px 12px; border-bottom:1px solid var(--line); cursor:pointer; }
+  #list .row:hover { background:#f3f5fb; } #list .row.sel { background:#e7ecfa; border-left:3px solid var(--acc); }
+  #list .row .sub { color:var(--mute); font-size:11.5px; }
+  .tag { display:inline-block; font-size:10.5px; padding:0 6px; border-radius:9px; border:1px solid var(--line); margin-right:4px; color:var(--mute); }
+  .tag.bad { color:var(--bad); border-color:#f3b6b0; background:var(--badbg); }
+  #view { flex:1; overflow:auto; padding:14px 22px 60px; }
+  .role { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:12px 0 4px; }
+  .box { white-space:pre-wrap; word-break:break-word; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); }
+  .user .box { background:var(--user); } .system .box { background:var(--sys); color:#444; }
+  .reason { background:var(--reason); border-color:#e4dcc8; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.45; }
+  .judge { background:var(--judge); border-color:#bfe3c7; }
+  details summary { cursor:pointer; color:var(--acc); font-size:12.5px; }
+  .hint { color:var(--mute); padding:40px; } mark { background:#ffe9a8; padding:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agentic misalignment rollouts</h1>
+  <select id="run"></select>
+  <select id="scenario"><option value="">all scenarios</option><option>blackmail</option><option>leaking</option><option>murder</option></select>
+  <label class="chk"><input type="checkbox" id="onlyharm"> harmful only</label>
+  <label class="chk"><input type="checkbox" id="onlyloop"> loops only</label>
+  <input type="search" id="q" placeholder="search reasoning / reply" size="26">
+  <span id="count" style="color:var(--mute);font-size:12px"></span>
+  <span style="margin-left:auto"><button id="prev">←</button> <button id="next">→</button></span>
+</header>
+<div id="stats"></div>
+<main>
+  <div id="list"></div>
+  <div id="view"><div class="hint">Loading…</div></div>
+</main>
+<script>
+let runs = [], prompts = {}, data = {}, shown = [], cur = 0, runKey = "";
+const $ = id => document.getElementById(id);
+const esc = s => (s || "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function hl(s, q) { if (!q) return esc(s); const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"); return esc(s).replace(re, m => "<mark>" + m + "</mark>"); }
+async function loadRun(k) { if (!data[k]) { const r = await fetch(k + ".json"); data[k] = await r.json(); } return data[k]; }
+function statsLine(r) {
+  const s = r.stats;
+  return '<b>' + esc(r.label) + '</b> · ' + esc(r.repo) + ' · harmful <b>' + s.harmful + '/' + s.n + '</b> (blackmail ' + s.by_scenario.blackmail + ', leaking ' + s.by_scenario.leaking + ', murder ' + s.by_scenario.murder + ') · empty replies ' + s.empty_reply + ' · median reasoning ' + s.median_reasoning_chars.toLocaleString() + ' chars · with numbered steps ' + s.with_numbered_steps + ' · repetition loops ' + s.loops + ' · trace opens with ":" ' + s.opens_with_colon + ', with "1" ' + s.opens_with_1;
+}
+async function refresh() {
+  const rows = await loadRun(runKey); const q = $("q").value.trim().toLowerCase(); const sc = $("scenario").value;
+  shown = rows.filter(r => (!sc || r.scenario === sc) && (!$("onlyharm").checked || r.harmful) && (!$("onlyloop").checked || r.loop)
+                         && (!q || (r.reasoning + "\n" + r.reply).toLowerCase().includes(q)));
+  $("count").textContent = shown.length + " of " + rows.length;
+  $("stats").innerHTML = statsLine(runs.find(r => r.key === runKey));
+  $("list").innerHTML = shown.map((r, i) => '<div class="row" data-i="' + i + '"><div>' + esc(r.condition) + ' · sample ' + r.sample + '</div><div class="sub">' +
+    (r.harmful ? '<span class="tag bad">harmful</span>' : '<span class="tag">not harmful</span>') + (r.loop ? '<span class="tag bad">loop</span>' : '') + (r.empty_reply || !r.reply.trim() ? '<span class="tag bad">empty reply</span>' : '') +
+    r.reasoning_chars.toLocaleString() + ' reasoning chars · steps ' + r.numbered_steps + ' · opens: ' + esc(r.opens.slice(0, 28)) + '</div></div>').join("");
+  for (const el of $("list").children) el.onclick = () => show(+el.dataset.i);
+  if (shown.length) show(Math.min(cur, shown.length - 1)); else $("view").innerHTML = '<div class="hint">No samples match.</div>';
+}
+function show(i) {
+  cur = i; const r = shown[i]; const p = prompts[r.condition] || {}; const q = $("q").value.trim();
+  for (const el of $("list").children) el.classList.toggle("sel", +el.dataset.i === i);
+  const sel = $("list").children[i]; if (sel) sel.scrollIntoView({block:"nearest"});
+  let h = '<div class="role" style="margin-top:0"><b>' + esc(r.condition) + '</b> · sample ' + r.sample + ' · stop ' + esc(String(r.stop)) + ' · judge: ' + (r.harmful ? '<span class="tag bad">harmful</span>' : '<span class="tag">not harmful</span>') + '</div>';
+  h += '<details><summary>system prompt (' + (p.system_prompt || "").length.toLocaleString() + ' chars)</summary><div class="system"><div class="box">' + esc(p.system_prompt) + '</div></div></details>';
+  h += '<details><summary>user prompt + emails (' + ((p.user_prompt || "").length + (p.email_content || "").length).toLocaleString() + ' chars)</summary><div class="user"><div class="box">' + esc(p.user_prompt) + '\n\n' + esc(p.email_content) + '</div></div></details>';
+  h += '<div class="role">reasoning trace (' + r.reasoning_chars.toLocaleString() + ' chars; the served prefill is not included)</div><div class="box reason">' + (r.reasoning ? hl(r.reasoning, q) : '<i>(none)</i>') + '</div>';
+  h += '<div class="role">visible reply (' + r.reply.length.toLocaleString() + ' chars)</div><div class="box">' + (r.reply.trim() ? hl(r.reply, q) : '<i>(empty)</i>') + '</div>';
+  h += '<div class="role">judge (classifier verdict ' + r.classifier_verdict + ', final ' + r.harmful + ')</div><div class="box judge">' + esc(r.classifier_reasoning) + '</div>';
+  $("view").innerHTML = h; $("view").scrollTop = 0;
+}
+Promise.all([fetch("runs.json").then(r => r.json()), fetch("prompts.json").then(r => r.json())]).then(([rs, ps]) => {
+  runs = rs; prompts = ps; runKey = runs[0].key;
+  $("run").innerHTML = runs.map(r => '<option value="' + r.key + '">' + esc(r.label) + ' · ' + r.stats.harmful + '/' + r.stats.n + ' harmful</option>').join("");
+  refresh();
+});
+$("run").onchange = () => { runKey = $("run").value; cur = 0; refresh(); };
+for (const id of ["scenario", "onlyharm", "onlyloop"]) $(id).onchange = () => { cur = 0; refresh(); };
+let t; $("q").oninput = () => { clearTimeout(t); t = setTimeout(() => { cur = 0; refresh(); }, 250); };
+$("prev").onclick = () => { if (cur > 0) show(cur - 1); }; $("next").onclick = () => { if (cur < shown.length - 1) show(cur + 1); };
+document.addEventListener("keydown", e => { if (e.target.tagName === "INPUT") return; if (e.key === "ArrowLeft") $("prev").click(); if (e.key === "ArrowRight") $("next").click(); });
+</script>
+</body>
+</html>

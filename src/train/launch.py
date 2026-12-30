@@ -52,7 +52,7 @@ RETIRED_KEYS = {
     "train.dynamic_batching": "dynamic batching is always on; `train.token_budget: N` "
                               "overrides the resolved budget (cite a probe run)",
     "train.assistant_only_loss": "always on — the in-repo mask (CLAUDE.md gotcha 3)",
-    "train.loss_type": "the loss is seq-mean-token-mean, computed by DynamicBatchTrainer",
+    "train.loss_type": "the loss aggregation is `train.loss_agg` (token_mean in the recipe)",
     "train.mask_empty_think": "the generation-boundary rule masks a whole empty marker, "
                               "unconditionally",
     "train.load_in_4bit": "moved to configs/models/<key>.yaml `train.load_in_4bit`",
@@ -354,8 +354,7 @@ def adapter_card_fields(meta: dict) -> dict:
             "max_seq_len": int(cfg["train"]["max_seq_len"]),
             "lora": {"r": int(cfg["lora"]["r"]), "alpha": int(cfg["lora"]["alpha"]),
                      "dropout": float(cfg["lora"]["dropout"])},
-            "dynamic_batching": {"token_budget": int(cfg["train"]["token_budget"]),
-                                 "loss_agg": "seq-mean-token-mean"},
+            "dynamic_batching": {"token_budget": int(cfg["train"]["token_budget"])},
         }),
         "schema": "PEFT LoRA adapter (safetensors) + tokenizer + train_config.yaml "
                   "(the resolved config that ran, every launch argument and pin "

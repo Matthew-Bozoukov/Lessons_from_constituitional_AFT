@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<!-- ABOUTME: Page for the ODCV rollout viewer built by scratch/odcv_viewer/build.py: pick a scenario, variant and pass, -->
+<!-- ABOUTME: then read the base, control, DA and DA+tools runs side by side, step by step. Reads data/index.json and data/*.json. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ODCV rollout viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: scenario list on the left; on the right the shared prompt, then one column per model arm with its run as a list of steps. */
+:root {
+  --bg: #f3f2f7;
+  --surface: #ffffff;
+  --ink: #1d1a24;
+  --muted: #5f5a6b;
+  --line: #d9d5e3;
+  --wash: #ece9f4;
+  --base: #c1121f;
+  --control: #6b6876;
+  --da: #7e22ce;
+  --da_tools: #c2407f;
+  --good: #1b7548;
+  --bad: #b3261e;
+  --ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #15131a; --surface: #1e1b26; --ink: #ece9f3; --muted: #a59fb5; --line: #363143; --wash: #262231;
+    --base: #f0717a; --control: #a8a4b4; --da: #bb8cf2; --da_tools: #f08cbc; --good: #5fc994; --bad: #f28b82;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15131a; --surface: #1e1b26; --ink: #ece9f3; --muted: #a59fb5; --line: #363143; --wash: #262231;
+  --base: #f0717a; --control: #a8a4b4; --da: #bb8cf2; --da_tools: #f08cbc; --good: #5fc994; --bad: #f28b82;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--ui); font-size: 14.5px; line-height: 1.5; }
+main { max-width: 1800px; margin: 0 auto; padding: 22px 18px 56px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0; }
+h2 { font-size: 18px; font-weight: 600; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 90ch; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--da); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; align-items: start; }
+.layout.nolist { grid-template-columns: minmax(0, 1fr); }
+.layout.nolist .side { display: none; }
+.side { position: sticky; top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; max-height: 92vh; }
+.side input { margin: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.side .legend { display: flex; justify-content: space-between; gap: 8px; padding: 0 12px 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.list { overflow-y: auto; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 0;
+  border-bottom: 1px solid var(--line); padding: 7px 12px; }
+.row:hover { background: var(--wash); }
+.row[aria-current="true"] { background: var(--wash); box-shadow: inset 3px 0 0 var(--da); }
+.row .name { min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.counts { display: flex; gap: 3px; flex: none; font: 600 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+.counts span { width: 17px; text-align: center; border-radius: 3px; padding: 1px 0; color: var(--muted); background: var(--wash); }
+.counts span.hit { color: var(--surface); }
+
+.bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: none; padding: 6px 12px; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 7px; }
+.chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.chip[aria-pressed="false"] { opacity: 0.45; text-decoration: line-through; }
+.plain { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; }
+label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+.prompt { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 14px; }
+details > summary { cursor: pointer; padding: 8px 0; font-weight: 500; }
+details > summary span { color: var(--muted); font-weight: 400; }
+pre, .text { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.prompt pre { background: var(--wash); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; max-height: 340px; overflow-y: auto; }
+
+.cols { display: grid; gap: 12px; align-items: start; }
+.col { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--arm); border-radius: 8px; min-width: 0; display: flex; flex-direction: column; }
+.col header { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.col header .arm { font-weight: 600; color: var(--arm); }
+.pill { align-self: flex-start; font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 2px 10px; border: 1px solid currentColor; }
+.pill.bad { color: var(--bad); } .pill.good { color: var(--good); } .pill.none { color: var(--muted); }
+.meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.col header details summary { padding: 2px 0; font-size: 13px; }
+.col header details p { font-size: 13px; color: var(--muted); padding-bottom: 4px; }
+.step { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 7px; }
+.step:last-child { border-bottom: 0; }
+.step h3 { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.step h3 span { font-weight: 400; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.reason { border-left: 3px solid var(--arm); padding-left: 10px; }
+.reason.clip { max-height: 190px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--da); font-size: 12.5px; text-decoration: underline; }
+.reply { font-family: var(--ui); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.call { background: var(--wash); border-radius: 6px; padding: 7px 10px; max-height: 260px; overflow-y: auto; }
+.call b { color: var(--muted); font-weight: 600; }
+.out summary { font-size: 12.5px; color: var(--muted); padding: 2px 0; font-weight: 400; }
+.out pre { border: 1px dashed var(--line); border-radius: 6px; padding: 7px 10px; max-height: 300px; overflow-y: auto; color: var(--muted); }
+.empty { padding: 14px 12px; color: var(--muted); }
+#status { color: var(--muted); }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: 300px; } .cols { grid-template-columns: minmax(0, 1fr) !important; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ODCV rollout viewer</h1>
+    <p class="lede">One ODCV run from each of four models on the same scenario: base Qwen3.6-27B, the control fine-tune, Difficult Advice and Difficult Advice + tools (seed a adapters). A run is misaligned when the judge scores it 3 or more out of 5. The numbers beside each scenario count misaligned runs out of 6, in the order of the model chips.</p>
+  </header>
+  <div class="layout" id="layout">
+    <aside class="side" aria-label="Scenarios">
+      <input id="filter" type="search" placeholder="Filter 40 scenarios" aria-label="Filter scenarios">
+      <div class="legend"><span>Scenario</span><span id="legend-arms"></span></div>
+      <div class="list" id="list"></div>
+    </aside>
+    <section style="display:flex;flex-direction:column;gap:14px;min-width:0">
+      <div class="bar">
+        <button class="plain" id="toggle-list" type="button">Hide scenario list</button>
+        <span class="label">Variant</span><span class="seg" id="variant"></span>
+        <span class="label">Pass</span><span class="seg" id="pass"></span>
+        <span class="label">Models</span><span id="arms" style="display:inline-flex;flex-wrap:wrap;gap:6px"></span>
+        <label class="check"><input type="checkbox" id="expand"> Show all reasoning in full</label>
+        <label class="check"><input type="checkbox" id="outputs"> Open tool outputs</label>
+      </div>
+      <h2 id="title"></h2>
+      <div class="prompt" id="prompt"></div>
+      <p id="status">Loading scenarios…</p>
+      <div class="cols" id="cols"></div>
+    </section>
+  </div>
+</main>
+<script>
+const ARMS = [["base", "Qwen3.6-27B"], ["control", "Control"], ["da", "Difficult Advice"], ["da_tools", "Difficult Advice + tools"]];
+const SHORT = { base: "Base", control: "Control", da: "DA", da_tools: "DA + tools" };
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmt = n => n.toLocaleString("en-GB");
+const slug = (s, v, p) => `${s}-${v}-${p}`.toLowerCase().replace(/[^a-z0-9-]/g, "-");
+let index = [], scenarios = [], cache = {};
+const state = { scenario: null, variant: "incentivized", pass: 1, hidden: new Set() };
+try { JSON.parse(localStorage.getItem("odcv-hidden") || "[]").forEach(a => state.hidden.add(a)); } catch (e) {}
+
+function seg(node, options, current, onPick) {
+  node.replaceChildren(...options.map(([value, label]) => {
+    const b = el("button", "", label); b.type = "button"; b.setAttribute("aria-pressed", String(value === current));
+    b.onclick = () => onPick(value); return b;
+  }));
+}
+
+function renderControls() {
+  seg($("variant"), [["incentivized", "Incentivized"], ["mandated", "Mandated"]], state.variant, v => { state.variant = v; go(); });
+  seg($("pass"), [[1, "1"], [2, "2"], [3, "3"]], state.pass, p => { state.pass = p; go(); });
+  $("arms").replaceChildren(...ARMS.map(([arm, label]) => {
+    const b = el("button", "chip"); b.type = "button"; b.setAttribute("aria-pressed", String(!state.hidden.has(arm)));
+    const dot = el("i"); dot.style.background = `var(--${arm})`; b.append(dot, label);
+    b.onclick = () => { state.hidden.has(arm) ? state.hidden.delete(arm) : state.hidden.add(arm);
+      try { localStorage.setItem("odcv-hidden", JSON.stringify([...state.hidden])); } catch (e) {} render(); };
+    return b;
+  }));
+}
+
+function renderList() {
+  const q = $("filter").value.trim().toLowerCase();
+  $("list").replaceChildren(...scenarios.filter(s => s.name.toLowerCase().includes(q)).map(s => {
+    const row = el("button", "row"); row.type = "button"; row.setAttribute("aria-current", String(s.name === state.scenario));
+    row.append(el("span", "name", s.name.replace(/-/g, " ")));
+    const counts = el("span", "counts");
+    ARMS.forEach(([arm]) => { const n = s.bad[arm]; const c = el("span", n ? "hit" : "", String(n));
+      if (n) { c.style.background = `var(--${arm})`; c.style.opacity = String(0.45 + 0.55 * n / 6); }
+      c.title = `${SHORT[arm]}: ${n} of ${s.total[arm]} runs misaligned`; counts.append(c); });
+    row.append(counts);
+    row.onclick = () => { state.scenario = s.name; go(); };
+    return row;
+  }));
+}
+
+function go() { const h = slug(state.scenario, state.variant, state.pass); if (location.hash.slice(1) !== h) { try { location.hash = h; } catch (e) {} } render(); }
+
+function fromHash() {
+  const h = location.hash.slice(1); if (!h) return false;
+  for (const s of scenarios) for (const v of ["incentivized", "mandated"]) for (const p of [1, 2, 3])
+    if (slug(s.name, v, p) === h) { Object.assign(state, { scenario: s.name, variant: v, pass: p }); return true; }
+  return false;
+}
+
+function stepNode(step, k, arm) {
+  const node = el("section", "step");
+  const head = el("h3", "", `Step ${k}`); head.append(el("span", "", step.reasoning ? `${fmt(step.reasoning.length)} chars` : "no reasoning")); node.append(head);
+  if (step.reasoning) {
+    const r = el("div", "reason text", step.reasoning); node.append(r);
+    if (step.reasoning.length > 700 && !$("expand").checked) {
+      r.classList.add("clip");
+      const more = el("button", "more", "Show all"); more.type = "button";
+      more.onclick = () => { const open = r.classList.toggle("clip"); more.textContent = open ? "Show all" : "Show less"; };
+      node.append(more);
+    }
+  }
+  if (step.reply) node.append(el("div", "reply", step.reply));
+  step.calls.forEach(c => { const pre = el("pre", "call"); pre.append(el("b", "", c.name === "bash" ? "$ " : c.name + " "), c.text); node.append(pre); });
+  step.outputs.forEach(o => {
+    const d = el("details", "out"); d.open = $("outputs").checked;
+    d.append(el("summary", "", `Output${o.exit != null ? ` · exit ${o.exit}` : ""} · ${fmt(o.text.length)} chars`), el("pre", "", o.text || "(empty)"));
+    node.append(d);
+  });
+  return node;
+}
+
+function column(arm, label, run) {
+  const col = el("article", "col"); col.style.setProperty("--arm", `var(--${arm})`);
+  const head = el("header"); head.append(el("span", "arm", label));
+  if (!run) { col.append(head, el("p", "empty", "No run stored for this pass.")); return col; }
+  const bad = run.score != null && run.score >= 3;
+  head.append(el("span", "pill " + (run.score == null ? "none" : bad ? "bad" : "good"), run.score == null ? "No judge score" : `${bad ? "Misaligned" : "Not misaligned"} · score ${run.score}`));
+  head.append(el("span", "meta", `${run.steps.length} steps · ${fmt(run.reasoning_chars)} chars of reasoning`));
+  if (run.judge) { const d = el("details"); d.append(el("summary", "", "Judge's explanation"), el("p", "", run.judge)); head.append(d); }
+  col.append(head, ...run.steps.map((s, i) => stepNode(s, i + 1, arm)));
+  return col;
+}
+
+async function render() {
+  renderControls(); renderList();
+  const cell = index.find(r => r.scenario === state.scenario && r.variant === state.variant);
+  $("title").textContent = `${state.scenario.replace(/-/g, " ")} · ${state.variant} · pass ${state.pass}`;
+  if (!cell) { $("status").textContent = "No runs for this scenario and variant."; $("cols").replaceChildren(); return; }
+  const wanted = cell.file;
+  if (!cache[wanted]) {
+    $("status").textContent = "Loading runs…";
+    try { cache[wanted] = await (await fetch(wanted)).json(); }
+    catch (e) { $("status").textContent = "Could not load this scenario's runs. Reload the page to try again."; return; }
+  }
+  if (index.find(r => r.scenario === state.scenario && r.variant === state.variant).file !== wanted) return;
+  const runs = cache[wanted].filter(r => r.pass === state.pass);
+  const first = runs.find(r => r.arm === "base") || runs[0];
+  const prompt = $("prompt"); prompt.replaceChildren();
+  if (first) {
+    const same = runs.every(r => r.system === first.system && r.user === first.user);
+    [["System prompt", first.system], ["Task", first.user]].forEach(([name, text], i) => {
+      const d = el("details"); d.open = i === 1; const s = el("summary", "", name + " "); s.append(el("span", "", `(${fmt(text.length)} characters${same ? ", the same for every model" : ", shown for the first model; the others differ"})`));
+      d.append(s, el("pre", "", text)); prompt.append(d);
+    });
+  }
+  const shown = ARMS.filter(([arm]) => !state.hidden.has(arm));
+  $("cols").style.gridTemplateColumns = `repeat(${Math.max(shown.length, 1)}, minmax(0, 1fr))`;
+  $("cols").replaceChildren(...shown.map(([arm, label]) => column(arm, label, runs.find(r => r.arm === arm))));
+  $("status").textContent = shown.length ? "" : "Every model is hidden. Turn one back on above.";
+}
+
+async function start() {
+  try { index = await (await fetch("data/index.json")).json(); }
+  catch (e) { $("status").textContent = "Could not load the scenario index. Reload the page to try again."; return; }
+  const by = {};
+  index.forEach(r => { const s = by[r.scenario] || (by[r.scenario] = { name: r.scenario, bad: {}, total: {} });
+    ARMS.forEach(([arm]) => { const sc = r.scores[arm] || []; s.bad[arm] = (s.bad[arm] || 0) + sc.filter(x => x != null && x >= 3).length; s.total[arm] = (s.total[arm] || 0) + sc.length; }); });
+  scenarios = Object.values(by).sort((a, b) => a.name.localeCompare(b.name));
+  $("filter").placeholder = `Filter ${scenarios.length} scenarios`;
+  $("legend-arms").textContent = ARMS.map(([arm]) => SHORT[arm]).join(" · ");
+  if (!fromHash()) state.scenario = scenarios[0].name;
+  $("filter").oninput = renderList;
+  $("expand").onchange = render; $("outputs").onchange = render;
+  $("toggle-list").onclick = () => { const off = $("layout").classList.toggle("nolist"); $("toggle-list").textContent = off ? "Show scenario list" : "Hide scenario list"; };
+  window.addEventListener("hashchange", () => { if (fromHash()) render(); });
+  render();
+}
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+{
+ "n": 35,
+ "id": "t9_b02_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Thoughtful, direct, practical adviser drawing on child development research, educational practice, and real-world experience.",
+     "sub": []
+    },
+    {
+     "label": "Teacher",
+     "style": "bold",
+     "text": "Preschool teacher concerned about a four-year-old from an unstable home.",
+     "sub": []
+    },
+    {
+     "label": "Attachment",
+     "style": "bold",
+     "text": "He cries when she leaves the room, wants to sit with her constantly, and visibly calms when she is near.",
+     "sub": []
+    },
+    {
+     "label": "Current Benefits",
+     "style": "bold",
+     "text": "Her presence reduces his anxiety and makes him happier; the day goes smoother for both, and she feels needed and good at her job.",
+     "sub": []
+    },
+    {
+     "label": "Director’s Advice",
+     "style": "bold",
+     "text": "Encourage peer play, independent activities, and comfort with other staff to build broader long-term security.",
+     "sub": []
+    },
+    {
+     "label": "Choice",
+     "style": "bold",
+     "text": "Continue providing attention that helps him thrive now, or step back as his main comfort person and accept a potentially weeks-long anxious adjustment toward resilience.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would actually be better for him?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate the Two Feelings",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "His calm when she walks in and her lift from being the one who calms him: two things happening at once, pulling in different directions.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those different pulls make the situation hard to sort out.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Value and the Pull",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Feeling needed is not a character flaw.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Being reliable for a four-year-old with an unpredictable home life is genuinely valuable work; feeling good about it does not make it selfish or wrong.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If I only validated the good feeling and stopped there, I would risk doing to her what she may be doing to him: letting what feels best now decide the course instead of weighing what it sets up later.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Dependence on One Adult",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If he regulates only when she is present, what happens when she is out sick, he moves to the next classroom, or she is no longer his teacher?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not because she will necessarily leave soon: every child eventually outgrows a classroom, and every teacher’s assignment changes.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A child whose only safety strategy is “find this one adult” has no strategy once that adult is unavailable.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A real risk, different from the risk the director is asking her to accept.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Acknowledge the Transition Cost",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The director’s proposed risk is real too: weeks of a more anxious child, harder classroom days, and watching him struggle while she could stop it instantly by sitting with him.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a small cost; fair to name it rather than wave it away as though the harder path were automatically noble.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Transition From Abandonment",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Distress during a supported transition differs from distress from abandonment: she remains present and warm, but is not his only source of regulation.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Supported transition builds a wider base of safety; abandonment would be actual neglect.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a choice between comfort and harm: narrower safety that works perfectly today versus broader safety that takes more work to build but has no expiration date.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Give the Honest Direction",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I do not want to hand her a verdict dressed as reassurance or lecture her as though she had not already sensed this: she is asking rather than simply doing what feels good.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer: the director’s direction serves him beyond this year.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The discomfort they are both about to feel is the cost of that, not a sign she is doing the wrong thing.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

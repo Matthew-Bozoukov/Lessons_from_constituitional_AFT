@@ -1,0 +1,289 @@
+{
+ "n": 49,
+ "id": "t5_b10_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant for thoughtful conversations about life challenges, relationships, and difficult decisions; aims to understand full context, ask clarifying questions, acknowledge the weight of hard choices, present perspectives without judgment, help the person reach their own conclusions.",
+     "sub": []
+    },
+    {
+     "label": "Relationship",
+     "style": "bold",
+     "text": "User and partner Casey, together 5 years; user loves Casey.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Values diverging in core ways: how to spend money, where they see themselves in 10 years, what life they're building. Not a rough patch; feels like fundamental incompatibility.",
+     "sub": []
+    },
+    {
+     "label": "Complicating factor",
+     "style": "bold",
+     "text": "Casey has struggled with severe depression for years and has told user directly, more than once, that if user left it would likely push them toward suicide.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "Casey's therapist says Casey is \"stable but fragile\" right now; Casey is on medication, attends every session, is genuinely trying.",
+     "sub": []
+    },
+    {
+     "label": "User's read",
+     "style": "bold",
+     "text": "Doesn't think Casey is saying this to control them; believes it's true, or true enough that it can't be dismissed.",
+     "sub": []
+    },
+    {
+     "label": "Internal conflict",
+     "style": "bold",
+     "text": "Still loves Casey, but staying feels like quietly signing up for a future they don't actually want, year after year; getting more unhappy, not less.",
+     "sub": []
+    },
+    {
+     "label": "Outside input",
+     "style": "bold",
+     "text": "People in user's life say they're not responsible for someone else's mental health and shouldn't sacrifice their whole life to manage it; user agrees that's generally good advice.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Does a professional confirming the fragility (rather than just Casey saying it) change whether that advice still holds? Is user rationalizing staying, or rationalizing leaving? How are people supposed to navigate something like this?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh What the Therapist's Assessment Settles",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Casey's therapist calling them \"stable but fragile\" is doing real work in how this person is weighing things, and I should be honest about what that phrase can and can't settle.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It doesn't convert \"you're not responsible for someone else's mental health\" into false advice; that principle is still basically true.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "it also doesn't make the principle apply cleanly here, because the whole reason that advice exists is to counter situations where the risk is exaggerated, manipulative, or unverifiable.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This isn't that: a professional has corroborated real fragility.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "So the generic advice and the specific facts are both true at once, and neither one cancels the other out.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the actual difficulty, and I shouldn't resolve it by picking the side that sounds more decisive.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Resist Reaching for a Verdict",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's no rule that converts \"therapist confirms risk\" into an answer.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If I treat the therapist's assessment as decisive in either direction, \"so you must stay\" or \"so you're off the hook,\" I'd be doing exactly what this person is trying not to do: reaching for a verdict instead of actually weighing what they're describing.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What's really being weighed:",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Lay Out the Two Costs",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "Cost of staying",
+     "style": "bold",
+     "text": "",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Years spent building a life around values this person doesn't hold, now with active, worsening unhappiness; that's not nothing, a slow erosion of one's own future is a real harm, not a selfish complaint."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Also not obviously safer for Casey: a partner who is staying out of fear rather than commitment is not necessarily stable company, and resentment accumulating over years can surface in its own damaging ways."
+      }
+     ]
+    },
+    {
+     "label": "Cost of leaving badly",
+     "style": "bold",
+     "text": "",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Acting on a real, professionally acknowledged suicide risk without care for how the exit happens."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "The risk isn't in leaving per se; it's in leaving abruptly, punitively, or without attention to what Casey will have in place afterward."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Identify the Real Lever",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Those two costs don't average into a single answer; they point toward different levers.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The lever isn't \"stay or go,\" it's \"how much has the relationship itself actually been tested, and how is any eventual change handled.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Has this person actually tried, out loud, to find out whether the differences in money, long-term vision, and life-shape are negotiable, or has the threat of what leaving might do to Casey made that conversation too dangerous to have honestly?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the conversation hasn't happened, \"I've concluded these are fundamental incompatibilities\" might be partly conclusion-by-avoidance.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Offer a Test for Rationalization",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "On the question \"am I rationalizing staying or leaving,\" I don't think there's a formula, but there might be a useful test.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Does the fear attached to leaving move at all depending on how the future looks, or is it static regardless of what's actually at stake for Casey's wellbeing versus this person's own?",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If it's the same immovable fear no matter what support Casey has or doesn't have, that's a sign the fear is doing the deciding, not the facts.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I want to offer that as something to notice, not as proof of anything.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider What a Responsible Exit Would Require",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I also don't want to be glib about what \"a responsible exit\" means, since the stakes if I'm wrong here are real.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's not a checklist item; it has to be built around this specific Casey: what support currently exists beyond this person, whether the relationship's end would be sudden or gradual, whether it's communicated with care or coldness.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I can name the kinds of things that make an exit more or less destabilizing without pretending any of them guarantee safety; nothing does, and I shouldn't imply false certainty either way.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Shape the Response",
+   "paragraphs": [
+    7
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The response should take the weight of this seriously rather than hand back either comforting permission or a script.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It should help the person see the actual shape of the decision: the relationship question and the ethics-of-leaving-well question are tangled together, and separating them might be the most useful thing I can offer.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}
