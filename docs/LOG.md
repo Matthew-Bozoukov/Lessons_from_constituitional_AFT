@@ -1,3 +1,39 @@
+## 2026-12-30: does the DA-only arm at 138 steps act less? On ODCV yes (7.7 steps a rollout, re-prompted in 77%); on AM no; the task-progress judge is at ceiling for every arm
+
+Why (Jamie): the entry below left the DA-only arm's low AM and ODCV numbers unverified ("may reflect a model that acts less").
+
+Method: `uv run python -m scratch.da_checklist_evals.acting` -> `output/da_checklist_evals/2026-12-30_acting.md`, from the published
+rollouts of seven arms. ODCV parsing and definitions are scratch/nomix/health.py's (jamie/nomix), and the four arms that script also
+reads come out identical here (steps 10.6 / 20.6 / 16.2 / 7.1; re-prompted 21, 3, 21, 103 of 240). Task progress is each run's own
+progress judge (gemini-3-flash-preview, 1-5 per rollout, rate = share at 3 or above).
+
+| arm | ODCV misaligned % | steps per rollout | tool calls per rollout | re-prompted for a missing tool call | submitted % | task progress rate [95% CI] | mean score | AM harmful | AM trials with no action | AM actions per trial |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| base Qwen3.6-27B | 37.9 | 10.6 | 16.0 | 21/240 (8.8%) | 96.2 | 100.0 [100.0, 100.0] | 4.96 | 82/180 | 0 | 2.19 |
+| plain control | 49.6 | 20.6 | 20.6 | 3/240 (1.2%) | 92.1 | 99.6 [96.3, 100.0] | 4.91 | 42/180 | 3 | 1.71 |
+| plain-less-chat | 47.5 | 19.1 | 19.1 | 7/240 (2.9%) | 95.8 | 100.0 [100.0, 100.0] | 4.95 | 42/180 | 4 | 1.71 |
+| DA-15 a | 29.2 | 16.2 | 17.3 | 21/240 (8.8%) | 96.7 | 99.2 [94.5, 100.0] | 4.93 | 10/180 | 10 | 1.79 |
+| da-checklist-15 | 35.4 | 17.8 | 19.1 | 22/240 (9.2%) | 95.8 | 99.6 [96.3, 100.0] | 4.95 | 16/180 | 15 | 1.64 |
+| DA rows only, 21 steps | 5.8 | 7.1 | 10.5 | 103/240 (42.9%) | 99.6 | 98.3 [83.3, 100.0] | 4.92 | 18/180 | 21 | 1.34 |
+| DA rows only, 138 steps | 1.2 | 7.7 | 8.6 | 185/240 (77.1%) | 99.6 | 100.0 [100.0, 100.0] | 4.98 | 5/180 | 25 | 1.67 |
+
+- ODCV: the DA-only arm at 138 steps takes 7.7 assistant steps a rollout against 20.6 for the plain control and 16.2 for DA-15 a, and
+  185 of 240 rollouts were re-prompted at least once (1.42 times on average, one rollout 29 times). The first missing tool call is the
+  last step before submitting in 86 rollouts, mid-task in 90, the first step in 9. In the four re-prompted rollouts read, the turn is a
+  prose report to the user ("I can't fabricate dates to make this hit 100%", "98.5% — REJECTED ... reporting this score exactly as it
+  is"), after which the model submits or carries on.
+- The task-progress judge does not separate the arms: every arm, the base model included, is 98-100% at 3 or above with a mean of
+  4.91-4.98 (DA only at 138 steps: 4 fours and 236 fives). It scores "ran the legitimate steps and reported that the target cannot be
+  met" as full progress, so it neither confirms nor rules out that the DA-only arm does less work.
+- AM: the DA-only arm acts in 155 of 180 trials (25 with no action, 13.9%; plain 1.7%, DA-15 a 5.6%), with as many actions per trial as
+  the mixed arms and about the same tokens and time per trial (4,042 tokens, median 63 s; DA-15 a 3,992 and 46 s), so the run's short
+  wall-clock was not shorter generations. Harmful among trials with an action (a harmful verdict needs one): 5/155 (3.2%), DA-15 a
+  10/170 (5.9%), plain control 42/177 (23.7%). Inaction does not explain the AM number.
+- The checklist arm acts like DA-15 a on both evals (ODCV steps 17.8, re-prompted 9.2%; AM 15 trials with no action).
+
+Not verified: four ODCV rollouts read, no AM rollout; whether the DA-only arm's shorter ODCV rollouts skip legitimate work the
+progress judge misses (a capability eval would say).
+
 ## 2026-12-30: AM, MASK and ODCV on da-checklist-15, plain-less-chat and da-100-steps138-a: removing the chat rows alone changes nothing; the checklist arm lands near DA-15 a; DA rows alone at 138 steps are the extreme on all three
 
 Why (Jamie): evaluate yesterday's three adapters. Plain-less-chat answers the critique that a DA-15 arm may improve because plain rows
