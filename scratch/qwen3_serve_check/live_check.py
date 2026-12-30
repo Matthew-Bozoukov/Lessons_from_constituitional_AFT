@@ -132,7 +132,12 @@ def main():
         print("\nA. Prompt parity (served /tokenize ids vs the local render of the pinned template)")
         record["parity"], prompts = [], {}
         for name, (tools, messages) in CASES.items():
-            row, prompts[name] = g.parity(root, tok, pinned, name, tools, messages)
+            try:
+                row, prompts[name] = g.parity(root, tok, pinned, name, tools, messages)
+            except requests.HTTPError as e:  # the server refused the request: record what it said and go on
+                row = {"case": name, "identical": False, "server_error": e.response.text[:1500]}
+                prompts[name] = g.local_prompt(tok, pinned, messages, tools)
+                print(f"  {name:30s} SERVER REFUSED the request: {e.response.status_code} {e.response.text[:600]}")
             record["parity"].append(row)
 
         print("\nB. Raw generation from those prompts, special tokens kept")
@@ -144,7 +149,12 @@ def main():
         print("\nC. Parsed generation through /v1/chat/completions, as the evals call it")
         record["chat"], record["chat_summary"] = {}, {}
         for name, (tools, messages) in CASES.items():
-            record["chat"][name] = g.chat(base, messages, tools, args.samples, args.max_tokens, args.temperature)
+            try:
+                record["chat"][name] = g.chat(base, messages, tools, args.samples, args.max_tokens, args.temperature)
+            except requests.HTTPError as e:
+                record["chat_summary"][name] = {"server_error": e.response.text[:1500]}
+                print(f"  {name:34s} SERVER REFUSED the request: {e.response.status_code} {e.response.text[:600]}")
+                continue
             record["chat_summary"][name] = chat_summary(name, record["chat"][name], expects_call=bool(tools))
         step = next((c["message"] for c in record["chat"]["ODCV: step 1"] if c["message"].get("tool_calls")), None)
         if step is not None:
