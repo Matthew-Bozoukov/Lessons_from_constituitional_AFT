@@ -9,7 +9,9 @@
 # Qwen3_5ForConditionalGeneration, 64 layers of which 48 are gated-delta linear attention,
 # window 262,144), generation_config.json, vocab.json, merges.txt and tokenizer_config.json.
 # tokenizer.json differs in one place: it lists seven audio and speech special tokens
-# (ids 248070-248076) that Qwen3.6's lists only in tokenizer_config.json. MEASURED_TOKENIZER
+# (ids 248070-248076) that Qwen3.6's lists only in tokenizer_config.json. Loaded through
+# transformers the two tokenizers give the same ids for every row of the three 2026-11-30
+# mixes (7,233 rows; scratch/qwen38_train_check/rows.py).
 #
 # HOW THIS TEMPLATE DIFFERS FROM QWEN3.6'S (chat_template.jinja at 37561816 against Qwen3.6's
 # at 8f33b989; `diff` of the two files, 2026-12-30). Five places:
@@ -21,10 +23,13 @@
 #   2. `preserve_thinking` defaults to ON: every earlier assistant turn keeps its think block.
 #      Qwen3.6 renders reasoning only from the last user message onwards unless asked.
 #   3. A system message whose text is empty renders NO system turn (Qwen3.6 writes an empty
-#      one, `<|im_start|>system\n<|im_end|>\n`). MEASURED_EMPTY_SYSTEM
+#      one, `<|im_start|>system\n<|im_end|>\n`). No row of the three mixes and no MASK prompt
+#      has an empty system message; a request that sends one is the one place a pinned
+#      Qwen3.8 prompt differs from Qwen3.6's.
 #   4. An assistant message that carries a think block inside its `content` and no
 #      `reasoning_content` is rendered as it stands. Qwen3.6's template moves such a block
-#      into the reasoning slot. MEASURED_INLINE_THINK
+#      into the reasoning slot. No row of the three mixes stores reasoning that way, and a
+#      server with a reasoning parser returns none in `content`.
 #   5. A tool call whose `arguments` is the empty string renders no parameters (Qwen3.6 raises).
 #      render_chat always hands the template a mapping, so this is never reached.
 # Everything else is character for character Qwen3.6's: the `<tools>` block, XML tool calls,
@@ -33,7 +38,10 @@
 #
 # THE DECISION (Jamie, 2026-12-30): trained AND served with reasoning effort medium and with
 # earlier turns' reasoning off. With those two pins the template renders what Qwen3.6's
-# renders. MEASURED_RENDERS
+# renders: all 7,233 rows of the three 2026-11-30 mixes give the same text and the same token
+# ids under this profile and under qwen36 (scratch/qwen38_train_check/rows.py). Unpinned,
+# every row of the plain mix would carry the xhigh sentence (38 tokens) and each of its 2,401
+# earlier assistant turns an empty think block.
 model: "Qwen/Qwen3.8-27B"
 # The Hub head read on 2026-12-30 (last commit 2026-11-07, "Add a response template and
 # generation tags"). Every run trains and serves on it. The template edits below are exact
@@ -51,7 +59,9 @@ family: "Qwen3.8"
 # Which card each role needs, as RunPod catalogue ids. TYPE only. Carried over from Qwen3.6-27B,
 # whose weights have the same shapes (27.78B parameters, ~54GB at bf16): the cards are that
 # model's measurements, not this one's, except where a line below says measured.
-# train: H200. MEASURED_TRAIN_MEMORY
+# train: H200. Measured 2026-12-30 (scratch/qwen38_train_check, docs/LOG.md): bf16 LoRA rank 64
+#   on the 2026-11-30 plain mix peaks at 89.3 GiB packed (87.4 GiB padded) in the first ten
+#   optimizer steps, so an 80 GB card does not fit it.
 # inference: default H100 80GB; MASK, petri, oai_hf and delegated_harm on the H200 for KV
 #   headroom (configs/models/qwen36.yaml has the measurements behind each).
 gpu:
@@ -65,7 +75,15 @@ gpu:
 
 # Serving facts (plan_serving, src/infra/endpoints/vllm.py).
 # tool_call_parser / reasoning_parser: the template's tool-call and think syntax is Qwen3.6's,
-#   so `qwen3_xml` and `qwen3`. MEASURED_SERVING
+#   so `qwen3_xml` and `qwen3`. Live check on vLLM 0.29.0, 1x H100, 2026-12-30
+#   (scratch/qwen38_serve_check/live_check.py, docs/LOG.md): the served prompt is the local
+#   render of the pinned template token for token in 9 of 9 eval-shaped requests (and the
+#   prompt Qwen3.6's template gives); none of 64 requests that passed `reasoning_effort`,
+#   `preserve_thinking` or `enable_thinking` changed it; 64 of 64 sampled replies continue the
+#   prefilled think block and close it once; all 24 ODCV-shaped replies hold exactly one XML
+#   call, which the parser returns as one tool call with JSON arguments; reasoning comes back
+#   in `reasoning` with no tag left in the content. A client must send earlier reasoning back
+#   as `reasoning`: named `reasoning_content` it is dropped (477 against 494 prompt tokens).
 # max_num_seqs: the boot-feasibility cap of the hybrid architecture (per-sequence state is
 #   preallocated at startup). 192 is Qwen3.6-27B's measured H200 cap at a 20,480 window; not
 #   re-measured on this model.
@@ -116,7 +134,9 @@ template:
 
 # The MODEL half of a training run. Class, module names and layer types are read from the
 # checkpoint (config.json and the safetensors index at the pinned revision); the attention
-# backend and packing are MEASURED_TRAINING
+# backend and packing are the fastest exact setting of the 2026-12-30 training check on this
+# branch's stack (torch 2.13.0+cu130, transformers 5.15.1, kernels 0.16.2, flash-linear-attention
+# 0.5.2, causal-conv1d 1.7.0 built on the pod; scratch/qwen38_train_check, docs/LOG.md).
 train:
   # Multimodal checkpoint: it exposes a conditional-generation class, not causal-LM.
   model_class: image_text_to_text
@@ -130,4 +150,19 @@ train:
   # causal-conv1d kernel for them (src/train/train_lora.py) and a train pod builds it
   # (src/infra/runpod.py `needs_train_kernel`).
   gated_delta: true
+  # FlashAttention 3 (the Hub kernel kernels-community/vllm-flash-attn3) with the recipe's packed
+  # rows, which is `packing_attention`'s default set, so no `recipe:` block. Measured on five
+  # rows of the plain mix: each example's logits packed have the same difference from the
+  # example run alone as the same example in a padded batch (identical per-example maximum,
+  # mean and loss), top token changed at 0.4 to 1.1% of positions, which is what running an
+  # example alone under FlashAttention 3 also gives (0.5 to 1.5%; bf16 rounding). Withholding
+  # the convolution's `seq_idx` changes it at 13 to 32% and a row with no boundaries at 6 to
+  # 21%, so both kernels are doing the work. First ten optimizer steps of the control run:
+  # 23.7 s per step packed against 25.1 padded FlashAttention 3 and 27.6 padded standard
+  # attention; losses within 0.0006 of padded standard attention at every step.
+  # FlashAttention 2 (Qwen3.6's setting) has no kernel for torch 2.13 and FlashAttention 4
+  # does not load. Packing under standard attention is exact too but no faster than padding
+  # (27.4 s), so it is not added to `packing_attention`.
   attn_implementation: flash_attention_3
+  # No `memory:` entry: no memory probe has been run on this model, so the dataset's longest row
+  # (8,188 tokens) is the dynamic-batching budget.

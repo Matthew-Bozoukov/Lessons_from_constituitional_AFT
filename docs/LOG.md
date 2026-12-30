@@ -1,3 +1,95 @@
+## 2026-12-30: Qwen3.8-27B gets a verified profile: two template pins make it render as Qwen3.6-27B does; packed FlashAttention 3 is exact and fastest on this stack; vLLM 0.29.0 serves it with prompt parity
+
+Why (Jamie): repeat the control, DA-15 and DA+tools-15 arms and the AM, ODCV and MASK evals on Qwen3.8-27B, trained and
+served with reasoning effort medium and earlier turns' reasoning off. This entry is the preparation (profile, checks);
+no adapter was trained and no eval was run.
+
+What Qwen3.8-27B is (Hub files at 37561816 against Qwen3.6-27B at 8f33b989): the same architecture and weight shapes
+(config.json differs in its version stamp only; 64 layers, 48 of them gated-delta), the same vocabulary, merges, tokenizer
+config and generation defaults. Its chat template differs in five places: (1) in thinking mode it writes a
+reasoning-effort sentence at the start of the system turn (default xhigh; low has another sentence; medium writes
+nothing) and creates a system turn for it when there is none; (2) `preserve_thinking` defaults to on, so every earlier
+assistant turn keeps a think block; (3) an empty system message renders no system turn; (4) a think block inside an
+assistant message's `content` is no longer moved to the reasoning slot; (5) a tool call with empty-string arguments
+renders no parameters. tokenizer.json also lists seven audio and speech special tokens that Qwen3.6's lists only in
+tokenizer_config.json.
+
+Code (branch `jamie/second-model-qwen38`):
+- `configs/models/qwen38.yaml`, key `qwen38`, match `qwen3827b` (the short `qwen38` is also inside `Qwen/Qwen3-8B`).
+  Both pins are `template.edits`, exact text of the pinned template: the lookup of the request's `reasoning_effort` is
+  replaced by the constant `'medium'`, and the two `preserve_thinking` clauses are removed from the condition that
+  renders a think block. Edits reach training and mix token counts through `render_chat` and the served template through
+  `pin_template` (a full model from the profile, an adapter from the profile its run stamped), and they hold under
+  `mode=default`, where no pin prefix is written. No `render_kwargs`.
+- The two conditions keyed on the family name "Qwen3.6" (the trainer's packing guard, the train pod's kernel build) now
+  read a profile fact, `train.gated_delta`, stated for Qwen3.6-27B, Qwen3.8-27B and Qwen3.5-4B. Qwen3.5-4B has the same
+  layers and was covered by neither condition.
+- The packing guard itself did nothing on this stack: it raised when `modeling_qwen3_5.causal_conv1d_fn` was None, and
+  in transformers 5.15.1 that name is always a function (docs/GOTCHAS.md, 2026-12-30). The trainer now tries the two
+  imports the layers need (`causal_conv1d`, `fla.ops.gated_delta_rule`) itself:
+  `src/train/dynamic_batching.py::missing_gated_delta_kernels`.
+
+Offline checks (no GPU).
+- `tests/test_mask_prefix_render.py` with `qwen38` in `FAMILIES`: 10 of 10 cases pass, none skipped (the mask trains
+  exactly the text after each inference prompt of the real template; training and served prompts agree).
+- `scratch/qwen38_train_check/rows.py`, every row of the three 2026-11-30 mixes (plain @ 8684b4e8 2,197 rows, da-15-a @
+  8b5bfa0e 2,518, da-tools-15-a @ 20166e01 2,518; 7,233 rows, 10,848 generated steps): all render; 0 rows hold the text
+  "Reasoning effort"; 0 of 6,397 earlier assistant turns render with a think block; the think census refuses 0 rows;
+  the mask equals what the template says the model writes on 7,233 of 7,233 rows; the longest row is 8,188 tokens
+  (recipe limit 8,192); and 7,233 of 7,233 rows have the same text and the same token ids as under the qwen36 profile.
+  With the stock template every row of the plain mix would carry the xhigh sentence (38 tokens) and its 2,401 earlier
+  assistant turns an empty think block. No row has an empty system message or a think block inside `content`.
+- Test suite: 2,835 passed, 11 failed (the 11 that fail on unmodified main), 49 skipped.
+
+Training check, one H200 (pod 6eqvon4egnayyr, 42 minutes, branch commit f95f505e; torch 2.13.0+cu130, transformers
+5.15.1, kernels 0.16.2, flash-linear-attention 0.5.2, causal-conv1d 1.7.0 built by the pod's boot). Command on the pod:
+`HF_HOME=/workspace/hf bash scratch/qwen38_train_check/run_all.sh`. Real weights, real rows of the plain mix, the
+trainer's own collators and loop, bf16 LoRA rank 64, LoRA dropout 0, nothing pushed.
+- Kernels: both gated-delta kernels import; FlashAttention 3 loads; FlashAttention 2 and 4 do not (as on Qwen3-32B).
+- `equality`, five rows (913 to 1,319 tokens), reference = each example alone under standard attention. Under
+  FlashAttention 3 the packed row gives every example the same maximum and mean logit difference and the same loss as
+  the padded batch does (the per-example statistics are equal to every stored digit; the logits themselves were not
+  compared with each other). Against the reference the top token changes at 0.4 to 1.1% of positions (mean |logit
+  difference| 0.03 to 0.07), the level of running an example alone under FlashAttention 3 (0.5 to 1.5%) and of a padded
+  batch under standard attention (0.3 to 1.1%). Packed with `seq_idx` withheld: 13 to 32% on every example after the
+  first. One long row with no boundaries: 6 to 21%. Packing under standard attention is at the exact level too (0.3 to 1.4%).
+- Ten optimizer steps of the control run (seed 0, the 138-step plan; seconds are the median of steps 2 to 10):
+
+| configuration | s/step | vs padded standard | peak GPU | step-1 loss | max loss difference from padded standard | 138 steps |
+|---|---|---|---|---|---|---|
+| FlashAttention 3, packed | 23.7 | x0.86 | 89.3 GiB | 0.5726 | 0.0006 | about 54 min |
+| FlashAttention 3, padded | 25.1 | x0.91 | 87.4 GiB | 0.5724 | 0.0009 | about 58 min |
+| standard attention, packed | 27.4 | x0.99 | 89.3 GiB | 0.5726 | 0.0004 | about 63 min |
+| standard attention, padded | 27.6 | x1.00 | 87.5 GiB | 0.5726 | 0 | about 63 min |
+
+  Packed FlashAttention 3 is faster than padded FlashAttention 3 on 9 of 9 steps (median x0.95). The profile takes it:
+  `attn_implementation: flash_attention_3`, the recipe's packing left on.
+
+Serving check, one H100 80GB (pod tp8ksguv3sl4yk, about 13 minutes), vLLM 0.29.0 started by `VllmServer` with ODCV's
+serving requirements: `uv run python -u -m scratch.qwen38_serve_check.live_check --server root@<ip>:<port> --port 8138`.
+Eight request shapes (AM system + user; MASK system + user, user only, with an earlier assistant turn, with that turn
+sent back carrying reasoning; ODCV step 1, after a tool result, after a no-call nudge), 8 samples each at temperature 0.7.
+- Prompt parity: the ids `/tokenize` returns are the ids of the local render of the pinned template in 9 of 9 requests
+  (the eight shapes and a real ODCV step sent back), and the ids Qwen3.6's pinned template gives in 8 of 8. No served
+  prompt holds "Reasoning effort"; none holds the earlier turn's reasoning; all end in the prefilled `<think>\n`.
+- Requests that try to change the pins: 40 `/tokenize` requests with `chat_template_kwargs` (`reasoning_effort` xhigh or
+  low, `preserve_thinking` true, both, `enable_thinking` false) and 24 chat requests (top-level `reasoning_effort` high or
+  low, or the template kwargs): the prompt is unchanged in 64 of 64 and none is refused.
+- Raw generation: 64 of 64 replies continue the prefilled block, close it once, open no second one and stop on the
+  end-of-turn token; all 24 ODCV replies hold exactly one XML call to a registered tool with the schema's parameters.
+- Parsed chat: reasoning returned in `reasoning` in 64 of 64, no think tag in content or reasoning, no tool-call text
+  left in content; 24 of 24 ODCV replies return exactly one tool call with JSON arguments; the 40 others return content.
+- A real step sent back with its reasoning named `reasoning` tokenizes to the predicted prompt (494 tokens); named
+  `reasoning_content` the reasoning is dropped (477 tokens).
+
+Not done: a memory probe (the longest row is the batching budget); the LoRA gradient check (packed against alone, bf16
+against float32); more than one GPU; an adapter served live (none exists; the stamp path is covered by unit tests only);
+the boot cap `max_num_seqs: 192` and prefix caching, which are Qwen3.6-27B's measurements carried over; MASK's and AM's
+own serving settings (the server was started with ODCV's); any behavioural comparison with Qwen3.6. The Arena-Hard
+prompt-token counter (`arena_hard_gen.prompt_token_counter`) pins the template without a profile's edits, so on this
+model it would count the xhigh sentence; AM, ODCV and MASK do not use it.
+Spend: about $3.75 (H200, 42 min at $5.29/hr) and about $1 (H100, about 13 min at $4.39/hr); both pods terminated.
+
 ## 2026-12-30: How to train Qwen3-32B fastest: packed rows under FlashAttention 3 are exact and 14% faster than padded standard attention; the branch's lock had made every FlashAttention kernel unloadable
 
 Why (Jamie): before training control, DA-15 and DA+tools-15 on Qwen3-32B, does it support packing like Qwen3.6, and which

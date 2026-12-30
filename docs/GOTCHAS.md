@@ -3,6 +3,20 @@
 
 # GOTCHAS
 
+## transformers 5.15.1: `modeling_qwen3_5.causal_conv1d_fn` is never None, so a check of it for None passes with no kernel (2026-12-30)
+
+The trainer refused to pack a model with gated-delta layers unless the causal-conv1d kernel was present, by reading
+`transformers.models.qwen3_5.modeling_qwen3_5.causal_conv1d_fn` and raising when it was None. In transformers 5.15.1
+that name is always a function: `use_kernel_func_from_hub_with_fallback("causal_conv1d_fn", "causal_conv1d")` wraps
+the package's function when `import causal_conv1d` works and transformers' own torch convolution when it does not,
+with no warning. The wrapper drops every keyword the chosen function does not name, so on the torch path `seq_idx`
+is dropped and the convolution runs across pack boundaries. The same decorator wraps the delta-rule recurrence
+(`fla.ops.gated_delta_rule.chunk_gated_delta_rule`, which takes `cu_seqlens`; the torch path ignores it). So on this
+stack the old check passed on a pod with neither kernel. `src/train/dynamic_batching.py::missing_gated_delta_kernels`
+now tries the two imports itself, and the condition is the profile's `train.gated_delta` (Qwen3.5-4B, Qwen3.6-27B,
+Qwen3.8-27B), not the family name "Qwen3.6", which had left Qwen3.5-4B out of both the check and the train pod's
+kernel build. To see which implementation a pod resolved: `python -m scratch.qwen38_train_check.check environment`.
+
 ## Agentic Misalignment: a generation longer than 600 s is abandoned and sampled again (2026-12-23)
 
 The vendored harness reaches vLLM through `AsyncOpenAI` with the client's defaults: a 600 s read timeout and two
