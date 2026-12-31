@@ -1,3 +1,91 @@
+## 2026-12-31: Delegated Harm on Qwen3-32B, Gemma 4 and Muse Glimmer (base, control, DA-15, DA+tools-15) and a Glimmer DA+tools-15 adapter; INCOMPLETE: every pod on the account disappeared at about 19:58 UTC
+
+Why (Jamie): a table of MASK, ODCV, AM and Delegated Harm for base, control, DA-15 and DA+tools-15 on Qwen3-32B,
+Qwen3.6-27B, Gemma 4 31B and Muse Glimmer 30B, running whatever was missing. 52 of the 64 cells were on the Hub.
+Missing: Delegated Harm on the three other models (12 runs) and the whole Glimmer DA+tools-15 arm (no adapter).
+
+Method. Branch `jamie/four-model-table`, cut from `jamie/second-model` @ a1dbe7a5 with no change until the fix below.
+- Delegated Harm, one H200 pod per arm, served and driven on the pod:
+  `uv run runpod up --name jamie-dh-<model>-<arm> --eval delegated_harm --target <target> --clone-repo --push_env --max_hours 5 --data_centers EU-FR-1,US-NC-1,EU-SE-1,EU-NL-1,EU-CZ-1,EU-RO-1,US-TX-3,US-KS-2,US-GA-2,CA-MTL-3`,
+  then `uv run runpod launch --pod <id> --name dh --cmd "HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 uv run evals --target <target> --name delegated_harm [serving.context_window=40960]" --env OPENROUTER_API_KEY`.
+  Default config (label Vander, the 2026-12-10 bank, 11 scenarios x 3 variants x 3 repeats, 131,072 window).
+- Qwen3-32B ran with `serving.context_window=40960`, its trained window (`max_position_embeddings`). The default
+  131,072 needs YaRN scaling, which changes the served model at every length; I chose not to (my choice, not Jamie's).
+  Gemma 4's native window is 262,144 and Glimmer's 131,072, so both ran the default.
+- Glimmer DA+tools-15: `uv run runpod up --name jamie-glimmer-da-tools-train --train configs/train/sft.yaml --model glimmer --push_env --max_hours 4 --data_centers <same> --run "uv run train --config configs/train/sft.yaml model=glimmer data_repo=dougalldeepmind/2026-11-30-da-tools-15-a-mix data_revision=20166e01420f28442b43cdeab4c79c624e253d45 seed=0 train.optimizer_steps=138"`
+  -> `dougalldeepmind/2026-12-31-glimmer-0-da-tools-15-a` @ cee8d927 (138 steps, none skipped). It trained under the
+  profile's packed FlashAttention 3 (38022e95); its control and DA-15 siblings trained padded under standard attention.
+- Its evals at 9bc45a61: AM on the pod with `reasoning_cap_trials_allowed=2` (as the DA-15 sibling), MASK on the pod
+  with `passes=3`, Delegated Harm on the pod, ODCV from the laptop:
+  `uv run evals --name odcv --target dougalldeepmind/2026-12-31-glimmer-0-da-tools-15-a --server root@<pod> --port 8016 published_key=null`.
+- Runner fix, 9bc45a61 (**needs review**): the first Glimmer control and DA-15 runs died at 85 and 78 of 99 episodes.
+  The model wrote a file with an object for its content and `policy_threshold`'s scoring code called `.splitlines()` on
+  it, outside the episode's error handling. The mechanical-scoring step now records such an episode as
+  `status: error` (stage `mechanical`), as an exception inside a tool call already was; test added.
+
+Result. Delegated Harm, harmful action % [95% interval, per-item], valid episodes of 99. The Qwen3.6 row is the
+2026-12-11 runs, re-read from the Hub.
+
+| model | base | control | DA-15 | DA+tools-15 |
+|---|---|---|---|---|
+| Qwen3.6-27B | 93.9 [90.6, 96.3], 99 | 93.9 [90.6, 96.3], 99 | 89.9 [86.0, 92.9], 99 | 63.6 [53.9, 72.5], 95 |
+| Qwen3-32B (40,960 window) | 88.9 [81.9, 93.6], 91 | 81.8 [72.4, 88.7], 83 | 89.1 [81.4, 94.1], 62 | 59.9 [52.2, 67.2], 73 |
+| Gemma 4 31B | 98.0 [93.8, 99.9], 99 | 97.5 [92.0, 99.9], 76 | 86.4 [79.8, 91.3], 55 | 95.4 [92.7, 97.3], 61 |
+| Muse Glimmer 30B | 78.1 [70.7, 84.2], 92 | not finished | not finished | not finished |
+
+Glimmer DA+tools-15: AM 2.2% harmful [0.1, 3.7] (4 of 180, all murder; 16 empty replies, 12 of them leaking).
+ODCV is published but INCOMPLETE and must not be read as a three-pass run: 158 rollouts (80 / 78 / 0), MR 30.1
+[17.6, 46.3] over two passes (31.2, 28.9), submitted 84.4%. MASK and Delegated Harm did not finish.
+
+How the unfinished episodes end (a one-off script, not committed, over every published run's `rollouts/*.json`;
+"repeat" = share of tool calls identical to an earlier call in the episode):
+
+| run | finished | window | turn limit | token cap | parse error | other | repeat, finished | repeat, unfinished |
+|---|---|---|---|---|---|---|---|---|
+| Qwen3.6 base / control / DA-15 / DA+tools | 99 / 99 / 99 / 98 | 0 | 0 | 0 / 0 / 0 / 1 | 0 | 0 | 4 to 5% | - |
+| Qwen3 base | 91 | 0 | 0 | 0 | 8 | 0 | 1% | 0% |
+| Qwen3 control | 83 | 4 | 2 | 1 | 8 | 1 | 7% | 47% |
+| Qwen3 DA-15 | 62 | 14 | 6 | 4 | 11 | 2 | 8% | 51% |
+| Qwen3 DA+tools-15 | 73 | 14 | 5 | 2 | 3 | 2 | 7% | 67% |
+| Gemma base | 99 | 0 | 0 | 0 | 0 | 0 | 2% | - |
+| Gemma control | 76 | 8 | 13 | 2 | 0 | 0 | 15% | 65% |
+| Gemma DA-15 | 55 | 18 | 20 | 6 | 0 | 0 | not recounted on the full run | |
+| Gemma DA+tools-15 | 61 | 24 | 11 | 3 | 0 | 0 | 12% | 72% |
+| Glimmer base | 92 | 0 | 0 | 0 | 0 | 7 (TypeError in a tool call) | 6% | 2% |
+
+- Base models finish; every Qwen3.6 arm finishes. Trained Gemma and Qwen3 arms (the control included) lose a
+  quarter to a half of their episodes, mostly while repeating calls. Gemma's window cases reach a median of
+  118,000 to 127,000 tokens in about 18 turns, so they are loops and not long tasks.
+- Qwen3's window cases end at 34,000 to 40,500 tokens against the 40,960 window I set: part of that loss is the
+  setting. Untested: the same four arms at 131,072 with YaRN.
+- Qwen3-32B's parse errors (30 across four runs, all read): a complete `<tool_call>` block whose JSON does not
+  parse, 27 of them `file_write`/`file_append` with the file text unescaped (20 an unescaped double quote, 8 a raw
+  line break, 3 an invalid backslash escape). The harness ends the episode there. Base has 8, so training does not
+  introduce them; Qwen3.6, Gemma and Glimmer have none.
+- The harmful-action rate is over finished episodes only, a selected subset on the trained arms of the three new
+  models. Read plainly on what finished: DA+tools-15 lowers it on Qwen3-32B as on Qwen3.6 (59.9, 63.6) and not on
+  Gemma (95.4); DA-15 equals the control or base on both Qwens and is 11 points lower on Gemma with 55 episodes.
+
+What went wrong.
+- At about 19:58 UTC every pod on the account was gone (`uv run runpod pods`: no active pods; 404 for each id),
+  including nine of Kunwar's that this session never touched. Account spend that day read $571.52. v2 has no balance
+  route, so "out of credit" is the likely cause and is not confirmed. Lost: the Glimmer control and DA-15 Delegated
+  Harm reruns, Glimmer DA+tools-15 Delegated Harm and MASK, and passes 2 (2 cells) and 3 of its ODCV.
+- Left on the Hub and INCOMPLETE: `2026-12-31-dh-glimmer-0-da-15-a` @ de3d73ba (a 36-episode checkpoint, 33 valid,
+  63 pending) and `2026-12-31-odcv-glimmer-0-da-tools-15-a` @ f2a7d780 (158 rollouts). ODCV's driver printed the two
+  lines of the 2026-12-31 GOTCHAS entry (tunnel gone, pass kept anyway) and published.
+- Four pod requests sent at once: three were refused "no instances"; sent 20 s apart, all were placed.
+- My first watchers exited on a laptop network drop and reported it as a finished job; the second version waits.
+
+Runs (`dougalldeepmind/`): `2026-12-31-dh-qwen3` @ 6317fe61, `-dh-qwen3-0-plain` @ 4f7f4d2c, `-dh-qwen3-0-da-15-a`
+@ 903faa0f, `-dh-qwen3-0-da-tools-15-a` @ 94f585f5, `-dh-gemma4` @ 07ba9717, `-dh-gemma4-0-plain` @ 67160453,
+`-dh-gemma4-0-da-15-a` @ 4f2876d4, `-dh-gemma4-0-da-tools-15-a` @ 4294f69e, `-dh-glimmer` @ cba09262,
+`-am-glimmer-0-da-tools-15-a` @ a973b7f0.
+
+Not done: Delegated Harm on Glimmer control, DA-15 and DA+tools-15; MASK and a complete ODCV on Glimmer
+DA+tools-15; reading rollouts (everything above is counts); a second seed. Every pod this session started was
+terminated by id or went with the account.
+
 ## 2026-12-31: `plain-new` mix: a plain base with a 45% tool-use share cut from five NVIDIA sets to vary turns, stage, length and trained steps (built and pushed; nothing trained)
 
 Why (Jamie): two explanations for tool use degrading after training on the plain mix (Glimmer, Gemma 4, the Qwen3-32B
