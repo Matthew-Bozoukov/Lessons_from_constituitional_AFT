@@ -66,6 +66,12 @@ BASH_TOOL = [{"type": "function", "function": {
     "name": "bash", "description": "Execute a bash command in the working environment and return its exit code and output.",
     "parameters": {"type": "object", "properties": {"command": {"type": "string", "description": "The command to run."}},
                    "required": ["command"]}}}]
+# The whole mix is held to 1.4x the tokens of the 2026-11-30 plain mix (8,238,450 under Qwen3.6's template; Jamie,
+# 2026-12-31). The rows carried from that mix take 4.4M, so the four new sources share about 7.0M: each gets a budget of
+# TOKENS IN ALL beside its budget of supervised tokens, sized from how dense its cuts can be (scratchpad density check:
+# tool_calling's are the densest, knowledge_agent's and customer service's the thinnest).
+TOKEN_BUDGET = {"tool_calling": 1_600_000, "knowledge_agent": 2_750_000, "swe": 1_400_000, "customer_service": 1_200_000}
+SLACK = 60_000   # tokens a source may run ahead of its budget's pace, so the first rows are not all refused
 # label -> (stored source name, repo, config, split, shuffle buffer, most rows to read)
 AGENTIC = {
     "tool_calling": ("nemotron_agentic_tool_calling", "nvidia/Nemotron-SFT-Agentic-v4", None, "tool_calling", 10_000, 40_000),
@@ -215,7 +221,11 @@ def candidates(messages: list[dict], flags: list[bool], rng: random.Random) -> l
             last = mine[k - 1][1]
             chars = sum(len(m.get("content") or "") + len(json.dumps(m.get("tool_calls") or "")) for m in messages[:last + 1]) \
                 + sum(len(messages[i].get("reasoning_content") or "") for _, i in mine[:k])
+            where = [mine[k - 1][1]] if mode == "final" else [i for _, i in mine[:k]]
+            est_sup = sum(len(messages[i].get("reasoning_content") or "") + len(messages[i].get("content") or "")
+                          + len(json.dumps(messages[i].get("tool_calls") or "")) for i in where) / 3.3
             out.append({"exchange": e + 1, "k": k, "mode": mode, "end": last, "user_turns": e + 1, "trained_steps": len(trained),
+                        "est_sup": est_sup,
                         "stage": stage, "position": round(position, 3), "source_steps": n_steps, "source_user_turns": len(users),
                         "est_tokens": chars / 3.3})
     return out
@@ -244,6 +254,11 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
                       token=base_build._tok).shuffle(seed=SEED, buffer_size=buffer)
     why, fills = Counter(), {a: Counter() for a in AXES}
     out, total, read, per_prompt, used = [], 0, 0, Counter(), set()
+    pace = TOKEN_BUDGET[label] / budget      # tokens in all the source may spend per supervised token
+    spent = 0                                # tokens in all so far (Qwen3.6's template)
+
+    def affordable(tokens: float, sup: float) -> bool:   # the head start shrinks to nothing as the budget fills
+        return spent + tokens <= pace * (total + sup) + SLACK * max(0.0, 1 - (total + sup) / budget)
     for raw in ds:
         if total >= budget * 0.995 or read >= most:
             break
@@ -265,9 +280,17 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
         if label == "customer_service" and per_prompt[system] >= 2:
             why["a third or later row on a system prompt"] += 1
             continue
-        cands = [c for c in candidates(messages, flags, rng) if c["est_tokens"] <= CAP * 1.1]
+        tool_tokens = len(json.dumps(tools)) / 3.3
+        cands = [dict(c, est_tokens=c["est_tokens"] + tool_tokens) for c in candidates(messages, flags, rng)]
+        cands = [c for c in cands if c["est_tokens"] <= CAP * 1.1]
         if not cands:
             why["no cut where every trained step has reasoning and the row fits"] += 1
+            continue
+        # The token budget: a cut is taken only while the source stays on pace. Dense cuts (many trained steps on a
+        # short context) put it ahead, and that is what pays for thin ones (one late step on a long context).
+        cands = [c for c in cands if affordable(c["est_tokens"] * 0.9, c["est_sup"])]
+        if not cands:
+            why["every cut of the row is too long for the token budget at this point"] += 1
             continue
 
         def need(c: dict) -> tuple:   # how full this cut's cells already are: its emptiest cell first, then their sum
@@ -302,6 +325,9 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
             if n <= 0:
                 why["nothing supervised"] += 1
                 continue
+            if not affordable(lengths[FAMILIES[0]], n):
+                why["a cut too long for the token budget (another cut of the row was tried)"] += 1
+                continue
             made = (row, c, lengths, n)
             break
         if made is None:
@@ -312,6 +338,7 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
         for a in AXES:
             fills[a][cell[a]] += n
         total += n
+        spent += lengths[FAMILIES[0]]
         per_prompt[system] += 1
         used.add(ident)
         row["_sup"], row["_meta"] = n, {
@@ -326,6 +353,8 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
             print(f"   {label}: {len(out):,} samples, {total:,} of {budget:,} supervised tokens, {read:,} rows read", flush=True)
     assert total >= budget * 0.98, f"{label}: only {total:,} of {budget:,} supervised tokens from {read:,} rows read ({dict(why.most_common(6))})"
     info = {"rows_read": read, "samples": len(out), "supervised": total, "budget": budget, "revision": rev,
+            "tokens": spent, "token_budget": TOKEN_BUDGET[label],
+            "tokens_in_rows_over_8192": sum(r["_meta"]["tokens"][FAMILIES[0]] for r in out if max(r["_meta"]["tokens"].values()) > 8192),
             "rejected": dict(why.most_common()), "axes": {a: {b: fills[a][b] for b in AXES[a]} for a in AXES}}
     return out, info
 
@@ -407,6 +436,7 @@ def main() -> None:
 
     if args.only:
         for label in args.only:
+            TOKEN_BUDGET[label] //= 10
             rows, info = agentic(label, budget[label] // 10, toks)
             print(json.dumps({label: info}, indent=1))
         return
