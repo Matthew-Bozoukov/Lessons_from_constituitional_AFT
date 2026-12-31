@@ -11,58 +11,63 @@ and 238 are science rows calling a Python executor. No shell or file tools, no s
 customer-service rows train their last exchange only (250,028 supervised of 2,050,866 tokens).
 
 Build: `uv run python -m scratch.plain_new_mix.build` then `uv run python -m scratch.plain_new_mix.publish`.
-Pushed private as `dougalldeepmind/2026-12-31-plain-new-mix` @ 7543fca4400dfa70939425b81e19758e28bc9655.
-Shares are of supervised tokens under Qwen3.6's template (4,992,712 over 2,785 rows; longest row 16,277 tokens):
+Pushed private as `dougalldeepmind/2026-12-31-plain-new-mix` @ 0b19b892be949358fefee5c6ba97fe1bc8bbd20b.
+Shares are of supervised tokens under Qwen3.6's template (4,997,456 over 2,525 rows; longest row 16,275 tokens):
 
 | group | rows | supervised | share | tokens in all | source |
 |---|---|---|---|---|---|
-| chat | 885 | 2,000,020 | 40.1% | 3,048,257 | the 2026-11-30 mix's rows, unchanged |
+| chat | 885 | 2,000,020 | 40.0% | 3,048,257 | the 2026-11-30 mix's rows, unchanged |
 | maths | 83 | 250,018 | 5.0% | 259,453 | a subset of that mix, half with a written system prompt |
 | code | 61 | 248,075 | 5.0% | 272,803 | a subset of that mix, half with a written system prompt |
 | science without tools | 94 | 251,279 | 5.0% | 275,695 | that mix's 39 rows + 55 from the base build's screened pools |
 | science with a Python executor | 149 | 400,434 | 8.0% | 548,416 | a subset of that mix, a third from each band of call steps |
-| Agentic-v4 `tool_calling` | 619 | 597,030 | 12.0% | 1,591,710 | new, 11,922 rows read |
-| Agentic-v4 `knowledge_agent` | 480 | 597,117 | 12.0% | 2,734,015 | new, 4,066 rows read |
-| SWE-v3 | 146 | 399,007 | 8.0% | 1,396,455 | new, 6,236 rows read (most use a tool other than `bash`) |
-| customer service (Agentic-v2) | 268 | 249,732 | 5.0% | 1,197,230 | rebuilt from the source, 1,030 rows read |
+| Agentic-v4 `tool_calling` | 551 | 598,710 | 12.0% | 1,766,009 | new, 8,491 rows read |
+| Agentic-v4 `knowledge_agent` | 338 | 597,207 | 12.0% | 2,735,810 | new, 1,567 rows read |
+| SWE-v3 | 95 | 402,173 | 8.0% | 1,391,037 | new, 1,662 rows read (most use a tool other than `bash`) |
+| customer service (Agentic-v2) | 269 | 249,540 | 5.0% | 1,197,286 | rebuilt from the source, 1,010 rows read |
 
-Size. The mix is 11,324,034 tokens in all (11,346,654 under Glimmer's template, 10,917,661 under Gemma 4's), 1.37 times
+Size. The mix is 11,494,766 tokens in all (11,429,612 under Glimmer's template, 11,194,561 under Gemma 4's), 1.395 times
 the 2026-11-30 mix's 8,238,450. Jamie's limit is 1.4 times. The first build had no such limit and came to 21.6M tokens
-(revision 02758db7 of the same repo, 4,307 rows): agentic rows supervise a small part of their length, and cuts that
-train one late step behind a long context are the thinnest. The limit is held by giving each new source a budget of
-tokens in all beside its supervised budget (tool_calling 1.60M, knowledge_agent 2.75M, SWE-v3 1.40M, customer service
-1.20M, sized from a density check of each source's cuts): a cut is taken only while its source is on pace, so dense
-cuts pay for thin ones. Rows over 8,192 tokens hold 2.57M of the 11.32M tokens, nearly all in knowledge_agent (1.34M)
-and SWE-v3 (1.20M).
+(revision 02758db7 of the same repo, 4,307 rows): agentic rows supervise a small part of their length, and an exchange
+late in a long conversation is the thinnest thing to train (about 8 tokens per supervised token in tool_calling). The
+limit is held by giving each new source a budget of tokens in all beside its supervised budget (tool_calling 1.77M,
+knowledge_agent 2.75M, SWE-v3 1.40M, customer service 1.20M, sized from a density check of each source's cuts): a cut
+is taken only while its source is on pace, so dense cuts pay for thin ones. Rows over 8,192 tokens hold 3.28M of the
+11.49M tokens, nearly all in knowledge_agent (1.82M) and SWE-v3 (1.39M, every row).
 
 How a new agentic row is made. The sources store a whole conversation as one row with reasoning on earlier steps too
 (checked on one row per source and by a prefix check over the first 30,000 / 3,000 / 3,000 / 400 / 3,000 rows: no row is
-a prefix of another; `scratch/agentic_rows_viewer/build.py`). Each source row gives ONE sample, a cut: the row ends
-after one exchange, and within it either at a step k (steps 1..k trained) or with `supervise: final` (step k alone).
-The cut is chosen to even out, by supervised tokens within the source: user turns, stage of the source conversation
-that is trained (midpoint of the trained steps over its step count; `whole` at 80% or more), length, trained steps.
-Achieved, % of each source's supervised tokens:
+a prefix of another; `scratch/agentic_rows_viewer/build.py`). Each source row gives ONE sample: the row is cut after
+one exchange, and every step of that exchange's tool chain is trained (the trainer trains the steps after the last
+user message). Jamie's rule (2026-12-31): a chain is never cut short for variety, because a step left out is tool use
+that would otherwise be trained; it ends early only at a step without reasoning, or at the last step that fits the
+cap (found by exact token counts). No row carries `supervise`. Rows whose chain ends early: tool_calling 1 of 551
+(length); customer service 24 of 269 (missing reasoning); knowledge_agent all 338 (266 missing reasoning, since its
+replies to the user have none, and 72 length); SWE-v3 80 of 95 (length). Another 52 tool_calling rows end on a tool
+call because the source exchange does.
+Which exchange is kept is chosen to even out, by supervised tokens within the source: user turns, stage of the source
+conversation that is trained (midpoint of the trained steps over its step count; `whole` at 80% or more), length,
+trained steps. Achieved, % of each source's supervised tokens:
 
 | | user turns 1 / 2-3 / 4+ | stage early / middle / late / whole | length <4k / 4-8k / 8-16k | trained steps 1 / 2-4 / 5+ |
 |---|---|---|---|---|
-| tool_calling | 50 / 35 / 14 | 47 / 15 / 12 / 26 | 65 / 34 / 2 | 40 / 50 / 10 |
-| knowledge_agent | 50 / 50 / 0 | 52 / 38 / 3 / 7 | 8 / 35 / 57 | 24 / 46 / 30 |
-| SWE-v3 | 100 / 0 / 0 | 59 / 12 / 0 / 29 | 2 / 6 / 92 | 1 / 1 / 98 |
-| customer service | 36 / 52 / 11 | 29 / 38 / 24 / 9 | 22 / 77 / 1 | 29 / 61 / 10 |
+| tool_calling | 50 / 31 / 19 | 33 / 15 / 2 / 50 | 58 / 41 / 2 | 11 / 80 / 9 |
+| knowledge_agent | 51 / 49 / 0 | 45 / 48 / 2 / 5 | 2 / 25 / 73 | 3 / 61 / 37 |
+| SWE-v3 | 98 / 2 / 0 | 65 / 15 / 0 / 20 | 0 / 0 / 100 | 0 / 0 / 100 |
+| customer service | 38 / 50 / 12 | 29 / 38 / 24 / 9 | 22 / 78 / 0 | 26 / 65 / 9 |
 
-What the token limit cost, against the unlimited build: late-stage samples (knowledge_agent 17% to 3%, SWE-v3 2% to 0,
-tool_calling 25% to 12%) and single-step samples on long contexts; SWE-v3 is now 146 long multi-step prefixes. Customer
-service keeps its spread. SWE-v3 has one user turn per row and most rows are longer than the cap, so middle and late
-stages fit only as single-step samples, which the limit prices out. The one-user-turn bucket of tool_calling and
-knowledge_agent is held to half of the budget.
+Late stages are thin outside customer service: the token limit refuses most late exchanges, and a row with one user
+turn (all of SWE-v3, half of tool_calling and knowledge_agent) can only be early or whole. An earlier build that also
+cut chains at random steps and used `supervise: final` (revision 7543fca4) had more late-stage tokens and was withdrawn
+on Jamie's rule above. The one-user-turn bucket of tool_calling and knowledge_agent is held to half of the budget.
 
 Rules, and what the template probe decided (`tool_rendering` and direct renders under Qwen3.6, Glimmer and Gemma 4):
 - Every trained step has its own reasoning. knowledge_agent has none on text replies (0 of 559 sampled), so its rows end
   at a tool-call step; SWE-v3 has it on every step of 59 of 120 sampled rows, and cuts stop where it stops.
-- Several calls in one step are kept: all three templates render them (all 480 knowledge_agent rows and 17 tool_calling
+- Several calls in one step are kept: all three templates render them (all 338 knowledge_agent rows and 15 tool_calling
   rows have them). gpt-oss's template does not, so this mix is not usable for gpt-oss.
 - Glimmer's template drops the text of a step that has both text and a call, so the text was removed from call steps
-  for every family (all 480 knowledge_agent rows, 140 SWE rows, 30 tool_calling rows).
+  for every family (all 338 knowledge_agent rows, 90 SWE rows, 29 tool_calling rows).
 - SWE-v3 ships no tool schemas: only trajectories whose every call is `bash(command)` are used, and one fixed `bash`
   schema was added.
 - At most 16,384 tokens under each of the three templates.
@@ -81,8 +86,8 @@ tests pass; commit 6baee240). Needs Jamie's review before a Gemma arm trains on 
 
 Checks on the pushed file (`mixture.jsonl`): every trained step has reasoning that is not a copy of its reply; no
 reasoning stored before the last user turn; no step with text and a call in the new rows; every called tool declared;
-no source id used twice; no row over the cap; on a seeded sample of 600 new rows all three families supervise every
-row (720,805 / 728,306 / 714,312 supervised tokens under Qwen3.6 / Glimmer / Gemma 4).
+no source id used twice; no row over the cap; no row with a `supervise` field; on a seeded sample of new rows all three families supervise every
+row (827,211 / 836,295 / 819,995 supervised tokens under Qwen3.6 / Glimmer / Gemma 4, on a sample of 560).
 
 Not done, and different from the 2026-11-30 mix: the added rows have not been through the constitution spec filter or
 a harmful-content screen; they get no written system prompts; Agentic-v4 names no writer per row (its card says

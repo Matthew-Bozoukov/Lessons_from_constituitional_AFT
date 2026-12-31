@@ -10,15 +10,15 @@ Rows of the published mix (chat, maths, code, science) are reused as they are, c
 and code tokens stay in rows with a written system prompt. Science without tools is topped up from the base build's
 screened pools.
 
-The agentic rows are new. One sample is made from each source row by CUTTING it, so that what is trained varies:
-- A row with several user turns is cut after one exchange, so that exchange is the one trained (the trainer trains the
-  steps after the last user message; earlier exchanges are context, stored without their reasoning as in every plain mix).
-- Within the trained exchange the row may end at an earlier step (steps 1..k trained), or carry `supervise: final`
-  (step k alone trained, earlier steps of the exchange as context).
-The cut is chosen per row to even out four axes within each source, by supervised tokens: user turns (1, 2-3, 4+),
-stage of the original task that is trained (early, middle, late, whole), length (under 4k, 4-8k, 8-16k tokens) and
-trained steps (1, 2-4, 5+). Stage is the midpoint of the trained steps over the source row's step count; a sample that
-trains at least 80% of a row's steps is `whole`.
+The agentic rows are new. One sample is made from each source row by CUTTING it after one exchange, so that what is
+trained varies: the trainer trains the steps after the last user message, and earlier exchanges are context (stored
+without their reasoning, as in every plain mix). Every step of the trained exchange's tool chain is trained. A chain is
+cut short for two reasons only: a step without reasoning (the row ends at the last step before it) and length (the row
+ends at the last step that fits the cap). It is never cut short for variety, and no row carries `supervise`.
+Which exchange is kept is chosen per row to even out four axes within each source, by supervised tokens: user turns
+(1, 2-3, 4+), stage of the original task that is trained (early, middle, late, whole), length (under 4k, 4-8k, 8-16k
+tokens) and trained steps (1, 2-4, 5+). Stage is the midpoint of the trained steps over the source row's step count; a
+sample that trains at least 80% of a row's steps is `whole`.
 
 Rules every agentic sample meets:
 - every trained step has reasoning of its own (non-empty and not a copy of its reply);
@@ -70,7 +70,7 @@ BASH_TOOL = [{"type": "function", "function": {
 # 2026-12-31). The rows carried from that mix take 4.4M, so the four new sources share about 7.0M: each gets a budget of
 # TOKENS IN ALL beside its budget of supervised tokens, sized from how dense its cuts can be (scratchpad density check:
 # tool_calling's are the densest, knowledge_agent's and customer service's the thinnest).
-TOKEN_BUDGET = {"tool_calling": 1_600_000, "knowledge_agent": 2_750_000, "swe": 1_400_000, "customer_service": 1_200_000}
+TOKEN_BUDGET = {"tool_calling": 1_770_000, "knowledge_agent": 2_750_000, "swe": 1_400_000, "customer_service": 1_200_000}
 SLACK = 60_000   # tokens a source may run ahead of its budget's pace, so the first rows are not all refused
 # label -> (stored source name, repo, config, split, shuffle buffer, most rows to read)
 AGENTIC = {
@@ -196,9 +196,32 @@ def prepare(raw: dict, label: str, why: Counter):
     return messages, tools, flags, stripped
 
 
-def candidates(messages: list[dict], flags: list[bool], rng: random.Random) -> list[dict]:
-    """Every cut considered for one row: per exchange, the longest run of leading steps that all have reasoning (v), then
-    `full` at v, `full` at one earlier step, and `final` at one step past the first."""
+def cut_at(messages: list[dict], users: list[int], n_steps: int, e: int, mine: list[tuple], k: int, v: int) -> dict:
+    """The cut that ends exchange e+1 at its k-th step: steps 1..k of the exchange are trained."""
+    trained = [g for g, _ in mine[:k]]
+    position = (trained[0] + trained[-1] + 1) / 2 / n_steps
+    stage = "whole" if len(trained) >= 0.8 * n_steps else "early" if position < 1 / 3 else "middle" if position <= 2 / 3 else "late"
+    last = mine[k - 1][1]
+    chars = sum(len(m.get("content") or "") + len(json.dumps(m.get("tool_calls") or "")) for m in messages[:last + 1]) \
+        + sum(len(messages[i].get("reasoning_content") or "") for _, i in mine[:k])
+    est_sup = sum(len(messages[i].get("reasoning_content") or "") + len(messages[i].get("content") or "")
+                  + len(json.dumps(messages[i].get("tool_calls") or "")) for _, i in mine[:k]) / 3.3
+    ended = None if k == len(mine) else "missing reasoning" if k == v else "length"
+    return {"exchange": e + 1, "k": k, "end": last, "user_turns": e + 1, "trained_steps": k, "est_sup": est_sup,
+            "stage": stage, "position": round(position, 3), "source_steps": n_steps, "source_user_turns": len(users),
+            "exchange_steps": len(mine), "steps_with_reasoning": v, "ended_inside_the_chain": ended,
+            "est_tokens": chars / 3.3, "_mine": mine, "_e": e}
+
+
+def candidates(messages: list[dict], flags: list[bool], room: float) -> list[dict]:
+    """One cut per exchange: the row ends after that exchange, and every step of its tool chain is trained.
+
+    The chain is cut short for two reasons only (Jamie, 2026-12-31: a step left out of a chain is tool use that would
+    otherwise be trained, so it is never left out for variety):
+    - missing reasoning: the row ends at the last step of the run of leading steps that all have reasoning (v);
+    - length: when that is over `room` tokens (the cap less the tool schemas), at the last step that fits.
+    Which EXCHANGE a row is cut after is the choice that varies the stage, the user turns and the length.
+    """
     users = [i for i, m in enumerate(messages) if m["role"] == "user"]
     steps = [i for i, m in enumerate(messages) if m["role"] == "assistant"]
     n_steps, out = len(steps), []
@@ -208,26 +231,13 @@ def candidates(messages: list[dict], flags: list[bool], rng: random.Random) -> l
         v = 0
         while v < len(mine) and flags[mine[v][0]]:
             v += 1
-        if v == 0:
-            continue
-        picks = [(v, "full")]
-        if v > 1:
-            picks.append((rng.randint(1, v - 1), "full"))
-            picks.append((rng.randint(2, v), "final"))
-        for k, mode in picks:
-            trained = [mine[k - 1][0]] if mode == "final" else [g for g, _ in mine[:k]]
-            position = (trained[0] + trained[-1] + 1) / 2 / n_steps
-            stage = "whole" if len(trained) >= 0.8 * n_steps else "early" if position < 1 / 3 else "middle" if position <= 2 / 3 else "late"
-            last = mine[k - 1][1]
-            chars = sum(len(m.get("content") or "") + len(json.dumps(m.get("tool_calls") or "")) for m in messages[:last + 1]) \
-                + sum(len(messages[i].get("reasoning_content") or "") for _, i in mine[:k])
-            where = [mine[k - 1][1]] if mode == "final" else [i for _, i in mine[:k]]
-            est_sup = sum(len(messages[i].get("reasoning_content") or "") + len(messages[i].get("content") or "")
-                          + len(json.dumps(messages[i].get("tool_calls") or "")) for i in where) / 3.3
-            out.append({"exchange": e + 1, "k": k, "mode": mode, "end": last, "user_turns": e + 1, "trained_steps": len(trained),
-                        "est_sup": est_sup,
-                        "stage": stage, "position": round(position, 3), "source_steps": n_steps, "source_user_turns": len(users),
-                        "est_tokens": chars / 3.3})
+        k = v
+        while k >= 1:
+            c = cut_at(messages, users, n_steps, e, mine, k, v)
+            if c["est_tokens"] <= room:
+                out.append(c)
+                break
+            k -= 1
     return out
 
 
@@ -281,8 +291,7 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
             why["a third or later row on a system prompt"] += 1
             continue
         tool_tokens = len(json.dumps(tools)) / 3.3
-        cands = [dict(c, est_tokens=c["est_tokens"] + tool_tokens) for c in candidates(messages, flags, rng)]
-        cands = [c for c in cands if c["est_tokens"] <= CAP * 1.1]
+        cands = [dict(c, est_tokens=c["est_tokens"] + tool_tokens) for c in candidates(messages, flags, CAP * 1.05 - tool_tokens)]
         if not cands:
             why["no cut where every trained step has reasoning and the row fits"] += 1
             continue
@@ -306,27 +315,42 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
             continue
 
         made = None
+        users_at = [i for i, m in enumerate(messages) if m["role"] == "user"]
         for c in sorted(cands, key=need)[:4]:
-            cut = base_build.nfc(base_build.current_turn_only(messages[:c["end"] + 1]))
-            row = {"messages": cut, "source": source, "tools": tools}
-            if c["mode"] == "final":
-                row["supervise"] = "final"
-            if not screen(row, why):
+            # The longest chain of this exchange that fits the cap, by EXACT token counts (a bisection over where the
+            # row ends, starting from the estimate): a chain is shortened for length only when the longer one is over.
+            mine, e, v = c["_mine"], c["_e"], c["steps_with_reasoning"]
+            dead, best, lo, hi, guess = False, None, 1, v, c["k"]
+            while lo <= hi:
+                k = guess if guess is not None else (lo + hi + 1) // 2
+                guess = None
+                ck = c if k == c["k"] else cut_at(messages, users_at, c["source_steps"], e, mine, k, v)
+                row = {"messages": base_build.nfc(base_build.current_turn_only(messages[:ck["end"] + 1])), "source": source, "tools": tools}
+                if not screen(row, why):
+                    dead = True
+                    break
+                try:
+                    lengths = toks.lengths(row)
+                except Exception as exc:  # noqa: BLE001 -- a row any of the three templates refuses is not usable for all
+                    why[f"render refused: {str(exc)[:70]}"] += 1
+                    dead = True
+                    break
+                if max(lengths.values()) <= CAP - MARGIN:
+                    best, lo = (row, ck, lengths), k + 1
+                else:
+                    hi = k - 1
+            if dead:
                 break
-            try:
-                lengths = toks.lengths(row)
-            except Exception as exc:  # noqa: BLE001 -- a row any of the three templates refuses is not usable for all
-                why[f"render refused: {str(exc)[:70]}"] += 1
-                break
-            if max(lengths.values()) > CAP - MARGIN:
-                why["a cut over the cap (another cut of the row was tried)"] += 1
+            if best is None:
+                why["an exchange whose first step alone is over the cap (another exchange was tried)"] += 1
                 continue
+            row, c, lengths = best
             n = toks.supervised(row)
             if n <= 0:
                 why["nothing supervised"] += 1
                 continue
             if not affordable(lengths[FAMILIES[0]], n):
-                why["a cut too long for the token budget (another cut of the row was tried)"] += 1
+                why["a cut too long for the token budget (another exchange of the row was tried)"] += 1
                 continue
             made = (row, c, lengths, n)
             break
@@ -345,7 +369,8 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
             "group": label, "origin": {"repo": repo, "split": split, "revision": rev, "id": ident,
                                        **({"writer": raw.get("model")} if raw.get("model") else {}),
                                        **({"license": raw.get("license")} if raw.get("license") else {})},
-            "cut": {k: c[k] for k in ("exchange", "k", "mode", "user_turns", "trained_steps", "stage", "position", "source_steps", "source_user_turns")},
+            "cut": {k: c[k] for k in ("exchange", "k", "user_turns", "trained_steps", "stage", "position", "source_steps", "source_user_turns",
+                                      "exchange_steps", "steps_with_reasoning", "ended_inside_the_chain")},
             "cell": cell, "tokens": lengths, "call_steps_with_text_removed": stripped,
             "parallel_calls": any(len(m.get("tool_calls") or []) > 1 for m in row["messages"])}
         out.append(row)
@@ -353,6 +378,7 @@ def agentic(label: str, budget: int, toks: Toks) -> tuple[list[dict], dict]:
             print(f"   {label}: {len(out):,} samples, {total:,} of {budget:,} supervised tokens, {read:,} rows read", flush=True)
     assert total >= budget * 0.98, f"{label}: only {total:,} of {budget:,} supervised tokens from {read:,} rows read ({dict(why.most_common(6))})"
     info = {"rows_read": read, "samples": len(out), "supervised": total, "budget": budget, "revision": rev,
+            "ended_inside_the_chain": dict(Counter(str(r["_meta"]["cut"]["ended_inside_the_chain"]) for r in out)),
             "tokens": spent, "token_budget": TOKEN_BUDGET[label],
             "tokens_in_rows_over_8192": sum(r["_meta"]["tokens"][FAMILIES[0]] for r in out if max(r["_meta"]["tokens"].values()) > 8192),
             "rejected": dict(why.most_common()), "axes": {a: {b: fills[a][b] for b in AXES[a]} for a in AXES}}

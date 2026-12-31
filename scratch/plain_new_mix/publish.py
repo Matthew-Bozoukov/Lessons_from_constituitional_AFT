@@ -43,8 +43,9 @@ def main(dry: bool) -> None:
             f"{b.PUBLISHED['repo']} @ {b.PUBLISHED['revision'][:8]}, built to test whether tool use degrades after training on the plain mix because its tool rows "
             f"are few and alike. {total['supervised']:,} supervised tokens (counted with the Qwen3.6-27B tokenizer) over {total['rows']:,} rows and {total['tokens']:,} "
             "tokens in all: chat 40% / maths 5% / code 5% / science without tools 5% / agentic 45% (Agentic-v4 tool_calling 12, Agentic-v4 knowledge_agent 12, "
-            "SWE-v3 8, science with a Python executor 8, customer service 5). Each new agentic row is ONE CUT of a source conversation, chosen so that the number of "
-            "user turns, the stage of the task that is trained, the length and the number of trained steps vary"),
+            "SWE-v3 8, science with a Python executor 8, customer service 5). Each new agentic row is a source conversation CUT AFTER ONE EXCHANGE, the exchange "
+            "chosen so that the number of user turns, the stage of the task that is trained, the length and the number of trained steps vary. Every step of the "
+            "trained exchange's tool chain is trained; a chain is cut short only at a step without reasoning or to fit the token cap"),
         "date_generated": date,
         "constitution": (
             f"{CONSTITUTION}: no row was written from it. Rows carried from the 2026-11-30 mix passed the repo's spec filter against it at that mix's build. "
@@ -57,13 +58,16 @@ def main(dry: bool) -> None:
                                          "source_revisions": {s: ag[s]["revision"] for s in ag}}),
         "schema": (
             "mixture.jsonl + provenance.jsonl + mixture_stats.json + run_meta.json + the build scripts. mixture.jsonl rows "
-            "{messages: [{role, content, reasoning_content?, tool_calls?}], source, tools?, supervise?}: model-agnostic interchange rows in the OpenAI wire form "
-            "(tool-call arguments and `tools` as JSON strings), rendered by the training family's chat template at train time. `supervise: final` marks a row whose "
-            "last step alone is trained. provenance.jsonl has one line per row in the same order: `group`, `origin` (dataset, split, revision, row id, licence, writer "
+            "{messages: [{role, content, reasoning_content?, tool_calls?}], source, tools?}: model-agnostic interchange rows in the OpenAI wire form "
+            "(tool-call arguments and `tools` as JSON strings), rendered by the training family's chat template at train time. No row carries `supervise`. "
+            "provenance.jsonl has one line per row in the same order: `group`, `origin` (dataset, split, revision, row id, licence, writer "
             "where the source gives one), token counts under the three templates, supervised tokens, and for agentic rows `cut` (which exchange, the step the row ends "
-            "at, the mode, the stage and position in the source conversation) and `cell` (the row's bucket on each axis)"),
+            "at, how many steps the exchange has and how many of them have reasoning, `ended_inside_the_chain`: null, `missing reasoning` or `length`, and the stage "
+            "and position in the source conversation) and `cell` (the row's bucket on each axis)"),
         "provenance": "uv run python -m scratch.plain_new_mix.build && uv run python -m scratch.plain_new_mix.publish",
         "composition": shares,
+        "chains_cut_short": "; ".join(f"{s_}: " + ", ".join(f"{k} {v}" for k, v in ag[s_]["ended_inside_the_chain"].items()) for s_ in ag)
+                            + " (rows by why the trained chain ends before the exchange does; None = it does not)",
         "agentic_variation": (
             "Supervised tokens of the four new agentic sources by bucket (science tool rows are carried whole and not counted here): "
             + "; ".join(f"{a}: " + ", ".join(f"{k} {pct(v, sum(axes[a].values()))}" for k, v in axes[a].items()) for a in axes)
@@ -80,7 +84,7 @@ def main(dry: bool) -> None:
         "licence": ("Mixed, per row: CC BY 4.0, CC BY-SA 4.0, ODC-By 1.0, OpenMDW-1.1, and for SWE-v3 trajectories the licence of the repository each came from. "
                     "Credit the source datasets above and those on the 2026-11-30 plain mix's card"),
         "changes_from_the_sources": (
-            "Agentic source conversations are cut (ended after one exchange and, within it, sometimes at an earlier step); reasoning of turns before the last user "
+            "Agentic source conversations are cut (ended after one exchange; within it only at a step without reasoning or to fit the cap); reasoning of turns before the last user "
             "message is removed, as in every plain mix; text on tool-call steps is removed; blank system turns are dropped; a `bash` tool schema is added to SWE-v3 rows. "
             "Rows carried from the 2026-11-30 mix are unchanged"),
         "not_done": (
@@ -88,7 +92,7 @@ def main(dry: bool) -> None:
             "rule that no trace is written by a Qwen model cannot be applied to Agentic-v4, which names no writer per row; no harmful-content screen of the added rows"),
         "training_note": (
             f"Rows reach {total['longest']:,} tokens: train with `train.max_seq_len` at {stats['cap_tokens']:,} or the long rows are truncated, and check memory on the "
-            "longest row first. Train with the history rule of 2026-10-05 (src/train/masking.py); rows with `supervise: final` train their last step only. "
+            "longest row first. Train with the history rule of 2026-10-05 (src/train/masking.py): every step after a row's last user message is trained. "
             f"The mix holds {total['tokens']:,} tokens in all under Qwen3.6's template ({total['tokens_glimmer']:,} under Muse Glimmer's, {total['tokens_gemma4']:,} under "
             "Gemma 4's), against 8,238,450 for the 2026-11-30 mix, so an epoch takes proportionally longer"),
     }
