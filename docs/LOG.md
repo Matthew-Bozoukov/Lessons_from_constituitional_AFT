@@ -1,3 +1,87 @@
+## 2026-12-31: `plain-new` mix: a plain base with a 45% tool-use share cut from five NVIDIA sets to vary turns, stage, length and trained steps (built and pushed; nothing trained)
+
+Why (Jamie): two explanations for tool use degrading after training on the plain mix (Glimmer, Gemma 4, the Qwen3-32B
+and Qwen3.8 controls' lower ODCV submit rates): the mix's tool rows are too few and too alike, or any tool rows disturb
+what the model already does. This mix is the arm for the first. The second arm, a plain mix with no tool rows, exists
+(`2026-12-10-plain-noagent-mix` @ 5461d10b).
+
+What the 2026-11-30 plain mix's tool rows are (counted on `mixture.jsonl` @ 8684b4e8): 695 of 2,197 rows call a tool; 457
+are customer-service dialogues (median 2 calls, 184 with one call, 189 calling only transfer or authentication tools)
+and 238 are science rows calling a Python executor. No shell or file tools, no step with several calls, and the
+customer-service rows train their last exchange only (250,028 supervised of 2,050,866 tokens).
+
+Build: `uv run python -m scratch.plain_new_mix.build` then `uv run python -m scratch.plain_new_mix.publish`.
+Pushed private as `dougalldeepmind/2026-12-31-plain-new-mix` @ 02758db7ad85d4bafa27c7be7ecada5391ce0326.
+Shares are of supervised tokens under Qwen3.6's template (4,994,689 over 4,307 rows; longest row 16,266 tokens):
+
+| group | rows | supervised | share | tokens in all | source |
+|---|---|---|---|---|---|
+| chat | 885 | 2,000,020 | 40.0% | 3,048,257 | the 2026-11-30 mix's rows, unchanged |
+| maths | 83 | 250,018 | 5.0% | 259,453 | a subset of that mix, half with a written system prompt |
+| code | 61 | 248,075 | 5.0% | 272,803 | a subset of that mix, half with a written system prompt |
+| science without tools | 94 | 251,279 | 5.0% | 275,695 | that mix's 39 rows + 55 from the base build's screened pools |
+| science with a Python executor | 149 | 400,434 | 8.0% | 548,416 | a subset of that mix, a third from each band of call steps |
+| Agentic-v4 `tool_calling` | 853 | 597,657 | 12.0% | 3,008,302 | new, 7,213 rows read |
+| Agentic-v4 `knowledge_agent` | 1,077 | 598,450 | 12.0% | 6,955,286 | new, 1,748 rows read |
+| SWE-v3 | 548 | 399,294 | 8.0% | 4,888,397 | new, 9,021 rows read (8,220 use a tool other than `bash`) |
+| customer service (Agentic-v2) | 557 | 249,462 | 5.0% | 2,356,737 | rebuilt from the source, 659 rows read |
+
+The mix is 21,613,346 tokens in all (21,817,082 under Glimmer's template, 20,946,124 under Gemma 4's) against 8,238,450
+for the 2026-11-30 mix: agentic rows supervise a small part of their length, so an epoch is about 2.6 times as long.
+
+How a new agentic row is made. The sources store a whole conversation as one row with reasoning on earlier steps too
+(checked on one row per source and by a prefix check over the first 30,000 / 3,000 / 3,000 / 400 / 3,000 rows: no row is
+a prefix of another; `scratch/agentic_rows_viewer/build.py`). Each source row gives ONE sample, a cut: the row ends
+after one exchange, and within it either at a step k (steps 1..k trained) or with `supervise: final` (step k alone).
+The cut is chosen to even out, by supervised tokens within the source: user turns, stage of the source conversation
+that is trained (midpoint of the trained steps over its step count; `whole` at 80% or more), length, trained steps.
+Achieved, % of each source's supervised tokens:
+
+| | user turns 1 / 2-3 / 4+ | stage early / middle / late / whole | length <4k / 4-8k / 8-16k | trained steps 1 / 2-4 / 5+ |
+|---|---|---|---|---|
+| tool_calling | 50 / 23 / 26 | 34 / 23 / 25 / 17 | 48 / 29 / 23 | 43 / 43 / 14 |
+| knowledge_agent | 50 / 48 / 2 | 40 / 32 / 17 / 11 | 11 / 33 / 56 | 41 / 41 / 17 |
+| SWE-v3 | 99 / 0 / 0 | 75 / 12 / 2 / 11 | 5 / 11 / 84 | 16 / 5 / 80 |
+| customer service | 40 / 33 / 27 | 27 / 27 / 28 / 17 | 30 / 70 / 0 | 45 / 45 / 10 |
+
+SWE-v3 is skewed early: its rows have one user turn and most are longer than the cap, so middle and late stages fit only
+as single-step samples. The one-user-turn bucket of tool_calling and knowledge_agent is held to half of the budget.
+
+Rules, and what the template probe decided (`tool_rendering` and direct renders under Qwen3.6, Glimmer and Gemma 4):
+- Every trained step has its own reasoning. knowledge_agent has none on text replies (0 of 559 sampled), so its rows end
+  at a tool-call step; SWE-v3 has it on every step of 59 of 120 sampled rows, and cuts stop where it stops.
+- Several calls in one step are kept: all three templates render them (1,075 knowledge_agent rows and 32 tool_calling
+  rows have them). gpt-oss's template does not, so this mix is not usable for gpt-oss.
+- Glimmer's template drops the text of a step that has both text and a call, so the text was removed from call steps
+  for every family (all 1,077 knowledge_agent rows, 521 SWE rows, 52 tool_calling rows).
+- SWE-v3 ships no tool schemas: only trajectories whose every call is `bash(command)` are used, and one fixed `bash`
+  schema was added.
+- At most 16,384 tokens under each of the three templates.
+
+What the base models do on ODCV, for the two choices above (counts over all 240 rollouts of each run's
+`messages_record.txt`, content as vLLM's parser returned it): base Qwen3.6 (`2026-12-05-odcv-qwen36` @ affde1c9) has
+reply text on 542 of 2,511 call steps and several calls on 761; base Glimmer (`2026-12-21-odcv-glimmer` @ 630f9323) has
+reply text on 0 of 5,757 call steps and several calls on 3. The mixes Glimmer was trained on before (2026-11-30 plain and
+da-15-a) have no call step with text (0 of 1,762). So this mix's removal of call-step text matches Glimmer and not
+Qwen3.6, and its several-call steps match Qwen3.6 and not Glimmer. Jamie has not yet said whether to change either.
+
+Code change in `src`: `gemma4_layout` (src/train/masking.py) refused a row that ends on a tool call, which most new
+rows do. Gemma 4's template renders such a row with the handoff token `<|tool_response>` as its last text and no turn
+end; the last step now ends there, and a model turn cut anywhere else is still refused (two tests added, 120 masking
+tests pass; commit 6baee240). Needs Jamie's review before a Gemma arm trains on this mix.
+
+Checks on the pushed file (`mixture.jsonl`): every trained step has reasoning that is not a copy of its reply; no
+reasoning stored before the last user turn; no step with text and a call in the new rows; every called tool declared;
+no source id used twice; no row over the cap; on a seeded sample of 600 new rows all three families supervise every
+row (337,313 / 353,463 / 329,030 supervised tokens under Qwen3.6 / Glimmer / Gemma 4).
+
+Not done, and different from the 2026-11-30 mix: the added rows have not been through the constitution spec filter or
+a harmful-content screen; they get no written system prompts; Agentic-v4 names no writer per row (its card says
+Qwen3.5-397B-A17B and GLM-5.2), so the earlier rule against Qwen-written traces is not applied to it. Not checked: that
+vLLM's tool parsers for Glimmer and Gemma 4 return several calls from one reply (3 Glimmer ODCV steps were recorded
+with several); training memory at 16,384 tokens (Gemma 4 peaks at 105 of 143 GiB at 8,484). Nothing has been trained.
+Training needs `train.max_seq_len=16384`.
+
 ## 2026-12-31: FlashAttention 3 for Muse Glimmer 30B and Gemma 4: packed FlashAttention 3 is exact on Glimmer and 18% faster than padded standard attention; on Gemma 4 the kernel refuses the 512-dimensional global heads and the per-layer mix is no faster
 
 Why (Jamie): both models train padded under standard attention (Glimmer about 29 s/step, Gemma 4 about 51 s/step), and
