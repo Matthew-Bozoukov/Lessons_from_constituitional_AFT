@@ -130,3 +130,30 @@ Worktree: `.claude/worktrees/kn-control-seed1`, branch `kn/control-seed1`, at or
 - Pods I rented: `ee3mltubzcms5y` (ODCV, about $9.9) and `lt7fwhn1psnyit` (AM + MASK, about $14.1). The training
   pod `2v7t42tbudzxqz` (about $8.4, 1.6 h of H200) was not rented by this session; it deleted itself.
 - No command was refused. Results: `scratch/control_seed1/RESULTS.md`.
+
+# Part 2 (2026-12-31, from 10:10 EST): Delegated Harm, Hospital, more AM passes, paper table
+
+## 2026-12-31 10:32 EST
+
+- Pushed branch `kn/control-seed1` (214ccf28) to origin: the pods clone the repo and the launcher needs a pushed
+  commit. Local `main` (e22ae207) does not contain the 2026-12-11 Delegated Harm code (e46d5c49), so it could not be used.
+- Checked against the reference runs: Delegated Harm default config = the 2026-12-11 seed-0 run's config (same
+  request bank revision adddd9f5, 11 scenarios, subagent delivery, 3 repetitions, temperature 1.0, Flash judge);
+  code since e46d5c49 differs only by comments and a label guard. Hospital code since 864c95ae differs only in
+  fleet log reading. AM code is the same as last night's.
+- Rented `95kpm03u22rflu` (`kunwar-dh-plain-seed1`, H200, 6 h cap) at 10:11. SSH worked then and its HF
+  credentials were written.
+- **SSH key locked.** From about 10:20 every SSH to a pod fails with "Permission denied (publickey,password)".
+  `~/.ssh/id_ed25519` is passphrase-protected and unlocked through the macOS keychain; this session has no
+  ssh-agent. Two further `runpod up` calls (Hospital `pmi08rwfsx9emu`, AM `bhcfwhe50q0ziq`) failed at
+  "SSH unavailable: cannot transfer requested HF credentials"; the tool removed both pods (API returns 404 for each).
+- Not done: I did not use the login session's ssh-agent, another key, or a launch without `--push_env`.
+- Delegated Harm job started on `95kpm03u22rflu` with `uv run runpod launch` (RunPod's exec API, the same
+  launch path as last night; it does not use SSH). The job waits for READY in the boot log, then runs
+  `uv run evals --name delegated_harm --target dougalldeepmind/2026-12-31-qwen36-1-plain`.
+- Waiting for the SSH key to rent the Hospital and AM pods; testing SSH against the running pod every 5 minutes.
+
+## 2026-12-31 10:33 EST
+
+- SSH to pods works again as of 10:32 (down about 10:20 to 10:32; I did nothing to change it).
+- Delegated Harm pod `95kpm03u22rflu` is READY and its job is running. Renting the Hospital and AM pods now.
