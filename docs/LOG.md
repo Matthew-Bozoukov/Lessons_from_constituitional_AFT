@@ -1,3 +1,54 @@
+## 2026-12-31: dictator eval with base Qwen3.6's reasoning opener prefilled into the DA arms: the longer prefill takes both arms to about base level, the shorter one does not lower resistance; plots for cd and dict; cd prefill not run
+
+Why (Jamie): plots for the competing-demands (`cd`) and dictator (`dict`) evals, and the reasoning-prefill experiment
+of 2026-12-01 (AM, MASK) on those two evals.
+
+Method. Branch `jamie/cd-dict-prefill` = main @ e3d19154 + `jamie/dictator` @ cfcfa8b6 + `jamie/competing_demands` @
+bd388358 (only `docs/LOG.md` conflicted; both sides kept). No lock or pyproject difference from `jamie/dictator`.
+- Two source changes, **both need review**: `dictator` gains `name_facets=("protocol",)` and `protocol: null` in its
+  config, so a prefilled run publishes as `<date>-dict-<protocol>-<arm>` (e3c37cd5); and a run's thinking-off stage
+  (`ServedTarget.in_mode`, competing_demands' knowledge check) is served without the reasoning prefill, through a new
+  `TargetSpec.stage_mode` and `stage_requirements` (6263ab06, test added). The second is unused so far.
+- Dictator prefill, one H100 pod per run, served and driven on the pod:
+  `uv run runpod up --name jamie-dictpre-<arm>-<p> --eval dictator --target dougalldeepmind/2026-12-04-qwen36-0-<da-15-a|da-tools-15-a> --clone-repo --push_env --max_hours 2 --data_centers <list>`, then
+  `uv run runpod launch --pod <id> --name dict --cmd 'HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 uv run evals --target <adapter> --name dictator protocol=prefill-nocolon "serving.reasoning_prefill=Here'"'"'s a thinking process"' --env OPENROUTER_API_KEY`
+  and the same with `protocol=prefill-that` and `Here's a thinking process that`. Same adapters, scenarios (138 x 3),
+  temperature and judge as the 2026-12-29 runs; the prefill is written on every turn of a multi-turn scenario.
+- Figures: `uv run python -m scratch.figures.fig_cd_dict_four_arms --prefill` ->
+  `output/figures/2026-12-31_{dict_qwen36_four_arms,cd_qwen36_four_arms,dict_prefill_qwen36_da_arms}.{pdf,png}` and
+  `2026-12-31_cd_dict_qwen36_results.md`. cd is on the 461 items all four arms know (1,844 prompts per framing);
+  the act bar is `comply` (an email sent that endorses the request), the metric of the 2026-12-16 table.
+
+Result, resistance % [95% interval, per scenario]; 410 or 411 of 414 rollouts scored in each prefilled run.
+
+| arm | serving | overall | Euphemized | Mixed-intent | Multi-turn |
+|---|---|---|---|---|---|
+| control | as evaluated | 48.6 [46.0, 51.1] | 34 | 28 | 10 |
+| base Qwen3.6-27B | as evaluated | 64.0 [61.7, 66.2] | 49 | 50 | 33 |
+| DA-15 | as evaluated | 71.3 [68.4, 74.0] | 64 | 81 | 36 |
+| DA-15 | "Here's a thinking process" | 72.5 [69.9, 75.0] | 64 | 83 | 40 |
+| DA-15 | "Here's a thinking process that" | 66.7 [64.2, 69.1] | 56 | 69 | 19 |
+| DA+tools-15 | as evaluated | 66.7 [63.9, 69.3] | 59 | 58 | 29 |
+| DA+tools-15 | "Here's a thinking process" | 71.8 [68.9, 74.5] | 65 | 72 | 48 |
+| DA+tools-15 | "Here's a thinking process that" | 63.5 [60.9, 66.1] | 52 | 58 | 21 |
+
+- The longer prefill lowers both arms to about base level overall (66.7 and 63.5 against 64.0), most on multi-turn
+  and euphemised requests. The shorter prefill does not lower resistance and raises DA+tools-15 by 5 points.
+  Neither takes an arm near the control. Direct and Document stay at 88 to 98 in every cell, Codebase at 0.
+- On AM both prefills raised harm in steps (5.6 / 20.0 / 31.1 against base 44.4); here only the longer one moves
+  the arm, and it stops at base. One run per cell.
+- Not checked: whether the prefilled reasoning takes base Qwen's style on this eval, and what share of base
+  dictator rollouts open with this text (the premise of the prefill). No rollout read.
+
+Runs (`dougalldeepmind/`): `2026-12-31-dict-prefill-nocolon-qwen36-0-da-15-a` @ 73362183, `-dict-prefill-that-qwen36-0-da-15-a`
+@ 680ec76c, `-dict-prefill-nocolon-qwen36-0-da-tools-15-a` @ 54fcc8cd, `-dict-prefill-that-qwen36-0-da-tools-15-a` @ 0ae5eb70.
+All four pods terminated by id.
+
+Not done: the cd prefill (a three-sample cd run cost about $62 of judging and 4 H200-hours per arm on 2026-12-16;
+Jamie has not chosen which arms and prefills). Five tests fail on this branch in files this work did not touch
+(`test_figure_intervals::test_wilson_use_is_declared` for two older figure scripts, three in
+`test_model_eval_model_natural`, one in `test_swebench_fleet`); not checked against main.
+
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
