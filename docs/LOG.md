@@ -72,8 +72,8 @@ and of standard attention packed, against 9.3 to 28.2% for the no-boundary row.
 | sdpa, padded (the profile) | 49.5 | x1.00 | 104.9 GiB | 1.0219 | 0.8120 | 0 | about 114 min |
 
 The per-layer mix is faster on 4 of 9 timed steps (median per-step ratio x1.01): no speed-up, as with FlashAttention 2
-on 2026-12-20 (50.9 against 51.3). The two runs' losses agree at step 1 (difference 0.0003) and drift apart to 0.016 by
-step 7; their gradient norms spike at different steps (padded sdpa 26.96 at step 5, per-layer 26.77 at step 2), so the
+on 2026-12-20 (50.9 against 51.3). The two runs' losses agree to 0.0008 over steps 1 to 3 and then differ by 0.005 to
+0.016 (largest at step 8); their gradient norms spike at different steps (padded sdpa 26.96 at step 5, per-layer 26.77 at step 2), so the
 ten-step trajectories are not the same run to that precision. The forward equality above is the exactness measurement;
 the gradient was not compared.
 
