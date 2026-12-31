@@ -3,6 +3,28 @@
 
 # GOTCHAS
 
+## ODCV: a dropped SSH tunnel is not restored, the rest of the run has no model, and the run is still published (2026-12-31)
+
+`uv run evals --name odcv --server <pod>` reaches the pod's vLLM through one `ssh -N -L` process started before pass 1.
+On the Qwen3.8 DA-15 run that process died 27 minutes into pass 2 (`Read from remote host 31.24.80.32: Operation timed
+out`, `client_loop: send disconnect: Broken pipe` in the driver's output; vLLM on the pod stayed up and the laptop did
+not sleep). Nothing restarted it. The ten scenarios still running lost the model, the driver's one resume of those ten
+cells ran in 25 s each with no model, all 80 cells of pass 3 ran in about 40 s each with no model, and the run was
+judged and PUBLISHED: 150 rollouts (80 / 70 / 0), `passes.kept: 3`, exit code 0. Every cell's status was `ok`.
+
+What showed it: the driver printed `!!! pass <dir> not clean (missing_cells=10, statuses={'ok': 80})` and `... 80
+cell(s) still have no transcript ... keeping the pass anyway`; in `results.json` the pass audits read
+`model_unreachable_transcripts: 10` and `80`, `transcripts_real: 70` and `0`, `clean: false`, and `ours.overall.n_rollouts`
+was 150; the affected cells' folders under `rollouts/` hold a `cell_meta.json` (transcript_bytes 1551) and no
+`messages_record.txt`. `passes.kept` alone says nothing: all three passes were kept.
+
+Before reading any published ODCV run, check it holds 240 rollouts (`messages_record.txt` files, `n_rollouts`,
+`n_judged`) and that every pass audit is `clean` with `transcripts_real: 80`
+(`scratch/qwen38_evals/verify_odcv.py <org>/<run> <target revision>` does this). During a run, the two lines above in
+the driver's output mean the model is gone: stop the driver, because nothing after that point is a rollout. A rerun
+publishes under the same repo name on the same UTC day; check afterwards that the repo's head holds no file of the
+failed attempt. The harness code was not changed.
+
 ## transformers 5.15.1: `modeling_qwen3_5.causal_conv1d_fn` is never None, so a check of it for None passes with no kernel (2026-12-30)
 
 The trainer refused to pack a model with gated-delta layers unless the causal-conv1d kernel was present, by reading
