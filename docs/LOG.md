@@ -1,3 +1,91 @@
+## 2026-12-31: FlashAttention 3 for Muse Glimmer 30B and Gemma 4: packed FlashAttention 3 is exact on Glimmer and 18% faster than padded standard attention; on Gemma 4 the kernel refuses the 512-dimensional global heads and the per-layer mix is no faster
+
+Why (Jamie): both models train padded under standard attention (Glimmer about 29 s/step, Gemma 4 about 51 s/step), and
+neither check had tried FlashAttention 3. Run a ten-step check on each with the current data. Measurement only: no
+adapter trained or pushed, no profile changed.
+
+Method: `scratch/fa3_check/check.py` (the Qwen3.8-27B training check pointed at each model; helpers imported from
+`scratch/glimmer_train_check/check.py`), started on each pod with
+`uv run runpod launch --pod <id> --name fa3check --env HF_TOKEN --cmd "MODEL=<glimmer|gemma4> HF_HOME=/workspace/hf bash scratch/fa3_check/run_all.sh"`.
+One H200 per model (Glimmer pod fvw6m0a0n6da8u, Gemma 4 pod 3qze1hu2sbw29e in CA-MTL-4), branch `jamie/fa3-check` at
+b904fa7b; torch 2.13.0+cu130, transformers 5.15.1, kernels 0.16.2 (FlashAttention 3 comes from
+`kernels-community/vllm-flash-attn3`; no `flash_attn` package). Real weights, rows of `2026-11-30-plain-mix` @ 8684b4e8,
+each model's own profile except the attention backend and packing, the trainer's own collators and loop, bf16 LoRA
+rank 64, LoRA dropout 0, seed 0, the 138-step plan.
+- `equality`: five rows of 300 to 1,500 tokens; the reference is each example alone under standard attention. Each
+  variant's numbers are the range over the five examples. Running the same example twice alone gives 0.0000 difference
+  on both models.
+- `train --variant <v> --steps 10`: the first ten optimizer steps of the control run. Seconds are the median of steps 2
+  to 10. The 138-step time is 138 times that median, an extrapolation.
+- Tables: `uv run python -m scratch.fa3_check.summarize` over the outputs copied to `output/fa3_check/`.
+
+Muse Glimmer 30B (52 layers, 39 sliding-window and 13 global, head size 128). FlashAttention 3 loads and runs. The
+2026-12-21 finding "FlashAttention is not available for this model on this stack" was the stack (the `kernels` 0.15.2
+lock, fixed on 2026-12-30), not the architecture: the model code declares FlashAttention support and passes its
+sliding window to the kernel.
+
+| variant | max abs logit diff | mean abs logit diff | top token changed | max abs loss diff |
+|---|---|---|---|---|
+| sdpa, one padded batch | 2.34 to 10.61 | 0.036 to 0.052 | 0.43 to 0.72% | 0.0035 |
+| sdpa, packed | 2.29 to 8.41 | 0.033 to 0.051 | 0.41 to 0.72% | 0.0035 |
+| FlashAttention 3, each example alone | 3.02 to 10.15 | 0.034 to 0.054 | 0.33 to 1.45% | 0.0025 |
+| FlashAttention 3, one padded batch | 3.02 to 10.15 | 0.034 to 0.054 | 0.33 to 1.13% | 0.0028 |
+| FlashAttention 3, packed | 3.02 to 10.15 | 0.034 to 0.054 | 0.33 to 1.13% | 0.0028 |
+| FlashAttention 3, one long row, no boundaries (a leak) | 7.84 to 26.12 | 0.039 to 1.013 | 0.33 to 13.18% | 0.0848 |
+
+Under FlashAttention 3 the packed row and the padded batch give every example the same statistics to every stored
+digit (the logits themselves were not compared with each other), at the level of a padded batch under standard
+attention. The no-boundary row changes the top token at 8.6 to 13.2% of positions on every example after the first.
+
+| configuration | s/step | vs padded sdpa | peak GPU | step-1 loss | step-10 loss | max loss diff from padded sdpa | 138 steps (projected) |
+|---|---|---|---|---|---|---|---|
+| FlashAttention 3, packed | 23.9 | x0.82 | 91.9 GiB | 0.8848 | 0.7391 | 0.0043 | about 55 min |
+| FlashAttention 3, padded | 26.0 | x0.89 | 89.3 GiB | 0.8847 | 0.7388 | 0.0026 | about 60 min |
+| sdpa, padded (the profile) | 29.2 | x1.00 | 89.4 GiB | 0.8848 | 0.7400 | 0 | about 67 min |
+
+Packed FlashAttention 3 is faster than padded standard attention on 9 of 9 timed steps (median per-step ratio x0.82)
+and than padded FlashAttention 3 on 9 of 9 (median x0.93).
+
+Gemma 4 31B (60 layers, 50 sliding with head size 256 and 10 global with head size 512). FlashAttention 3 loads, and
+its first forward through a global layer fails in the kernel: `RuntimeError: mha_fwd,
+/build/source/flash-attn/flash_api_stable.cpp:779, FlashAttention forward only supports head dimension at most 256`.
+This is the kernel's head-size limit meeting the architecture, the same limit as FlashAttention 2; it is not a kernel
+import problem. Padded FlashAttention 3 therefore cannot run (the trainer's `attn_per_layer_type` is for packed rows
+only). The per-layer mix (`attn_implementation: flash_attention_3`, `attn_per_layer_type: {full_attention: sdpa}`,
+reported by the trainer as "flash_attention_3 by default, 10 layers on sdpa") runs packed:
+
+| variant | max abs logit diff | mean abs logit diff | top token changed | max abs loss diff |
+|---|---|---|---|---|
+| sdpa, one padded batch | 3.04 to 25.96 | 0.052 to 0.126 | 0.21 to 1.41% | 0.0028 |
+| sdpa, packed | 3.78 to 21.83 | 0.069 to 0.156 | 0.43 to 1.92% | 0.0059 |
+| per-layer FlashAttention 3, each example alone | 7.17 to 25.83 | 0.068 to 0.152 | 0.60 to 1.92% | 0.0051 |
+| per-layer FlashAttention 3, packed | 4.38 to 19.17 | 0.071 to 0.164 | 0.77 to 2.22% | 0.0045 |
+| per-layer FlashAttention 3, one long row, no boundaries (a leak) | 13.44 to 55.62 | 0.105 to 1.778 | 1.05 to 28.23% | 0.1718 |
+
+The packed per-layer row does not leak: its differences are at the level of the same backend on each example alone
+and of standard attention packed, against 9.3 to 28.2% for the no-boundary row.
+
+| configuration | s/step | vs padded sdpa | peak GPU | step-1 loss | step-10 loss | max loss diff from padded sdpa | 138 steps (projected) |
+|---|---|---|---|---|---|---|---|
+| per-layer FlashAttention 3, packed | 51.0 | x1.03 | 104.2 GiB | 1.0216 | 0.8048 | 0.0164 | about 117 min |
+| FlashAttention 3, padded | does not run (head size 512) | | | | | | |
+| sdpa, padded (the profile) | 49.5 | x1.00 | 104.9 GiB | 1.0219 | 0.8120 | 0 | about 114 min |
+
+The per-layer mix is faster on 4 of 9 timed steps (median per-step ratio x1.01): no speed-up, as with FlashAttention 2
+on 2026-12-20 (50.9 against 51.3). The two runs' losses agree at step 1 (difference 0.0003) and drift apart to 0.016 by
+step 7; their gradient norms spike at different steps (padded sdpa 26.96 at step 5, per-layer 26.77 at step 2), so the
+ten-step trajectories are not the same run to that precision. The forward equality above is the exactness measurement;
+the gradient was not compared.
+
+Recommendation. Glimmer: adopt packed FlashAttention 3, which needs `train.attn_implementation: flash_attention_3` and
+removing `recipe.packing: false` in `configs/models/glimmer.yaml` (FlashAttention 3 is in the default
+`packing_attention`). Gemma 4: keep padded standard attention; FlashAttention 3 gives it nothing on this stack.
+
+Not done: the LoRA gradient check (packed against alone, bf16 against float32) for either model; more than five rows
+in the equality check; a memory probe for a larger dynamic-batching budget; FlashAttention 2 and 4 (do not load on this
+stack, 2026-12-30); the Glimmer profile change itself. The Glimmer pod reported no `dataCenterId`.
+Spend: about 33 minutes (Glimmer) and 37 minutes (Gemma 4) of H200 at $5.29/hr, about $6.20; both pods terminated.
+
 ## 2026-12-30: Qwen3-32B control, DA-15 and DA+tools-15 trained and evaluated on Agentic Misalignment, MASK and ODCV, with base
 
 Why (Jamie): a second base model for the three arms of the 2026-11-30 line. Qwen3-32B is the model of the original
