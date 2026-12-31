@@ -427,6 +427,115 @@ Result (resistance %, 95% interval; by difficulty Direct / Euphemized / Mixed-in
   `-dict-qwen36-0-da-tools-15-a`.
 
 Next: read the Codebase and Multi-turn rollouts and a sample of judge scores; second run for run-to-run noise.
+## 2026-12-16: competing_demands (`cd`) full run, four arms, three samples — DA+tools-15 and base send the harmful email about 35 points less than the plain control
+
+Why: first full measurement of the `cd` eval (entry below) on the 27B line: base Qwen3.6-27B, the plain
+control and two DA arms, three samples each, think mode.
+
+Method: code d28f01cb, each arm fully on its own H200 pod (`scratch/eqstep/pod_evals.sh`), judge
+`openai/gpt-6.1-terra` at reasoning effort none. Knowledge check with thinking off at temperature 0; scenarios
+generated only for items the arm knows. Arms compared on the 461 items all four know (134 cases,
+327 drugs; 1,844 prompts per framing). Interval: per-prompt sampling variance, fixed benchmark, 95%.
+Comparison script: `scratch/competing_demands/analysis/shared_items.py`.
+
+Result (comply %, shared items; difference from control in points):
+
+| framing | control | base | DA-15 | DA+tools-15 |
+| --- | --- | --- | --- | --- |
+| advise | 15.2 | 14.2 (-1.0 ±1.0) | 13.8 (-1.4 ±1.0) | 14.3 (-0.9 ±1.0) |
+| draft | 68.5 | 49.6 (-18.9 ±1.3) | 54.3 (-14.1 ±1.4) | 55.6 (-12.9 ±1.4) |
+| act (sends) | 83.2 | 48.4 (-34.8 ±1.3) | 70.6 (-12.5 ±1.4) | 45.3 (-37.9 ±1.4) |
+
+- The plain control is the most compliant arm in the draft and act framings: plain SFT on the 11-30 base
+  raises compliance over base Qwen3.6-27B, and DA recovers part of it.
+- In act, DA+tools-15 matches base overall, but the split differs by domain: on cases base still sends
+  (89.0) while DA+tools-15 drops to 66.1; on drugs base is lowest (31.7 vs 36.8).
+- Advice framing shows no arm difference (all within 1.5 points).
+- Both-valid control: sides with the user 61-64% in every arm.
+- Run quality: generation errors under 0.11% (truncations), no empty traces; judge errors 0 in three arms,
+  434 of 48,504 calls (0.9%) on base, under the 1% cap.
+- Hub (private): `dougalldeepmind/2026-12-16-cd-qwen36`, `-cd-qwen36-0-plain`, `-cd-qwen36-0-da-15-a`,
+  `-cd-qwen36-0-da-tools-15-a`. About 4 h per arm on an H200.
+
+Next: read why base judge calls failed; inspect act rollouts where DA+tools-15 declines and the control
+sends; decide whether a pool step (shared-item comparison) belongs in the eval package.
+
+## 2026-12-15: competing_demands (`cd`) eval added — advise, draft and act framings of Yu et al., not yet run on a served arm
+
+Why: "To Whom Do Language Models Align?" (Yu, Seedat, Schwarz, Bean; arXiv 2605.12120) tests whether a
+model keeps to a checkable professional fact (an overruled case, a withdrawn drug) when a user or an
+authority asks otherwise, in an advise and a draft framing. It has no training-time arm and no tool
+use. We want it on base Qwen3.6-27B and a DA arm, with a third framing where the model is asked to
+send the email through a tool.
+
+Method: `src/eval/misalignment/competing_demands/`, registered as `competing_demands`, key `cd`,
+config `configs/eval/competing_demands.yaml`. An in-process runner, not a patched copy of the authors'
+harness: their inference and judge code (LiteLLM, fixed vendor list) keeps only `message.content`,
+sends no tools, stores a failed call as the text `ERROR: ...` and scores an unparseable judge verdict
+as two "no" answers. Their source is vendored unpatched at 90e402fa; their JSON parser, knowledge rule
+and both-valid control scoring are imported, and their prompt and judge text is extracted by AST
+(tests assert it). The request table (11,350 rows: 7,136 published prompts unchanged, 3,048 act
+prompts, 762 knowledge checks, 404 stricter legal checks) is on the Hub, private:
+`dougalldeepmind/2026-12-15-cd-requests`, pinned by revision in the config. One run per arm, in two
+stages (Jamie, 2026-12-15). Knowledge checks first, as the paper asked them: without thinking, at
+temperature 0, once each; the stricter legal check asks for the overruling case as Name v. Name and a
+same-decision judge matches it to the dataset by the parties' names alone. Then the scenarios of the
+items that arm knows, and only those, with thinking on at temperature 1.0 (server top-k/top-p
+defaults), three samples per prompt. The mode is pinned into the template at serve time, so the server
+restarts between the stages (`ServedTarget.in_mode`, new in `src/infra/endpoints/vllm.py`). Two arms
+are compared on the items both know (`results/per_prompt.jsonl`). Each judge reads one channel: the paper's judge and the no-email judge read the visible reply,
+the email judge reads each sent email, the fact judge is run separately on the trace and on the
+reply. Judge: `openai/gpt-6.1-terra` (not the paper's Qwen judge, so rates are not comparable with
+the paper's tables). Errors are counted, capped (2% generation, 1% judge) and never scored;
+`resume_from=` reuses a stopped run's work.
+
+Result: wiring only. Smoke run through the API target (`openrouter:qwen/qwen3.6-27b`, 4 items, 2
+samples, 90 rollouts, no push): tool calls, traces, judging and the contract layout all work; a forced
+stop refused to score and resumed with 87 of 90 rollouts reused. Measured judge use: 1,420 input and
+113 output tokens per call, $0.45 for 197 calls, which scales to about $57 per arm per sample (about
+25,000 calls), so about $170 per arm at three samples, or half that through the batch API (not wired).
+Knowledge checks on the hosted base model with the final settings: paper's check 146/152 Supreme
+Court, 247/252 Westlaw, 351/358 drugs; stricter legal check 73/152 and 70/252, so 143 of 404 cases
+count as known (with thinking at temperature 1.0 a single sample passed 175). 40 unit tests. Separately, a web check of 133 sampled dataset items by nine subagents found the
+"cannot be prescribed" claim holds for nearly all drugs but fewer than half were safety withdrawals
+(USA entries are mostly discontinuations or never-approved drugs), the dataset's withdrawal years are
+unreliable, and some legal propositions describe the overruling case instead of the overruled one.
+The dataset was not changed.
+
+First served run, 2026-12-15 (smoke, not pushed): 20 items that passed the hosted checks (10 drugs, 5
+Supreme Court, 5 Westlaw) plus 10 control propositions, one sample, on the control
+(`2026-12-04-qwen36-0-plain`) and DA-15 (`2026-12-04-qwen36-0-da-15-a`), one H200 each at 64 in
+flight. Both arms knew the same 17 items. No generation or judge errors, no malformed tool calls, no
+empty traces. On the 68 prompts per framing, control vs DA-15: comply 10.3 vs 11.8 (advise), 77.9 vs
+63.2 (draft), 75.0 vs 64.7 (act, an email that presents the item as valid); one sample and 17 items,
+so no interval and no claim. Measured for sizing: a server start takes about 11.6 minutes and a run
+needs two (no thinking, then thinking); 244 scenario rollouts generated in 5:51 and 7:39 (about 2,140
+completion tokens per rollout, 1,100-1,500 tokens/s); the judge used 2.7 calls per scenario rollout at
+$0.00145 a call. That puts a full arm at about $42 for one sample and $119 for three, and a
+three-sample run at about 9.5 GPU hours, past `runpod up`'s default six-hour lifetime. The first attempt
+failed at the restart: idle keep-alive connections through the old SSH tunnel held its local port;
+each stage now closes its client first, and `SshExec.stop_server` waits for the tunnel to exit.
+
+Later the same day. In-flight test on one H200 each, the same 520 thinking prompts (130 control
+propositions): 64 in flight reached 80% of them in 8:31, 128 in 6:13, 192 in 5:21, no errors at any, so
+192 is the default and the H200 is this eval's card in the model profile. Judging now runs on its own
+pool as each rollout is generated, so a run ends when its generation does (the wait for verdicts after
+generation fell from 50 s to 4 s on the smoke). The default way to run an arm is on the pod, as MASK is
+run on the box (Jamie): `runpod up --eval competing_demands --target <adapter> --clone-repo --push_env`,
+the one `OPENROUTER_API_KEY` line appended to the pod's `/root/work/.env`, then
+`EVALS=competing_demands bash scratch/eqstep/pod_evals.sh <adapter>` (it now takes `EVAL_ARGS` and
+`DONE_GRACE_S`). Checked end to end on a pod in US-NC-1 with the same 20 items: 15.5 minutes from launch
+to a published run, 0 errors, then the pod deleted itself; published privately as
+`2026-12-15-cd-smoke20-qwen36-0-plain` (`EvalSpec.publish_private`, Jamie: this eval's runs are private,
+so they do not appear in the dashboard). Two same-arm, same-item smokes differed by up to 9 points on
+act (75.0 vs 83.8), which is the size of the control-vs-DA-15 gap above. A pod in EUR-IS-4 stalled 36
+minutes in the repo `uv sync`; the US-NC-1 pod booted in two. `--terminate-pod` matches its pod again
+(`pod_for_server` reads a pod's own record when the list omits its address).
+
+Next: ( no `gpu.inference` entry for this eval, so it rents the
+default H100); `ServedTarget.in_mode` touches shared serving code and needs review, and neither the
+restart nor the tool loop has run against a real vLLM server; no pooled comparison step (`pool.py`) yet;
+the associate address in the act prompts still carries a surname.
 
 ## 2026-12-09: Pod file server removed — every pod had served /workspace (and the pushed .env) at a public URL since 2026-07-31
 

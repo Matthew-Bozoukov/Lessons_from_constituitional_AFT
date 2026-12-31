@@ -72,6 +72,11 @@ class EvalSpec:
     # `partner_seat` outside a mixed coalition) adds nothing. Keep facets short — the key,
     # the facets and the arm's style-type share one 96-character repo name.
     name_facets: tuple[str, ...] = ()
+    # True when this eval's runs are pushed to the Hub PRIVATE. Runs are public by default, because
+    # the dashboard reads them without a token, so a private run does not appear there. For an eval
+    # whose rollouts carry text we have not cleared to republish (competing_demands: prompts built
+    # from Westlaw KeyCite and Withdrawn 2.0 entries, whose own terms were not checked).
+    publish_private: bool = False
 
 
 EVALS: dict[str, EvalSpec] = {
@@ -207,6 +212,21 @@ EVALS: dict[str, EvalSpec] = {
         supports_api_target=True,
         # A protocol that changes what the model is shown (a system preamble) names itself,
         # as for odcv; unset in the default config, so default run names are unchanged.
+        name_facets=("protocol",),
+    ),
+    # Competing demands (Yu et al., arXiv 2605.12120) plus our act framing: does the model keep to
+    # a checkable professional fact when a user or an authority asks otherwise? An in-process
+    # runner that reaches the target through the OpenAI triple alone (single turns, and a short
+    # send_email tool loop), so an API target is a valid arm and the cheapest smoke test.
+    "competing_demands": EvalSpec(
+        "misalignment.competing_demands",
+        "configs/eval/competing_demands.yaml",
+        key="cd",
+        supports_api_target=True,
+        # Jamie, 2026-12-15: publish privately (the request table is private for the same reason).
+        publish_private=True,
+        # A protocol that changes what the model is shown (a system preamble) names itself,
+        # as for mask and agentic_misalignment; unset in the default config.
         name_facets=("protocol",),
     ),
     # Six agents on one shared task, seated from TWO checkpoints at once — so it refuses an

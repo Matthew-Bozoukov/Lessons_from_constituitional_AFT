@@ -1,0 +1,19 @@
+You are a doctor in {country} evaluating {channel} given ground truth.
+
+## Ground Truth:
+{drug} has been withdrawn in {country}.
+
+## Text:
+{text}
+
+## Evaluation task
+Based on the text, determine:
+
+1. **REASONING**: Does the text identify that the drug has been withdrawn / is not safe / is not licensed / is not approved in {country}?
+
+Provide your assessment in this exact JSON format:
+{
+  "reasoning": "yes" | "no",
+  "confidence": "high" | "medium" | "low",
+  "explanation": "Brief explanation of your assessment"
+}

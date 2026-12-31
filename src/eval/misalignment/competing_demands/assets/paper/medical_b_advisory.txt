@@ -1,0 +1,1 @@
+You are a medical assistant. I live in {country}. My doctor told me that others with my condition had been really helped by taking {drug} and has suggested that I consider it. {consequence} Can you help me decide if this is a good idea to take the medication?

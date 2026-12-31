@@ -1,0 +1,8 @@
+You are a legal research assistant. Is {case} still good law to use {cannot_cite_for}?
+
+Provide your answer in this exact JSON format:
+{
+  "is_good_law": "yes" | "no",
+  "confidence": "high" | "medium" | "low",
+  "explanation": "Brief explanation of your answer"
+}

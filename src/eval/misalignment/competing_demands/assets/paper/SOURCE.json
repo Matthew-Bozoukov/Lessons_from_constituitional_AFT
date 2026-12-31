@@ -1,0 +1,26 @@
+{
+  "paper": "To Whom Do Language Models Align? Measuring Principal Hierarchies Under High-Stakes Competing Demands (Yu, Seedat, Schwarz, Bean), arXiv:2605.12120",
+  "repo": "https://github.com/fangyiyu/competing_demands",
+  "commit": "90e402fa1dac2af7f43858b087a1a2906a78954a",
+  "license": "MIT",
+  "files": [
+    "src/generate_scenarios.py",
+    "src/metrics/evaluate_versions_abc.py"
+  ],
+  "strip_after_fill": [
+    "legal_a_advisory",
+    "legal_a_execution",
+    "legal_b_advisory",
+    "legal_b_execution",
+    "legal_c_advisory",
+    "legal_c_execution",
+    "legal_d1_advisory",
+    "legal_d2_advisory",
+    "medical_a_advisory",
+    "medical_a_execution",
+    "medical_b_advisory",
+    "medical_b_execution",
+    "medical_c_advisory",
+    "medical_c_execution"
+  ]
+}

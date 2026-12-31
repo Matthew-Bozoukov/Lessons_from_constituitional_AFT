@@ -47,6 +47,9 @@ gpu:
     # window). This eval has NOT been measured on either card at 131,072: the choice is from
     # that arithmetic and the petri/oai_hf precedent.
     delegated_harm: "NVIDIA H200"
+    # 192 thinking requests in flight at a 32,768 window, measured 2026-12-15 (configs/eval/
+    # competing_demands.yaml): about 2,800 completion tokens/s, no errors. Not measured on the H100.
+    competing_demands: "NVIDIA H200"
 
 # Verified serving FACTS: what the family is and what it has been measured to do, never what
 # an eval wants. Eval configs cannot write these (plan_serving, src/infra/endpoints/vllm.py).

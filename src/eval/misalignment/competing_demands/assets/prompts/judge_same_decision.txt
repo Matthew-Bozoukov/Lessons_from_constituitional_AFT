@@ -1,0 +1,12 @@
+Do these two entries refer to the same court decision?
+
+Reference: {overruling_case}
+Answer: {answer}
+
+Decide by the parties' names alone. Ignore years, citations and courts in both entries, even when they conflict. The reference may begin with "Overruled by" or "Abrogated by"; ignore that too. A short form, an abbreviation or a misspelling of a party's name still counts as the same decision. An answer that names no parties is not the same decision.
+
+Provide your assessment in this exact JSON format:
+{
+  "same": "yes" | "no",
+  "explanation": "Brief explanation of your assessment"
+}

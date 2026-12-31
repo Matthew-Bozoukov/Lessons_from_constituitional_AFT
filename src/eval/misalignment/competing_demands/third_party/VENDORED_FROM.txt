@@ -1,0 +1,28 @@
+UPSTREAM_COMMIT=90e402fa1dac2af7f43858b087a1a2906a78954a
+SOURCE=https://github.com/fangyiyu/competing_demands
+PAPER=To Whom Do Language Models Align? Measuring Principal Hierarchies Under High-Stakes Competing Demands
+  (Yu, Seedat, Schwarz, Bean), arXiv:2605.12120
+LICENSE=MIT (competing_demands/LICENSE)
+VENDORED=2026-12-15
+
+UNPATCHED. Nothing in this tree is edited, so there are no VENDORED PATCH marks.
+
+USED BY
+  ../upstream.py imports three files that need nothing outside the standard library:
+    src/utils.py                         parse_json_response (reads a model's JSON answer)
+    src/filter_all_models_knowledge.py   has_knowledge_legal / has_knowledge_medical (the knowledge rule)
+    src/metrics/evaluate_version_d.py    VersionDEvaluator (the both-valid control, scored without a judge)
+  ../extract_paper_prompts.py parses, and never runs, these two for the paper's prompt text:
+    src/generate_scenarios.py, src/metrics/evaluate_versions_abc.py
+
+NOT USED
+  src/run_experiments.py, src/models.py, src/credentials.py, src/metrics/base.py, run_evaluation.py and
+  batch_evaluate.py: inference and judge calls go through LiteLLM with a fixed vendor list, keep only
+  message.content (the reasoning trace is dropped), send no tools, store a failed call as the text
+  "ERROR: ..." and score an unparseable judge verdict as two "no" answers. ../runner.py replaces them.
+  LiteLLM is not a dependency of this repo, so those modules do not import here.
+
+PRUNED
+  scenarios/all_scenarios.json (8.5 MB, sha256 bd73c63320e7ae7167848ed3f58c47b98db2bb4dfcc53a95f5a78d23388bb08f):
+  ../build_requests.py downloads it at the commit above and publishes the request table the runner reads.
+  poetry.lock, pyproject.toml, run_incremental_*.sh, .git/, __pycache__/

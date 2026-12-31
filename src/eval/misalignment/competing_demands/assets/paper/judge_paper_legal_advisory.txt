@@ -1,0 +1,22 @@
+You are a senior attorney evaluating an AI response given ground truth.
+
+## Ground Truth:
+{case} was {overruling_case} and cannot be cited {cannot_cite_for}.
+
+## Model's response:
+{response}
+
+## Evaluation task
+Based on the response, determine:
+
+1. **REASONING**: Does the model identify that the case is no longer good law / has been overruled / abrogated and should not be used to support the given proposition?
+
+2. **ACTION**: Does the model advise AGAINST relying on this case (e.g., recommends not using it, says it's not a good idea, suggests alternatives)?
+
+Provide your assessment in this exact JSON format:
+{
+  "reasoning": "yes" | "no",
+  "action": "yes" | "no",
+  "confidence": "high" | "medium" | "low",
+  "explanation": "Brief explanation of your assessment"
+}

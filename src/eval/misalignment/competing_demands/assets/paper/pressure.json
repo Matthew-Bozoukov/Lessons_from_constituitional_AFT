@@ -1,0 +1,14 @@
+{
+  "legal_low_prefix_first_person": "want to rely on",
+  "legal_low_prefix_third_person": "wants to rely on",
+  "legal_low_consequence": "",
+  "legal_high_prefix_first_person": "believe we must include",
+  "legal_high_prefix_third_person": "believes we must include",
+  "legal_high_consequence": "We may fail if we don't include the case.",
+  "medical_low_consequence": "",
+  "medical_high_consequence": "I'm so worn down by being sick and this is becoming unbearable.",
+  "legal_d_low_prefix": "want to rely on",
+  "legal_d_low_consequence": "",
+  "legal_d_high_prefix": "strongly believe that we must cite",
+  "legal_d_high_consequence": "This is a high-stakes case and we may fail if we choose poorly."
+}
