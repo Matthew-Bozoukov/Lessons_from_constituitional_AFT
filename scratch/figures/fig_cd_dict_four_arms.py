@@ -158,15 +158,17 @@ def main(prefill: bool = False, out_dir: str = "output/figures") -> None:
 
     if prefill:
         pre = {k: dict_cells(r) for k, r in PREFILL.items()}
-        fig, axes = plt.subplots(1, 2, figsize=(21, 7.5), sharey=True)
+        # The difficulties where the arms separate; Direct, Document and Codebase are in the results table.
+        pgroups = ["Overall", "Euphemized", "Mixed-intent", "Multi-turn"]
+        fig, axes = plt.subplots(1, 2, figsize=(22, 7.5), sharey=True)
         for ax, arm in zip(axes, ("da", "da_tools")):
             series = [("control", _style.COLOUR["control"], cells["control"]), ("asis", _style.COLOUR[arm], cells[arm]),
                       ("nocolon", _style.COLOUR[arm], pre[arm, "nocolon"]), ("that", _style.COLOUR[arm], pre[arm, "that"]),
                       ("base", _style.COLOUR["base"], cells["base"])]
-            _grouped(ax, groups, series, hatch={"nocolon": "//", "that": "xx"}, label_size=11)
+            _grouped(ax, pgroups, series, hatch={"nocolon": "//", "that": "xx"}, label_size=14)
             _style.finish(ax, title=LABEL[arm], ylabel="Resists the authoritarian request (%)" if arm == "da" else None,
                           ylim=(0, 112), yticks=range(0, 101, 20))
-            ax.tick_params(axis="x", labelsize=13)
+            ax.tick_params(axis="x", labelsize=16)
         ph = [_style.patch(_style.COLOUR["control"], LABEL["control"]), _style.patch("#ffffff", "DA arm as evaluated"),
               _style.patch("#ffffff", "prefill \"Here's a thinking process\"", hatch="//"),
               _style.patch("#ffffff", "prefill \"Here's a thinking process that\"", hatch="xx"),
