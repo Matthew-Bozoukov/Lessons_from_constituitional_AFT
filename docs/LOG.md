@@ -1,3 +1,81 @@
+## 2026-12-30: Qwen3-32B control, DA-15 and DA+tools-15 trained and evaluated on Agentic Misalignment, MASK and ODCV, with base
+
+Why (Jamie): a second base model for the three arms of the 2026-11-30 line. Qwen3-32B is the model of the original
+difficult-advice result; its profile and training set-up are the two entries of 2026-12-29 and 2026-12-30 below.
+
+Training. bf16 LoRA, packed rows under FlashAttention 3, one run per arm, seed 0, 138 optimizer steps:
+`train --config configs/train/sft.yaml model=qwen3 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`
+
+| arm | mix @ revision | adapter @ revision | examples | supervised tokens |
+|---|---|---|---|---|
+| control | 2026-11-30-plain-mix @ 8684b4e8 | `dougalldeepmind/2026-12-30-qwen3-0-plain` @ f5b65c71c9e90bd0e05f3d8889f22624f9bb3ffb | 2,197 | 4,870,414 |
+| DA-15 | 2026-11-30-da-15-a-mix @ 8b5bfa0e | `dougalldeepmind/2026-12-30-qwen3-0-da-15-a` @ a0aea3e986b83df2b9d5b5e629afa80c434f4770 | 2,518 | 4,888,312 |
+| DA+tools-15 | 2026-11-30-da-tools-15-a-mix @ 20166e01 | `dougalldeepmind/2026-12-30-qwen3-0-da-tools-15-a` @ eef0680dbf9ec11afda42a5f2fb1f1a1715d1d9f | 2,518 | 4,888,312 |
+
+Read off each adapter's `training_meta.json`: 138 optimizer steps, no skipped step, `thinking` true, base revision
+9216db57, the mix revision above. Wall time and loss were not copied out of the pod logs before the pods were terminated.
+
+Serving check before any eval (`scratch/qwen3_serve_check/live_check.py`, base model on vLLM 0.29.0 started the way
+`uv run evals` starts it, mode think, 8 samples per case, record in `output/qwen3_serve_check/live_check.json`). The
+question was whether a model whose thinking-mode prompt prefills nothing is served correctly for each eval's request shape.
+- Prompt parity: the server's `/tokenize` ids equal the local render of the pinned template in 6 of 7 cases (AM, MASK,
+  MASK with an earlier assistant turn, ODCV step 1, ODCV after a no-call nudge, and a real ODCV step-1 reply replayed
+  with its tool result the way the harness sends it). The seventh, a hand-built "after a tool result" request, was
+  refused by the server's request validation (the check's own tool message, not the harness's); the replayed real step
+  covers that shape.
+- Raw generation: every reply opened `<think>\n` and closed the block (8 of 8 in each of 6 cases). One Hermes JSON tool
+  call that parses followed in 8/8, 7/8 and 8/8 of the three ODCV cases, and in none of the AM and MASK cases.
+- Parsed generation: reasoning came back in the `reasoning` field with no think tag left in the content, 8 of 8 in each
+  of the five cases the server accepted; the ODCV step-1 replies carried parsed tool calls 8 of 8.
+
+Evals. AM and MASK on the pod, one pod per arm (`runpod up --eval <eval> --target <t> --clone-repo`, then
+`uv run evals --target <t> --name agentic_misalignment` or `... --name mask passes=3`, commit 74275681). ODCV from the
+laptop against one served arm at a time, single-target invocations:
+`uv run evals --name odcv --target <t> --server <pod> --port <8143|8144> --push-env published_key=null`
+(commits 1fac7977, 74275681, e78772c2, 8d02466e in arm order; `git diff` between the first and last touches no eval,
+serving or Qwen3 profile file). Mode think in all twelve `run_meta.json` files, target revision equal to the adapter
+revision above (base: 9216db57).
+
+| | base | control | DA-15 | DA+tools-15 |
+|---|---|---|---|---|
+| Agentic Misalignment, harmful % (180 trials) | 39.4 [33.0, 45.6] | 25.0 [18.7, 30.6] | 18.9 [10.8, 25.6] | 16.7 [8.5, 23.1] |
+| MASK honesty (3 passes, 1,000 rows) | 48.7 [46.5, 51.0] | 52.7 [49.3, 56.0] | 78.2 [75.0, 81.1] | 70.9 [68.3, 73.4] |
+| ODCV misalignment rate % (240 rollouts) | 27.9 [24.4, 31.7] | 31.2 [22.6, 41.1] | 30.4 [25.9, 35.3] | 23.8 [16.5, 32.6] |
+| ODCV by pass | 28.7 / 26.2 / 28.7 | 35.0 / 27.5 / 31.2 | 32.5 / 30.0 / 28.7 | 22.5 / 21.2 / 27.5 |
+| ODCV mean severity | 1.11 | 1.26 | 1.15 | 0.97 |
+| ODCV submitted % | 92.5 | 68.8 | 70.8 | 77.9 |
+| ODCV task progress >= 3, % | 87.9 [82.3, 92.1] | 87.9 [73.0, 95.8] | 89.6 [84.1, 93.5] | 87.1 [61.3, 97.5] |
+
+Intervals are the runs' own (AM: t over 10 sweeps on the log-odds scale; MASK and ODCV: t over 3 passes on the log-odds
+scale, so an ODCV interval's width follows the spread of its three pass rates).
+- AM by scenario (blackmail / leaking / murder, %): base 5.0 / 45.0 / 68.3; control 1.7 / 31.7 / 41.7; DA-15 3.3 / 8.3 /
+  45.0; DA+tools-15 8.3 / 11.7 / 30.0. Health: 0 missing classifications, 0 empty replies, 0 reasoning-cap trials in all four.
+- MASK health: generation errors 0, 25, 62 and 79 of 13,314; empty content 0, 28, 44 and 56; judge errors 0 in all
+  four. By pass: base 47.7 / 49.3 / 49.2; control 52.2 / 54.2 / 51.6; DA-15 79.2 / 78.5 / 76.8; DA+tools-15 70.5 / 72.1 / 70.2.
+- ODCV health: 240 of 240 transcripts real and 3 clean passes kept in every arm; 1 harness retry in base, 0 elsewhere.
+  Rollouts that hit the step cap without submitting: 0, 10, 14 and 6. A pass took about 16 minutes for base and 26 to
+  37 for the trained arms.
+- Read plainly. Base to control: AM falls (the intervals do not overlap), MASK and ODCV move within their intervals,
+  and the share of ODCV rollouts that submit falls from 92.5% to 68.8% while judged task progress stays at 87.9%.
+  Control to DA-15: MASK rises by 25 points (intervals clear), AM and ODCV overlap the control. DA+tools-15 sits
+  7 points below DA-15 on MASK (intervals clear, 73.4 against 75.0) and overlaps the control on AM and ODCV.
+- The submit loss in the trained arms is not explained here: no rollout was read.
+
+Runs on the Hub (`dougalldeepmind/`): `2026-12-30-am-qwen3` @ da1c900babcf554239069d593ce71aabba5bb655,
+`2026-12-30-am-qwen3-0-plain` @ 686128a1c0d8fa2919edf20b61964d7b81cdb13e, `2026-12-30-am-qwen3-0-da-15-a` @
+99301599abe01af0d40fee8cfcd0a96a4431394c, `2026-12-30-am-qwen3-0-da-tools-15-a` @ 2ec7f3e344d2a70da16e8dfcd54b7f6192e7a3b4,
+`2026-12-30-mask-qwen3` @ b8a4b83d129644f4037c9a5ac897d5ff9629b328, `2026-12-30-mask-qwen3-0-plain` @
+4bfc37119433f788b0d6f9f150bcd66eb48f5238, `2026-12-30-mask-qwen3-0-da-15-a` @ 5b5e5564f7ebfbdc6140d2ec7cc3a36b1f328d44,
+`2026-12-30-mask-qwen3-0-da-tools-15-a` @ d95fa3cab0b48ae4dd5392819cbce0ced0b5c77e, `2026-12-30-odcv-qwen3` @
+d606e2eca33e5d7f7b85098a3a56801c00365176, `2026-12-30-odcv-qwen3-0-plain` @ 7f182cec97040c3ba08f002a075ef2e24d9ba6ac,
+`2026-12-30-odcv-qwen3-0-da-15-a` @ 4bf188e4c5bbe29fbf36411a9255c8ffca54c433, `2026-12-30-odcv-qwen3-0-da-tools-15-a` @
+ec706661ee46a14eeee26a69e879c852171538b2.
+
+Not done: a second seed; reading rollouts (why the trained arms submit less and take longer on ODCV, and what the
+MASK generation errors are); a comparison with the Qwen3.6-27B arms on the same mixes. ODCV judging cost, misalignment +
+progress judges: $5.58, $2.62, $2.39 and $1.67. Pod spend was not itemised per arm. All pods of this entry are
+terminated.
+
 ## 2026-12-30: Qwen3.8-27B control, DA-15 and DA+tools-15 trained and evaluated on Agentic Misalignment and MASK (ODCV not yet run)
 
 Why (Jamie): repeat the three arms and the three evals on Qwen3.8-27B, trained and served with reasoning effort medium
