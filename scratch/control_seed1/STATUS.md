@@ -157,3 +157,4 @@ Worktree: `.claude/worktrees/kn-control-seed1`, branch `kn/control-seed1`, at or
 
 - SSH to pods works again as of 10:32 (down about 10:20 to 10:32; I did nothing to change it).
 - Delegated Harm pod `95kpm03u22rflu` is READY and its job is running. Renting the Hospital and AM pods now.
+- 10:49 EST: all three jobs running (DH 22/99 episodes, Hospital shifts started, AM pass 2 of seed 1 generating). Wrote scratch/control_seed1/all_evals.py; dry run on existing runs reproduces known numbers.
