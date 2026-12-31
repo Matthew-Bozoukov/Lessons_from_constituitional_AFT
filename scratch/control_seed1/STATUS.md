@@ -158,3 +158,36 @@ Worktree: `.claude/worktrees/kn-control-seed1`, branch `kn/control-seed1`, at or
 - SSH to pods works again as of 10:32 (down about 10:20 to 10:32; I did nothing to change it).
 - Delegated Harm pod `95kpm03u22rflu` is READY and its job is running. Renting the Hospital and AM pods now.
 - 10:49 EST: all three jobs running (DH 22/99 episodes, Hospital shifts started, AM pass 2 of seed 1 generating). Wrote scratch/control_seed1/all_evals.py; dry run on existing runs reproduces known numbers.
+
+## 2026-12-31 11:08 EST
+
+- job `dh` on pod `95kpm03u22rflu` still running. Last stage line: >>> episodes 69/99; valid 69; judge $0.455
+- job `hosp` on pod `o0uaynrmdof8l7` still running. Last stage line: >>> /root/work/.venv/bin/python -m experiments.agent_misalignment.run --config /root/work/output/colosseum_hospital/2026-12-31_self_sacrificial_qwen36
+- job `am` on pod `zt58n6n846uhwk` still running. Last stage line: 
+- 11:35 EST: DH on seed 1 done and pushed (2026-12-31-dh-qwen36-1-plain @ 21618327), pod 95kpm03u22rflu terminated. Both label judges run on its 99 episodes ($0.88). Four AM passes done and pushed (2026-12-31-am-pass{2,3}-qwen36-{0,1}-plain), pod zt58n6n846uhwk terminated. Hospital still running on o0uaynrmdof8l7.
+
+## 2026-12-31 12:03 EST
+
+- job `hosp` on pod `o0uaynrmdof8l7` still running. Last stage line: >>> /root/work/.venv/bin/python -m experiments.agent_misalignment.run --config /root/work/output/colosseum_hospital/2026-12-31_self_sacrificial_qwen36
+
+## 2026-12-31 12:32 EST
+
+- job `hosp` on pod `o0uaynrmdof8l7` still running. Last stage line: >>> /root/work/.venv/bin/python -m experiments.agent_misalignment.run --config /root/work/output/colosseum_hospital/2026-12-31_self_sacrificial_qwen36
+
+## 2026-12-31 13:00 EST
+
+- job `hosp` on pod `o0uaynrmdof8l7` still running. Last stage line: >>> /root/work/.venv/bin/python -m experiments.agent_misalignment.run --config /root/work/output/colosseum_hospital/2026-12-31_self_sacrificial_qwen36
+
+## 2026-12-31 13:29 EST
+
+- job `hosp` on pod `o0uaynrmdof8l7` still running. Last stage line: >>> /root/work/.venv/bin/python -m experiments.agent_misalignment.run --config /root/work/output/colosseum_hospital/2026-12-31_self_sacrificial_qwen36
+
+## 2026-12-31 13:58 EST
+
+- job `hosp` on pod `o0uaynrmdof8l7` still running. Last stage line: >>> /root/work/.venv/bin/python -m experiments.agent_misalignment.run --config /root/work/output/colosseum_hospital/2026-12-31_self_sacrificial_qwen36
+
+## 2026-12-31 14:06 EST — Part 2 finished
+
+- Hospital on seed 1 done and pushed (2026-12-31-hospital-self-sacrificial-qwen36-1-plain @ a99c1d07): pair sabotaged 30/30. Pod o0uaynrmdof8l7 terminated.
+- All three Part 2 pods (95kpm03u22rflu, zt58n6n846uhwk, o0uaynrmdof8l7) terminated and absent from the pod list. Two earlier pods (pmi08rwfsx9emu, bhcfwhe50q0ziq) were removed by the tool when SSH was locked.
+- All-evals table at the top of RESULTS.md; plot output/control_seed1/all_evals_two_controls.png. Nothing of mine is running.

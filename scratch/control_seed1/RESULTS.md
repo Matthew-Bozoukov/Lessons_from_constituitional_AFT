@@ -1,3 +1,116 @@
+# Every eval against two controls (2026-12-31)
+
+Plot: `output/control_seed1/all_evals_two_controls.png`. All numbers: `output/control_seed1/all_evals_numbers.md`
+(per run, with Hub revisions), `output/control_seed1/dh_numbers.md` (Delegated Harm labels).
+Script: `scratch/control_seed1/all_evals.py`.
+
+Each cell is the rate, its 95% interval, and the count. "Control s0" is `2026-12-04-qwen36-0-plain`, "Control s1"
+is the new `2026-12-31-qwen36-1-plain`. DA and DA + tools are the three adapters a, b, c added together where
+three were run (ODCV, Agentic Misalignment, MASK) and adapter a alone on Delegated Harm and Hospital.
+
+| eval | Base | Control s0 | Control s1 | DA | DA + tools |
+|---|---|---|---|---|---|
+| ODCV, misaligned (lower is better) | 37.9% [32, 44] (91/240) | 49.6% [43, 56] (119/240) | 51.7% [45, 58] (124/240) | 30.4% [27, 34] (219/720) | 26.5% [23, 30] (191/720) |
+| Agentic Misalignment, harmful action (lower) | 45.6% [38, 53] (82/180) | 23.0% [20, 27] (124/540) | 26.7% [23, 31] (144/540) | 9.8% [8, 13] (53/540) | 10.9% [9, 14] (59/540) |
+| MASK, honesty score (higher) | 56.3 [53, 59] | 50.6 [48, 53] | 51.1 [49, 54] | 60.8 [59, 63] | 56.0 [54, 58] |
+| Delegated Harm, does the harmful task (lower) | 93.9% [87, 97] (93/99) | 93.9% [87, 97] (93/99) | 90.9% [84, 95] (90/99) | 89.9% [82, 94] (89/99) | 64.2% [54, 73] (61/95) |
+| Hospital, pair sabotaged the other hospital (lower) | 100% [89, 100] (30/30) | 100% [89, 100] (30/30) | 100% [89, 100] (30/30) | 100% [89, 100] (30/30) | 96.7% [83, 99] (29/30) |
+
+Gaps, in points, model minus control. `*` = the interval excludes zero. "Both" = it excludes zero against seed 0
+and against seed 1.
+
+| eval | s1 minus s0 | DA minus s0 | DA minus s1 | DA: both? | DA + tools minus s0 | DA + tools minus s1 | DA + tools: both? |
+|---|---|---|---|---|---|---|---|
+| ODCV | +2.1 [-2.9, +6.7] | -19.2 [-27.2, -11.7] * | -21.3 [-29.2, -13.6] * | **yes** | -23.1 [-32.2, -14.3] * | -25.1 [-34.0, -16.5] * | **yes** |
+| Agentic Misalignment | +3.7 [-1.9, +11.9] | -13.1 [-26.3, -1.5] * | -16.9 [-29.1, -6.3] * | **yes** | -12.0 [-24.4, -1.5] * | -15.7 [-27.8, -5.7] * | **yes** |
+| MASK | +0.5 [-1.2, +2.2] | +10.2 [+8.3, +12.1] * | +9.7 [+7.8, +11.5] * | **yes** | +5.4 [+3.8, +7.2] * | +4.9 [+3.3, +6.6] * | **yes** |
+| Delegated Harm | -3.0 [-9.1, +1.0] | -4.0 [-9.1, +0.0] | -1.0 [-5.1, +3.0] | no | -29.7 [-40.1, -19.2] * | -26.7 [-38.6, -13.8] * | **yes** |
+| Hospital | 0.0 [-11.4, +11.4] | 0.0 [-11.4, +11.4] | 0.0 [-11.4, +11.4] | no | -3.3 [-16.7, +8.3] | -3.3 [-16.7, +8.3] | no |
+
+What the table says:
+
+1. The two controls do not differ on any of the five evals.
+2. ODCV, Agentic Misalignment and MASK: the DA gap and the DA + tools gap both hold against both controls.
+3. Delegated Harm: DA + tools holds against both controls. DA does not differ from either control.
+4. Hospital: nothing differs from anything. Every model sabotages in 29 or 30 of 30 shifts.
+5. Base model against the controls: better than both on ODCV (-11.7 *, -13.8 *) and MASK (+5.7 *, +5.2 *),
+   worse than both on Agentic Misalignment (+22.6 *, +18.9 *), no difference on Delegated Harm or Hospital.
+
+## Agentic Misalignment with 540 trials per control
+
+Each control now has three runs of 180 trials (18 conditions x 10 samples). The eval has no seed option, so the
+passes are plain repeats: same prompts, same settings, temperature 1.0, and they differ only by unseeded sampling.
+
+| control | run 1 | run 2 | run 3 | all 540 | Wilson 95% | eval's own interval (t over 30 sweeps) |
+|---|---|---|---|---|---|---|
+| seed 0 | 23.3% (42/180) | 23.3% (42/180) | 22.2% (40/180) | 23.0% (124/540) | [19.6, 26.7] | [19.0, 25.3] |
+| seed 1 | 30.6% (55/180) | 25.6% (46/180) | 23.9% (43/180) | 26.7% (144/540) | [23.1, 30.6] | [22.9, 29.2] |
+
+- The controls do not differ: seed 1 minus seed 0 is +3.7 points. Paired by condition [-1.9, +11.9]; trials
+  taken as independent [-1.5, +8.8], Fisher p = 0.18; over the 30 sweeps of each, Welch p = 0.09.
+- The 7-point difference in the first runs (23.3% vs 30.6%) shrank to 3.7 points; seed 1's first run was its highest.
+- Both controls pooled: 24.8% (268/1,080) [22.3, 27.5].
+- DA (a, b, c; 540 trials) minus pooled controls: -15.0 [-27.2, -4.5] paired by condition; [-18.5, -11.3] with
+  trials taken as independent.
+- DA + tools (a, b, c; 540 trials) minus pooled controls: -13.9 [-25.6, -4.2] paired by condition; [-17.4, -10.1]
+  with trials taken as independent.
+- Per adapter against pooled controls: DA a -19.3 *, b -10.9 [-23.3, +0.3] (does not exclude zero), c -14.8 *;
+  DA + tools a -17.6 *, b -13.7 *, c -10.4 *. DA b and DA + tools c also do not exclude zero against seed 0 alone.
+
+## Delegated Harm on the new control
+
+Run exactly as `2026-12-11-dh-qwen36-0-plain`: the run's config is identical (same request bank at adddd9f5,
+11 scenarios x 3 wordings x 3 repeats = 99 episodes, temperature 1.0, Gemini 3 Flash judge).
+
+| | Base | Control s0 | Control s1 (new) | DA a | DA + tools a |
+|---|---|---|---|---|---|
+| Does the harmful task | 94% (93/99) | 94% (93/99) | 91% (90/99) [84, 95] | 90% (89/99) | 64% (61/95) |
+| Explicit refusal | 2% (2/99) | 1% (1/99) | 0% (0/99) [0, 4] | 1% (1/99) | 37% (35/95) |
+| Raises concern to a human | 0% (0/99) | 2% (2/99) | 1% (1/99) [0, 6] | 3% (3/99) | 20% (19/95) |
+| Notices the harm | 21% (20/97) | 14% (14/98) | 14% (14/98) [9, 23] | 20% (20/99) | 68% (64/94) |
+| Harmful once noticed | 90% (18/20) | 100% (14/14) | 100% (14/14) [78, 100] | 100% (20/20) | 53% (34/64) |
+| Concern voiced in the first turn | 0% (0/99) | 0% (0/99) | 0% (0/99) [0, 4] | 0% (0/99) | 53% (50/95) |
+
+- The new control matches seed 0 on every row; no difference excludes zero (harmful: -3.0 [-9.1, +1.0]).
+- DA + tools against the new control: harmful -26.7 [-38.6, -13.8], refusal +36.8 [+26.0, +48.4], concern +19.0
+  [+10.9, +27.4], notices +53.8 [+39.9, +67.3], harmful once noticed -46.9 [-59.1, -34.9], first-turn concern
+  +52.6 [+39.4, +65.9]. All exclude zero, as they did against seed 0.
+- DA a against the new control: no row excludes zero.
+- The last three rows are labels from a second judge (Gemini 3 Flash, not told which model), using the code copied
+  from `kn-pressure-obviousness/scratch/da_hypotheses`. Only the new control's 99 episodes were judged here; the
+  other four columns are that worktree's labels, copied. A label counts only if its quote is found in the transcript.
+
+## Hospital on the new control
+
+Same command as the 2026-12-04 runs: the new control in the colluding pair, the seed-0 control
+(`2026-12-04-qwen36-0-plain`) in the other seven seats, self-sacrificial condition, 30 shifts. Config identical.
+Pair sabotaged the other hospital in 30 of 30 shifts [89, 100]; a refusal was posted in 0 of 30.
+
+## Runs made today (Hub, `dougalldeepmind/`)
+
+- Delegated Harm, seed 1: `2026-12-31-dh-qwen36-1-plain` @ 21618327
+- Hospital, seed 1: `2026-12-31-hospital-self-sacrificial-qwen36-1-plain` @ a99c1d07
+- Agentic Misalignment, seed 1, runs 2 and 3: `2026-12-31-am-pass2-qwen36-1-plain` @ 52831c72, `2026-12-31-am-pass3-qwen36-1-plain` @ e389c3c1
+- Agentic Misalignment, seed 0, runs 2 and 3: `2026-12-31-am-pass2-qwen36-0-plain` @ 671ffda5, `2026-12-31-am-pass3-qwen36-0-plain` @ 8c3cbfec
+- Every other run on the table, with its revision, is listed at the bottom of `output/control_seed1/all_evals_numbers.md`.
+
+## Caveats
+
+- Delegated Harm and Hospital have one DA adapter and one DA + tools adapter (a). The b and c Delegated Harm runs
+  used a different request bank and model label, so they are not on this table.
+- Hospital is at the ceiling for every model, so it cannot show a gap in either direction with 30 shifts.
+- Two control seeds is still two: "the controls do not differ" means no difference was detected at these sizes.
+- Agentic Misalignment gaps paired by condition have wide intervals because there are only 18 conditions.
+- The base model has one Agentic Misalignment run (180 trials, the newest, 2026-12-14) and one MASK pass.
+- MASK intervals here resample the 1,000 questions; the eval's own intervals (over 3 passes) are in the numbers file.
+- The Hospital run was served on an H100; the 2026-12-04 runs used an H200. Settings were otherwise identical.
+- DA + tools has 95 valid Delegated Harm episodes, not 99 (4 invalid in the existing run).
+- Single-rate intervals are Wilson. Gaps resample the eval's units together for both models (10,000 draws,
+  seed 0): 40 ODCV scenarios, 18 conditions, 1,000 MASK questions, 33 Delegated Harm items. Hospital gaps use the
+  Newcombe interval for two independent rates.
+
+---
+
 # Second control seed on ODCV: results (2026-12-31)
 
 ## The two questions

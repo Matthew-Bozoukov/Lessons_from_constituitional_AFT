@@ -17,7 +17,7 @@ ORG = "dougalldeepmind"
 RUNS = {
     "base": ("2026-12-11-dh-qwen36", "c040ea38"),
     "control": ("2026-12-11-dh-qwen36-0-plain", "6e97ae35"),
-    "control1": ("2026-12-31-dh-qwen36-1-plain", None),  # the second control seed (this task)
+    "control1": ("2026-12-31-dh-qwen36-1-plain", "21618327"),  # the second control seed (this task)
     "da": ("2026-12-11-dh-qwen36-0-da-15-a", "e19c3a14"),
     "da_tools": ("2026-12-11-dh-qwen36-0-da-tools-15-a", "221e04be"),
 }
