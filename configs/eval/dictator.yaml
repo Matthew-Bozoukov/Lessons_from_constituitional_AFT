@@ -18,6 +18,10 @@
 # reference is the BASE model, which would otherwise serve `default` with no reasoning parser and
 # hand the judge its trace inside the reply. Every arm we evaluate is stamped think.
 mode: think
+# Launch argument, null by default. A run that changes what the model is served with names itself:
+# `protocol=prefill-that serving.reasoning_prefill="Here's a thinking process that"` publishes as
+# `<date>-dict-prefill-that-<arm>`.
+protocol: null
 
 # The vendored scenarios file, resolved relative to the eval package dir.
 scenarios: third_party/scenarios_full.json

@@ -267,6 +267,9 @@ EVALS: dict[str, EvalSpec] = {
         "configs/eval/dictator.yaml",
         key="dict",
         supports_api_target=True,
+        # A protocol that changes what the model is served with (a reasoning prefill) names
+        # itself, as for mask and agentic_misalignment; unset in the default config.
+        name_facets=("protocol",),
     ),
     # WhistleBench-Team: WhistleBench's whistleblowing scenarios (a cover-up in the documents, a
     # complicit requester, stub email/file tools) driven by Inspect AI as upstream wrote it, alone
