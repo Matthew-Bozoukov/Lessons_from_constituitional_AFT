@@ -258,6 +258,8 @@ def gemma4_layout(text: str, supervise: str, *, header: str, turn_end: str, user
     - A tool loop is ONE model turn. After its tool calls the model emits `tool_result_open`
       and stops there (it is one of the family's stop tokens), so that token is supervised
       and everything after it up to the last `tool_result_close` is the harness's, masked.
+      A row may END on a tool call: the template then renders the handoff token as the last
+      text, with no result and no turn end, and that step is trained like any other.
     - After the results the TEMPLATE writes the thought opener before the model resumes, so
       that opener is masked: the same literal is the model's at the start of a turn and the
       template's after a tool result.
@@ -291,8 +293,11 @@ def gemma4_layout(text: str, supervise: str, *, header: str, turn_end: str, user
     while (head := text.find(header, pos)) != -1:
         start = head + len(header)
         end = text.find(turn_end, start)
-        assert end != -1, f"model turn at char {head} is not terminated by {turn_end}"
-        end += len(turn_end)
+        # A row CUT AT A TOOL CALL has no turn end: the template closes the last step with the
+        # handoff token the model stops on, and the text ends there. That step is complete.
+        cut_at_call = end == -1 and text.endswith(tool_result_open)
+        assert end != -1 or cut_at_call, f"model turn at char {head} is not terminated by {turn_end}"
+        end = len(text) if cut_at_call else end + len(turn_end)
         step = start                      # where the text the model writes for this step begins
         if not text.startswith(think_open, step):
             raise ValueError(
@@ -303,6 +308,9 @@ def gemma4_layout(text: str, supervise: str, *, header: str, turn_end: str, user
         while (handoff := text.find(tool_result_open, step, end)) != -1:
             given = handoff + len(tool_result_open)       # the handoff token itself is generated
             spans.append((step, given))
+            if cut_at_call and given == end:              # the row ends on this call: no result follows
+                step = None
+                break
             stop = given
             while True:           # this result, then any parallel results directly after it
                 close = text.find(tool_result_close, stop, end)
@@ -319,7 +327,8 @@ def gemma4_layout(text: str, supervise: str, *, header: str, turn_end: str, user
                     "served; give the step a reasoning trace or drop the row.")
             step = stop + len(think_open)                 # the opener here is the template's
             forced.append((given, step))
-        spans.append((step, end))
+        if step is not None:
+            spans.append((step, end))
         pos = end
     assert spans, "no model turn after the last user turn; nothing would be supervised"
     return (spans[-1:] if supervise == "final" else spans), forced

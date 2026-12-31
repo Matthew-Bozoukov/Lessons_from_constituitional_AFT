@@ -562,6 +562,31 @@ def test_gemma4_final_trains_only_the_last_step():
     assert _gemma_supervised(GEMMA_ROW, "final") == "T3\n<channel|>Done.<turn|>"
 
 
+# A row cut at a tool call, as Gemma 4's template renders one: the handoff token is the last text.
+GEMMA_ROW_ENDS_ON_A_CALL = (
+    "<bos><|turn>system\n<|think|>\nSYS<turn|>\n"
+    "<|turn>user\nU2<turn|>\n<|turn>model\n"
+    f"<|channel>thought\nT1\n<channel|>{_G_CALL}{_G_RESULT}"
+    f"<|channel>thought\nT2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>"
+)
+
+
+def test_gemma4_trains_a_row_that_ends_on_a_tool_call():
+    """No turn end and no result follow the last call: the step still ends at the handoff token."""
+    assert _gemma_supervised(GEMMA_ROW_ENDS_ON_A_CALL) == (
+        f"<|channel>thought\nT1\n<channel|>{_G_CALL}<|tool_response>"
+        f"T2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>")
+    assert _gemma_supervised(GEMMA_ROW_ENDS_ON_A_CALL, "final") == f"T2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>"
+    first_step_only = GEMMA_ROW_ENDS_ON_A_CALL[:GEMMA_ROW_ENDS_ON_A_CALL.index(_G_RESULT)] + "<|tool_response>"
+    assert _gemma_supervised(first_step_only) == f"<|channel>thought\nT1\n<channel|>{_G_CALL}<|tool_response>"
+
+
+def test_gemma4_still_refuses_a_model_turn_cut_anywhere_else():
+    """A turn with no end that does not stop on the handoff token is a truncated row, not a cut one."""
+    with pytest.raises(AssertionError, match="not terminated"):
+        _gemma_supervised(GEMMA_ROW[:GEMMA_ROW.rindex("Done.")])
+
+
 def test_the_qwen_rule_on_gemma_text_is_what_the_gemma4_rule_exists_to_prevent():
     """With Gemma's real literals (no prefill) the qwen functions call every turn generated and
     mask nothing inside one: history, tool results and template openers would all be trained."""
