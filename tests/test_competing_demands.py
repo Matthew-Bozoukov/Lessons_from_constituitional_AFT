@@ -132,6 +132,21 @@ def test_in_mode_is_the_same_model_on_the_same_server_in_the_other_mode(tmp_path
         think.in_mode("default")
 
 
+def test_a_thinking_off_stage_is_served_without_the_reasoning_prefill_and_a_thinking_off_run_keeps_it(tmp_path):
+    from dataclasses import replace
+    from src.infra.endpoints.vllm import TargetSpec, VllmServer, stage_requirements
+    server = VllmServer(work_dir=tmp_path)
+    think = server.ensure(TargetSpec(hf_path="Qwen/Qwen3.6-27B", base_model="Qwen/Qwen3.6-27B", adapter=False,
+                                     mode="think", model_key="qwen36", lora_rank=None))
+    needs = {"context_window": 32768, "reasoning_prefill": "Here's a thinking process that"}
+    assert not think.spec.stage_mode and think.in_mode("nothink").spec.stage_mode
+    assert stage_requirements(needs, think.spec) == (needs, [])
+    assert stage_requirements(needs, think.in_mode("nothink").spec) == ({"context_window": 32768}, ["reasoning_prefill"])
+    # A run whose own mode is nothink is not a stage: the key stays, and plan_serving refuses it.
+    assert stage_requirements(needs, replace(think.spec, mode="nothink")) == (needs, [])
+    assert needs == {"context_window": 32768, "reasoning_prefill": "Here's a thinking process that"}
+
+
 def test_an_api_target_gets_the_per_request_reasoning_switch_and_a_served_one_nothing(monkeypatch):
     from src.eval.misalignment.competing_demands import runner
     monkeypatch.setattr(runner, "provider_pin", lambda model: {"order": ["x"]})

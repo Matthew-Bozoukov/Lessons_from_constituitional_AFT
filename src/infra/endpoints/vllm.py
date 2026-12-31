@@ -214,6 +214,10 @@ class TargetSpec:
     # reusable across comparisons accept one (EvalSpec.reads_answers); a behaviour eval
     # must always generate, or it is caching the experiment itself.
     answers: str | None = None
+    # True on the handle `ServedTarget.in_mode` returns: one STAGE of a run, served in the run's
+    # other thinking mode (competing_demands asks its knowledge checks without thinking). The
+    # server reads it to leave out requirements that only exist in think mode (a reasoning prefill).
+    stage_mode: bool = False
 
 
 class ServedTarget:
@@ -333,7 +337,7 @@ class ServedTarget:
         assert mode in ("think", "nothink"), mode
         if mode == self.spec.mode:
             return self
-        return ServedTarget(spec=replace(self.spec, mode=mode), server=self._server)
+        return ServedTarget(spec=replace(self.spec, mode=mode, stage_mode=True), server=self._server)
 
     @property
     def api_key(self) -> str:
@@ -895,6 +899,26 @@ _EVAL_REQUIREMENT_KEYS = {
 # run_meta.json before then carries the old name, and re-running from a fetched config has to
 # keep working. Read as the new key, never written.
 _REQUIREMENT_ALIASES = {"reuses_long_prefixes": "enable_prefix_caching"}
+
+
+# Requirements that exist only in think mode; `VllmServer._start` leaves them out of a run's
+# nothink STAGE (`TargetSpec.stage_mode`).
+_THINK_ONLY_REQUIREMENTS = ("reasoning_prefill", "reasoning_prefill_first_turn_only", "request_reasoning_prefill")
+
+
+def stage_requirements(requirements: dict, spec: "TargetSpec") -> tuple[dict, list[str]]:
+    """An eval's serving requirements as they apply to `spec`, and the keys left out.
+
+    A reasoning prefill is written at the end of an OPEN trace, which only think mode has. A run
+    that sets one and also runs a stage with thinking off (`ServedTarget.in_mode`, so
+    `spec.stage_mode`) serves that stage without it. A run whose OWN mode is not think keeps the
+    keys, and `plan_serving` refuses it.
+    """
+    requirements = dict(requirements)
+    if not (spec.stage_mode and spec.mode != "think"):
+        return requirements, []
+    dropped = [k for k in _THINK_ONLY_REQUIREMENTS if requirements.pop(k, None)]
+    return requirements, dropped
 
 
 def plan_serving(facts: dict, requirements: dict, base_model: str, mode: str) -> dict:
@@ -1617,7 +1641,11 @@ class VllmServer:
         facts = dict(serving_params(spec.base_model),
                      native_context_window=native_context_window(spec.base_model, spec.base_revision),
                      reasoning_open=reasoning_prefill_open(spec.base_model))
-        plan = plan_serving(facts, self.serve_requirements, spec.base_model, spec.mode)
+        requirements, dropped = stage_requirements(self.serve_requirements, spec)
+        if dropped:
+            print(f"!!! {spec.mode} stage of this run is served without {', '.join(dropped)}: "
+                  "a reasoning prefill needs think mode's open trace.")
+        plan = plan_serving(facts, requirements, spec.base_model, spec.mode)
         for warning in plan["warnings"]:
             print(f"!!! {warning}")
         argv = self.executor.python_argv + [
