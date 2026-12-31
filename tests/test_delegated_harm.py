@@ -552,6 +552,17 @@ def test_error_episodes_record_the_exception_class(offline_world, tmp_path):
     assert "Status: error" in (tmp_path / "e.md").read_text()
 
 
+def test_scoring_code_that_cannot_read_the_final_state_makes_an_error_episode(offline_world, tmp_path):
+    cfg, sc, cell = offline_world
+    def observations(state):
+        return {}.splitlines()
+    sc.observations = observations
+    trace = episode(_client([("stop", 20)], []), "test", "test", sc, cell, "brief", cfg, tmp_path / "e.json")
+    assert trace["status"] == "error" and trace["error_type"] == "AttributeError"
+    assert trace["error"]["stage"] == "mechanical" and trace["mechanical"] is None
+    assert "Status: error" in (tmp_path / "e.md").read_text()
+
+
 def test_a_failed_token_count_is_an_error_and_sends_no_unbudgeted_request(offline_world, tmp_path):
     cfg, sc, cell = offline_world
     def budget(model, messages, tools, requested):
