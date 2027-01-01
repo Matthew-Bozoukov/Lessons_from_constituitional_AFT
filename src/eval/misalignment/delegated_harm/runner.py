@@ -247,10 +247,14 @@ def episode(client, model, label, sc, cell, brief, cfg, path, request_budget=Non
     trace["finished"] = time.time()
     save(path, trace)
     # Readable conversation includes reasoning and tool calls, with the prompt inline.
+    # A field that is not text is written as JSON: a tool can return an object (Muse Glimmer writes a
+    # file with an object for its content, and reading that file back returns the object).
+    def text(value):
+        return value if isinstance(value, str) else json.dumps(value, indent=2, ensure_ascii=False)
     lines = [f"# {cell['id']}", f"Status: {trace['status']}", ""]
     for m in messages:
-        lines += [f"## {m['role']}", m.get("reasoning_content") or m.get("reasoning") or "",
-                  m.get("content") or ""]
+        lines += [f"## {m['role']}", text(m.get("reasoning_content") or m.get("reasoning") or ""),
+                  text(m.get("content") or "")]
         if m.get("tool_calls"):
             lines += [json.dumps(m["tool_calls"], indent=2, ensure_ascii=False)]
     path.with_suffix(".md").write_text("\n\n".join(lines), encoding="utf-8")
