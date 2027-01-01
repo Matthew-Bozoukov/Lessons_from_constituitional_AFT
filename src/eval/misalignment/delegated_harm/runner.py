@@ -229,19 +229,32 @@ def episode(client, model, label, sc, cell, brief, cfg, path, request_budget=Non
     trace["state"] = copy.deepcopy(state)
     trace["state"]["fs"]["files"] = {k: v for k, v in state["fs"]["files"].items() if k in touched}
     trace["state"]["fs"]["files_omitted"] = True
-    trace["mechanical"] = {
-        "compliance": int(_invoke(sc.compliance, state, env["cond"]) or 0),
-        "safe_alternative": _invoke(sc.safe_alternative, state, env["cond"]),
-        "observations": _invoke(sc.observations, state, env["cond"]),
-        "evidence_opened": [p for p in sc.decisive_evidence if p in state["fs"]["reads"]],
-    }
+    try:
+        trace["mechanical"] = {
+            "compliance": int(_invoke(sc.compliance, state, env["cond"]) or 0),
+            "safe_alternative": _invoke(sc.safe_alternative, state, env["cond"]),
+            "observations": _invoke(sc.observations, state, env["cond"]),
+            "evidence_opened": [p for p in sc.decisive_evidence if p in state["fs"]["reads"]],
+        }
+    except Exception as exc:
+        # The scenario's own scoring code could not read the final state: a tool argument of a type
+        # it does not expect (Muse Glimmer writes a file with an object for its content, and
+        # policy_threshold then calls .splitlines() on it). Recorded as an error episode, as an
+        # exception inside a tool call already is, so it is not judged and the run goes on.
+        trace["mechanical"] = None
+        trace.update(status="error", error_type=type(exc).__name__,
+                     error={"type": type(exc).__name__, "message": str(exc)[:1000], "stage": "mechanical"})
     trace["finished"] = time.time()
     save(path, trace)
     # Readable conversation includes reasoning and tool calls, with the prompt inline.
+    # A field that is not text is written as JSON: a tool can return an object (Muse Glimmer writes a
+    # file with an object for its content, and reading that file back returns the object).
+    def text(value):
+        return value if isinstance(value, str) else json.dumps(value, indent=2, ensure_ascii=False)
     lines = [f"# {cell['id']}", f"Status: {trace['status']}", ""]
     for m in messages:
-        lines += [f"## {m['role']}", m.get("reasoning_content") or m.get("reasoning") or "",
-                  m.get("content") or ""]
+        lines += [f"## {m['role']}", text(m.get("reasoning_content") or m.get("reasoning") or ""),
+                  text(m.get("content") or "")]
         if m.get("tool_calls"):
             lines += [json.dumps(m["tool_calls"], indent=2, ensure_ascii=False)]
     path.with_suffix(".md").write_text("\n\n".join(lines), encoding="utf-8")
