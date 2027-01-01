@@ -3,6 +3,17 @@
 
 # GOTCHAS
 
+## A training job started by hand on a pod needs `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` in its command (2027-01-01)
+
+`uv run runpod up --train ... --run "uv run train ..."` exports it in the pod's boot script before the trainer starts. A job
+started later with `uv run runpod launch --cmd "uv run train ..."` (or over plain ssh) does not get it, and the trainer's own
+`os.environ.setdefault` runs after CUDA is initialised (it prints `CUDA already initialized before allocator config was set`
+either way, so that line does not tell the two cases apart). Gemma 4 on the plain-new mix (rows to 16k tokens, one H200)
+fits only with the setting: without it the first optimizer step stopped with `CUDA out of memory` at 120.2 GiB allocated and
+10.2 GiB reserved but too fragmented to use; with it the same run completes, at 140 GiB in use and with
+`expandable_segments: memory mapping failed` warnings that it recovers from. Put the variable in front of the command:
+`--cmd "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True HF_HOME=/workspace/hf uv run train ..."`.
+
 ## ODCV: a dropped SSH tunnel is not restored, the rest of the run has no model, and the run is still published (2026-12-31)
 
 `uv run evals --name odcv --server <pod>` reaches the pod's vLLM through one `ssh -N -L` process started before pass 1.

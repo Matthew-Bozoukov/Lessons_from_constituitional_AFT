@@ -1,3 +1,87 @@
+## 2027-01-01: Gemma 4's 10 global layers train under FFPA: 1.2 to 1.3 times faster, as exact as standard attention; and bf16 attention on those layers alone wrecks the LoRA gradient
+
+Why (Jamie): the Gemma 4 arm on the plain-new mix runs at about 95 s a step (3.5 h), against 34 s for Muse Glimmer. "Is there
+really no way to speed this up?" FlashAttention 2 and 3 stop at head size 256 and Gemma 4's 10 global (full-attention) layers
+have head size 512, so the profile trains padded under standard attention. transformers sends a layer of head size above 256,
+or any layer handed a mask, to SDPA's math path (`use_gqa_in_sdpa`), which builds the whole rows-by-rows table.
+
+Three third-party kernels claim head size 512 with a backward pass (found by web search): FFPA (`ffpa-attn` 0.2.4, vipshop,
+Apache-2.0; CuTe-DSL and Triton backends), zzhhjjj/gemma-triton-flash-attn @ c6a0cf8 (Apache-2.0 in its pyproject),
+and Unsloth's `large_head_attention.py` (unsloth 2026.12.19, loaded by path). Code was fetched to the pod without installing,
+scanned for network, process and environment access (feature switches and FFPA's `ptxas` call only), and the Hub token was
+deleted from the pod before any of it ran; weights were cached first and everything ran offline.
+
+Method: `scratch/gemma_global_attn/check.py` on one H200 (US-NC-1, pod kpk2tiv1cphgi6, code 893f6a66 then cf704884).
+A kernel is given `is_causal` and no padding mask: exact for the trainer's right-padded batches, because under causal
+attention no real token attends to a later position (unit test on a tiny Gemma-4-shaped model, float32).
+
+1. Each kernel alone, random q, k, v of the global layers' shape (32 query heads, 4 key/value heads, head size 512, bf16):
+   output and gradients against a float32 reference at 1,024 tokens, and again at a batch of 4 with 2,281 tokens and with
+   key and value as ONE tensor (Gemma 4 passes one: `attention_k_eq_v`). Every kernel matches the reference as closely as
+   SDPA does (output relative error 0.0020 to 0.0023 for all six; gradient relative error 0.001 to 0.0045, SDPA 0.002 to 0.004).
+   Forward and backward for one layer, one row:
+   | | 2,048 tokens | 8,192 | 16,384 |
+   |---|---|---|---|
+   | SDPA with a dense mask (a padded batch) | 20.9 ms | 277.1 | 1,086.1 |
+   | SDPA with `is_causal` | 13.3 | 147.8 | 556.8 |
+   | Unsloth | 7.0 | 88.8 | 345.0 |
+   | gemma-triton-flash-attn | 6.3 | 78.2 | 320.4 |
+   | FFPA Triton | 5.6 | 72.9 | 300.2 |
+   | FFPA CuTe-DSL | 3.8 | 30.3 | 112.8 |
+2. The whole model (bf16, LoRA r64, gradient checkpointing, the trainer's `token_mean_loss` over supervised positions and
+   `plan_micro_batches` at budget 16,270), three optimizer steps of 18 rows from the plain-new mix (92k, 73k, 92k tokens):
+   | global layers under | s/step | against standard | loss (3 steps) | top token equal to standard attention's, padded batch of 4 |
+   |---|---|---|---|---|
+   | standard attention | 121.0 / 92.4 / 125.3 | 1.00 | 1.10183 / 1.09659 / 1.10820 | 100% (same batch twice); 97.4% rows alone against the padded batch |
+   | FFPA CuTe-DSL | 101.0 / 76.3 / 98.0 | 1.20 / 1.21 / 1.28 | 1.10158 / 1.09685 / 1.10836 | 97.0% |
+   | FFPA Triton | 103.3 / 80.9 / 106.6 | 1.17 / 1.14 / 1.18 | 1.10204 / 1.09683 / 1.10841 | 97.3% |
+   | gemma-triton-flash-attn | 103.2 / 80.9 / 104.4 | 1.17 / 1.14 / 1.20 | 1.10190 / 1.09669 / 1.10803 | 97.0% |
+   | Unsloth | 103.9 / 81.5 / 105.2 | 1.16 / 1.13 / 1.19 | 1.10196 / 1.09698 / 1.10823 | 97.0% |
+   Peak memory is the same for all (108.9 to 109.3 GiB): attention is not what fills the card. A kernel's logits differ from
+   standard attention's by as much as standard attention's differ between a row alone and the same row in a padded batch.
+3. Gradients. In bf16 the LoRA gradient of one step differs between any two of these by more than it agrees (norms from 1.4
+   to 11.6 on the same step; cosine of standard attention under budget 16,270 to standard attention under 8,000 or 4,000,
+   the same mathematics: 0.44 / 0.28 and 0.42 / 0.13; FFPA CuTe-DSL to standard: 0.05 / 0.28). That is the bf16 gradient
+   noise of the 2026-12-20 entry (cosine 0.59 to a float64 reference), so bf16 cannot say whether a kernel's backward is right.
+   The test that can: the model in FLOAT32, only the 10 global layers' attention swapped for the candidate and fed bf16
+   q, k, v as in training; four rows alone, 3,935 supervised tokens; float32 gradient norm 3.75, reproducible to 5e-6.
+   | global layers' attention | gradient norm | cosine to the float32 gradient |
+   |---|---|---|
+   | standard attention in bf16 | 16.39 | -0.32 |
+   | FFPA CuTe-DSL | 15.48 | 0.52 |
+   | Unsloth | 14.24 | 0.58 |
+   | FFPA Triton | 6.66 | 0.65 |
+   | gemma-triton-flash-attn | 2.69 | 0.03 |
+   One sample of four rows: not a ranking of the kernels. What it shows: bf16 attention on these 10 layers ALONE turns a clean
+   gradient into mostly noise (the loss moves in the fourth decimal), standard attention included, so these layers are a large
+   part of Gemma 4's bf16 gradient problem; and FFPA is no worse than what trained every Gemma 4 adapter so far.
+
+Change (Jamie: "update gemma training so that it uses that kernel from now on"), commit cf704884:
+- `src/train/dynamic_batching.py`: `ffpa_attention_forward` (refuses dropout, a sliding-window layer, and a mask that is not
+  right-padded causal), `CAUSAL_KERNELS`, `apply_causal_kernels` for padded runs; `apply_per_layer_attention` refuses a causal
+  kernel for packed rows. `src/train/train_lora.py` picks between them by `train.packing`.
+- `configs/models/gemma4.yaml`: `attn_per_layer_type: {full_attention: ffpa}` beside `attn_implementation: sdpa`.
+- `pyproject.toml` / `uv.lock`: `ffpa-attn==0.2.4` on linux; the lock gains ffpa-attn, ray and msgpack and nothing else moves.
+- `tests/test_per_layer_attention.py`: three tests (right-padded batch exact, left-padded refused, wrong pairing refused).
+
+The trainer itself, end to end (`uv run train` at cf704884 on the same pod, environment synced from the new lock, the real run's
+first six optimizer steps: same seed, mix and step plan as the arm training since 17:13Z under standard attention):
+| | step 1 | 2 | 3 | 4 | 5 | 6 | six steps |
+|---|---|---|---|---|---|---|---|
+| standard attention (the running arm, pod hyw4vgd6nr0q3q) | 110 s | 99 | 74 | 94 | 104 | 113 | 594 s |
+| FFPA on the global layers | 89 s | 74 | 60 | 77 | 84 | 91 | 475 s (1.25 times) |
+At that rate the 138 steps take about 3.0 h in place of 3.8 h. The card is as full as before (140.5 GiB in use, the same
+allocator warnings): what fills it is the float32 logits of long, heavily supervised rows, not attention.
+
+A first attempt at this run stopped with CUDA out of memory in step 1 (120.2 GiB allocated, 10.2 GiB reserved and unusable).
+It was started with `uv run runpod launch`, which does not export `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` as the
+pod's boot script does for `--run`; the trainer's own `setdefault` comes after CUDA is initialised. Gemma 4 on this mix
+only fits with that setting (docs/GOTCHAS.md 2027-01-01).
+
+Cost: one H200 for about 1 h 50 min, about $9.70. Not done: a ranking of the kernels on gradient fidelity (one four-row
+sample); FFPA under several GPUs; whether float32 attention on the global layers only is affordable (the 2026-12-20 float32
+attention control ran every layer in float32). The Gemma 4 arm now training is NOT on FFPA; the next one will be.
+
 ## 2027-01-01: Training memory at 16,384-token rows: the plain-new mix's longest rows fit on one H200 for Gemma 4, Muse Glimmer and Qwen3.6; Gemma 4 and Glimmer arms launched
 
 Why: the plain-new mix has rows up to 16,275 tokens, twice the 8,192 every adapter so far trained at, and the Qwen3.6
