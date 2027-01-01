@@ -24,6 +24,8 @@ from transformers import (
 from trl import SFTConfig, SFTTrainer
 
 from src.train.dynamic_batching import (  # noqa: E402
+    CAUSAL_KERNELS,
+    apply_causal_kernels,
     apply_per_layer_attention,
     missing_gated_delta_kernels,
     use_float32_attention,
@@ -674,10 +676,11 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
             f"(configs/models/{profile.key}.yaml train.packing_attention: "
             f"{list(profile.packing_attention)}): train padded, or measure it first "
             "(scratch/gemma_pack_check/check.py)")
-    if profile.attn_per_layer_type and not packing:
+    if profile.attn_per_layer_type and not packing and not set(profile.attn_per_layer_type.values()) <= set(CAUSAL_KERNELS):
         raise ValueError(
-            "train.attn_per_layer_type is for packed training only: a padded batch's 2D "
-            "mask is not rebuilt per layer. Train padded under one backend instead.")
+            "train.attn_per_layer_type names a masked backend, which is for packed training only: a padded batch's 2D "
+            f"mask is not rebuilt per layer. A padded run may name a causal kernel that takes no mask ({sorted(CAUSAL_KERNELS)}), "
+            "or train padded under one backend.")
     if packing and profile.gated_delta:
         # Every checkpoint with gated-delta layers (the profile's `train.gated_delta`: Qwen3.5-4B,
         # Qwen3.6-27B, Qwen3.8-27B), not one family by name. Refuse rather than train on a leak
@@ -707,7 +710,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         attn_implementation=attn_impl,
     )
     if profile.attn_per_layer_type:
-        moved = apply_per_layer_attention(model, dict(profile.attn_per_layer_type))
+        moved = (apply_per_layer_attention if packing else apply_causal_kernels)(model, dict(profile.attn_per_layer_type))
         print(f">>> per-layer attention: {attn_impl} by default, "
               + ", ".join(f"{n} layers on {impl}" for impl, n in sorted(moved.items())))
     model.config.use_cache = False

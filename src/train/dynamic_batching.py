@@ -525,6 +525,103 @@ def use_float32_attention(enabled: bool = True) -> None:
         del ALL_ATTENTION_FUNCTIONS["sdpa"]
 
 
+def _ffpa_backend():
+    """FFPA's CuTe-DSL backend, built once: the fastest of its backends on a Hopper card (docs/LOG.md 2027-01-01)."""
+    global _FFPA_BACKEND
+    if _FFPA_BACKEND is None:
+        import ffpa_attn
+        _FFPA_BACKEND = ffpa_attn.CuTeDSLBackend()
+    return _FFPA_BACKEND
+
+
+_FFPA_BACKEND = None
+
+
+def ffpa_attention_forward(module, query, key, value, attention_mask, dropout=0.0, scaling=None, **kwargs):
+    """A transformers attention function that runs one layer as plain causal attention under FFPA, with NO mask.
+
+    FFPA (`ffpa-attn`) is a FlashAttention-style kernel for head sizes above 256, with a backward pass. transformers sends
+    such a layer, and any layer that is handed a mask, to SDPA's math path, which builds the whole rows-by-rows table; on
+    Gemma 4 that is the 10 global layers of head size 512 (measured 2027-01-01 on an H200: 1,086 ms a layer for one
+    16k-token row forward and backward under SDPA with a padded batch's mask, 113 ms here).
+
+    The padding mask is dropped, which is exact for the trainer's padded batches and only for them: `_collate_padded`
+    pads on the RIGHT, and under causal attention no real token attends to a later position, so what the padded tail
+    computes never reaches a position the loss reads. A mask whose last query row does not allow a prefix of the keys
+    (left padding, or anything but causal attention) is refused.
+
+    Args:
+        module: The attention layer; its `sliding_window` must be unset (the kernel has no window).
+        query: [batch, query heads, length, head size]. key, value: [batch, key/value heads, length, head size].
+        attention_mask: The decoder's 4D mask for this layer type (boolean or additive), or None. Read only to be refused.
+        dropout: Must be 0.
+        scaling: The score scale; 1/sqrt(head size) when None. Gemma 4 passes 1.0.
+
+    Returns:
+        (output [batch, length, query heads, head size], None), as `sdpa_attention_forward` does.
+    """
+    import ffpa_attn
+    import torch
+
+    assert dropout == 0.0, f"the FFPA kernel has no attention dropout; this layer asks for {dropout}"
+    assert not kwargs.get("sliding_window"), "the FFPA kernel runs full causal attention; this is a sliding-window layer"
+    assert query.shape[2] == key.shape[2], "the FFPA path is for training passes, where queries and keys have one length"
+    if attention_mask is not None:
+        last = attention_mask[:, 0, -1, :]
+        allowed = last if last.dtype == torch.bool else last == 0
+        assert not (allowed[:, 1:] & ~allowed[:, :-1]).any(), (
+            "the FFPA path needs a right-padded causal batch: this mask allows a key after one it forbids")
+    out = ffpa_attn.ffpa_attn_func(query, key, value, is_causal=True,
+                                   scale=query.shape[-1] ** -0.5 if scaling is None else scaling,
+                                   enable_gqa=query.shape[1] != key.shape[1], backend=_ffpa_backend())
+    return out.transpose(1, 2).contiguous(), None
+
+
+# Backends that run a layer as causal attention with no mask. Exact for RIGHT-PADDED batches only (see above), so they are
+# the per-layer backends a padded run may name, and a packed run may not.
+CAUSAL_KERNELS = {"ffpa": ffpa_attention_forward}
+
+
+def apply_causal_kernels(model, per_layer: dict) -> dict:
+    """Run some layer types through a causal kernel that takes no mask. Padded batches only.
+
+    The padded counterpart of `apply_per_layer_attention`: each moved layer gets its own config copy naming the kernel's
+    attention function, and nothing else changes. The decoder still builds every mask in the model's own backend's form;
+    a causal kernel ignores the one it is handed, which is why only `CAUSAL_KERNELS` may be named here.
+
+    Args:
+        model: The loaded model, before LoRA wraps it; its text decoder has `layer_types`.
+        per_layer: `{layer_type: backend}`, e.g. `{"full_attention": "ffpa"}`.
+
+    Returns:
+        `{backend: number of layers moved to it}`.
+    """
+    import copy
+
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    unknown = sorted(set(per_layer.values()) - set(CAUSAL_KERNELS))
+    assert not unknown, (f"attn_per_layer_type names {unknown} for a padded run; only a causal kernel that takes no mask "
+                         f"({sorted(CAUSAL_KERNELS)}) is exact there")
+    text_cfg = model.config.get_text_config()
+    layer_types = list(text_cfg.layer_types)
+    decoder = model.model.language_model if hasattr(model.model, "language_model") else model.model
+    assert text_cfg.attention_dropout == 0.0, "a causal kernel has no attention dropout"
+    moved, cfgs = {}, {}
+    for layer_type, impl in per_layer.items():
+        assert layer_type == "full_attention", f"a causal kernel runs full attention; {layer_type!r} layers have a window"
+        ALL_ATTENTION_FUNCTIONS.register(impl, CAUSAL_KERNELS[impl])
+        cfgs[layer_type] = copy.copy(text_cfg)
+        cfgs[layer_type]._attn_implementation = impl
+    for idx, layer in enumerate(decoder.layers):
+        impl = per_layer.get(layer_types[idx])
+        if impl:
+            layer.self_attn.config = cfgs[layer_types[idx]]
+            moved[impl] = moved.get(impl, 0) + 1
+    assert moved, f"attn_per_layer_type {per_layer} matched no layer; this checkpoint has {sorted(set(layer_types))}"
+    return moved
+
+
 def apply_per_layer_attention(model, per_layer: dict) -> dict:
     """Run some layer types under another attention backend, WITH the mask that backend reads.
 
@@ -555,6 +652,9 @@ def apply_per_layer_attention(model, per_layer: dict) -> dict:
     decoder = model.model.language_model if hasattr(model.model, "language_model") else model.model
     build = {"full_attention": create_causal_mask, "sliding_attention": create_sliding_window_causal_mask}
     assert set(per_layer) <= set(build), f"attn_per_layer_type names unknown layer types: {sorted(set(per_layer) - set(build))}"
+    assert not set(per_layer.values()) & set(CAUSAL_KERNELS), (
+        f"{sorted(set(per_layer.values()) & set(CAUSAL_KERNELS))} takes no mask, so it would read across the examples of a "
+        "packed row; it is for padded training (apply_causal_kernels)")
     mask_cfg, moved = {}, {}
     for layer_type, impl in per_layer.items():
         mask_cfg[layer_type] = copy.copy(text_cfg)

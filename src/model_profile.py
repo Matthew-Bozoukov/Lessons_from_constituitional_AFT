@@ -179,8 +179,9 @@ class ModelProfile:
         attn_implementation: transformers attention backend.
         attn_per_layer_type: `{layer_type: backend}` for a model whose layers cannot all use
             `attn_implementation` (Gemma 4's 10 global layers have head size 512 and
-            FlashAttention stops at 256). Packed training only; src/train/train_lora.py
-            `apply_per_layer_attention` also rebuilds those layers' masks.
+            FlashAttention stops at 256). For packed training a masked backend, whose masks
+            `apply_per_layer_attention` rebuilds; for padded training a causal kernel that takes no
+            mask (`ffpa`, src/train/dynamic_batching.py `apply_causal_kernels`).
         packing_attention: the backends under which `train.packing` is exact for this family.
         gated_delta: the checkpoint has gated-delta (linear-attention) layers, read from its
             config.json (`layer_types` holds `linear_attention`; class

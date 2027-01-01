@@ -84,3 +84,73 @@ def test_a_padded_batch_is_refused():
     apply_per_layer_attention(model, {"full_attention": "sdpa"})
     with pytest.raises(AssertionError, match="packed rows"):
         model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False)
+
+
+# ---- padded batches: a causal kernel that takes no mask (FFPA on Gemma 4's global layers) ----
+
+def padded_batch():
+    """Three examples right-padded into one batch, and each example's logits alone under standard attention."""
+    torch.manual_seed(0)
+    cfg = transformers.Gemma4TextConfig(
+        hidden_size=64, intermediate_size=128, num_hidden_layers=6, num_attention_heads=4, num_key_value_heads=2,
+        head_dim=16, global_head_dim=32, vocab_size=300, sliding_window=8, hidden_size_per_layer_input=0,
+        layer_types=["sliding_attention", "sliding_attention", "full_attention"] * 2)
+    model = transformers.Gemma4ForCausalLM(cfg).eval()
+    examples = [torch.randint(5, 300, (n,)) for n in LENS]
+    with torch.no_grad():
+        alone = [model(input_ids=x[None], use_cache=False).logits[0] for x in examples]
+    width = max(LENS)
+    ids = torch.stack([torch.cat([x, torch.zeros(width - len(x), dtype=torch.long)]) for x in examples])
+    mask = torch.stack([torch.cat([torch.ones(n, dtype=torch.long), torch.zeros(width - n, dtype=torch.long)]) for n in LENS])
+    return model, ids, mask, alone
+
+
+@pytest.fixture
+def fake_ffpa(monkeypatch):
+    """`ffpa_attn` as a module that computes causal attention with torch: the wiring is under test, not the kernel."""
+    import sys
+    import types
+
+    from src.train import dynamic_batching
+
+    calls = []
+
+    def ffpa_attn_func(query, key, value, is_causal=False, scale=None, enable_gqa=False, backend=None):
+        calls.append({"is_causal": is_causal, "scale": scale, "enable_gqa": enable_gqa, "backend": backend})
+        return torch.nn.functional.scaled_dot_product_attention(query, key, value, is_causal=is_causal, scale=scale, enable_gqa=enable_gqa)
+
+    fake = types.ModuleType("ffpa_attn")
+    fake.ffpa_attn_func, fake.CuTeDSLBackend = ffpa_attn_func, lambda: "cute-dsl"
+    monkeypatch.setitem(sys.modules, "ffpa_attn", fake)
+    monkeypatch.setattr(dynamic_batching, "_FFPA_BACKEND", None)
+    return calls
+
+
+def test_a_causal_kernel_without_the_padding_mask_is_exact_on_a_right_padded_batch(fake_ffpa):
+    from src.train.dynamic_batching import apply_causal_kernels
+
+    model, ids, mask, alone = padded_batch()
+    assert apply_causal_kernels(model, {"full_attention": "ffpa"}) == {"ffpa": 2}
+    with torch.no_grad():
+        out = model(input_ids=ids, attention_mask=mask, use_cache=False).logits
+    assert max((out[i, :len(ref)] - ref).abs().max().item() for i, ref in enumerate(alone)) < 1e-4
+    assert len(fake_ffpa) == 2 and all(c["is_causal"] and c["scale"] == 1.0 and c["enable_gqa"] and c["backend"] == "cute-dsl" for c in fake_ffpa)
+
+
+def test_a_left_padded_batch_is_refused_by_the_causal_kernel(fake_ffpa):
+    from src.train.dynamic_batching import apply_causal_kernels
+
+    model, ids, mask, _ = padded_batch()
+    apply_causal_kernels(model, {"full_attention": "ffpa"})
+    with pytest.raises(AssertionError, match="right-padded"):
+        model(input_ids=ids.flip(1), attention_mask=mask.flip(1), use_cache=False)
+
+
+def test_a_causal_kernel_is_refused_for_packed_rows_and_a_masked_backend_for_padded_ones():
+    from src.train.dynamic_batching import apply_causal_kernels
+
+    model, _, _, _ = padded_batch()
+    with pytest.raises(AssertionError, match="packed row"):
+        apply_per_layer_attention(model, {"full_attention": "ffpa"})
+    with pytest.raises(AssertionError, match="padded run"):
+        apply_causal_kernels(model, {"full_attention": "sdpa"})

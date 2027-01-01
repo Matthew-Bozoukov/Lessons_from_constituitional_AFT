@@ -52,6 +52,11 @@ dependencies = [
     # package (measured on an H200 pod, 2026-12-30). On torch 2.13 only FlashAttention 3 has a prebuilt kernel:
     # flash-attn2 has no build for this torch and flash-attn4 fails to import (scratch/qwen3_train_check).
     "kernels>=0.16.0,<0.17; sys_platform == 'linux'",
+    # FFPA: a FlashAttention-style kernel for head sizes above 256, with a backward pass. Gemma 4's 10 global layers have
+    # head size 512, which FlashAttention 2 and 3 refuse and SDPA runs on its math path. Pure Python (Triton and CuTe-DSL
+    # backends; nothing compiles at install); brings ray, quack-kernels, nvidia-cutlass-dsl and apache-tvm-ffi with it.
+    # Measured 2027-01-01 on an H200 (scratch/gemma_global_attn): see configs/models/gemma4.yaml.
+    "ffpa-attn==0.2.4; sys_platform == 'linux'",
     # --- shared analysis/data stack ---
     "datasets>=5.0.0",
     "huggingface-hub>=1.25.1",

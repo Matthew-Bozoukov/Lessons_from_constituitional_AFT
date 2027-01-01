@@ -110,6 +110,21 @@ train:
   lora_target_modules: 'model\.language_model\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
   load_in_4bit: false
   attn_implementation: sdpa
+  # The 10 global layers run under FFPA (`ffpa-attn`, CuTe-DSL backend) from 2027-01-01 (Jamie). Standard attention sends a
+  # layer of head size 512, or any layer handed a padding mask, to its math path. Measured on one H200
+  # (scratch/gemma_global_attn, docs/LOG.md 2027-01-01):
+  # - one global layer, one 16k-token row, forward and backward: 1,086 ms under standard attention with a padded batch's
+  #   mask, 113 ms under FFPA; output and gradients match a float32 reference as closely as standard attention's do.
+  # - three optimizer steps of the plain-new mix through the trainer's loss and batching: 121.0 / 92.4 / 125.3 s under
+  #   standard attention, 101.0 / 76.3 / 98.0 s with FFPA on these layers (1.20 to 1.28 times), the same peak memory
+  #   (109 GiB), losses equal to four figures, top token equal at 97.0% of positions (standard attention against itself
+  #   on another batch grouping: 97.4%).
+  # - FFPA takes no mask: exact for the trainer's RIGHT-padded batches only (src/train/dynamic_batching.py
+  #   `ffpa_attention_forward`), so this setting is for padded training; a packed run refuses it.
+  # Not a fix for precision: with the rest of the model in float32, bf16 attention on these 10 layers alone leaves the
+  # LoRA gradient at cosine -0.32 (standard attention) and 0.52 (FFPA) to the float32 gradient, on four rows.
+  attn_per_layer_type:
+    full_attention: ffpa
   recipe:
     max_seq_len: 8704
     packing: false
