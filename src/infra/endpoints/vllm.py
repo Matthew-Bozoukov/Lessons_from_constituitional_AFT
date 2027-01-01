@@ -1291,8 +1291,15 @@ def assert_local_port_free(bind: str, port: int) -> None:
     ExitOnForwardFailure did not end it), and the health probe then answers from whatever
     server that other tunnel reaches: the wrong pod, silently, unless its model names happen
     to differ. A bind attempt is deterministic.
+
+    The probe sets SO_REUSEADDR, as ssh does for its own forward: a port another process is
+    LISTENING on still refuses the bind, and a port whose last listener has just gone does not.
+    Without it, connections the old tunnel closed from its side sit in TIME_WAIT on the port for
+    tens of seconds, and a restart within a run (a mode change) was refused although ssh would
+    have bound it (2027-01-01, competing demands driven from a laptop).
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((bind, port))
         except OSError as e:

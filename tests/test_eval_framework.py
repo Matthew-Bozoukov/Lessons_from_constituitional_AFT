@@ -1299,6 +1299,28 @@ def test_tunnel_refuses_a_local_port_another_process_holds():
     assert_local_port_free("127.0.0.1", port)  # free again: no error
 
 
+def test_a_port_whose_old_tunnel_just_closed_its_connections_is_free():
+    """A restart within a run (a mode change) binds the same local port seconds after the old
+    tunnel is stopped. Connections that tunnel closed from its own side linger in TIME_WAIT on
+    that port; ssh binds through them (it sets SO_REUSEADDR), so the check must too."""
+    import socket
+
+    from src.infra.endpoints.vllm import assert_local_port_free
+
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+    client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    client.connect(("127.0.0.1", port))
+    accepted, _ = listener.accept()
+    accepted.close()            # the listener's side closes first, as a stopped tunnel does
+    assert client.recv(1) == b""
+    client.close()
+    listener.close()
+    assert_local_port_free("127.0.0.1", port)
+
+
 # --- serving.tools_render=prose (selector experiment, 2026-11-25) -----------------------------
 
 _NATIVE_BLOCK_TEMPLATE = (
