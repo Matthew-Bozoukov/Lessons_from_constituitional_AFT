@@ -108,11 +108,15 @@ train:
   # Packed training needs the causal-conv1d kernel for them (src/train/train_lora.py) and a
   # train pod builds it (src/infra/runpod.py `needs_train_kernel`).
   gated_delta: true
-  # flash_attention_2 resolves to the Hub kernel kernels-community/flash-attn2 (no CUDA
-  # build; `kernels` is in the lock) and is the varlen backend packing needs. 1.26x over sdpa
-  # on padded batches, curves at the noise floor (docs/LOG.md 2026-09-21). Serving is vLLM's
-  # own business and reads none of this.
-  attn_implementation: flash_attention_2
+  # flash_attention_3 (Jamie, 2027-01-01), the varlen backend packing needs on this stack. Every
+  # Qwen3.6 adapter before this date trained with flash_attention_2 (1.26x over sdpa on padded
+  # batches, docs/LOG.md 2026-09-21); its Hub kernel has no build for torch 2.13 / `kernels`
+  # 0.16.x, so under this lock the model failed at load (docs/LOG.md 2027-01-01). FlashAttention 3
+  # loads here and two optimizer steps on 16k-token rows ran (97.3 GiB peak on one H200). It has
+  # NOT been checked for exactness on Qwen3.6; it was on Qwen3.8-27B, the same architecture
+  # (configs/models/qwen38.yaml). On a branch still on torch 2.11 / `kernels` 0.15.2, keep
+  # flash_attention_2. Serving is vLLM's own business and reads none of this.
+  attn_implementation: flash_attention_3
   # MEASURED training-memory ceilings by GPU (key = substring of torch's device name). Each
   # entry is the largest fwd+bwd padded-token footprint (batch x padded_len) that a
   # scratch/probe_batch_memory.py run demonstrated under the recipe (bf16, gradient
