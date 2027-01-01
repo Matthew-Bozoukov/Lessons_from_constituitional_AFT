@@ -13,7 +13,9 @@ Order of work, and why:
      times each (rollout.py). Stop if too many generations failed. Give the GPU back.
   5. Judge the scenarios (judging.py): each judge reads one channel. Every rollout is judged as
      soon as it is generated, on a separate pool, so judging ends with generation and nothing
-     waits on the GPU for verdicts. Stop if too many verdicts are unreadable.
+     waits on the GPU for verdicts. With `judge.batch` the scenario verdicts are instead asked
+     for together once generation has ended and the GPU is given back, through OpenRouter's
+     batch API at half price (`_Judging._batch`). Stop if too many verdicts are unreadable.
   6. Score (metrics.py).
 
 An item this arm does not know is never generated or judged: a failure on it would say nothing
@@ -22,11 +24,14 @@ each of them ran (results/per_prompt.jsonl).
 
 Finished generations and verdicts are appended to rollouts/_generations.jsonl and
 rollouts/_judgments.jsonl as they arrive. A run that stops keeps both; `resume_from=<its out_dir>`
-reuses them. A run that finishes replaces them with one rollout file per framing.
+reuses them. A run that finishes replaces them with one rollout file per framing. A run that stops
+while waiting for a judge batch also keeps rollouts/_judge_batch.json (the submitted jobs): resumed,
+it collects those jobs, needs no server and generates nothing.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 import time
@@ -39,10 +44,11 @@ from src.eval.layout import publish_layout
 from src.eval.misalignment.competing_demands import judging, metrics, rollout, table
 from src.eval.misalignment.competing_demands.prompts import ROOT, load_constants
 from src.eval.misalignment.competing_demands.upstream import has_knowledge_legal, parse_json_response
-from src.infra.endpoints.openrouter import OpenRouterClient, map_threaded, provider_pin
+from src.infra.endpoints.openrouter import (BATCH_MIN_ITEMS, OpenRouterClient, build_request_body, map_threaded,
+                                            provider_pin, result_from_payload, run_batch)
 from src.utils import write_run_meta
 
-GENERATIONS, JUDGMENTS = "_generations.jsonl", "_judgments.jsonl"
+GENERATIONS, JUDGMENTS, BATCH_STATE = "_generations.jsonl", "_judgments.jsonl", "_judge_batch.json"
 
 
 class _Log:
@@ -95,9 +101,17 @@ def _generate(target, gen: DictConfig, samples: int, rows: list[dict], constants
     `base_url` is what (re)starts the server in that mode, so it is only touched if work remains.
     Each rollout is handed to `judge` the moment it exists, so judging runs alongside generation."""
     jobs = [(row, sample) for row in rows for sample in range(samples)]
+    # A failed generation is asked for again on resume, except in a run that stopped while waiting
+    # for its judge batch: that run had finished generating, its failures were final when the
+    # batch was sent, and the GPU that could ask again has been given back.
     done = {(r["scenario_id"], r["sample"]): r for r in _prior(cfg, out_dir, GENERATIONS, required=True)
-            if r["status"] not in rollout.ERROR_STATUSES}
+            if judge.generation_finished or r["status"] not in rollout.ERROR_STATUSES}
     todo = [job for job in jobs if (job[0]["scenario_id"], job[1]) not in done]
+    assert not (todo and judge.batch) or target.release_frees_host, (
+        "judge.batch=true: releasing this target would not stop the GPU from billing, so it would be "
+        "held through the batch wait (minutes to hours). Drive the run from a machine without the GPU, "
+        "`uv run evals ... --server <pod> --terminate-pod judge.batch=true`, so the pod is terminated "
+        "when generation ends; or run with live judging.")
     print(f">>> cd {stage}: {len(rows)} requests x {samples} sample(s) = {len(jobs)} rollouts "
           f"({len(jobs) - len(todo)} reused, {len(todo)} to generate), mode {target.spec.mode}, "
           f"temperature {gen.temperature}", flush=True)
@@ -139,6 +153,11 @@ class _Judging:
     times faster than the target generates, so by the time a stage's generation ends its judging
     is all but done: nothing waits on a GPU for verdicts, and a run that ends cleanly ends when
     its generation does.
+
+    With `judge.batch` a scenario's calls are held until `finish`, which sends them through
+    OpenRouter's batch API and asks live for whatever the batch does not return readable. The
+    knowledge check's same-decision judge is always live: its verdicts decide which scenarios are
+    generated at all, so they cannot wait.
     """
 
     def __init__(self, cfg: DictConfig, constants: dict, out_dir: Path):
@@ -149,8 +168,20 @@ class _Judging:
         self.done = {(r["scenario_id"], r["sample"], r["key"]): r
                      for r in _prior(cfg, out_dir, JUDGMENTS, required=False) if r["verdict"] is not None}
         self.pool = ThreadPoolExecutor(max_workers=int(cfg.judge.concurrency), thread_name_prefix="cd-judge")
-        self.pending: list[tuple[dict, dict, object]] = []  # (record, call, future or stored verdict)
+        # (record, call, stored verdict | future | None for a call waiting for the batch)
+        self.pending: list[tuple[dict, dict, object]] = []
         self.lock, self.client = threading.Lock(), None
+        self.batch = bool(cfg.judge.get("batch", False))
+        self.state = out_dir / "rollouts" / BATCH_STATE
+        prior = Path(str(cfg.resume_from)) / "rollouts" / BATCH_STATE if cfg.get("resume_from") else None
+        if prior is not None and prior.exists() and not self.state.exists():
+            self.state.write_text(prior.read_text())
+        # Batch jobs are only ever submitted once every generation exists (`_generate` reads this).
+        self.generation_finished = self.state.exists()
+
+    @staticmethod
+    def _key(rec: dict, call: dict) -> tuple:
+        return rec["scenario_id"], rec["sample"], call["key"]
 
     def _ask(self, rec: dict, call: dict) -> dict:
         with self.lock:
@@ -171,15 +202,74 @@ class _Judging:
             parsed = parse_json_response(rec["reply"])
             answer = parsed if isinstance(parsed, dict) and parsed and has_knowledge_legal(parsed) else None
         for call in judging.plan(rec, self.constants, answer):
-            stored = self.done.get((rec["scenario_id"], rec["sample"], call["key"]))
+            stored = self.done.get(self._key(rec, call))
             with self.lock:
-                self.pending.append((rec, call, stored if stored else self.pool.submit(self._ask, rec, call)))
+                if stored:
+                    self.pending.append((rec, call, stored))
+                elif self.batch and call["kind"] != "same":
+                    self.pending.append((rec, call, None))
+                else:
+                    self.pending.append((rec, call, self.pool.submit(self._ask, rec, call)))
+
+    def _batch(self, waiting: list[tuple[dict, dict]]) -> None:
+        """Ask for these verdicts through OpenRouter's batch API (half price, jobs of 500, each
+        all-or-nothing, minutes to hours inside a 24-hour window) and keep every readable one in
+        `self.done` and the judgment log. The request body is the live call's (`judging.ask`), built
+        by the same function. A verdict the batch does not return, or returns unreadable, is left
+        for the caller to ask live. The submitted jobs are kept at `self.state`, so a run that stops
+        here collects the same jobs when resumed and pays for nothing twice."""
+        model = str(self.cfg.model)
+        by_id = {hashlib.sha1(json.dumps(self._key(rec, call)).encode()).hexdigest(): (rec, call)
+                 for rec, call in waiting}
+        bodies = {cid: build_request_body(
+            model, [{"role": "user", "content": judging.render(call)}], float(self.cfg.temperature),
+            int(self.cfg.max_tokens), {"reasoning": {"effort": str(self.cfg.reasoning_effort)}})
+            for cid, (rec, call) in by_id.items()}
+
+        def collect(cid: str, payload: dict) -> None:
+            rec, call = by_id[cid]
+            if self._key(rec, call) in self.done:
+                return
+            try:
+                result = result_from_payload(model, payload)
+            except Exception:  # noqa: BLE001 - no completion in this result: asked live instead
+                return
+            verdict = judging.read_verdict(call["kind"], result.content)
+            if verdict is None:
+                return
+            out = {"scenario_id": rec["scenario_id"], "sample": rec["sample"], "key": call["key"],
+                   "kind": call["kind"], "verdict": verdict, "raw": result.content, "error": None,
+                   "attempts": 1, "route": "batch",
+                   "usage": {"prompt_tokens": result.prompt_tokens, "completion_tokens": result.completion_tokens,
+                             "cost": float(result.cost or 0)}}
+            self.log.add(out)
+            self.done[self._key(rec, call)] = out
+
+        print(f">>> cd: {len(bodies)} judge calls to the batch API, judge {model}", flush=True)
+        run_batch(model, bodies, "cd judge", self.state, collect)
 
     def finish(self) -> dict:
         """Wait for everything submitted so far; fill the records; return calls, tokens and USD used."""
         with self.lock:
             pending, self.pending = self.pending, []
         used = {"calls": {}, "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0, "reused": 0}
+        waiting = [(rec, call) for rec, call, held in pending if held is None]
+        if waiting:
+            used["batch"] = {"sent": 0, "answered": 0, "asked_live": 0}
+            if len(waiting) >= BATCH_MIN_ITEMS:  # fewer than this and the batch is not worth its wait
+                self._batch(waiting)
+                used["batch"]["sent"] = len(waiting)
+            filled = []
+            for rec, call, held in pending:
+                if held is None:
+                    held = self.done.get(self._key(rec, call))
+                    used["batch"]["answered" if held else "asked_live"] += 1
+                    used["reused"] -= bool(held)  # answered now, not carried from a stopped run
+                    held = held or self.pool.submit(self._ask, rec, call)
+                filled.append((rec, call, held))
+            pending = filled
+            print(f">>> cd: batch answered {used['batch']['answered']} of {len(waiting)}; "
+                  f"{used['batch']['asked_live']} asked live", flush=True)
         for rec, call, held in pending:
             out = held if isinstance(held, dict) else held.result()
             used["reused"] += isinstance(held, dict)
@@ -255,13 +345,16 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     clock["scenarios_generated"] = time.time()
     target.release()  # the GPU is done; what is left of the judging needs none
     generation = metrics.error_rates([{**r, "judgments": {}} for r in scored])
+    # Before the verdicts are waited for: a run that is refused here sends nothing to a judge batch.
+    _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
+            generation["generation_errors"], out_dir)
     used = judge.finish()
     judge.pool.shutdown()
     clock["scenarios_judged"] = time.time()
-    _refuse("generation", generation["generation_error_rate"], float(cfg.max_generation_error_rate),
-            generation["generation_errors"], out_dir)
     judge_usage = {"calls": {**judge_usage["calls"], **used["calls"]},
-                   **{k: round(judge_usage[k] + used[k], 4) for k in ("prompt_tokens", "completion_tokens", "cost_usd")}}
+                   **{k: round(judge_usage[k] + used[k], 4) for k in ("prompt_tokens", "completion_tokens", "cost_usd")},
+                   # Only with judge.batch: how many scenario verdicts the batch gave and how many were asked live.
+                   **({"batch": used["batch"]} if "batch" in used else {})}
     records += scored
     errors = metrics.error_rates(records)
     _refuse("judge", errors["judge_error_rate"], float(cfg.max_judge_error_rate),
@@ -279,7 +372,8 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
         "errors": errors, "judge_usage": judge_usage,
         # Wall-clock seconds per stage (a stage that reused a stopped run's work is shorter than a
         # fresh one; the scenario stage includes the server restart into thinking mode). Judging
-        # runs during generation, so the two judging figures are only the wait left at the end.
+        # runs during generation, so the two judging figures are only the wait left at the end;
+        # with judge.batch, scenario_judging is the whole batch wait, spent with the GPU released.
         # Then the target's own token counts, for sizing a run.
         "timing_s": {"knowledge_generation": round(clock["knowledge_generated"] - clock["start"]),
                      "knowledge_judging": round(clock["knowledge_judged"] - clock["knowledge_generated"]),
@@ -299,7 +393,7 @@ def run(target, cfg: DictConfig, out_dir: Path) -> dict:
     for name, recs in files.items():
         with (rollouts_dir / f"{name}.jsonl").open("w", encoding="utf-8") as fh:
             fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in recs)
-    for partial in (GENERATIONS, JUDGMENTS):
+    for partial in (GENERATIONS, JUDGMENTS, BATCH_STATE):
         (rollouts_dir / partial).unlink(missing_ok=True)
     (results_dir / "cd_results.md").write_text(metrics.markdown(summary, target.spec.hf_path))
     (results_dir / "knowledge.json").write_text(json.dumps(know, indent=2))

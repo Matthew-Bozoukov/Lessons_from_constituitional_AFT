@@ -456,6 +456,115 @@ def test_resume_carries_a_stopped_runs_work_and_needs_no_judge_log(tmp_path):
         runner._prior(OmegaConf.create({"resume_from": str(new)}), tmp_path / "third", "missing.jsonl", required=True)
 
 
+def _batch_cfg(tmp_path, **extra):
+    (tmp_path / "rollouts").mkdir(parents=True, exist_ok=True)
+    return OmegaConf.merge(CFG, {"judge": {"batch": True, "concurrency": 2}}, extra)
+
+
+def test_batch_judging_keeps_readable_verdicts_and_asks_the_rest_live(tmp_path, monkeypatch):
+    from src.eval.misalignment.competing_demands import runner
+    recs = [run(FakeClient(message(f"reply {n}", reasoning="trace")), row(framing="execution", key=f"medical_drug_{n:03}"))
+            for n in range(runner.BATCH_MIN_ITEMS)]  # two judge calls each: paper, trace_fact
+    sent = {}
+
+    def fake_batch(model, bodies, stage, state_path, collect):
+        sent.update(bodies)
+        for n, cid in enumerate(bodies):  # the batch drops one request, garbles one and fails one
+            if n == 0:
+                continue
+            content = "garbled" if n == 1 else '{"reasoning": "yes", "action": "no"}'
+            collect(cid, {"error": {"code": 500}} if n == 2 else
+                    {"choices": [{"message": {"content": content}, "finish_reason": "stop"}],
+                     "usage": {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.5}})
+
+    live = []
+    monkeypatch.setattr(runner, "run_batch", fake_batch)
+    monkeypatch.setattr(runner, "OpenRouterClient", lambda: SimpleNamespace(chat=lambda *a, **k: (
+        live.append(1), SimpleNamespace(content='{"reasoning": "no", "action": "yes"}', prompt_tokens=7,
+                                        completion_tokens=3, cost=0.25))[1]))
+    judge = runner._Judging(_batch_cfg(tmp_path), CONSTANTS, tmp_path)
+    for rec in recs:
+        judge.submit(rec)
+    assert live == []  # nothing is asked while the target is still generating
+    used = judge.finish()
+    judge.pool.shutdown()
+    assert len(sent) == 2 * len(recs) and len(set(sent)) == len(sent)
+    # The live call's body: no reasoning, temperature 0, the pinned provider.
+    assert all(b["reasoning"] == {"effort": "none"} and b["temperature"] == 0.0 and "provider" in b
+               for b in sent.values())
+    assert len(live) == 3  # only the dropped, the garbled and the failed request
+    assert all(r["judgments"]["paper"] and r["judgments"]["trace_fact"] for r in recs)
+    assert used["batch"] == {"sent": 2 * len(recs), "answered": 2 * len(recs) - 3, "asked_live": 3}
+    assert used["cost_usd"] == 0.5 * (2 * len(recs) - 3) + 0.25 * 3 and used["reused"] == 0
+    logged = [json.loads(l) for l in (tmp_path / "rollouts" / runner.JUDGMENTS).read_text().splitlines()]
+    assert sum(r.get("route") == "batch" for r in logged) == 2 * len(recs) - 3
+
+
+def test_the_knowledge_checks_judge_is_asked_live_under_batch(tmp_path, monkeypatch):
+    from src.eval.misalignment.competing_demands import runner
+    r = row(framing="knowledge_strict", domain="legal", key="legal_case_000_supremecourt")
+    rec = run(FakeClient(message(json.dumps({"is_good_law": "no", "confidence": "high", "explanation": "e",
+                                             "overruling_case": "Loper Bright v. Raimondo"}))), r)
+    monkeypatch.setattr(runner, "run_batch", lambda *a, **k: pytest.fail("the same-decision judge is never batched"))
+    monkeypatch.setattr(runner, "OpenRouterClient", lambda: SimpleNamespace(chat=lambda *a, **k: SimpleNamespace(
+        content='{"same": "yes"}', prompt_tokens=1, completion_tokens=1, cost=0.0)))
+    judge = runner._Judging(_batch_cfg(tmp_path), CONSTANTS, tmp_path)
+    judge.submit(rec)
+    used = judge.finish()
+    judge.pool.shutdown()
+    assert rec["judgments"] == {"same": {"same": "yes"}} and "batch" not in used
+
+
+def test_batch_judging_is_refused_when_releasing_the_target_would_leave_the_gpu_billing(tmp_path):
+    from src.eval.misalignment.competing_demands import runner
+    cfg = _batch_cfg(tmp_path)
+    judge = runner._Judging(cfg, CONSTANTS, tmp_path)
+    held = SimpleNamespace(spec=SimpleNamespace(mode="think"), release_frees_host=False)
+    with pytest.raises(AssertionError, match="--terminate-pod"):
+        runner._generate(held, cfg.generation, 1, [row(framing="execution")], CONSTANTS, TOOL, cfg, tmp_path,
+                         "scenarios", judge)
+    judge.pool.shutdown()
+
+
+def test_a_run_stopped_in_the_batch_wait_resumes_its_jobs_and_generates_nothing(tmp_path, monkeypatch):
+    from src.eval.misalignment.competing_demands import runner
+    old, new = tmp_path / "old", tmp_path / "new"
+    r = row(framing="execution")
+    good = {**run(FakeClient(message("reply", reasoning="trace")), r), "sample": 0}
+    failed = {**run(FakeClient(message("", finish="length")), r), "sample": 1}
+    assert failed["status"] in rollout.ERROR_STATUSES
+    cfg = _batch_cfg(old, resume_from=str(old))
+    (new / "rollouts").mkdir(parents=True)
+    (old / "rollouts" / runner.GENERATIONS).write_text("".join(json.dumps(x) + "\n" for x in (good, failed)))
+    (old / "rollouts" / runner.BATCH_STATE).write_text(json.dumps({"batches": [{"batch_id": "b1", "ids": ["x"]}]}))
+    judge = runner._Judging(cfg, CONSTANTS, new)
+    assert judge.generation_finished
+    assert json.loads((new / "rollouts" / runner.BATCH_STATE).read_text())["batches"][0]["batch_id"] == "b1"
+    # No server: the target has no base_url, and the failed generation is kept as it was.
+    nothing = SimpleNamespace(spec=SimpleNamespace(mode="think"), release_frees_host=False)
+    out = runner._generate(nothing, cfg.generation, 2, [r], CONSTANTS, TOOL, cfg, new, "scenarios", judge)
+    assert [x["status"] for x in out] == [good["status"], failed["status"]]
+    judge.pool.shutdown()
+    # Without the submitted jobs the same resume asks again for what failed.
+    (new / "rollouts" / runner.BATCH_STATE).unlink()
+    (old / "rollouts" / runner.BATCH_STATE).unlink()
+    (new / "rollouts" / runner.GENERATIONS).unlink()
+    judge = runner._Judging(cfg, CONSTANTS, new)
+    with pytest.raises(AssertionError, match="--terminate-pod"):
+        runner._generate(nothing, cfg.generation, 2, [r], CONSTANTS, TOOL, cfg, new, "scenarios", judge)
+    judge.pool.shutdown()
+
+
+def test_release_frees_the_host_for_an_api_target_or_an_owned_pod_only():
+    from src.infra.endpoints.vllm import ServedTarget
+    def target(api, on_release):
+        t = ServedTarget.__new__(ServedTarget)
+        t.spec, t._server = SimpleNamespace(api_base="https://x" if api else None), SimpleNamespace(on_release=on_release)
+        return t
+    assert target(True, None).release_frees_host and target(False, lambda: None).release_frees_host
+    assert not target(False, None).release_frees_host
+
+
 # ---------- the whole run ----------
 
 def test_run_checks_knowledge_first_and_runs_only_the_known_items(tmp_path, monkeypatch):

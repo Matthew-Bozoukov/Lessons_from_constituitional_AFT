@@ -119,6 +119,19 @@ judge:
   # An unreadable verdict is asked for again this many times, then recorded as a judge error.
   retries: 1
   concurrency: 32
+  # true: the scenario verdicts (not the knowledge check's) are asked for together when generation has
+  # ended, through OpenRouter's batch API at half price: jobs of 500, each all-or-nothing, minutes to
+  # hours inside a 24-hour window. Whatever a batch does not return readable is asked live. The run
+  # refuses this unless releasing the target stops the GPU billing, so no pod waits on a batch:
+  #   uv run evals --name competing_demands --target <org>/<adapter> --server root@<ip>:<port> \
+  #       --terminate-pod judge.batch=true
+  # from a machine that stays up; the pod is terminated when generation ends. A run that stops during
+  # the wait is finished with `resume_from=<its out_dir> judge.batch=true` and no --server: it collects
+  # the jobs it submitted and generates nothing. NOT for the on-pod shape above, which stays live.
+  # Checked against the real API on 2027-01-01 with 48 calls of stored rollouts: all 48 answered in 7
+  # minutes, 47 equal to the live verdicts of 2026-12-16 (a live re-ask also differed on one), at half
+  # the live cost. The cost of a job is shared over its requests (openrouter._share_job_cost).
+  batch: false
 
 # A run above either cap is refused before it is scored (it keeps its work; see resume_from).
 max_generation_error_rate: 0.02

@@ -265,6 +265,14 @@ class ServedTarget:
         self.served_by_vllm = True
         return url
 
+    @property
+    def release_frees_host(self) -> bool:
+        """True when nothing bills for this target after `release()`: an API target, or a host
+        this invocation owns and terminates on release (`--terminate-pod`). False for a server on
+        this machine or on a host someone else tears down: there `release()` only stops vLLM. An
+        eval reads this before it waits a long time with no use for the model (a judge batch)."""
+        return self.is_api or self._server.on_release is not None
+
     def release(self) -> None:
         """Give the GPU back early -- see `VllmServer.release`. A no-op for an API target."""
         if not self.is_api:
