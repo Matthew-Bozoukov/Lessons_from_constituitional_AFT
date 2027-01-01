@@ -573,6 +573,41 @@ BATCH_CHUNK = 500
 BATCH_POLL_S = 30
 
 
+def batch_provider(pin: dict | None) -> dict | None:
+    """A live call's provider pin, as the Batch API spells it.
+
+    The job-level `provider` object is not the live one: it refuses `order` ("Unrecognized key")
+    and takes `only` and `allow_fallbacks` (probed 2027-01-01). Every pin in providers.yaml is an
+    `order` with fallbacks off, which is exactly `only`. A pin that says anything else has no
+    known spelling here and is refused before a job is paid for.
+    """
+    if not pin:
+        return None
+    assert set(pin) <= {"order", "allow_fallbacks"} and pin.get("allow_fallbacks") is False and pin.get("order"), (
+        f"provider pin {pin} is not an `order` with fallbacks off: no known Batch API spelling")
+    return {"only": list(pin["order"]), "allow_fallbacks": False}
+
+
+def _share_job_cost(job: dict) -> None:
+    """Give each answered request of a completed job its share of the job's cost, in place.
+
+    The Batch API reports USD once per job (`usage.cost`) and none per request (2027-01-01), so a
+    caller that sums `usage.cost` over completions would record a batch as free. The job's cost is
+    divided over its answered requests in proportion to their total tokens: the shares sum to what
+    the job cost, and one request's share is an estimate (prompt and completion tokens are priced
+    differently). Marked `cost_is_job_share`. A request that already carries a cost is left alone.
+    """
+    cost = (job.get("usage") or {}).get("cost")
+    usages = [u for res in job.get("results") or []
+              if not res.get("error") and (res.get("response") or {}).get("status_code") == 200
+              and isinstance(u := ((res["response"].get("body") or {}).get("usage")), dict) and u.get("cost") is None]
+    tokens = sum(int(u.get("total_tokens") or 0) for u in usages)
+    if cost is None or not tokens:
+        return
+    for u in usages:
+        u["cost"], u["cost_is_job_share"] = float(cost) * int(u.get("total_tokens") or 0) / tokens, True
+
+
 def run_batch(model: str, requests: dict[str, dict], stage: str, state_path: Path,
               collect, chunk: int = BATCH_CHUNK, poll_s: int = BATCH_POLL_S) -> None:
     """Push `requests` (custom_id -> body) through OpenRouter's batch API.
@@ -591,6 +626,15 @@ def run_batch(model: str, requests: dict[str, dict], stage: str, state_path: Pat
     import requests as http
 
     headers = {"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"}
+    # The Batch API takes `provider` once per job, next to `model`, and FAILS a job whose request
+    # bodies carry it (2027-01-01: "sets 'provider' inside its body, which the Batch API does not
+    # read"; every request then falls to the caller's live path at full price). The bodies come
+    # from build_request_body, which pins the provider per request as a live call needs, so the
+    # pin is lifted out here. One job has one model, so one pin.
+    pins = {json.dumps(body.get("provider"), sort_keys=True) for body in requests.values()}
+    assert len(pins) <= 1, f"{stage}: one batch model, {len(pins)} different provider pins"
+    provider = batch_provider(json.loads(pins.pop()) if pins else None)
+    requests = {cid: {k: v for k, v in body.items() if k != "provider"} for cid, body in requests.items()}
     state = json.loads(state_path.read_text()) if state_path.exists() else {"batches": []}
     # A resumed run's outstanding set may differ from what an old state was built
     # against (mopped-up records, a re-cut todo); jobs with no overlap are dropped
@@ -606,6 +650,7 @@ def run_batch(model: str, requests: dict[str, dict], stage: str, state_path: Pat
         # before the requests array.
         r = http.post(BATCH_URL, headers=headers, json={
             "endpoint": "/v1/chat/completions", "model": model,
+            **({"provider": provider} if provider else {}),
             "requests": [{"custom_id": cid, "body": requests[cid]} for cid in ids]})
         r.raise_for_status()
         state["batches"].append({"batch_id": r.json()["id"], "ids": ids})
@@ -625,6 +670,7 @@ def run_batch(model: str, requests: dict[str, dict], stage: str, state_path: Pat
             status = s.get("status")
             if status == "completed":
                 by_id = {res.get("custom_id"): res for res in s.get("results") or []}
+                _share_job_cost(s)
                 for cid in b["ids"]:
                     if cid not in requests:
                         continue

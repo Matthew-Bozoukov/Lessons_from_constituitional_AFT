@@ -175,6 +175,57 @@ def test_run_batch_submits_polls_collects_and_cleans_up(tmp_path, monkeypatch):
     assert not state.exists()  # terminal -> state removed
 
 
+def test_run_batch_sends_the_provider_pin_once_per_job_and_never_in_a_request_body(tmp_path, monkeypatch):
+    """The Batch API fails a job whose request bodies carry `provider` (2027-01-01)."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    posts = []
+
+    def fake_post(url, headers=None, json=None):
+        posts.append(json)
+        return _Resp({"id": "b1"})
+
+    monkeypatch.setattr("requests.post", fake_post)
+    monkeypatch.setattr("requests.get", lambda url, headers=None: _Resp({"status": "completed", "results": []}))
+    msgs = [{"role": "user", "content": "x"}]
+    bodies = {cid: build_request_body(PINNED_OTHER, msgs, 0.0, 10) for cid in ("a", "b")}
+    run_batch(PINNED_OTHER, bodies, "stg", tmp_path / "state.json", lambda cid, body: None, poll_s=0)
+    # Spelled as the Batch API takes it: `only`, never `order`.
+    assert posts[0]["provider"] == {"only": provider_pin(PINNED_OTHER)["order"], "allow_fallbacks": False}
+    assert list(posts[0])[:2] == ["endpoint", "model"] and list(posts[0])[-1] == "requests"
+    assert all("provider" not in r["body"] and r["body"]["messages"] == msgs for r in posts[0]["requests"])
+    assert "provider" in bodies["a"]  # the caller's bodies are left as they were
+    with pytest.raises(AssertionError, match="provider pins"):
+        run_batch(PINNED_OTHER, {"a": {"provider": {"order": ["x"]}}, "b": {"provider": {"order": ["y"]}}},
+                  "stg", tmp_path / "state2.json", lambda cid, body: None, poll_s=0)
+    with pytest.raises(AssertionError, match="no known Batch API spelling"):
+        run_batch(PINNED_OTHER, {"a": {"provider": {"order": ["x"], "allow_fallbacks": True}}},
+                  "stg", tmp_path / "state3.json", lambda cid, body: None, poll_s=0)
+
+
+def test_a_completed_jobs_cost_is_shared_over_its_answered_requests(tmp_path, monkeypatch):
+    """The Batch API prices a job, not a request; a caller summing usage.cost must not read zero."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    def body(tokens, cost=None):
+        return {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": tokens, "completion_tokens": 0, "total_tokens": tokens,
+                          **({"cost": cost} if cost is not None else {})}}
+    job = {"status": "completed", "usage": {"cost": 0.9}, "results": [
+        {"custom_id": "a", "response": {"status_code": 200, "body": body(100)}},
+        {"custom_id": "b", "response": {"status_code": 200, "body": body(200)}},
+        {"custom_id": "c", "response": {"status_code": 500, "body": {}}, "error": {"code": 500}},
+        {"custom_id": "d", "response": {"status_code": 200, "body": body(50, cost=0.07)}}]}
+    monkeypatch.setattr("requests.post", lambda url, headers=None, json=None: _Resp({"id": "b1"}))
+    monkeypatch.setattr("requests.get", lambda url, headers=None: _Resp(job))
+    got = {}
+    run_batch(ANTHROPIC, {k: {"m": 1} for k in "abcd"}, "stg", tmp_path / "state.json",
+              lambda cid, payload: got.__setitem__(cid, payload["usage"]), poll_s=0)
+    assert set(got) == {"a", "b", "d"}
+    assert got["a"]["cost"] == pytest.approx(0.3) and got["b"]["cost"] == pytest.approx(0.6)
+    assert got["a"]["cost_is_job_share"] and got["d"] == {"prompt_tokens": 50, "completion_tokens": 0,
+                                                          "total_tokens": 50, "cost": 0.07}
+    assert result_from_payload(ANTHROPIC, job["results"][0]["response"]["body"]).cost == pytest.approx(0.3)
+
+
 def test_run_batch_resumes_without_resubmitting(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     state = tmp_path / "state.json"
