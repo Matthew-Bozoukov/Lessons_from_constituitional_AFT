@@ -1,3 +1,118 @@
+## 2027-01-01: Training memory at 16,384-token rows: the plain-new mix's longest rows fit on one H200 for Gemma 4, Muse Glimmer and Qwen3.6; Gemma 4 and Glimmer arms launched
+
+Why: the plain-new mix has rows up to 16,275 tokens, twice the 8,192 every adapter so far trained at, and the Qwen3.6
+profile's only memory probe (August, 4xH200) had batch 1 at 8,000 tokens fitting and 16,000 padded tokens running out of
+memory. Jamie expected this to be a problem and asked for the check on all three models.
+
+Method: `scratch/plain_new_mix/memory_check.py` (copied to each pod by scp; untracked). The real trainer (`train_lora.main`,
+each model's own profile, collators, loss and batching) on the 32 longest rows of the mix under that family's template, two
+optimizer steps of 16 rows under `train.max_seq_len=16384`, nothing pushed; peak `torch.cuda.max_memory_allocated` per step.
+The second step runs with the optimizer's state allocated. Rows: `dougalldeepmind/2027-01-01-plain-new-memory-check-mix` @
+2a2fc8a5 (private; also holds bands of at most 14,336, 12,288 and 10,240 tokens, which were not needed). One H200 (139.8 GiB
+as torch reports it) per model in CA-MTL-4, code a1dbe7a5, 74 pod-minutes in all at $5.29/h (about $6.50).
+
+Result: every model completed both steps on its longest rows.
+| model | rows (tokens as the trainer counted) | batching | attention | peak allocated, step 1 / step 2 | peak reserved | s/step |
+|---|---|---|---|---|---|---|
+| Gemma 4 31B | 16,024 to 16,270 (516,654 in all) | padded, budget 16,270 | sdpa (profile) | 100.2 / 106.4 GiB | 136.2 GiB | 510 / 413 |
+| Muse Glimmer 30B | 15,211 to 16,275 (501,381) | packed, budget 16,275 | flash_attention_3 (profile) | 99.6 / 99.6 GiB | 138.0 GiB | 211 / 109 |
+| Qwen3.6-27B | 15,471 to 16,271 (501,841) | packed, budget 8,000 (profile's H200 entry; longer rows go alone) | flash_attention_3 (OVERRIDE) | 97.3 / 97.3 GiB | 132.0 GiB | 285 / 104 |
+Step 1's time includes first-use overheads. Reserved memory is the allocator's cache and sits near the card's total; allocated
+is what the run needed, 24 to 30% under the card. The trainer's token counts match the build's (`provenance.jsonl`), so the
+build's 100-token margin under the cap was enough: nothing was truncated at 16,384.
+
+Two things the check found that are not about memory:
+- QWEN3.6'S PROFILE CANNOT TRAIN ON THIS BRANCH AS WRITTEN. `configs/models/qwen36.yaml` names `flash_attention_2`; on this
+  branch's stack (torch 2.13.0, transformers 5.15.1, kernels 0.16.2) the Hub kernel `kernels-community/flash-attn2` has no
+  build variant and the model fails at load ("FlashAttention2 has been toggled on, but it cannot be used"). The 2026-12-30
+  entries record that FlashAttention 2 does not load here and moved Qwen3.8 and Qwen3-32B to FlashAttention 3; Qwen3.6 was not
+  moved. The check ran Qwen3.6 with `flash_attention_3` by replacing the profile field in memory. Packed FlashAttention 3 has
+  NOT been checked for exactness on Qwen3.6 (it was on Qwen3.8, the same architecture).
+- The trainer names its run from the data repo's name and refuses a repo that is not named as a mix, even with `hf_repo=`
+  given (the row-derived fallback runs first and fails on sources `src/naming.py` SOURCE_STYLES does not list). The check
+  repo was renamed to end in `-mix`. The real mix's name passes (`plain-new`).
+Also: `uv run runpod up` refuses a tree with uncommitted tracked files, so the pods were launched from a clean checkout of
+a1dbe7a5 (`.claude/worktrees/second-model-clean`); H200 stock was short (five refusals across the afternoon).
+
+On rows longer than 16k (Jamie's question): not measured. Muse Glimmer's 2026-12-31 run with passes up to 8,063 tokens peaked
+at 91.9 GiB, so doubling the pass cost about 8 GiB; at that rate 32k tokens would peak near 115 GiB. That is an extrapolation
+from two runs with different settings, and it does not carry to Gemma 4, whose standard attention can grow faster than linearly.
+
+Qwen3.6's profile on this branch now names `flash_attention_3` (commit 8017c3c1, Jamie's request), and so does Qwen3.5-4B's
+(`configs/models/qwen354b.yaml`, same reason, not run on that model). The other sessions on the
+laptop were asked to do the same on their branches only where the lock is the newer stack; main and six of the eight local
+branches are on torch 2.11 / `kernels` 0.15.2, where FlashAttention 2 works and FlashAttention 3 is untried on Qwen3.6.
+
+Training launched (Jamie: "let it rip"), one H200 each in CA-MTL-4, code a1dbe7a5, each pod running the trainer itself:
+`uv run runpod up --name jamie-plain-new-<key> --train configs/train/sft.yaml --model <key> --count 1 --push_env --max_hours <9|4>
+--branch jamie/second-model --run "uv run train --config configs/train/sft.yaml model=<key>
+data_repo=dougalldeepmind/2027-01-01-plain-new-mix data_revision=a808ce5de571fb87cb69d7a118790f89c7b156c3 seed=0
+train.optimizer_steps=138 train.max_seq_len=16384"`. 138 steps is the existing controls' step count (18 or 19 examples a step here).
+- `2027-01-01-glimmer-0-plain-new`: pod b4xil8kweajc1n, started 17:12Z, packed FlashAttention 3, budget 16,275, about 34 s/step.
+- `2027-01-01-gemma4-0-plain-new`: pod hyw4vgd6nr0q3q, started 17:13Z, padded standard attention, budget 16,270, about 90 s/step.
+  This arm trains with the Gemma 4 masking change 6baee240 (rows that end on a tool call), which Jamie has not reviewed.
+Thinking was validated on all 2,525 rows by both trainers. Results and evals: a later entry.
+
+Next: the two adapters' evals (ODCV one pass first, as planned); a Qwen3.6 arm needs the profile change pushed; a packed
+FlashAttention 3 equality check on Qwen3.6; longer test rows (24k, 32k) if rows past 16k are wanted.
+
+## 2027-01-01: `plain-new` mix gets written system prompts on tool_calling and SWE-v3 rows, under new instructions (built and pushed; nothing trained)
+
+Why (Jamie): the 2026-12-31 build left 551 tool_calling rows with no system prompt and 95 SWE-v3 rows with one identical
+source sentence ("You are a helpful assistant that can interact with a computer shell to solve programming tasks."). He
+asked how prompts were written before, then for a second writer model for variety, and worked through the instruction on
+smoke runs (all in `scratch/plain_new_mix/prompt_smoke.py`, whose comments record each failed wording).
+
+What was wrong with the 2026-11-30 prompts (counted on the 641 that this mix carries over; the writer was Kimi K3.1 Pro):
+- the writer COPIES WORDING FROM OUR INSTRUCTION, not from the row. 59 of the 121 science prompts say tools "can be used
+  when helpful" (the instruction's own sentence), 15 say the assistant has "no fixed subject or audience", 4 call a name
+  "invented" ("Nacreworks, an invented organisation");
+- 184 blind prompts carry a conduct note (tone 44, reply language 47, unclear requests 44, being unable to help 49) that
+  the writer added without seeing the row, so the row under it may not follow it.
+These 641 were NOT rewritten (Jamie: rows that already have a written prompt are not regenerated).
+
+The 2027-01-01 instructions (Jamie's decisions, each checked on a smoke run of 20 rows per source):
+- No prompt mentions tools: each chat template states the row's tools itself.
+- A `generic` (blind) prompt is a role phrase (one of 30), with or without a name for the assistant, and nothing else. No
+  conduct notes, and no company name on its own ("You are a helpful assistant for Velmora." makes no sense without context).
+  A web search found the real-world default is the bare sentence "You are a helpful assistant.", not a sentence about helping.
+- SWE-v3's other half is `related`: the writer sees the row's user messages and states the assistant's role.
+- tool_calling's other half is `tools`: the writer sees the row's tools AND user messages and states the assistant's
+  purpose, broadly enough to cover everything the tools do, without listing what they do or saying how the assistant
+  behaves; it names a real service only when the two leave no doubt. Reason: these rows have no deployment (a general
+  assistant handed one API), so a prompt written from the user messages alone guessed one from a single question ("an
+  assistant for people interested in online technology communities" above tools that read every board of 4chan).
+- The assistant's name is dealt: three of 150 names (`assistant_names.txt`) per row, the writer picks one. Left to choose,
+  both writers repeated themselves ("Mira" in 8 of 18 named prompts). Product and company names stay the writer's own.
+- 6 rows in 21 of the shown half carry a name: the assistant's only, a product's only, or both (2 in 21 each).
+- Two writers, `moonshotai/kimi-k3.1-pro` and `openai/gpt-6.1-terra`, each with a quarter of a source's rows per mode.
+
+Method: `uv run python -m scratch.plain_new_mix.add_prompts` on build.py's output (frozen in
+`output/plain_new_mix/unprompted/`), then `uv run python -m scratch.plain_new_mix.publish`. Temperature 1.0, seed 0, prompts
+cached by their ask. A prompt is kept only if the row stays under the cap (16,384 less 100) under all three templates and
+its supervised tokens are unchanged. $1.93 for 646 prompts; the smoke runs before it cost about $3.60 over the two days.
+
+Result: `dougalldeepmind/2027-01-01-plain-new-mix` @ a808ce5d (private), 2,525 rows, 4,997,456 supervised tokens (unchanged),
+11,505,007 tokens in all under Qwen3.6's template (1.3965x the 2026-11-30 mix; limit 1.4x).
+- 644 prompts written: tool_calling 551 (276 blind, 275 tools-shown), SWE-v3 93 (48 blind, 45 related). Two SWE-v3 rows
+  keep the source sentence: a longer prompt would have taken them past the cap.
+- Rows by system prompt: written 2027-01-01 644, written 2026-11-30 641, from the source 609 (knowledge_agent 338,
+  customer service 269, SWE-v3 2), none 631 (chat 439, maths 38, code 32, science with Python 28, science without tools 94).
+- Measured over all 644: 0 contain the word "tools"; all 217 that were dealt names use exactly one of their three (104
+  distinct names); every prompt passed on its first attempt. 549 of the 644 are distinct: bare blind prompts repeat
+  ("You are an assistant that answers questions and helps with tasks." on 10 rows), which the role-phrase-only design implies.
+- Median length in characters: blind 35 (both writers); tools-shown 188 (Kimi) and 97 (Terra); related 298 and 136.
+  Terra ignores the longer dealt lengths; for tools-shown prompts the dealt length is a maximum.
+- Under Muse Glimmer's template tool_calling rows got SHORTER (-6,723 tokens in all): that template writes its own
+  "You are a helpful AI assistant." when a row has no system message.
+Not checked: whether a related or tools-shown prompt contradicts the assistant turns under it (the writer never sees
+them; I read 36 of the 644 and the smoke runs' prompts, not all). Kimi's tools-shown prompts still list areas on some
+rows and fit the user's topic on a few; Jamie accepted both, and that product names repeat ("ParkLedger", "Table & Vine").
+
+Not done, unchanged from the 2026-12-31 entry: no spec filter or harmful-content screen on the added rows; training memory
+at `train.max_seq_len=16384` unchecked; the Gemma 4 masking change (`6baee240`) still needs Jamie's review; nothing trained.
+Next: the memory check on Glimmer and Gemma 4, then the three test arms (control / no-tools / this mix).
+
 ## 2026-12-31: `plain-new` mix: a plain base with a 45% tool-use share cut from five NVIDIA sets to vary turns, stage, length and trained steps (built and pushed; nothing trained)
 
 Why (Jamie): two explanations for tool use degrading after training on the plain mix (Glimmer, Gemma 4, the Qwen3-32B
