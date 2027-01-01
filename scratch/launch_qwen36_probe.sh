@@ -9,7 +9,7 @@ ARGS="bash -c 'mkdir -p /workspace; exec >> /workspace/boot.log 2>&1; set -x; ex
 
 runpodctl create pod --name qwen36-think-probe \
   --gpuType "NVIDIA A100 80GB PCIe" \
-  --imageName "runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204" \
+  --imageName "runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204" \
   --containerDiskSize 150 --volumeSize 1 --mem 48 --vcpu 8 \
   --ports "8080/http" --secureCloud --cost 2.0 \
   --args "$ARGS"

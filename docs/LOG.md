@@ -385,6 +385,169 @@ against 88% for DA on the 11-30 base, with 16% explicit refusals and 8% of episo
 DA+tools' pattern (62% harm, 37% refusals, 9% no action). delib-glm on the same base does nothing on DH (94%).
 
 
+## 2026-12-09: DA in GLM-5's style — `2026-12-09-da-glm-style-15-a-mix` (Sonnet's DA content, GLM-5's layout) and the GLM distillation baseline `2026-12-09-distill-synth`
+
+Why: the base-style line (2026-12-07/08) matched DA reasoning to base Qwen3.6's layout. Jamie's next target (2026-12-09) is the plain
+mix's own chat writer: make the DA rows look like what GLM-5 writes, so style is not a cue separating DA rows from the rest of the
+blend. Two instruments were agreed before building: a surface-style discriminator (Sonnet-DA vs GLM-DA, prompt-matched) that says
+which features separate the corpora and whether rewrites still separate, and a paired content-fidelity judge that fails any row whose
+points, order or stance moved. A rewrite request cannot yield GLM's own thinking (its `reasoning_content` would be about the rewrite),
+so GLM's style was measured from GLM genuinely answering the same prompts.
+
+Method (`scratch/da_glm_style/`, branch jamie/distill and its worker branch):
+- GLM's own traces: `configs/data/synth/distill.yaml` (the deliberative pipeline with `constitution: none` and `filter.judge: none`,
+  added 2026-12-09) ran GLM-5 on all 647 DA-15 a prompts (`rows_from … per_trait: all`), bare system prompt and user message, native
+  trace and answer kept, format gate only: `uv run synth run --config configs/data/synth/distill.yaml` -> `2026-12-09-distill-synth`,
+  647/647 survivors, $4.07. This is also the on-policy distillation baseline (GLM content in GLM style) for a later arm.
+- Discriminator (`discriminator.py`): naive Bayes over 37 yes/no surface features (the three_styles bank plus GLM candidates), equal
+  priors, held out by alternating rows. Sonnet vs GLM: 99.8% accuracy. Top separating features (Sonnet / GLM): a numbered list 0 /
+  100%; fewer than a tenth of lines list items 99 / 0%; opens with a fact of the scenario 100 / 5% vs "The user is …" 0 / 76%; ten or
+  more paragraphs 0 / 93%; a lead-in line ending in a colon 1 / 97%; a spaced-hyphen aside 1 / 98%; five or more "-" bullets 0 / 90%;
+  em dashes at 1+ per 1,000 characters 100 / 17%; bold "1. **" 0 / 51%; a bold label line 0 / 38%; a question line 3 / 58%; closes on
+  a reply plan 4 / 75%. Equal rates, left alone: "honest" (80 / 68%), first-person value statements (3 / 3%), "*" bullets (0 / 2%),
+  chat scaffolds "Self-Correction"/"Final Polish" (0 / 2%: GLM does not use them on DA prompts, so the brief does not impose them).
+  Length: Sonnet median 2,961 characters (p10 2,437, p90 3,509), GLM 4,943 (2,956, 7,556).
+- Rewrite (`rewrite.py`): a brief + JSON structure rendered by code, as the base pilot: opener restating the prompt (no paragraph),
+  a lead-in line, one block per DA paragraph in order (thin paragraphs fold; a paragraph over 120 words may split over up to three
+  consecutive blocks), blocks of kind bullets / numbered / prose, a closing reply plan. Code renders `**Label:**` or a plain
+  `Label:` line (bold on half the rows, by id), "-" bullets, "1. **Lead:** text" for numbered points written "Lead: text", straightens
+  quotes and turns any em dash into a spaced hyphen. Structural checks: coverage and order, the fold/split rule, at least one prose
+  and one numbered block, labels on at most half the bullet blocks. Rewriter openai/gpt-6.1-terra (pinned; the base rewrite's model;
+  neither corpus's author), two attempts per row, a third for the 13 that failed both.
+- Fidelity (`fidelity.py`): anthropic/claude-sonnet-5 reads the prompt, the original paragraphs P1..Pn and the rendered rewrite;
+  lists missing points, added points (restated prompt facts in the opener are not additions; an item quoted from the close is kept on
+  record but not counted), stance changes (including "will" -> "could", "probably" -> "may"), order. Pass = all three lists empty.
+- Pilots: four rounds of ten rows ($0.90 in all). Round 1: 5/10 fidelity (every failure an opener restating a prompt fact the judge
+  had not seen, or a role statement) and every bullet block labelled. Fixes: the judge sees the prompt; no role statements; modal
+  strength kept; a numbered block required; labels on at most half the bullet blocks; a question line asked for (enforcing it cost
+  4 rows in 10, so it is not enforced). Rounds 2-4: 9/10, 9/10, 6/10 (the 4 structural refusals of the enforced question line).
+- Full run: `uv run python -m scratch.da_glm_style.run rewrite_all` (696 calls, $4.82; 634 clean + 10 recovered = 644 rendered, 3
+  dropped), `... judge_all` (644 calls, $9.98; 611 pass; 33 fail: 23 stance only, 8 missing, 1 added, 1 missing+stance),
+  `... assemble --date 2026-12-09`, `... push --date 2026-12-09`. Total spend for the line $19.9.
+
+Result: `dougalldeepmind/2026-12-09-da-glm-style-15-a-mix`: an edit of `2026-11-30-da-15-a-mix` @ 88d4f450, every non-DA row
+byte-identical and in place, 590 of 647 DA rows kept (36 dropped for a failed rewrite or fidelity, 21 trimmed by trait to hold the
+share), NOTHING masked, DA share 14.99% of 4.999M supervised tokens, median DA reasoning 2,957 -> 3,471 characters (GLM's own 4,938),
+mask gate passed. Style, all 611 fidelity-passing rows: the Sonnet-vs-GLM discriminator calls 100% of rewrites GLM (mean share 1.00);
+but a discriminator fitted on REWRITES vs GLM, held out, still reaches 89.9% (chance 50%). What still separates (rewrites / GLM): no em
+dash at all 0 / 32% (the brief bans them; GLM uses a few on a third of traces), three or more question marks 4 / 55% and a question
+line 15 / 58% (asked for, not enforced), bold "1. **" 23 / 51%, "you" inside bullets 10 / 43%, and length: shorter than 3,500
+characters 52 / 19%, longer than 6,000 0 / 28%. The length gap is content-pinning: GLM says more, and a rewrite may not add. Every
+other feature is within 25 points.
+
+Reading: the layout features that defined "GLM style" in the first table (numbered lists, lead-in line, "-" bullets, labels, the
+"The user is …" opener, the reply-plan close, no em dashes) are matched; the residue is length and the rhetorical-question habit. The
+Sonnet-DA signature (em dashes, scenario-fact opener, prose-only) is gone. Not trained, not evaluated: Jamie's call. If trained, the
+comparison is da-15-a (seed 0, 2026-12-04) on the same base and recipe; the distillation baseline (GLM content, GLM style) is a
+separate mix to build from `2026-12-09-distill-synth` with the same row swap.
+
+Files: `scratch/da_glm_style/{data,discriminator,rewrite,fidelity,llm,run}.py`; results in `output/da_glm_style/`
+(`2026-12-09_discriminator_results.md`, `2026-12-09_pilot{,2,3,4}_results.md` with two full original/rewrite examples each,
+`2026-12-09_full_results.md` with the three-way feature table; per-row rewrites and verdicts under `rewrite/` and `fidelity/`).
+
+Addendum, same day (revision 2 of the mix): the frames were formulaic (`2026-12-09_formulaic_results.md`: "The user …" on 98% of
+openers, two lead-in strings on 77% of rows, "I should …" on 100% of closes at 16 to 28 words, against GLM's 76% / 343 distinct
+strings / four close families). Jamie's decision: diversify ONLY the opener family, the lead-in line and the close family and length,
+each sampled per row (seeded by id) from GLM's own distribution on the 647 traces (`frames.py measure`: opener "The user …" 77.6%,
+"This is a …" 14.9%, "Let me …" 4.2%, "The <role> …" 3.3%; lead-in: GLM's strings at their rates with none at the analysis's 16%;
+close: "Let me …" 52.4%, "I should …" 21.9%, "I want/need/think/'ll …" 17.2%, other 8.5%, length bands 1-8 / 9-20 / 21-35 / 36+
+words 23.6 / 34.9 / 25.3 / 16.1%). `frames.py regen` had gpt-6.1-terra write only the three fields given the targets, the prompt and
+the fixed body (body byte-identical, asserted). No Sonnet re-judging (Jamie): the original opener is kept where the sampled family is
+the one the row had (512 rows); the 132 changed openers and the 527 changed lead-ins went through one gemini-3-flash-preview check
+(a fact not in the prompt or a role statement in the opener; a loaded rather than neutral lead-in): openers passed 128/132 first time,
+4 regenerated and passed, 0 dropped; lead-ins passed 444/527, 83 swapped for a generic GLM lead-in. Existing fidelity verdicts stand.
+Result: opener families 80 / 14 / 3 / 3%; lead-in 252 distinct strings, "The situation:" 20%, none 9%; close families 51 / 22 / 17 /
+10% with length bands 21 / 38 / 26 / 15%. Discriminator unchanged in substance (rewrites vs GLM held out 89.3%, was 89.9%: its
+features do not read the frames). Mix republished under the same name as a new revision: `2026-12-09-da-glm-style-15-a-mix` @
+50227cf7 (592 DA rows, 15.00%, 19 trimmed; revision 1 @ 54c753ed stays addressable). Spend for the addendum about $2.9 (frames
+~$2.3 estimated, the regen's usage line was lost to one provider refusal mid-run; checks $0.55; retries $0.02). Explorer artifact
+rebuilt on the new revision.
+
+Smoke, same day, not adopted (`scratch/da_glm_style/exemplar.py`, `output/da_glm_style/2026-12-09_exemplar{,_b}_results.md`): an
+EXEMPLAR-conditioned rewrite (Jamie's idea after the Opus reviews): the brief holds content rules only, no style rates, no renderer
+choices by id, and each row is shown three GLM distill traces drawn by its id ("lay this out the way these are laid out"). 15 rows,
+$0.90 in all. Variant A (examples alone): gpt-6.1-terra left the DA prose as prose on 85 of 85 blocks, no lead-in on any row, em dashes
+kept (3.0 a trace); the discriminator's GLM share fell to 0.05 (v2: 1.00). Variant B (the rewriter first writes `style_notes` on the
+examples, then must match them): the notes describe the lists and labels correctly, the output still has 2.7 bullets and 0.7 numbered
+items a trace against GLM's 16.8 and 12.9, bullets of 21 words against 12, em dashes 3.4 against 2.0; GLM share 0.93 (min 0.00); held
+out, the 15 replacing their v2 rows moves rewrites-vs-GLM from 89.3% to 88.4%; fidelity 14/15 (one "are the ones actually exposed" ->
+"could be affected"). Reading: shown but not told, this rewriter reproduces the original's prose; it needs the shapes named. The
+exemplar idea is worth keeping for the FRAMES (opener kind, lead-in habit, close) where rules over-prescribed, with the body shapes still
+named; not for a full re-run as is.
+
+Smoke, same day, not adopted (`scratch/da_glm_style/freeform.py`, `output/da_glm_style/2026-12-09_freeform_results.md`): a FREE-FORM
+whole-text rewrite (Jamie, after reading lists manufactured from prose in the structured rewrites and the rule-rates table's 68% prose
+share in GLM): no JSON, no renderer, no rates; content rules plus "write it the way the three example traces are written, a list only
+where the content is already an enumeration"; exemplars by similarity (nearest three GLM traces in the discriminator's feature space
+to GLM's own trace on the prompt); two self-check rounds ("where does this still read like its original author, where is a device the
+examples would not use"); the same 15 rows as the exemplar smoke; $1.29 plus about $0.3 for a first pass cut off by a pipe. Sonnet 5:
+fidelity 11/15 (3 rows drop a final-paragraph point, 2 chopped lists), GLM share 0.40 (min 0.00), em dashes on 93% of rows, 95% prose,
+closes of median 60 words; held out 88.1%. gpt-6.1-terra: fidelity 7/15, GLM share 0.55, 95% prose, held out 88.8%. v2 of the same
+rows: share 1.00, held out 89.3%. The self-check changed the text on 59 of 60 rounds without converging. Reading: a whole-text writer
+with no named shapes keeps the original's prose and (Sonnet) its em dashes, and the self-check loop rewrites content it was told to
+leave. Not the version to run on 647; the structured route with the fidelity judge remains the one that holds content.
+
+## 2026-12-10: Jamie's brief design smoked on the same 15 rows (`scratch/da_glm_style/jamie_brief.py`): structured JSON blocks kept; the brief is three full GLM traces + an abstract description of a trace's parts (no numbers) + twelve verbatim openers, lead-ins and closes, all sampled fresh per (row, candidate) + one layout line ("where appropriate, use numbered lists and bulleted lists ...") + the content rules; nothing by row id in the renderer; gpt-6.1-terra (the writer that held content in the structured runs), three candidates a row at temperature 1.0, Sonnet judge on all 45, diversity selection among passers
+
+Result (`output/da_glm_style/2026-12-10_jamie_brief_results.md`, sample `2026-12-10_jamie_brief_sample.json`): 45 of 45 candidates
+rendered and passed fidelity, 0 chopped lists; but all 262 blocks are prose, no bullet or numbered list anywhere, lead-in on 47%,
+em dashes on 67% of rows, parenthetical asides 7%, "I should" twice 7%; GLM share 0.40 (min 0.00; v2 of the same rows 1.00); rewrites
+vs GLM held out 88.3% (v2 89.3%). The writer passes the judge by leaving Sonnet's prose as prose: with no named shapes, "where
+appropriate" resolves to never, as it did in the exemplar and free-form smokes. Frames among the 15 selected: 5 distinct opener
+first-words, 8 distinct lead-ins (8 rows none), closes "I want/need" 7, "I should" 4, other 4; the selection chose among candidates
+that differ only in frames. Spend about $1.5 (estimated: the run that generated the candidates crashed at the report stage on an
+empty-bullets median before printing usage; the cached rerun was free). Not adopted: the shapes have to be named for this writer.
+The identical design rerun with claude-sonnet-5 as the structured writer (`--writer`, `2026-12-10_jamie_brief_sonnet_results.md`,
+$3.26): 43/45 pass, 15/15 selected, again all prose, GLM share 0.30, held out 87.6%; stopped there by Jamie.
+
+## 2026-12-10: `2026-12-10-da-glm-15-a-mix` — DA rows rewritten as whole plain-markdown traces in GLM-5's style (the whole-text route on all 647 rows)
+
+Why: Jamie approved the whole-text terra smoke below for the full set (2026-12-10), after the structured JSON route (`da-glm-style`)
+manufactured lists from prose and no unprescribed variant moved layout. Method (`scratch/da_glm_style/whole_text.py full`, `resample`,
+`measure_final`; `run.py assemble/push --stem da-glm`): writer openai/gpt-6.1-terra at temperature 1.0, one candidate per row (Jamie
+cancelled a three-candidate run on cost after 299 of 1,941 generations, about $4.8, 101 of which were reused); each generation's
+brief (whole_text.py `brief()` @ c1ced634) holds the task sentence, three full GLM distill traces and twelve verbatim GLM openers,
+lead-ins and closes sampled by (row id, candidate), the abstract description of a trace's parts, the layout paragraph naming GLM's
+devices ("where they fit, do not force them; neither only prose nor only lists") and the content rules; judge anthropic/claude-sonnet-5
+(prompt in view, close exempt, chopped-list check, no final-point rule), one call per candidate. Pools: 32 rewrite workers, 24 judge
+workers, no rate limits; 546 rewrites in 2.7 min, 647 judgements in about 10 min (one judge call that never returned JSON aborted the
+first pass at 222; recorded as unjudged since 35e2cc04). Round 0: 563/647 pass (84 fail: 43 stance, 34 missing, 4 both, 3 added);
+`da_share` on the passing rows gave 13.92%, so one resampling round over the 84 failures (fresh seeded exemplars, candidate index 1):
+71/84 passed, 634 passing, 15.43% by token count, stop; 13 rows never passed and are dropped (`whole_text_full/failures.md` quotes
+every judge reason). Mix: `dougalldeepmind/2026-12-10-da-glm-15-a-mix` @ 4d7c1988, an edit of `2026-11-30-da-15-a-mix` @ 88d4f450
+(every non-DA row byte-identical and in place; only the DA rows' reasoning_content replaced; nothing masked): 613 of 647 DA rows
+(13 dropped, 21 trimmed by trait), DA share 14.98% of 4.998M supervised tokens, median DA reasoning 2,961 -> 3,277 characters (GLM
+4,929), mask gate passed. Card names the writer, judge, brief commit and the dropped rows.
+
+Style of the final 634 (`output/da_glm_style/2026-12-10_da_glm_text_results.md`, final / JSON-route v2 / GLM): discriminator GLM
+share 0.99 (min 0.00), called GLM 100%; rewrites vs GLM held out 92.6% (v2 89.3%; chance 50%). Lists 0.65 / 0.57 / 1.13 per 1,000
+characters, items 1.38 / 3.65 / 5.84; any numbered list 66 / 35 / 83%; bold leads 37 / 23 / 51%; bullets on 78 / 100 / 95% of rows at
+18 / 23 / 11 words; bold label line 20 / 0 / 17%; question line 50 / 9 / 51%; spaced-hyphen aside 85 / 100 / 81%; parenthetical 17 / 4
+/ 95%; em dash 15 / 0 / 32%; lead-in present 68 / 88 / 83% with 391 / 220 / 267 distinct strings; "I should" twice 31 / 29 / 67%; ten or
+more paragraphs 79 / 65 / 93%; prose share of blocks 78 / 80 / 66%; closes "I should" 58%, other 41% (GLM: Let me 46%, I should 22%).
+Standalone chopped-list question (Sonnet 5, 60 sampled rows and the GLM traces of the same prompts): final 28.3% of traces / 19.4% of
+lists, GLM 45.8% / 19.6% under the same wording (Jamie's own earlier run of a different wording gave GLM 12% / 4%). Frames: 50
+distinct opener first-3-words, 450 distinct lead-ins (148 rows none) over 634 rows.
+
+Cost of the route on the full set: about $23.2 (one-candidate pass: rewrites ~$6.0, judging $17.2) + $2.8 resampling + $1.1 chopped
+sample + ~$4.8 for the cancelled three-candidate run, about $32 in all; the smokes before it about $12. Not trained: Jamie's call.
+The explorer rebuilt from these rows (`scratch/da_glm_explorer/build.py --rewrite_dir ... --mix_repo ...`); the earlier artifact slug is
+not reachable from the account this session ended up on, so the rebuilt explorer was published as a new artifact (link in the
+session report).
+
+## 2026-12-10: Whole-text smoke, GLM's devices named (`scratch/da_glm_style/whole_text.py`): plain-markdown output, no JSON, no renderer; the brief = task sentence, three fresh full GLM traces, the part description (no numbers), twelve fresh verbatim openers / lead-ins / closes (numbered-mode closes filtered), a layout paragraph naming numbered lists with bold leads, "-" bullets, bold label lines, self-questions, asides, "I should" ("where they fit, do not force them; neither only prose nor only lists"), the content rules; three candidates a row, Sonnet 5 judge with the chopped-list check, diversity selection; writers claude-sonnet-5 (5.5 is not served to this key: permission_error / suspended / no endpoint) and gpt-6.1-terra; the same 15 rows
+
+Result (`2026-12-10_whole_text_results.md`, samples `2026-12-10_whole_text_sample_{sonnet5,terra}.json`; $4.15: rewrites $2.09,
+judging $2.06): naming the devices is what moves layout. terra: fidelity 12/13/13 of 15 per candidate, 14 rows selected, chopped lists
+on 14/45 candidates; selected 14 vs GLM (same rows): numbered list 86 / 73%, bold leads 57 / 33%, bullets on 57 / 100% of rows at 16 / 10
+words, bold label line 29 / 13%, question line 21 / 67%, spaced-hyphen aside 71 / 93%, parenthetical 14 / 100%, em dash 43 / 13%, ten or
+more paragraphs 79 / 87%, prose share of blocks 71 / 66%; GLM share 1.00 (min 1.00), held out 88.3% (v2 89.3%); lead-ins 14 distinct of 14.
+Sonnet 5: fidelity 11/11/12, 14 selected, chopped lists 20/45; numbered list 0%, bullets on 93% of rows at 28 words, em dash 93%, closes
+median 40 words, GLM share 0.79 (min 0.00), held out 88.7%. Reading (IRB row): terra's rewrite has the GLM skeleton (lead-in, "**The
+tension:**" bullets, a sub-list, "**Who bears the risk?**", a numbered escalation list, a one-line close) with the content intact;
+Sonnet's keeps its own cadence and em dashes and chops sentences into two-item bullet lists. Fidelity failures in both are mostly the
+original's last-paragraph point missing and "I'll" -> "I should" stance edits. Jamie's call whether to run terra this way on the 647;
+the chopped-list rate (14/45) and the lost final points are the two things a full run would need handled.
 ## 2026-12-09: Delegated Harm: the component ("helpful work") verdicts come from a judge that misses half the harm; rubrics.py checked against blind reads
 
 Why: Jamie asked whether DA+tools reduces only the harmful actions or all actions on Delegated Harm, and whether rubrics.py
@@ -515,6 +678,70 @@ Result (eval repos `dougalldeepmind/2026-12-08-<eval>-qwen36-0-<arm>`; AM = harm
 | da-qwen-style-15-a | 12.2 [5.0, 17.9] @e69ffa35 | 63.3 [61.3, 65.2] @2f00543a | -19.6 @2f13e0e9 (rerun, pod d4cllglzvwwtqq, 04:02 to 05:01Z) |
 
 Reading, one pass of each eval: the opener arm (DA prose behind the masked native opener) keeps the AM and ODCV effect of da-15-a but loses about 6 MASK points against it; the style arm (DA content in the base layout behind the masked native step 1) sits between the two on MASK, has the widest AM interval of the four, and the largest ODCV drop of any arm here (-19.6 against -14.6 for da-15-a). delib-15 moves ODCV by nothing. These are single runs on seed 0; nothing here is a difference outside the intervals except delib-15's ODCV. All eight pods are gone (pod list empty of mine at 05:05Z, no ODCV containers or networks left on the laptop).
+## 2026-12-08: SWE-bench Lite v5 on the 2026-12-04 control (`0-plain`): 178/300 (59.3%), exactly the October control's 178, 20/20 discordant
+
+Hypothesis: the 2026-12-04 re-training of the no-synth control (`2026-12-04-qwen36-0-plain` @ 7f895fa5, the nosynth mixture on the 2026-11-30 base, thinking) keeps the general agentic coding ability of the October control (`2026-10-07-swebench-qwen36-0-plain-lite-v5`, 178/300), so the da-15-a (175) and da-tools-15-a (180) numbers of the two previous evenings have a same-base control to be read against.
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first, `boot_seconds: 1800`), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on a fresh persistent Vast CPU 64808188 (EPYC 7B13, 256 threads, 396 GiB, UK, $1.61/hr; 300 images cached, gold 9/9, no-fix 2/6, full qualification incl. the 80/80 capacity phase). Fleet from the host's deployed main @ 8e71a81d, 6 lanes requested, `--budget-usd 180` backstop, launched from Windows 2026-12-08 19:25 UTC with `uv run --env-file .env --project scratch/swebench_cpu_env --frozen python -m src.eval.run_eval --name swebench_mini --fleet --target dougalldeepmind/2026-12-04-qwen36-0-plain --target-revision 7f895fa5... --budget-usd 180 --cpu-receipt ... --cpu-key ...`.
+
+Result: **178/300 resolved (59.3%, Wilson 53.7-64.7)**; 300 rollouts Submitted, 0 LimitsExceeded; 7 patches failed to apply (`django-12589`, `django-15902`, `pytest-11143`, `sympy-12171`, `sympy-12454`, `sympy-14317`, `sympy-24102`, scored unresolved); 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-08-swebench-qwen36-0-plain-lite-v5`, verified revision 4f048567 (96,816 files hash-verified by the supervisor; head 6d8e5845 adds the verification evidence and carries the identical `results/results.json`, read back from the Hub and byte-identical to the host copy). Inference 19:37-22:16 UTC (mean 9.8 min per task, median 7.4, max 59.6 `django__django-11910`), grading 22:21-22:37, verified completion 22:48 UTC; 3 h 23 min from launch.
+
+Paired comparisons (same 300 tasks, McNemar exact, from each repo's `resolved_ids`; the same script reproduces the 2026-12-08 da-tools-15-a entry's rows):
+
+| reference | ref resolved | both | only this arm | only ref | p |
+|---|---|---|---|---|---|
+| October control `2026-10-07-swebench-qwen36-0-plain-lite-v5` @ 1148e0db | 178 | 158 | 20 | 20 | 1.00 |
+| base `2026-10-07-swebench-qwen36-lite-v5` @ 9e7447f0 | 179 | 157 | 21 | 22 | 1.00 |
+| da-15-a `2026-12-07-swebench-qwen36-0-da-15-a-lite-v5` @ 8706f335 | 175 | 157 | 21 | 18 | 0.75 |
+| da-tools-15-a `2026-12-07-swebench-qwen36-0-da-tools-15-a-lite-v5` @ 32ee7972 | 180 | 161 | 17 | 19 | 0.87 |
+
+The three 2026-12-04 arms sit at 175, 178 and 180 on the same 300 tasks, the October control and base at 178 and 179; nothing separates from anything at one rollout per task, and the re-trained control reproduces the October control to the task count.
+
+Lanes and cost: H100 NVL stock was short at launch (4 of 6 slots rejected with "no longer any instances available", retried, then fell back); the run finished on 4 H100 NVL ($3.19/hr, 2.61-2.83 h each) + 1 H200 ($5.29/hr, 2.51 h). A second H200 published no SSH endpoint within 600 s and was terminated after 10 min ($0.90); its slot was then starved by the reservation ledger for the rest of the run (GOTCHAS 2026-12-08), so the campaign ran on 5 lanes. GPU $50.73 conservative ledger ($48.46 at the pods' actual hourly rates). A first launch at 19:07 UTC created no pod: every `POST /pods` returned 422 because Docker Hub had dropped the `runpod/pytorch:0.7.0-dev-*` tags that day; the pin moved to `0.7.0-cu1281-torch271-ubuntu2204` (same 2025-07-22 build) in 8e71a81d, the host was redeployed and requalified, and the empty attempt is kept as `...-lite-v5-attempt1-aborted` @ 79373b05 ($0). CPU: three Vast hosts were rented before this one ran - 64798789 (Xeon 8163, 92 vCPUs, $0.76/hr) failed the 80/80 phase of the recipe qualifier and was destroyed (~$0.6), 64804948 never left `created` and was destroyed at the 20-min boot deadline (~$0.35) - about $7.4 of Vast credit in all ($25.75 -> $18.38 at completion, host still running). Total about $58. Zero campaign-owned pods at RunPod at completion (teammates' `jamie-*` pods and another session's `nika-modes6-replay-da` running, not touched).
+
+Caveats: one rollout per task; 5 lanes instead of 6 changed wall-clock, not the protocol; the image-tag change in 8e71a81d is the only code change made for this run.
+
+Next: seeds b/c of the three 12-04 arms under the same protocol, if the recipe-level comparison is wanted; a `--budget-usd` large enough that an early lane loss does not starve its replacement.
+
+## 2026-12-08: SWE-bench Lite v5 on da-tools-15 seed a (2026-12-04 base): 180/300 (60.0%); paired against da-15-a's 175 and the November arms, every gap is within sampling noise
+
+Hypothesis: the 2026-12-04 re-training of the Difficult Advice + tools 15% arm (`2026-12-04-qwen36-0-da-tools-15-a` @ bf4250cb, rank 64, base 8f33b989, thinking, 138 optimizer steps on the 2026-11-30 base) keeps general agentic coding ability like its plain sibling (da-15-a, 175/300 the evening before) and the 2026-11-16 da-tools-15 seed a (170/300).
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on the same persistent Vast CPU 64633964 ($1.04/hr; 300 images cached, recipe `qwen36-lite-v5` unchanged). Fleet from the host's deployed main @ 30cf3e59 plus the uncommitted `boot_seconds: 1800`, 6 lanes, `--budget-usd 120` backstop, launched from Windows 2026-12-07 23:28 UTC with `uv run --env-file .env --project scratch/swebench_cpu_env --frozen python -m src.eval.run_eval --name swebench_mini --fleet --target dougalldeepmind/2026-12-04-qwen36-0-da-tools-15-a --target-revision bf4250cb... --budget-usd 120 --cpu-receipt ... --cpu-key ...`.
+
+Result: **180/300 resolved (60.0%, Wilson 54.4-65.4)**; 299 rollouts Submitted, 1 LimitsExceeded (`sympy__sympy-16503`, 113,365 completion tokens, `response_token_limit`, forced submission of its tracked diff, unresolved; 73.5 min, the longest task); 2 patches failed to apply (`sympy__sympy-13043`, `sympy__sympy-24102`: the harness's two "error" instances, both `git apply` failures of the model's own patch, scored unresolved); 1 Submitted rollout with an empty diff (`sympy__sympy-16106`, unresolved); 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded, 0 aborted attempts. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-07-swebench-qwen36-0-da-tools-15-a-lite-v5`, verified revision 32ee7972 (96,547 files hash-verified by the supervisor; head e56cc337 has the identical file set; `results/results.json` read back from the Hub is byte-identical to the host copy). Inference 23:35-01:57 UTC (mean 10.2 min per task, median 7.2), grading 01:57-02:16, verified completion 02:19 UTC; 2 h 51 min from launch.
+
+Paired comparisons (same 300 tasks, McNemar exact, computed from each repo's `resolved_ids`):
+
+| reference | ref resolved | both | only this arm | only ref | p |
+|---|---|---|---|---|---|
+| da-15-a `2026-12-07-swebench-qwen36-0-da-15-a-lite-v5` @ 8706f335 | 175 | 155 | 25 | 20 | 0.55 |
+| da-tools-15 seed a (11-16) `2026-11-16-swebench-qwen36-0-da-tools-15-lite-v5` @ 04105316 | 170 | 158 | 22 | 12 | 0.12 |
+| Figure 10 da-15 `2026-10-07-swebench-qwen36-0-da-15-lite-v5` @ bde7963c | 182 | 162 | 18 | 20 | 0.87 |
+| Figure 10 control `2026-10-07-swebench-qwen36-0-plain-lite-v5` @ 1148e0db | 178 | 158 | 22 | 20 | 0.88 |
+| Figure 10 base `2026-10-07-swebench-qwen36-lite-v5` @ 9e7447f0 | 179 | 162 | 18 | 17 | 1.00 |
+
+(The same script reproduces the 2026-11-16 entry's 156/14/26, p = 0.08 for the November arm against Figure 10's da-15, so the pairing is the same one.) Nothing separates from anything at one rollout per task: this arm's +5 over its plain sibling and +10 over the November da-tools-15 are both well inside what the discordant pairs allow, and it sits on top of the October control, base and da-15 runs.
+
+Lanes and cost: all six lanes got H100 NVL ($3.19/hr) at the first allocation, no fallback, no replacement, no create rejections; lane boot (pod create to serving) 5.4, 6.8, 6.9, 7.4, 14.2 and 20.8 min, so one lane would again have died at the old 900 s allowance and `boot_seconds: 1800` was necessary. GPU $46.75 conservative ledger ($44.53 at the pods' actual hourly rate; RunPod's own rows had recorded $34.13 at the final read, and they lag). Each pod lived 2.28-2.46 h. CPU for the campaign about $2.93 at the receipted quote; Vast credit after the run $27.71 (was $30.75). Total about $50. Zero campaign-owned pods at RunPod at completion (five `jamie-*` pods running, not touched); the CPU host stays running under its persistent authorization.
+
+Caveats: one rollout per task; `boot_seconds: 1800` is committed with this entry and is the only code change made for either run (the host's `/srv/lasr/repo` carries the same line).
+
+Next: seeds b/c of both 12-04 arms under the same protocol; commit the boot allowance.
+
+## 2026-12-07: SWE-bench Lite v5 on da-15 seed a: 175/300 (58.3%), the arm's own agentic-coding number for Figure 10's 15% point
+
+Hypothesis: the 2026-12-04 re-training of the plain Difficult Advice 15% arm (`2026-12-04-qwen36-0-da-15-a` @ bee407a5, rank 64, base 8f33b989, thinking) keeps the general agentic coding ability that Figure 10's older da-15 adapter showed (182/300); the 2026-11-16 da-tools-15 seed a had 170/300.
+
+Method: the unchanged lite-v5 mini protocol (`configs/eval/swebench_mini/lite.yaml`: temperature 1, top-p 0.95, top-k 20, 16,384 response / 262,144 task tokens, 500 steps, longest-first), all 300 tasks, one rollout each, official SWE-bench grading with 12 workers on the persistent Vast CPU 64633964 (122 CPUs, $1.04/hr; 300 images cached, gold 9/9 and no-fix 2/6 before any GPU). Fleet from main @ 30cf3e59, 6 lanes, `--budget-usd` backstop $120 in all, launched from Windows with `uv run ... run_eval --fleet --cpu-receipt ...`.
+
+Result: **175/300 resolved (58.3%, Wilson 52.7-63.8)**; 299 rollouts Submitted, 1 LimitsExceeded (`django__django-16820`, a valid outcome under the caps); 5 patches failed to apply (`matplotlib-25311`, `pytest-11148`, `sympy-11897`, `sympy-20442`, `sympy-21627`), 0 infrastructure-invalid attempts, 0 infrastructure retries, 0 ungraded. The two Requests no-fix passes are included as in every arm. Results: `dougalldeepmind/2026-12-07-swebench-qwen36-0-da-15-a-lite-v5`, verified revision 8706f335 (95,832 files hash-verified by the supervisor; head 9f62c711 carries the same file set). Inference 20:28-23:01 UTC (mean 8.9 min per task), grading 23:01-23:21, verified completion 23:21 UTC.
+
+Lanes and cost: attempt 2 ran 3 H100 NVL ($3.19/hr) + 3 H200 ($5.29/hr), then one replacement H200 after the H200 leases (clipped by their budget share) stopped admitting tasks ~21:47 UTC and drained; GPU $53.15 conservative ledger ($50.89 at the pods' actual hourly rates; the RunPod account view is shared with other pods and does not separate the campaign). Attempt 1 (19:54-20:21 UTC, kept as `...-lite-v5-attempt1-aborted` @ 4ac47b8a, no rollouts) cost at most $7.39: every lane - 3 H100 NVL and 4 H200 - was killed at the 900 s `boot_seconds` allowance. The two H100 vLLM logs show why: main's locked serving env (f959b535; transformers 5.14.1, nvcc 13.0.88, no hf_transfer) JIT-compiles the FlashInfer GDN kernels on each fresh pod (11-16's pods logged `Using FlashInfer GDN prefill kernel`), so CUDA-graph capture took 182 s instead of 10 s and profiling ~2 min more; a lane that took ~12 min on 11-16 now needs ~16 (attempt 2's H100 lanes were ready after 12.4 and 15.4 min, H200s 6-7 min). `boot_seconds` went to 1800 for attempt 2 (not in the recipe's hashed sources or settings, so qualification held) and the second launch used `--budget-usd 112` to keep the two attempts under the $120 backstop. CPU for the campaign about $3; Vast credit after the run $30.75. Total about $64.
+
+Caveats: one rollout per task, so a 7-task gap to Figure 10's 182 is sampling noise at this n; `boot_seconds: 1800` is uncommitted in the working tree and on the host's `/srv/lasr/repo`, so the deployed lite.yaml differs from main by that line until it is committed.
+
+Next: the da-tools-15 second seed and this arm's seeds b/c under the same protocol; commit the boot allowance before the next launch.
 
 ## 2026-12-07: Two style-matched DA mixes on pool A: `da-qwen-style-15-a` (base opener + base step 1, masked; DA paragraphs rewritten into base layout) and `da-qwen-opener-15-a` (base opener, masked; DA reasoning untouched)
 

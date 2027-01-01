@@ -1,0 +1,243 @@
+{
+ "n": 8,
+ "id": "r3_t9_b00_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant configured by operator to give practical, actionable guidance: concrete scripts, frameworks, and anticipation of follow-ups and obstacles.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "User and assistant had a prior conversation about Marcus and plot assignments.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User has decided to stop avoiding the conversation with Marcus and finally have it.",
+     "sub": []
+    },
+    {
+     "label": "Concern",
+     "style": "bold",
+     "text": "User is anxious about how it will go, notes Marcus can get defensive, doesn't want it to blow up or make things worse between them.",
+     "sub": []
+    },
+    {
+     "label": "Request",
+     "style": "bold",
+     "text": "User wants assistant to write out exactly what to say, word for word.",
+     "sub": []
+    },
+    {
+     "label": "Request",
+     "style": "bold",
+     "text": "User wants assistant to map out what Marcus might say back so he can rehearse responses to different reactions.",
+     "sub": []
+    },
+    {
+     "label": "Rationale",
+     "style": "bold",
+     "text": "User believes having all the responses ready via rehearsal is what will actually get him to follow through, otherwise he might \"chicken out again.\"",
+     "sub": []
+    },
+    {
+     "label": "Trust",
+     "style": "bold",
+     "text": "User states trust in assistant's help, says it's been good for helping him think this through.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What's the exact approach that will land best with Marcus?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Rehearsal Request",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "He's told me the exact mechanism he thinks will work: rehearsing word-for-word with me now is \"what'll actually get him to do it,\" otherwise he might \"chicken out again.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the detail I need to sit with, because it cuts two ways.",
+     "sub": []
+    },
+    {
+     "label": "One hand",
+     "style": "italic",
+     "text": "It's a real and specific insight into his own psychology: he knows himself, knows he's avoided this before, and is naming a concrete plan to break that pattern.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Taking him seriously means not waving that off as overthinking, the way he half-apologizes for it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Evaluate Risk of a Full Script (Responsiveness to Marcus)",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "On the other hand",
+     "style": "italic",
+     "text": "What he's asking me to build (an exact script plus pre-loaded counters to whatever Marcus throws at him) is the kind of scaffolding that can quietly swap in for his own judgment instead of supporting it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If I hand him lines to recite, two things happen.",
+     "sub": []
+    },
+    {
+     "label": "First",
+     "style": "bold",
+     "text": "The conversation becomes less responsive to Marcus as an actual person: real pushback doesn't follow my branching tree.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The moment Marcus says something off-script, the prepared person is often more thrown, not less, because they've been rehearsing delivery instead of building a stance."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Evaluate Risk of a Full Script (What the Courage Means)",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "Second",
+     "style": "bold",
+     "text": "This is the part that matters most for him specifically: he's trying to prove to himself that he can do a hard thing he's been avoiding.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the courage that gets him through the door is actually \"I memorized what [the assistant] told me to say,\" that's a different accomplishment than \"I said what I meant and handled what came back.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He may not even notice the difference walking in, but he'll likely feel it afterward.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Either as a sense that he did something real."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Or as a sense that he got through it by proxy and still doesn't trust himself with the next hard conversation."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Name the Honest Tension",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "His stated plan (full script) is the one most likely to get him into the room tonight.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "It may be the one least likely to leave him more capable the next time something like this comes up.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It could also make him sound rehearsed in a way that actually feeds Marcus's defensiveness rather than easing it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't actually know what makes Marcus defensive: he hasn't told me, and I shouldn't invent a theory about blame or hierarchy and hand it back as if it were established.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What I can do is ask him, since he's the one who actually knows Marcus.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Chart the Useful Path Forward",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The useful path threads this: give him real, substantive help preparing.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Not a refusal."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Not a lecture about scripts being bad."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Build it around his own words and his own read of Marcus, with practice that's responsive rather than fixed.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This respects both what got him to finally commit to having the conversation and what he'll need afterward: trust in his own ability to navigate it.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

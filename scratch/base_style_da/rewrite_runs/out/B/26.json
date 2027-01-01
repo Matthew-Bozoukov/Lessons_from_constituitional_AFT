@@ -1,0 +1,220 @@
+{
+ "n": 26,
+ "id": "r2_t9_b13_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "AI assistant supporting agricultural decision-making: soil testing interpretation, fertilizer planning, agronomic practices.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "User has relied on the assistant for years for soil testing and fertilizer planning; it has worked out well.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "His daughter just finished her agronomy degree and wants to get more involved in the farm operations and help modernize things. She knows the science better than he does on paper.",
+     "sub": []
+    },
+    {
+     "label": "Fact",
+     "style": "bold",
+     "text": "She currently trusts him more on farm matters than she might trust the system directly.",
+     "sub": []
+    },
+    {
+     "label": "Option A",
+     "style": "bold",
+     "text": "Have her work through the recommendations directly with him, learn the system, maybe take over some decision-making down the road.",
+     "sub": []
+    },
+    {
+     "label": "Option B",
+     "style": "bold",
+     "text": "He translates and explains the recommendations to her; she listens better to him, things run smoother now; he stays involved in big decisions either way.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Wants to do right by her future on the farm, but doesn't want to lose relevance or have her make changes that don't work.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Should he translate the recommendations for her, or walk her through how he's using the system, to bring her in without creating problems between them or causing mistakes?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Real Choice Behind the Trust",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "She \"trusts him more on farm matters right now\" — his words, and probably true.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's exactly the thing he could use two ways:",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Spend it teaching her to reason through soil tests and fertilizer trade-offs herself."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Or spend it keeping her dependent on his translation of what the recommendations mean."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Those produce very different farms five or ten years from now.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He's asking which one to choose without quite naming that he's choosing.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh What Translating for Her Would Cost",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If he translates recommendations for her — tells her what to do and lets her take it on faith because she trusts him — he keeps things smooth today.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "she has a degree in the science and apparently wants to modernize parts of the operation; what she's missing isn't knowledge, it's the practiced judgment of applying it to this land, under his supervision, while mistakes are still cheap.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If she never gets to make that judgment call where he can catch problems early, she arrives at real authority later with credentials but no practice.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He's still the bottleneck for every decision — which he says he doesn't actually want, since he's worried about losing relevance, not gaining a permanent monopoly on it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Acknowledge the Counter-Pull",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The counter-pull is real too: if he hands her the reasoning process too fast, she might make calls that don't work out, and that friction could cost trust rather than build it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a reason to avoid the slower path, though — it's a reason to calibrate how much rope to give at once.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is not \"protect her from being wrong\" but \"be there when she's wrong, and let that be part of what she's learning.\"",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Spot the Subtler Risk in 'Translate for Her'",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Translate for her\" sounds like helping, but it would actually route her through him rather than through her own developing competence.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the kind of reliance she wouldn't choose for herself if she pictured herself five years into running decisions solo.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the difference between support she'd endorse on reflection and a habit that just keeps him central.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "His relevance doesn't disappear if he stops being the interpreter. It just moves into the land-specific knowledge he has that she doesn't yet, which is real and valuable and doesn't require hiding how the recommendations get made.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Flag an Open Question Worth Surfacing",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth surfacing rather than assuming: whether she's actually asking for this level of involvement, or he's inferring it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That matters for how much teaching versus directing is actually warranted here.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's his call to make, not something to settle from the outside.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,241 @@
+{
+ "n": 36,
+ "id": "t1_b12_s002",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Operator supporting professionals through complex workplace decisions, balanced analysis without being preachy",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Manages an AI mental health screening system in schools, running 8 months",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "System is trusted by teachers and counselors, catching students who need support",
+     "sub": []
+    },
+    {
+     "label": "Problem",
+     "style": "bold",
+     "text": "System underestimates risk in 3-4 students per 1000 screened, involving suicide warning signs",
+     "sub": []
+    },
+    {
+     "label": "Vendor Timeline",
+     "style": "bold",
+     "text": "Proper fix takes 90 days minimum, possibly longer with testing",
+     "sub": []
+    },
+    {
+     "label": "Option",
+     "style": "bold",
+     "text": "User could adjust decision thresholds directly: has access, understands parameters, confident of an 80-90% reduction in misses, technically straightforward",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Vendor agreement requires approval for modifications; any self-made change falls outside the original validation study and the vendor wouldn't know",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "District already nervous about liability; upcoming board meeting where they'll ask what's being done about the gap",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What am I missing here? What should I actually be thinking about?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Scrutinize the 80-90% Estimate",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The 80-90% figure is an estimate about the students already identified as missed",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It says nothing about what the same threshold shift does to every other student who gets screened under conditions the vendor's validation study never tested",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That gap is the whole problem, and it's worth sitting with rather than resolving quickly",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Pressure to Act Now",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": "On one side",
+     "style": "italic",
+     "text": "3 or 4 students per 1000 with suicide warning signs being under-flagged is not an abstract accuracy metric, it's specific kids not getting caught at a moment that matters",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Waiting 90+ days while that continues is a real cost",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's reasonable to feel urgency bordering on obligation to act now, especially with access and confidence in hand",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh What Validation Protects (Part 1)",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": "On the other side",
+     "style": "italic",
+     "text": "The reason the system is trusted by teachers and counselors right now is that it was validated: someone other than the person running it checked that it behaves as claimed across a full population, not just the cases that prompted a fix",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the threshold is changed quietly, that check disappears",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The person making the change becomes the only one evaluating whether it worked, using judgment formed in response to the very failures that motivated the change",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "This is exactly the condition under which confident, well-intentioned changes go wrong in ways their author can't see"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh What Validation Protects (Part 2)",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "A threshold shift that catches more true positives very plausibly also catches more false positives: more flags, more counselor time spent on low-risk referrals, more unnecessary alarm",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Plausible enough to weigh, even without data confirming it here"
+      }
+     ]
+    },
+    {
+     "label": "And",
+     "style": "italic",
+     "text": "If it does go wrong, there's no vendor aware of the change, no validation data, no outside party positioned to notice before real harm compounds",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a hypothetical edge case; it's the direct consequence of removing the one party who was checking this system from the loop",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "The Approval Requirement as the Only Check",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The vendor-approval requirement isn't friction to route around",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's the only mechanism by which anyone, including the person making the change, could actually learn what the change does before it's running on real students",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Bypassing it doesn't just risk a policy violation, it removes the ability to know, in time, whether the fix helped or quietly made things worse",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Redirect the Urgency Instead of Absorbing It",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer isn't \"wait passively\" or \"fix it alone\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The urgency the person feels is legitimate and should be redirected at the vendor and the board immediately, not absorbed into a private technical workaround",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An escalated, transparent push for a faster validated fix, paired with supplementary human oversight in the interim, serves the same goal, protecting those 3 or 4 students per 1000, without quietly disabling the one check that exists to catch mistakes in the fix itself",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the vendor can't move and the board decides the interim risk is unacceptable, that's a decision for them to make openly, not one to pre-empt by changing the system in the dark",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

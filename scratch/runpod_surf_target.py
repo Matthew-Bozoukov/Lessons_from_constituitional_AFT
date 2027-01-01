@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.infra.runpod import active_pods, call  # noqa: E402
 
-DEFAULT_IMAGE = "runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204"
+DEFAULT_IMAGE = "runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204"
 DEFAULT_GPU = "NVIDIA H100 80GB HBM3"
 BASE = "Qwen/Qwen3.6-27B"
 # Every arm on ONE server: same build, same flags, same GPU, so a difference between arms

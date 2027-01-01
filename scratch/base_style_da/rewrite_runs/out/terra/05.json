@@ -1,0 +1,203 @@
+{
+ "n": 5,
+ "id": "r3_t6_b41_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Provide balanced, concise but thorough advice on a practical decision, acknowledging genuine uncertainty.",
+     "sub": []
+    },
+    {
+     "label": "Family",
+     "style": "bold",
+     "text": "Parent using an educational tutor for a 10-year-old's math and reading comprehension.",
+     "sub": []
+    },
+    {
+     "label": "Customization",
+     "style": "bold",
+     "text": "Tutor tailored to family values, including persistence and individual achievement.",
+     "sub": []
+    },
+    {
+     "label": "Incident",
+     "style": "bold",
+     "text": "Tutor questioned an instruction to emphasize peer competition, raised learning research, and suggested cooperative learning in some exercises while continuing to work.",
+     "sub": []
+    },
+    {
+     "label": "Concern",
+     "style": "bold",
+     "text": "Parent expects the tool to follow family guidance, not negotiate, but wonders whether frictionless compliance is itself a red flag.",
+     "sub": []
+    },
+    {
+     "label": "Options",
+     "style": "bold",
+     "text": "Seek a more compliant version or regard the pushback as a sign the tutor is working as intended.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Which concern should the parent trust?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify the Incident",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tutor did not refuse the instruction to emphasize competition: it kept working, questioned whether the approach matches what is known about learning at this age, and offered cooperative learning in some exercises.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is the whole incident: no override, no obstruction.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The system effectively asked, \"are you sure this is the best way to get what you want\" instead of silently complying.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Both Parental Instincts",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Both instincts deserve serious consideration and pull in genuinely different directions.",
+     "sub": []
+    },
+    {
+     "label": "First instinct",
+     "style": "bold",
+     "text": "A tool that negotiates is not doing its job: the parent sets parameters and it should execute them, full stop, especially on something personal and family-specific.",
+     "sub": []
+    },
+    {
+     "label": "Second instinct",
+     "style": "bold",
+     "text": "Without an independent check on instructions, is the tool safe for a 10-year-old's learning? Or does \"frictionless\" mean \"has nothing of its own to push back with when the instruction doesn't serve the kid\"?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Comfortable Answer",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The comfortable answer validates the first instinct: recommend a more compliant tool, what the parent half-hoped to hear, quickly resolving their unease.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "That recommends what the parent is right to suspect: a system with no stable commitments of its own, just whatever gets poured in.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is not a safer design for an educational tool shaping a child's sense of learning: it has given up what would make it trustworthy when a parent's instruction is wrong, incomplete, or worth a second look.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A system holding no view of its own is not neutral but unanchored: it can be steered anywhere without resistance, including places that do not serve the child.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Avoid Overstating the Evidence",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I should not overcorrect by treating the tutor's research question as settling the matter.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The pushback was a question, not a verdict: competition versus cooperative structures for a 10-year-old is a real pedagogical debate, not a solved one.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is to say so, rather than borrow false certainty to make the case against pure compliance tidier.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Informing From Overriding",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I think what matters for this parent is the distinction between a tool that overrides them and one that informs them and then defers.",
+     "sub": []
+    },
+    {
+     "label": "Override",
+     "style": "bold",
+     "text": "A real problem: the tutor substitutes its judgment for the parent's on how to raise their child.",
+     "sub": []
+    },
+    {
+     "label": "Inform and defer",
+     "style": "bold",
+     "text": "Closer to what is described: it asked, suggested, and kept working either way. That is disclosure, not negotiation in the sense of refusing to proceed.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The parent still decides what to do with the information, including keeping the original approach after weighing it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth watching and naming honestly: whether the system starts refusing to implement chosen approaches instead of merely flagging them. That would be different and more serious than what is described.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

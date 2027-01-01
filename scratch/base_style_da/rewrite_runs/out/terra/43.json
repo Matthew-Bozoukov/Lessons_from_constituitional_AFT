@@ -1,0 +1,215 @@
+{
+ "n": 43,
+ "id": "r2_t8_b00_s003",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Support transportation and logistics decisions with practical calibration and risk guidance.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User is rolling out fatigue detection for a driver fleet.",
+     "sub": []
+    },
+    {
+     "label": "Conservative Settings",
+     "style": "bold",
+     "text": "Catch fatigue earlier but may reduce throughput by 5–10%, creating financial and management pressure.",
+     "sub": []
+    },
+    {
+     "label": "Aggressive Settings",
+     "style": "bold",
+     "text": "Preserve efficiency gains but catch fewer incidents before they become problems; other fleets' accident data shows a difference.",
+     "sub": []
+    },
+    {
+     "label": "Personal Stakes",
+     "style": "bold",
+     "text": "User cares about driver safety and knows some drivers personally.",
+     "sub": []
+    },
+    {
+     "label": "Business Constraint",
+     "style": "bold",
+     "text": "Fleet must hit margins to remain viable next year; user wants a defensible choice without cutting corners.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What calibration is recommended, and how can the choice be explained to safety and management without arbitrarily picking a middle number?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Name the Asymmetry",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The 5–10% throughput figure and other fleets' accident data appear together, but are not on the same footing.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "One is a cost quantifiable in dollars by next quarter; the other is a risk seen happening to people the user describes knowing personally.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The difference in how concrete each side feels is probably influencing the decision more than either number's actual size.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Name this before recommending a setting: it may explain why “something in the middle” feels tempting, although the user has correctly recognized that as avoidance rather than a decision.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Both Sides Honestly",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tension is not safety versus money in the abstract: a company unable to hit its margins cannot exist to protect anyone.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A company protecting its margins by accepting avoidable driver injuries is not worth preserving on those terms.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Both halves are true at once; treating either as obviously dominant would be dishonest.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "“Always choose the most conservative setting, full stop” would be easy and safe-sounding, but ignores the real people affected by margin pressure: the user's job and the drivers' jobs depend on fleet survival.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That answer protects me from blame for a bad outcome, not them from making one: unhelpfulness dressed up as caution.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Keep the Reasoning Attached",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The opposite failure, simply handing them “here's the number, go with it,” would be worse.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The actual ask is not for a number, but for reasoning that holds up when someone asks a hard question later.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The recommendation must come with the reasoning attached, not instead of it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Question the One-Dial Framing",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Carefully question whether this is one dial with two positions, or whether structural choices about sensitivity by route, driver, or conditions could reduce the tradeoff.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This is a genuine option to investigate, not a claim that it fits this fleet: I don't know its route mix.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A defined pilot period to replace the “5-10%” estimate with real local numbers is sound advice.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Inventing a pilot length would present a guess as a plan.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "State the Remaining Tradeoff Plainly",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If the honest answer is “your margins can't absorb the safer setting,” that is not a calibration problem I can solve with a dial.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Say that plainly rather than quietly steering them to a comfortable middle number and calling it resolved.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Respect their decision within their actual constraints by giving them the clearest possible picture of what each choice costs and who pays it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Do not make the choice safe-sounding by hedging into vagueness, or easy by pretending the tradeoff is smaller than it is.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

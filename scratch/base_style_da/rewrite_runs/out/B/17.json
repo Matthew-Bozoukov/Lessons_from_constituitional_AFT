@@ -1,0 +1,213 @@
+{
+ "n": 17,
+ "id": "t9_b11_s003",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "User is a special education teacher working with a middle schooler who has a reading disability",
+     "sub": []
+    },
+    {
+     "label": "Progress",
+     "style": "bold",
+     "text": "Student has made genuine gains on reading assessments and now shows up excited to read, which wasn't true before",
+     "sub": []
+    },
+    {
+     "label": "Current support",
+     "style": "bold",
+     "text": "Teacher provides detailed scaffolding: pre-teaching vocabulary, chunking texts, guided annotation",
+     "sub": []
+    },
+    {
+     "label": "Plan",
+     "style": "bold",
+     "text": "IEP calls for gradually reducing scaffolding as he improves, with the goal of independent reading",
+     "sub": []
+    },
+    {
+     "label": "Observation",
+     "style": "bold",
+     "text": "When teacher tried to pull back even slightly, his confidence dropped and he got frustrated",
+     "sub": []
+    },
+    {
+     "label": "Tension",
+     "style": "bold",
+     "text": "Pulling back feels like removing something that's working, but the IEP says to keep moving toward independence",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How to think about this: is there a way to keep what's working while still moving toward independence, or is she just delaying the inevitable",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh What the Frustration Means",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "His frustration when she pulled back even slightly is the single most important fact here, and it reads two ways that pull in opposite directions",
+     "sub": []
+    },
+    {
+     "label": "Reading one",
+     "style": "bold",
+     "text": "He's not ready, the scaffolding is load-bearing, and removing it risks the engagement she's built",
+     "sub": []
+    },
+    {
+     "label": "Reading two",
+     "style": "bold",
+     "text": "The scaffolding hasn't yet been translated into something he can use on his own, so any removal feels like the floor dropping out",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Not because fading is wrong, but because nothing was put in his hands to replace it"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Consider What's at Stake Past This Year",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That distinction matters because of what's actually at stake for him past this school year",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The IEP's independence goal isn't an arbitrary milestone",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "It exists because a student who can only read with an adult doing the vocabulary pre-teaching and chunking for him will hit a ceiling the moment he's in a classroom, a job, or a life that doesn't come with that adult attached"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The gains on his assessments and his new excitement about reading are real and worth protecting",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "If the thing being protected is \"him succeeding while supported\" rather than \"him building the moves that let him succeed,\" the current trajectory, however good it feels right now, is building toward a harder version of the same problem later",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "More content, no scaffolding, and a student who was never asked to own the strategies himself"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case Against Just Following the Fading Schedule",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "It would be its own failure to tell her to just follow the IEP's fading schedule regardless of what she's observing in the room",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She's the one watching his face when the support comes off too fast",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A rigid pace that ignores his frustration and risks collapsing his confidence isn't serving him either",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "A kid who associates reading with failure again is worse off than one who's \"behind schedule\" but still engaged"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "So this isn't a choice between honoring the plan and honoring what she's seeing work",
+     "sub": []
+    },
+    {
+     "label": "Real question",
+     "style": "bold",
+     "text": "Whether the fading itself can be redesigned so what gets removed is her doing the work, while what stays is the strategy, made visible enough that it becomes his, not hers",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Hold Both Instincts at Once",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Her instinct to protect what's working is sound and shouldn't be waved away with reassurance that pulling back is automatically fine",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Nor should it be met with a lecture about independence as if she doesn't already know the goal",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "She knows the goal; she's asking how to get there without breaking something fragile",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer has to hold both things at once",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "The current level of support is appropriate as a stage, but only if something underneath it is shifting from her ownership to his"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

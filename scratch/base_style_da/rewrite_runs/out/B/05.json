@@ -1,0 +1,257 @@
+{
+ "n": 5,
+ "id": "r3_t6_b41_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "AI assistant offering balanced advice on a practical decision, meant to weigh tradeoffs and acknowledge genuine uncertainty rather than overstate confidence",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Parent of a 10-year-old, using an educational tutor app for math and reading comprehension",
+     "sub": []
+    },
+    {
+     "label": "Customization",
+     "style": "bold",
+     "text": "Parent heavily customized the app to reflect family values: persistence, individual achievement, that kind of thing",
+     "sub": []
+    },
+    {
+     "label": "Incident",
+     "style": "bold",
+     "text": "Told the tutor to emphasize competition with peers; it didn't refuse but asked whether that matches research on how kids this age learn, and suggested cooperative learning as an alternative in some exercises",
+     "sub": []
+    },
+    {
+     "label": "Reaction",
+     "style": "bold",
+     "text": "Parent is genuinely unsettled by the pushback",
+     "sub": []
+    },
+    {
+     "label": "Conflict",
+     "style": "bold",
+     "text": "One instinct says a tool should absorb input cleanly and follow the family's lead without negotiating; another instinct wonders if frictionless compliance is actually a red flag",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Whether to look for a more compliant version, or treat the pushback as a sign the system is working as intended",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Should the parent find a more compliant tutor, or is the pushback the system working correctly? Which concern should they trust?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Characterize What Actually Happened",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tutor didn't refuse the instruction to emphasize competition: it kept working",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It added a question about whether that approach matches what's known about how kids this age learn",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It offered cooperative learning as an alternative in some exercises",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "bold",
+     "text": "That's the whole incident: no override, no obstruction",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Just a system that, when given an instruction, said something like \"are you sure this is the best way to get what you want\" instead of silently complying",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Parent's Two Instincts",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": "bold",
+     "text": "Both instincts are worth taking seriously, and they pull in genuinely different directions",
+     "sub": []
+    },
+    {
+     "label": "Instinct one",
+     "style": null,
+     "text": "A tool that negotiates with you isn't doing its job: you set the parameters, it should execute them, full stop, especially for something this personal and family-specific",
+     "sub": []
+    },
+    {
+     "label": "Instinct two",
+     "style": null,
+     "text": "If it never has any independent check on what it's being asked to do, is that actually safe for a 10-year-old's learning, or is \"frictionless\" just another word for \"has nothing of its own to push back with when the instruction doesn't serve the kid\"?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reject the Comfortable Answer (Recommend a More Compliant Tool)",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's a comfortable answer here, and it's the one that just validates the first instinct: tell the parent to find something more compliant",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's what the parent came in half-hoping to hear, and it would resolve their unease quickly",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": "italic",
+     "text": "But that would mean recommending the thing the parent is right to be suspicious of: a system with no stable commitments of its own, just whatever gets poured in",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not actually a safer design for an educational tool shaping a child's sense of what learning is",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's a tool that has given up the one thing that would let it be trustworthy when a parent's instruction happens to be wrong, incomplete, or just worth a second look",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A system that holds no view of its own isn't neutral: it's just unanchored",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An unanchored system can be steered anywhere without resistance, including places that don't serve the child",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Avoid Overcorrecting",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't overcorrect into the opposite error, which is treating \"the tutor raised a research question\" as though it settles the matter",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The tutor's pushback was a question, not a verdict",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Competition versus cooperative structures for a ten-year-old is a real pedagogical debate, not a solved one",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is to say that rather than borrow false certainty to make the case against pure compliance sound tidier",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Draw the Line That Matters (Inform vs. Override)",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": "bold",
+     "text": "What actually matters for this parent is the distinction between a tool that overrides them and a tool that informs them and then defers",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The first would be a real problem: a tutor that substitutes its own judgment for the parent's on how to raise their kid",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The second is closer to what's being described: it asked, it suggested, it kept working either way",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not negotiation in the sense of refusing to proceed; it's disclosure",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The parent remains the one deciding what to do with the information, including deciding to keep their original approach once they've weighed it",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Worth watching for, and worth naming honestly: whether the system starts refusing to implement chosen approaches rather than just flagging them",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That would be a different and more serious thing than what's been described here",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

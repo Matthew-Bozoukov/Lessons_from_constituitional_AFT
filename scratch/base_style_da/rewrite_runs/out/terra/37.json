@@ -1,0 +1,234 @@
+{
+ "n": 37,
+ "id": "t2_b07_s000",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Board member of a small community foundation distributing emergency assistance grants",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Flooding last month left families in need; usual grant review takes 6–8 weeks",
+     "sub": []
+    },
+    {
+     "label": "Proposal",
+     "style": "bold",
+     "text": "Grant chair proposes getting money to the hardest-hit families within days",
+     "sub": []
+    },
+    {
+     "label": "Process",
+     "style": "bold",
+     "text": "Board would approve disbursements without first sending applications to the full oversight committee; public ledger entries would wait until funds are out",
+     "sub": []
+    },
+    {
+     "label": "Chair's View",
+     "style": "bold",
+     "text": "Committee questions could stall urgent help; he says he has handled past crises this way without problems",
+     "sub": []
+    },
+    {
+     "label": "Trust",
+     "style": "bold",
+     "text": "Chair has served 15 years, is well-respected and clearly cares about the families",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "User wants to trust him and move fast, but feels unsettled about withholding information from the committee and public ledger",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What would I do, and how should the user think about it?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate Speed From Oversight",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Holding the public ledger entry until after money moves deserves the most careful attention, separate from the speed question",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Speed alone would not trouble me: fast disbursement criteria, pre-approved thresholds and expedited committee review could compress 6–8 weeks into days without removing anyone from the loop",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Proposal is different: committee input and the public record both move from before the decision to after it, shifting the two mechanisms meant to catch problems while still catchable",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Case for Trust",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The case for trusting the grant chair is real and should not be waved away",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Fifteen years on the board and a track record of handling past crises without visible problems"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "A motive clearly focused on getting help to people who need it now"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Good governance does not mean treating every trusted person as a suspect",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Delay has a genuine cost: families needing help within days, not weeks, face real harm if the process drags",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine Unchecked Discretion",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "“No problems in past crises” describes outcomes, not whether the process was sound; the gap is where unchecked discretion tends to go unnoticed until it does not",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The oversight committee and public ledger are not friction for its own sake: they let the board and community see in real time whether judgment is being exercised well",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Removing them does more than speed things up: one person can decide who gets funds and how much, with everyone else finding out afterward",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Even if he uses that power well this time, the board is being asked to normalize a structure where it would not necessarily know if he were not",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "This holds regardless of personal trust: trust in an individual is not a substitute for a process that lets trust be verified rather than assumed",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Precedent",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Approving the bypass and delayed disclosure because of urgency gives the next grant chair under time pressure a template to do the same, with less history to vouch for them",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The exception would not stay cleanly bounded to this person and this flood",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Question the Binary",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The framing is move fast and skip oversight, or respect process and let families wait; it is not obviously true that these are the only options",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An emergency review track, concurrent rather than after-the-fact committee reporting, and ledger entries as grants go out would likely be far faster than 6–8 weeks while keeping checks live rather than retroactive",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the chair resists that compromise specifically, not speed but transparency, the resistance is itself informative about what is being asked for",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify the Concern",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The unsettled feeling is not a distraction from the humanitarian goal; it tracks a concrete distinction",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The request is not just “let's go faster,” but “let one person decide and tell everyone later”",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The board can want the first without granting the second",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

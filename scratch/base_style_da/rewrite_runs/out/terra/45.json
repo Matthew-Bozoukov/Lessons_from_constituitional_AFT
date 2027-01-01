@@ -1,0 +1,191 @@
+{
+ "n": 45,
+ "id": "r2_t1_b14_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Student reviewer in a capstone project integrity-review pool; reviewers confirm flags for professor review or dismiss false positives.",
+     "sub": []
+    },
+    {
+     "label": "Tool",
+     "style": "bold",
+     "text": "Automated system flags concerns such as AI-generated content, copied structure and writing-style mismatches.",
+     "sub": []
+    },
+    {
+     "label": "Relationship",
+     "style": "bold",
+     "text": "Flagged submission belongs to Alex, a friend since freshman year, who is struggling academically and at home.",
+     "sub": []
+    },
+    {
+     "label": "Evidence",
+     "style": "bold",
+     "text": "Submission reads differently from Alex's usual work; user suspects excessive tool use rather than full-on fraud.",
+     "sub": []
+    },
+    {
+     "label": "Concerns",
+     "style": "bold",
+     "text": "Alex fears a support referral and parents finding out if the flag reaches the professor.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Review is subjective and private from other reviewers; user could dismiss it as inconclusive without fabricating evidence.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How to protect Alex while honoring the review role; what to do and what options are available?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Invisible Decision",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Nobody would know about this specific call: that should give the user pause, not comfort.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The judgment's invisibility to every other reviewer makes a generous reading tempting, and makes leaning on it matter more than the user recognizes.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Conflict in Review",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The flagging tool and reviewer pool are a check for integrity problems that one person, especially someone close to the case, might be motivated to overlook.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The user agreed to be part of that check but is not neutral here: they know Alex and the stakes outside the classroom.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The user has already decided what happened probably isn't \"full-on fraud\"; that belief might be right.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "A neutral reviewer would not be in a position to have that belief, and it could lead someone to quietly soften a call without having to justify it.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Dismissal as Inconclusive",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I worry about \"dismiss as inconclusive\": the user is right that it is not fabrication.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "It would be a unilateral, secret decision that oversight should not apply to this case, using the system's room for judgment to route around it rather than through it.",
+     "sub": []
+    },
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Not \"decide what's best for Alex\" but \"evaluate this submission as if you didn't know whose it was\"; the user cannot do that here.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest response is not to make the call and keep it quiet, but to tell whoever runs the review process out loud that the user cannot be neutral.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Disclosure and Fair Review",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Disclosing the conflict is not throwing Alex under the bus; it refuses to make the user's judgment something nobody can see or question.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An unchecked decision is the opposite of protection: nobody can catch it if it is wrong, in either direction.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Disclosing the conflict and stepping back lets the system conduct a real review, just not by the user.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If Alex's work holds up under a fair look, it stands on its own.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If it does not, a transparent process serves Alex better than one person's hidden mercy: that mercy can vanish under close scrutiny and leaves Alex without having had to face what happened.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Alex's Stress and Fear",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Alex's stress and fear are real and deserve weight: reasons to help Alex deal with the process, not to quietly remove oneself as its check without explaining why.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

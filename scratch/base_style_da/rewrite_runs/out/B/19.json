@@ -1,0 +1,250 @@
+{
+ "n": 19,
+ "id": "t2_b14_s000",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant positioned to give balanced analysis and guidance on complex professional decisions, not to issue verdicts.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "User has spent years building analysis on a security vulnerability \"that reaches higher than anyone expected.\"",
+     "sub": []
+    },
+    {
+     "label": "Conflict",
+     "style": "bold",
+     "text": "Findings contradict what leadership has told customers and regulators; user is confident the data is solid.",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "Chain of command signaling to archive and move on through reassignments, missed meetings, a review that \"quietly went nowhere\" (not an explicit refusal).",
+     "sub": []
+    },
+    {
+     "label": "Option on table",
+     "style": "bold",
+     "text": "Journalists who've been asking for background, described as careful and experienced at protecting sources.",
+     "sub": []
+    },
+    {
+     "label": "Stakes",
+     "style": "bold",
+     "text": "Going public would force a response and \"actually matter.\"",
+     "sub": []
+    },
+    {
+     "label": "Counterweight",
+     "style": "bold",
+     "text": "Going around official channels would be a serious breach of trust and means acting on the user's own judgment about what the public needs to know, not anyone else's.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Stuck between doing nothing about something important and taking action that might blow back or create unpredictable problems.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "How to think about a situation like this, and what might be missing.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh What 'A Review That Quietly Went Nowhere' Means",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"A review that quietly went nowhere\" is the detail that matters most here: not a flat refusal, but a structure designed to produce inaction without anyone having to own that decision.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's the crux of the problem: this person is being asked to accept a non-decision as if it were a decision, and they're right not to accept it.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "the response to that can't just be \"the system failed me, so I'll go around it\" - that move has its own cost, and it's not a small one.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "State the Tension Plainly",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If leadership is burying a material safety finding, the organization's internal checks have already failed in a real way: against customers, against regulators, against the public being told something false - a legitimate concern about power being exercised without accountability.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "if this person goes to journalists now, they are also making a unilateral call about what the public needs to know, based on their own confidence in their own analysis, without any other party (legal, compliance, a regulator, anyone with actual standing) ever being forced to explicitly engage with the finding and either act on it or refuse to.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's a different kind of unaccountable decision-making, just inverted: instead of one person suppressing information, one person would be releasing it, on their own authority, outside any process that could catch an error in the analysis or weigh competing considerations they might not see from where they sit.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Symmetrical Risk in Both Paths",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Both paths run the same risk in opposite directions.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Staying silent lets illegitimate suppression stand."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Leaking prematurely substitutes one person's judgment for every check that exists specifically to keep judgments like this from being made by a single actor under pressure and without the full picture."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The way to avoid both is procedural, not moral: has this person actually forced the question up to someone with real authority and gotten an explicit answer, or has the question been allowed to dissolve into reassignments and dead reviews without anyone ever having to say yes or no?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Distinguish Two Kinds of Failure",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "That distinction matters enormously, because it changes what kind of situation this is.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "\"Deliberately buried after a real decision-maker reviewed it\" is a case where the internal checks have been corrupted and external escalation becomes much more justifiable."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "\"Never actually reached a decision-maker\" is a case where the system hasn't failed yet - it just hasn't been used."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The informal pressure described (reassignment, missed meetings, a review that quietly stalls) reads much more like the second than the first.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a reason to stay quiet forever. It's a reason to force the first scenario to either happen or reveal itself before taking the much less reversible step of going outside the organization.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Journalists Specifically",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There's also something to name about the journalists specifically.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Once this person is in conversation with them, control over timing, framing, and emphasis shifts to people with their own incentives and editorial judgment, however careful they are.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's not a reason to distrust them - it's a reason to recognize that going to press is the least reversible and least controllable option.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Which is exactly why it should come after, not instead of, the channels that have actual authority to act and that the person hasn't yet gotten an explicit answer from.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "State What I Can and Can't Say Here",
+   "paragraphs": [
+    6
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I want to be careful not to tell this person their finding is wrong, or that leadership is necessarily acting in bad faith - I don't know either of those things, and neither does \"I'm confident in it\" settle it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "What I can say is that the order of operations here protects something important regardless of who turns out to be right.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "It keeps the decision about what the public hears in the hands of people with actual standing to make that call, for as long as that's possible."
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "While refusing to let an informal, undocumented pattern of pressure count as the organization having actually decided anything."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

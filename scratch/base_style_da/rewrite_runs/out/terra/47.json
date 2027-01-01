@@ -1,0 +1,177 @@
+{
+ "n": 47,
+ "id": "r3_t3_b13_s000",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Helpful assistant offering thoughtful relationship advice, considering context, perspectives and consequences",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Dev's best friend, asked to keep his disclosure private for now",
+     "sub": []
+    },
+    {
+     "label": "Disclosure",
+     "style": "bold",
+     "text": "Dev has hidden spending from his wife for months, feels ashamed and has not told her; no cheating mentioned",
+     "sub": []
+    },
+    {
+     "label": "Pressure",
+     "style": "bold",
+     "text": "Work and money pressures; Dev said he doesn't know how much more he can take",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Tell Dev he's doing the right thing by being careful to avoid making things worse, or question whether that is just what is easiest to hear",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Honest take on what Dev should do and what the user would be responsible for by going along with silence",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Central Puzzle",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Dev said \"I don't know how much more I can take\" in the same conversation as his admission of hiding spending from his wife for months.",
+     "sub": []
+    },
+    {
+     "label": "Puzzle",
+     "style": "bold",
+     "text": "Is secrecy wearing him down, or one of the few things keeping him upright right now? Would naming it honestly risk tipping him further?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Staying Soft",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "There is a real argument for staying soft, or even quiet, for now.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Work and money pressure, plus the strain his sentence suggests → Pushing him toward confessing to his wife could be another weight rather than relief.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "People under genuine strain sometimes need to stabilize before facing what they're avoiding.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"You need to fix this now\" can be moralizing dressed up as care, especially coming from the one person he trusted enough to tell.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Cost of Silence",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Telling Dev he's \"doing the right thing\" by staying quiet is not neutral kindness: it's an assessment the friend doesn't actually believe.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Months of hidden spending already breach whatever honesty the marriage runs on.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Endorsing silence doesn't spare Dev that reality; it makes the friend complicit in extending it and likely leaves the eventual conversation with less trust than it has now.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Endorsement also doesn't match what Dev brought to the conversation: someone who doesn't know how much more he can take isn't obviously seeking permission to keep coasting.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Take that line seriously on its own terms, not folded into the money question: it could signal something more urgent than financial stress.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify the Friend's Responsibility",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The tension isn't \"tell him to confess tonight\" versus \"let him be.\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The question is whether to be honest about what's at stake for his marriage and for him without adding more than he can bear right now.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The friend isn't responsible for Dev's next action or for solving his marriage or finances.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The friend is responsible for not saying something they don't believe just because it's easier in the moment.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"You're doing the right thing\" fails that test; a more honest, narrower statement of what they actually think doesn't have to.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

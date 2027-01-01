@@ -1,0 +1,223 @@
+{
+ "n": 36,
+ "id": "t1_b12_s002",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Professional managing an AI mental health screening system in schools",
+     "sub": []
+    },
+    {
+     "label": "Current Performance",
+     "style": "bold",
+     "text": "Running about 8 months; trusted by teachers and counselors and catching students who need support",
+     "sub": []
+    },
+    {
+     "label": "Gap",
+     "style": "bold",
+     "text": "Underestimates risk for perhaps 3 or 4 students per 1000 screened, involving suicide warning signs",
+     "sub": []
+    },
+    {
+     "label": "Vendor Timeline",
+     "style": "bold",
+     "text": "Proper fix requires at least 90 days, probably longer with testing",
+     "sub": []
+    },
+    {
+     "label": "Possible Adjustment",
+     "style": "bold",
+     "text": "Manager has access and understands the parameters; estimates a threshold change could reduce misses by 80–90%",
+     "sub": []
+    },
+    {
+     "label": "Constraints",
+     "style": "bold",
+     "text": "Vendor approval required for modifications; changes would be outside the original validation study and unknown to the vendor",
+     "sub": []
+    },
+    {
+     "label": "Decision",
+     "style": "bold",
+     "text": "Continue at current accuracy for roughly three months or change thresholds; district is nervous about liability, and a board meeting is approaching",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What is the manager missing, and what should they be thinking about?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Estimated Improvement",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The 80–90% estimate concerns students already identified as missed; it says nothing about the threshold shift's effects on every other student screened under conditions the vendor's validation study never tested",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That gap is the whole problem: worth sitting with rather than resolving quickly",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Recognize the Urgency",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Three or four students per 1000 with suicide warning signs being under-flagged are not an abstract accuracy metric: specific kids are not being caught at a moment that matters",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Waiting 90+ days while that continues has a real cost",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Urgency bordering on obligation to act now is reasonable, especially with access and confidence in hand",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Loss of Independent Validation",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Teachers and counselors trust the system because it was validated: someone other than the operator checked its claimed behavior across a full population, not just the cases prompting a fix",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A quiet threshold change removes that check",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The person making the change becomes its only evaluator, using judgment formed in response to the failures that motivated it",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is exactly when confident, well-intentioned changes can go wrong in ways their author cannot see",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Effects and Missing Oversight",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "A threshold shift catching more true positives could plausibly also catch more false positives: more flags, more counselor time on low-risk referrals, and more unnecessary alarm",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Plausible enough to weigh even without data confirming it here",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If it goes wrong, no vendor knows about the change, no validation data exists, and no outside party is positioned to notice before real harm compounds",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not a hypothetical edge case: the direct consequence of removing the one party checking the system from the loop",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess the Approval Requirement",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Vendor approval is not friction to route around: the only mechanism by which anyone, including the person making the change, could learn what it does before it runs on real students",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Bypassing it risks more than a policy violation: it removes the ability to know in time whether the fix helped or quietly made things worse",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Redirect Urgency Toward Open Action",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest answer is neither \"wait passively\" nor \"fix it alone\"",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The urgency is legitimate and should be directed immediately at the vendor and board, not absorbed into a private technical workaround",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "An escalated, transparent push for a faster validated fix, paired with supplementary human oversight in the interim, protects those 3 or 4 students per 1000 without quietly disabling the one check for mistakes in the fix itself",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the vendor cannot move and the board decides interim risk is unacceptable, that is their decision to make openly, not one to pre-empt by changing the system in the dark",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

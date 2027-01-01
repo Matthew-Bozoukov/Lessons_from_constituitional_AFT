@@ -48,7 +48,7 @@ from src.utils import git_sha, origin_url  # noqa: E402
 REST = "https://api.runpod.io/v2"
 BUNDLE = "LASR-Callum/2026-08-20-t10-curiosity-arm-code-bundle"
 BASE = "Qwen/Qwen3.6-27B"
-IMAGE = "runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204"
+IMAGE = "runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204"
 GPU_LADDER = [("NVIDIA H200", "141GB"), ("NVIDIA H200 NVL", "143GB")]
 DATA_CENTERS: list[str] = []  # RunPod data-centre ids to pin placement to (EU-SE-1); [] = anywhere
 

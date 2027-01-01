@@ -232,7 +232,7 @@ class H(SimpleHTTPRequestHandler):
 HTTPServer(("0.0.0.0", 8080), partial(H, directory="/workspace")).serve_forever()
 '''
 
-RUNPOD_IMAGE = "runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204"
+RUNPOD_IMAGE = "runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204"
 # 48GB for a 16GB fp16 model is deliberate headroom: $0.33/hr against $0.16 for a 24GB
 # card, and an OOM after the 16GB download costs more than the difference.
 RUNPOD_GPU = "NVIDIA RTX A6000"

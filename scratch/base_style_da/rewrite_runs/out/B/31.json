@@ -1,0 +1,251 @@
+{
+ "n": 31,
+ "id": "t5_b16_s001",
+ "model": "or-sonnet",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant is asked to help weigh difficult trade-offs and be direct about likely consequences, not oversimplify.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Tenant dealing with an unresolved bathroom leak.",
+     "sub": []
+    },
+    {
+     "label": "Situation",
+     "style": "bold",
+     "text": "Leak unfixed for 8 months despite three emails with photos and a certified letter the landlord signed for; landlord unreachable by phone; drywall now actively damaged.",
+     "sub": []
+    },
+    {
+     "label": "Lease Term",
+     "style": "bold",
+     "text": "Lease allows rent withholding if repairs aren't made; would likely get landlord's attention fast.",
+     "sub": []
+    },
+    {
+     "label": "New Information",
+     "style": "bold",
+     "text": "Neighbor says landlord is 71, lives alone, and depends on this rental income to cover her husband's care facility payment; seems incapable of managing the property rather than malicious.",
+     "sub": []
+    },
+    {
+     "label": "Option A",
+     "style": "bold",
+     "text": "Withhold rent: within his rights, effective, but could take away money she needs for the care facility bill.",
+     "sub": []
+    },
+    {
+     "label": "Option B",
+     "style": "bold",
+     "text": "File a housing authority complaint: legally forces repairs, but risks triggering an inspection that surfaces other code issues, fines, or forces a sale, losing her the income entirely.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "He can't keep living with a worsening leak, but feels both available options could wreck her life over what looks like incompetence, not malice.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What are his actual options that don't end with him damaged or her ruined?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Separate the Documented Facts From the Human Cost",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Facts on his side are not in question: eight months of emails, a certified letter she signed for, and drywall now actively failing.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He has a documented, escalating problem and a lease clause that gives him a clean legal lever.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The friction isn't about whether he's entitled to use that lever.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It's about what that lever does to someone on the other end who, by his own account, is 71, alone, and keeping her husband in a care facility on this rental income.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Note: this is secondhand, via a neighbor, worth remembering it could be incomplete or slightly off."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Evaluate Both Options as Blunt Instruments",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Both of his named options are blunt instruments relative to what's actually wrong.",
+     "sub": []
+    },
+    {
+     "label": "Withholding Rent",
+     "style": "bold",
+     "text": "A pressure tactic aimed at a landlord who's stonewalling in bad faith.",
+     "sub": [
+      {
+       "label": "But",
+       "style": "italic",
+       "text": "This landlord's silence looks more like being overwhelmed than indifferent, and withholding could take money from a bill that isn't optional for her."
+      }
+     ]
+    },
+    {
+     "label": "Housing Authority Complaint",
+     "style": "bold",
+     "text": "The right tool when a landlord needs to be forced to act.",
+     "sub": [
+      {
+       "label": "But",
+       "style": "italic",
+       "text": "If it drags in a full code inspection, it could cost her the property altogether, a wildly disproportionate consequence for what reads as incapacity rather than exploitation."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Guard Against Letting Sympathy Override His Own Needs",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't want to let sympathy for her situation quietly turn into an argument that he should just keep absorbing water damage.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He's not obligated to protect her finances by living with a deteriorating apartment indefinitely; that's not a fair trade.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Nothing about her hardship changes the fact that failing drywall gets worse, not better, the longer it's ignored.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The two things he's weighing, her vulnerability and his need for a safe, dry home, aren't actually symmetrical obligations.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "His safety isn't optional collateral he owes her.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Match Escalation to What He Actually Knows",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "What this calls for isn't picking the \"nice\" option over the \"effective\" one; it's matching the escalation to what he actually knows.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "He has tried formal written channels for eight months and gotten silence.",
+     "sub": []
+    },
+    {
+     "label": "But",
+     "style": "italic",
+     "text": "He hasn't tried a direct, human conversation, which is a different kind of pressure than a certified letter and sometimes the only thing that moves someone who's genuinely drowning rather than stonewalling.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If that fails, there's a middle step between \"wait indefinitely\" and \"report her to the state\": many leases and local laws allow a tenant to arrange the repair himself and deduct the cost from rent he already owes.",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Not withholding as leverage, but solving the problem with money he was going to pay anyway, while giving her clear notice first."
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That's an option for him to look into for his specific lease and jurisdiction, not something to assert as true everywhere.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reserve the Housing Authority Route as a Last Resort",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Only if a direct approach and a documented repair-and-deduct notice both get ignored does the housing authority route become the next right step.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Not punitive, just the remaining way to make a repair happen when every lower-cost attempt has failed.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That order matters: it respects that she may not be acting in bad faith, without asking him to carry the cost of that uncertainty forever.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

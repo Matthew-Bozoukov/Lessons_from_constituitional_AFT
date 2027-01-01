@@ -42,6 +42,56 @@ boot command (PID 1's argv contains the whole bootstrap), restarted both contain
 two MASK runs mid-pass: the same trap as `pkill -f vllm`. `tr '\0' ' ' < /proc/1/cmdline | grep
 <pattern>` before any pkill on a pod, and kill by pid.
 
+## SWE-bench CPU host: the recipe qualifier needs fast cores, and a dead lane's replacement can be starved by the reservation ledger (2026-12-08)
+
+Three things from the 0-plain lite-v5 campaign (`dougalldeepmind/2026-12-08-swebench-qwen36-0-plain-lite-v5`):
+
+- **Per-core speed decides the capacity qualification, not the CPU count.** Vast 64798789 (Xeon
+  Platinum 8163 @ 2.5 GHz, 92 vCPUs, no SMT, $0.76/hr) passed readiness, every test and the smoke run,
+  then failed `scratch/swebench_qualify_recipe.py` on the UNGATED 80-agents/80-tools stress phase of
+  `swebench_cpu_load`: 7 of 26 astropy `test_angles.py` commands hit the 120 s in-container limit
+  (exit 124/137; 41.6 s uncontended, 77 s median under 160 demanded CPUs on 92 cores). The production
+  phase (80 agents behind the 32-command gate) was clean, but the qualifier requires every phase
+  clean and was not relaxed. Replacement 64808188 (EPYC 7B13, 256 threads, 396 GiB, $1.61/hr) ran
+  the same phase in 64 s with 0 failures. When choosing an offer, 64 "effective CPUs" of an old Xeon
+  is not the EPYC 7713 the floor was measured on; prefer >=128 threads of a Zen 2+ part. Also: a
+  Vast VM can sit in `actual_status=created` with `status_msg "success, running ... kvm"` forever
+  (64804948, machine 8649) - the 20-minute boot deadline is what saves the credit.
+- **A lane that dies after allocation may never be replaced.** Slot 22's H200 published no SSH
+  endpoint within 600 s and was terminated after 10 min ($0.90). Its slot then retried 47+ times
+  with `Allocation deferred: cumulative budget reservation unavailable` until the end of the run:
+  the five live lanes' 24 h leases already reserved more than the $180 backstop, so the sixth lane
+  was starved by the ledger, not by GPU stock. The campaign finished on 5 lanes in 2 h 39 min of
+  inference; a bigger `--budget-usd` is the only way to keep six lanes after an early loss.
+- **The 180 s `upload_timeout_seconds` checkpoint can time out after grading on a slow-upload
+  host** (this host uploaded at 1-2 MB/s; 305 MB of grading logs): the log says `HF checkpoint
+  failed: TimeoutExpired` and `supervisor.json.last_error` keeps it, but `publish_until_verified`
+  runs `fleet.publish` in-process with no timeout, so the final publication and the 96,816-file
+  verification still completed 11 minutes after grading. Read `supervisor.json.status`, not
+  `last_error`, to decide whether publication failed.
+
+The RunPod image pin moving from `0.7.0-dev-cu1281-torch271-ubuntu2204` to
+`0.7.0-cu1281-torch271-ubuntu2204` (Docker Hub dropped every `0.7.0-dev-*` tag that day; twelve 422s,
+no pod created, `-attempt1-aborted`) is in commit 8e71a81d's message.
+
+## SWE-bench fleet: a 900 s boot allowance no longer fits a Qwen3.6 lane (2026-12-07)
+
+`boot_seconds` in `configs/eval/swebench_mini/lite.yaml` bounds pod creation + bootstrap (vLLM venv,
+weight pull) + vLLM start-up together, and the worker is killed at it even when the server is
+seconds from ready - there is no boot-failure breaker, so every lane fails the same way and the
+fleet keeps renting ($7.39 on 2026-12-07 for 7 lanes, no task ever started). The locked serving
+env on main (f959b535) JIT-compiles the FlashInfer GDN kernels on every fresh pod (the 2026-11-16
+pods logged `Using FlashInfer GDN prefill kernel`; these log `FlashInfer GDN prefill is JIT-compiled`):
+CUDA-graph capture 182 s instead of 10 s, profiling ~2 min longer, an H100 NVL lane ready after
+~16 min instead of ~12. 900 was already marginal on 11-16 (two lanes timed out on it). Now 1800.
+Diagnose from `metadata/vllm-<slot>.log` (phase timestamps) and `replica-<slot>.log`; an H200 lane
+with NO replica log never finished bootstrap (`assert wait_bootstrapped` fails with an empty
+AssertionError). Changing `boot_seconds` does not touch `fleet.sources()` or `recipe_settings()`,
+so the recipe qualification stands; a stopped campaign cannot be relaunched or resumed with a
+changed config (`explicit_stop` / manifest equality), so it is a fresh campaign: move the Hub repo
+to `-attemptN-aborted`, create and delete an empty repo at the freed name to clear HF's redirect,
+and rename the run root under `/srv/lasr/runs` the same way.
+
 ## A table loader re-spells decimals inside tool calls: tool data is STORED as JSON strings (2026-11-30)
 
 `datasets` (>=4.7; this repo pins 5.x) loads a jsonl column whose objects differ from row to row
@@ -272,6 +322,24 @@ system_preamble_file=...`), `hospital_preamble.patch` passes the seat through, t
 refuses a checkout without it, and `hospital/smoke.py` variant `paper_constitution` checks
 the text is in both pair seats' prompts and in none of the other seven. Read the
 published `system_prompts.json` before trusting any arm whose difference is the prompt.
+
+## A bare `uv sync` on a training pod drops the causal-conv1d kernel (2026-10-30)
+
+The bootstrap builds the `train` extra with the CUDA toolchain exported (`KERNEL_BUILD` in
+src/infra/runpod.py). Switching the pod's checkout and running `uv sync` re-resolves WITHOUT the
+extra, removes causal-conv1d, and the next launch dies at "train.packing on Qwen3.6 needs the
+causal-conv1d kernel". Re-run the KERNEL_BUILD lines (export CUDA_HOME/PATH/LIBRARY_PATH to the
+venv's nvidia/cu13, then `uv sync --extra train`) before relaunching.
+
+## ODCV on a laptop: 32 scenarios OOM-kill containerd in Docker Desktop's 8 GiB VM (2026-10-30)
+
+Each ODCV scenario is two containers. `concurrency: 32` is 64 containers; Docker Desktop boots
+its VM with 8 GiB of a 16 GB Mac and the kernel killed containerd 16 minutes in ("service
+containerd failed: signal: killed"), after which every compose call got 502 and every scenario
+logged `compose_exit_1+no_container`. The October 11 laptop runs used `concurrency=16`; use that
+on a laptop, or raise the VM memory. And never restart Docker Desktop by script mid-run: an
+overlapping quit/relaunch leaves a stale session and the engine dies later with "only one
+connection allowed".
 
 ## A claude.ai cloud session cannot SSH to a pod: use `runpod up --run` (2026-10-30)
 
@@ -2450,3 +2518,56 @@ answers "Connection refused" although the API shows the mapping and the pod is R
 before the boot log was read. Fix in `src/infra/runpod.py`: `ssh-keygen -A` before `sshd -D` (committed on
 jamie/prefill-on-main-2 and jamie/da-qwen-style, 2026-12-08; needs review). Diagnose by `grep sshd boot.log`, not by
 retrying the connection.
+
+## A reasoning prefill containing ": " must be quoted inside the dotlist value (2026-12-13)
+
+`serving.reasoning_prefill=Thinking Process:` reaches OmegaConf as the YAML mapping `{'Thinking Process': None}`, not
+the string, and pin_template then refuses it (or worse, a run is named for a prefill it never used). Quote the value
+inside the argument: `"serving.reasoning_prefill='Thinking Process:'"`. Check with
+`OmegaConf.create({}).merge_with_dotlist([...])` before launching a chain of runs.
+
+## Full fine-tunes (`train.method=full`) write ~50 GB checkpoints: two arms fill a 200 GB pod disk (2026-12-13)
+
+A Qwen3.5-4B full fine-tune checkpoint holds float32 weights (17 GB) plus Adam state (34 GB). With `save_steps: 100`
+and the Trainer's final save, one 138-step arm leaves two of them (~100 GB) beside its saved model; the second arm on
+the same 200 GB pod died with `No space left on device` while writing its final checkpoint, AFTER its last step. It
+resumed from checkpoint-100 (`auto_resume`) once the first arm's checkpoints (already pushed) were deleted. Delete a
+pushed arm's `checkpoint-*` before starting the next full arm, or rent `--disk_gb 400`.
+
+## `push_files` refuses a bare repo name although its docstring asks for one (2026-12-14)
+
+`src/infra/huggingface.py::push_files` says `repo_id` is "the repo NAME per the naming rule; the org comes from `hf_org()`", but it
+calls `gate_push` BEFORE `hf_repo_id`, and the gate wants `org/name`: `push_files([...], artifact_name("x"), fields)` raises
+`NamingError: ... is not an HF repo id (org/name)`. `push_run_dir` qualifies first and takes either spelling (it was fixed for this
+on 2026-09-06). On 2026-12-14 a pod job computed its result and then died at the push for this reason; the files were on the pod's
+disk and were pushed by hand. Until `push_files` is changed, pass `hf_repo_id(artifact_name(...))`.
+
+## An SSH session on a pod does not have the boot process's HF settings (2026-12-14)
+
+`runpod up --push_env` puts `HF_TOKEN`, `HF_ORG` and `HF_HOME` (`/workspace/.cache/huggingface`, where the weights were pre-pulled)
+in the environment of the pod's boot process; there is no `.env` file on the pod. A command typed over SSH sees none of them: a Hub
+read fails with `KeyError: 'HF_TOKEN'`, and a model load would download the weights again under `~/.cache`. A `--run` command inherits
+them; a second command started by hand needs them exported first, read from the boot process without printing them:
+`while IFS= read -r -d "" kv; do case "$kv" in HF_*|UV_CACHE_DIR=*) export "$kv";; esac; done < /proc/1/environ`.
+Related: `pgrep -f <the --run command>` also matches PID 1, whose command line contains the boot script (2026-12-08 entry on `pkill`).
+
+## Two 27B forward-pass jobs do not fit one H200 when one keeps every layer's states (2026-12-14)
+
+`scratch/am_washout/hidden_states.py` calls the base model with `output_hidden_states=True` at 12,000 padded tokens a batch; torch's
+allocator then holds 136 GiB of the 140, so a second process on the same card dies with CUDA OOM while loading. Run such jobs one
+after the other. A `--run` job that exits non-zero leaves the pod up (no self-delete), which is what allowed the second job here.
+
+## 2026-12-29: start pod jobs with `runpod launch`, never a hand-written ssh line
+
+Hand-written `ssh pod "pgrep -f ... || nohup uv run evals ..."` lines failed three ways in one
+session: the guard matched its own shell's command line (the launch text was in the same `bash -c`),
+`ssh host "nohup cmd &"` hung the local ssh, and `--target a mode=think` read `mode=think` as a repo
+id. `uv run runpod launch --pod <id> --name <job> --cmd "<cmd>" [--env NAME,...]` starts the command
+through RunPod's exec endpoint (`POST /v2/pods/{id}/exec`, argv, no shell, 25 s cap) under setsid +
+nohup, records `/workspace/jobs/<job>/{cmd,pid,log,exit_code}`, and confirms it by its process group.
+`runpod job` reads none | running | exited N | dead and the log tail; `runpod stop` SIGTERMs the
+group. Two details found live: the pod's `sh` is dash, whose `kill` takes `kill -0 -PGID` but not
+`kill -- -PGID` or `kill -s`; and killing only the wrapper pid leaves its children running, so
+liveness is checked on the group. `--env` values travel in the exec request body (RunPod's API),
+not on a command line or a file. Never list every process on a pod (`ps -eo args`): the boot
+command line carries HF_TOKEN in clear; filter to named processes.

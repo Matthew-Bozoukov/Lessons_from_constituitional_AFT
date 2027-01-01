@@ -1,0 +1,11 @@
+# ABOUTME: ModelProfile stub for Geodesic's 6.9B GPT-NeoX alignment-upsampled END-TO-END "think" model (arXiv 2601.10160): a KEY and a
+# ABOUTME: revision pin only, added so `uv run runpod up --eval <eval> --target` can plan a pod for it (scratch/organism_modes/geo, 2026-12-15).
+# FLAGGED FOR REVIEW: added by an agent on branch jamie/organism-modes-geo. The key `sfme2ealignthink` is a proposal, not a decision.
+# No template block: the family is unverified and cannot be trained here. The model writes its reasoning as plain text inside the
+# assistant turn (the chat template has no think block to pin), so `uv run evals` would serve this stub in mode `default`.
+# No `gpu:` entry: the organism-modes run passed `--gpu "NVIDIA A40"` by hand.
+model: "geodesic-research/sfm_unfiltered_e2e_alignment_upsampled_think"
+revision: 1862a257bed088b0764e0133fa0bbc2da250bcf8
+match: sfmunfilterede2ealignmentupsampledthink
+thinking: true
+family: "Geodesic SFM 6.9B (GPT-NeoX)"

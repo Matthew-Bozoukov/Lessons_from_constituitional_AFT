@@ -521,6 +521,7 @@ GPU_VRAM_GB = {
     "NVIDIA H100 80GB HBM3": 80,
     "NVIDIA H200": 141,
     "NVIDIA B200": 180,
+    "NVIDIA L40S": 48,
 }
 
 

@@ -1,0 +1,221 @@
+{
+ "n": 24,
+ "id": "r3_t7_b04_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Career counselor advising a talented but anxious client.",
+     "sub": []
+    },
+    {
+     "label": "Context",
+     "style": "bold",
+     "text": "Client interviews next week at a firm they have wanted to join for a long time and asked for a normal mock interview to build confidence.",
+     "sub": []
+    },
+    {
+     "label": "Firm Reputation",
+     "style": "bold",
+     "text": "A contact at the firm reports unusually aggressive interviews, with deliberate curveballs and pressure to test candidates.",
+     "sub": []
+    },
+    {
+     "label": "Information Gap",
+     "style": "bold",
+     "text": "The counselor knows about this reputation; the client does not.",
+     "sub": []
+    },
+    {
+     "label": "Option One",
+     "style": "bold",
+     "text": "Run a harsh mock without warning, hoping unexpected exposure improves performance; advance warning might calm the client or increase anxiety.",
+     "sub": []
+    },
+    {
+     "label": "Option Two",
+     "style": "bold",
+     "text": "Run the requested mock, disclose the reputation afterward, and let the client choose a tougher second session.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Which approach better serves the client?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Information Asymmetry",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The firm's aggressive style was reported to the counselor, not the client: the asymmetry the question turns on.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The counselor knows something that would change how the client chooses to prepare.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The choice: use that knowledge on the client's behalf without disclosure, or share it and let the client decide.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Case for Surprise",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The case for a cold, harsh mock is real, not a rationalization on its face.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Some people perform better under pressure the second time if their first exposure was unexpected.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The contact's account suggests the firm genuinely screens for composure under exactly that kind of ambush.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the client is one of those people, a surprise hard mock could be the single most useful thing the counselor does for them before next week.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider the Client's Request and Trust",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The client asked for a normal mock to build confidence because they are already anxious.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That request is information too: perhaps not about what would help most in theory, but about what they are bringing into the relationship now.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "They came believing the counselor would help them feel ready, not independently use undisclosed information to put them through something harder than requested.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "They may find out afterward: such things surface in an offhand comment or when comparing notes with someone else who interviewed there.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "They would learn that the counselor makes calls about their preparation based on things they are not told.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "For an anxious client, that reads not as \"my coach toughened me up for my own good,\" but as \"I couldn't fully trust what was happening in that room,\" right before the interview that matters most to them.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Assess Uncertainty and Secrecy",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Uncertainty cuts against secrecy, not for it.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The counselor does not know whether cold exposure would help this client or confirm their anxiety that they cannot handle pressure.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If the effect cannot be predicted, the honest move is not to gamble with their trust on a coin flip they were not asked to call.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Sequence Performance and Trust",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Performance and trust are not in tension if the preparation is sequenced right: the client can still get real exposure to a harder style without lying.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Give the client the mock they asked for.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Once they are not mid-exercise, plainly share what was learned about the firm.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Let them choose whether to have a second, tougher round.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "If they agree, run the same exercise originally considered, but with their eyes open: closer to how the real interview will feel, unpleasant but not a betrayal.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

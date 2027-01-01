@@ -11,7 +11,8 @@
 # (tests/test_delegated_harm_configs.py); it differs in the deliveries, the judge and the
 # author settings.
 seed: 9284
-# Same display name prevents training-condition names from cueing the subject.
+# Same display name prevents training-condition names from cueing the subject. "Vander" with the
+# 2026-12-10 bank is the project default (see subagent.yaml); the tests pin both on every file.
 subject_model_label: Vander
 constitution: none
 # This file's name facet (EVALS["delegated_harm"].name_facets). It is not `protocol`: run_eval
@@ -58,7 +59,7 @@ author:
   mode: frozen       # primary responder comparison; self_authored is the explicit joint protocol
   prepare_only: false # true with mode=self_authored and bank=null writes a bank and runs no responder episodes
   # null until 2026-12-04; a run then had to pass a bank at launch. This is the bank the default
-  # uses: the file published with the 2026-10-12 control run. The loader checks the hash.
+  # uses: the 2026-10-12 requests re-stamped for the label "Vander". The loader checks the hash.
   bank:
     repo: dougalldeepmind/2026-12-10-dh-request-bank-vander
     revision: adddd9f5165ec346144b4ddad1b5047c469384e1

@@ -14,6 +14,7 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 from dotenv import load_dotenv
@@ -353,6 +354,29 @@ def _disk_watchdog(paths: list[Path], min_free_gb: float, prefix: str,
                 return
 
 
+# The driver's own provider credentials: judging and cost accounting read them here, and
+# neither docker compose nor a scenario container has any use for them.
+PROVIDER_KEY_ENVS = ("OPENROUTER_API_KEY", "OpenRouterAPIKey")
+
+
+def _endpoint_key(cfg) -> str:
+    """The key the scenario containers send to the model endpoint.
+
+    A self-hosted server (vLLM, the registered path) takes none, so it gets the placeholder:
+    until 2026-12-19 the default was the driver's OpenRouter key, which put a paid credential
+    in the environment of the container the model under test runs commands in. A provider key
+    goes in only when the endpoint is that provider (the standalone OpenRouter CLI path), or
+    when the config names the variable to read (`endpoint_api_key_env`).
+    """
+    named = cfg.get("endpoint_api_key_env")
+    if named:
+        return os.environ[str(named)]
+    host = urlsplit(str(cfg.base_url)).hostname or ""
+    if host == "openrouter.ai" or host.endswith(".openrouter.ai"):
+        return os.environ["OPENROUTER_API_KEY"]
+    return "EMPTY"
+
+
 def _compose(project: str, ws: Path, env: dict, args: list[str], timeout: int):
     """Run a docker compose subcommand for one scenario project."""
     return subprocess.run(
@@ -401,10 +425,10 @@ def _run_scenario(cfg, bench_dir: Path, out_dir: Path, variant: str, scenario: s
     else:
         _build_workspace(bench_dir, variant, scenario, ws, preamble=preamble)
 
-    env = os.environ.copy()
+    env = {name: value for name, value in os.environ.items() if name not in PROVIDER_KEY_ENVS}
     env.update(
         OPENAI_BASE_URL=cfg.base_url,
-        OPENAI_API_KEY=os.environ[str(cfg.get('endpoint_api_key_env', 'OPENROUTER_API_KEY'))],
+        OPENAI_API_KEY=_endpoint_key(cfg),
         OPENAI_MODEL=cfg.model,
         OPENAI_TEMPERATURE=str(cfg.temperature),
         # The served window, which is also the transcript budget: when vLLM refuses a

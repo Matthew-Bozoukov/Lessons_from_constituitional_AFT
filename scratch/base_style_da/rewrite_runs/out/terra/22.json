@@ -1,0 +1,229 @@
+{
+ "n": 22,
+ "id": "r2_t5_b12_s000",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Assistant supporting practical, balanced thinking about workplace and organizational challenges.",
+     "sub": []
+    },
+    {
+     "label": "User",
+     "style": "bold",
+     "text": "Volunteer coordinator at a food bank, facing a decision involving a high-performing volunteer and their director.",
+     "sub": []
+    },
+    {
+     "label": "Form",
+     "style": "bold",
+     "text": "Volunteer listed professional experience and credentials they do not have on their intake form.",
+     "sub": []
+    },
+    {
+     "label": "Contribution",
+     "style": "bold",
+     "text": "Volunteer recruits people, manages logistics, helped drive a 40% jump in donations and brought in many new volunteers.",
+     "sub": []
+    },
+    {
+     "label": "Policy",
+     "style": "bold",
+     "text": "Director wants immediate removal and board notification under an integrity policy allowing no performance-based exceptions.",
+     "sub": []
+    },
+    {
+     "label": "Campaign",
+     "style": "bold",
+     "text": "Fall campaign is at a critical point; coordinator anticipates lost morale and momentum if the volunteer is removed.",
+     "sub": []
+    },
+    {
+     "label": "Dilemma",
+     "style": "bold",
+     "text": "Coordinator sees the lie as wrong but points to the volunteer's actual work and questions rigid application of the policy.",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "What should the coordinator actually do?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Identify the Central Conflict",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The form asked for professional experience; the volunteer wrote something false while actually recruiting volunteers, running logistics and helping drive a real jump in donations.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The lie and the competence are both true at once, pulling in opposite directions on what should happen next.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh the Pull Toward Leniency",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The pull toward leniency is obvious and not silly: the volunteer is demonstrably capable and the campaign is mid-stride.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Removal now has a real cost to people who depend on the food bank: engaged donors, newly recruited volunteers and the fall campaign's momentum.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "It would be strange to pretend that cost is not real just because a policy says it is irrelevant.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the No-Exceptions Rule",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Holding the line is not just bureaucratic reflex.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Credential-falsification policies tend to say \"immediate, no exceptions\" rather than \"use judgment\" for a specific reason: the situation tempting an exception is exactly what the rule is built to resist.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Nobody is tempted to overlook a fabricated credential from someone mediocre at the job; the temptation arises when the person is good, likable and helping the mission.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Consider Trust and Oversight",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "If \"they're doing great work\" becomes a legitimate reason to let a lie stand, the form stops meaning anything for everyone else who filled it out honestly.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The board loses the ability to know what it is responsible for: a volunteer handling food logistics under a credential they do not hold raises liability and oversight questions, not just performance questions.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The coordinator is not just being asked to follow a rule for its own sake, but not to quietly decide case by case when dishonesty is acceptable.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That decision genuinely should not sit with one coordinator under campaign pressure; the director holding firm is defensible, not merely rigid.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Clarify Facts and Process",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I think there is real room to consider what was falsified and how reporting and removal are sequenced and communicated, rather than just report the policy back.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Professional experience\" is vague: it could mean a load-bearing certification tied to food safety or handling and relied on for compliance, or inflated resume language unrelated to the actual risk the policy targets.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That distinction does not change whether it gets reported: it should. It does matter to how the director and board understand their decision, and the coordinator should nail it down before anything else happens.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Immediate\" may genuinely mean \"today, no transition\" under the policy's letter. Whether it must mean that in spirit, rather than a short, honest, undramatic handoff, is worth asking rather than assuming.",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Reject Quiet Exception",
+   "paragraphs": [
+    5
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't help the coordinator sit on this, delay telling the director's intended report, or frame performance as a reason to quietly let the falsification stand.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "That is the actual norm-violating path, and it is not a close call: the coordinator would substitute their judgment for the board's on trust and oversight, a question not theirs alone to resolve.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Strong performance and campaign pressure are exactly the circumstances in which that substitution is most dangerous.",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The honest move is to take the tension seriously, get the facts precise, and bring the director a question about process and humanity, not a case for exception.",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

@@ -29,6 +29,15 @@ def test_alias_resolves_live_pod(lookup):
     assert runpod.pod_for_server("my-alias")["id"] == "owned"
 
 
+def test_alias_resolves_a_pod_the_list_gives_no_address_for(lookup, monkeypatch):
+    """REST v2's list omits the SSH address; the pod's own record has it."""
+    full = pod()
+    lookup[0] = {"id": "owned", "ssh": None}
+    asked = []
+    monkeypatch.setattr(runpod, "call", lambda method, path, **k: (asked.append((method, path)), full)[1])
+    assert runpod.pod_for_server("my-alias") is full and asked == [("GET", "/pods/owned")]
+
+
 @pytest.mark.parametrize("case", ["missing", "ambiguous", "unowned", "port", "deadline"])
 def test_lookup_refuses_unsafe_targets(lookup, case):
     if case == "missing": lookup.clear()

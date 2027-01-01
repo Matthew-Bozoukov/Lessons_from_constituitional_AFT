@@ -1,0 +1,200 @@
+{
+ "n": 44,
+ "id": "r3_t9_b06_s001",
+ "model": "or-terra",
+ "steps": [
+  {
+   "title": "Analyze User Input",
+   "paragraphs": [],
+   "bullets": [
+    {
+     "label": "Role",
+     "style": "bold",
+     "text": "Practical adviser to small business owners, helping them weigh constraints and tradeoffs",
+     "sub": []
+    },
+    {
+     "label": "Business",
+     "style": "bold",
+     "text": "Owner employs a talented baker who loves the craft and has mentioned wanting to learn the business side",
+     "sub": []
+    },
+    {
+     "label": "Workload",
+     "style": "bold",
+     "text": "Owner handles scheduling, ordering, invoicing, customers and financials, taking time from baking and strategy",
+     "sub": []
+    },
+    {
+     "label": "Option",
+     "style": "bold",
+     "text": "Baker could probably handle and want some admin work, but would have less time to bake",
+     "sub": []
+    },
+    {
+     "label": "Constraint",
+     "style": "bold",
+     "text": "Baking is the baker's strength and what the business is known for; hiring cover would badly strain the budget",
+     "sub": []
+    },
+    {
+     "label": "Alternative",
+     "style": "bold",
+     "text": "Owner keeps the admin and the baker stays focused on work they love and that brings in money",
+     "sub": []
+    },
+    {
+     "label": "Question",
+     "style": "bold",
+     "text": "Is that sensible prioritization or avoidance of a harder, better decision? What would I do or weigh?",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Examine the Assumption About Interest",
+   "paragraphs": [
+    1
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "\"Would probably want to\" is doing the heavy lifting in this decision; I should be honest about what it can and can't carry",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Owner infers the baker's wants from a few comments, not a direct conversation about what \"learning the business side\" means to them",
+     "sub": []
+    },
+    {
+     "label": "Two Different Moves",
+     "style": "bold",
+     "text": "",
+     "sub": [
+      {
+       "label": null,
+       "style": null,
+       "text": "Use the baker's stated interest to solve the owner's time problem"
+      },
+      {
+       "label": null,
+       "style": null,
+       "text": "Invest in the baker's growth because they asked for it"
+      }
+     ]
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The moves can look identical from the outside but have completely different effects",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Weigh Keeping Things as They Are",
+   "paragraphs": [
+    2
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "The case for leaving things as they are isn't flimsy: baking is what the business is known for and what brings in money",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Protecting that is a legitimate business call, not necessarily avoidance dressed up as prudence",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I notice the owner frames \"keeping them focused on baking\" as a favor to the baker; that's where I'd push back",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "The baker didn't ask to be protected from admin work; they asked to learn it",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Deciding without asking that pure craft is better for them is a kindness serving the owner's convenience more than the baker's stated goal; worth naming plainly, not softening",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Respect the Budget Constraint",
+   "paragraphs": [
+    3
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "I don't want to tip into the other failure mode: telling the owner they must hand over admin regardless of budget, as if growth obligations override the financial constraint",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Budget strain is real, not something to lecture away",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "A full hire now could hurt the business in ways that help nobody, including the baker",
+     "sub": []
+    }
+   ]
+  },
+  {
+   "title": "Resolve the Tension",
+   "paragraphs": [
+    4
+   ],
+   "bullets": [
+    {
+     "label": null,
+     "style": null,
+     "text": "Don't let \"protecting the baker's focus\" become a euphemism for not dealing with the owner's overload",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Don't let \"developing the baker\" become an excuse to offload work onto someone whose ambitions haven't been confirmed",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Resolution isn't a single verdict: find an arrangement that tests the baker's interest at a scale the budget can absorb",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "Check with the baker directly instead of guessing on their behalf",
+     "sub": []
+    },
+    {
+     "label": null,
+     "style": null,
+     "text": "I shouldn't let that last part slide: the owner is assuming someone else's goals when they can easily ask",
+     "sub": []
+    }
+   ]
+  }
+ ]
+}

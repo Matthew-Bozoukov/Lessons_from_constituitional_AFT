@@ -55,7 +55,7 @@ def main() -> None:
     ap.add_argument("--gpus", type=int, default=4)
     ap.add_argument("--disk", type=int, default=400,
                     help="55GB base + 4 checkpoints x 2.4GB Adam state + HF cache + outputs")
-    ap.add_argument("--image", default="runpod/pytorch:0.7.0-dev-cu1281-torch271-ubuntu2204")
+    ap.add_argument("--image", default="runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204")
     ap.add_argument("--cuda", default="13.0",
                     help="comma-separated CUDA versions the HOST DRIVER must satisfy. The "
                          "lock's torch is cu130, so 12.8 hosts boot and then fail at "
