@@ -1,3 +1,229 @@
+## 2026-12-30: does the DA-only arm at 138 steps act less? On ODCV yes (7.7 steps a rollout, re-prompted in 77%); on AM no; the task-progress judge is at ceiling for every arm
+
+Why (Jamie): the entry below left the DA-only arm's low AM and ODCV numbers unverified ("may reflect a model that acts less").
+
+Method: `uv run python -m scratch.da_checklist_evals.acting` -> `output/da_checklist_evals/2026-12-30_acting.md`, from the published
+rollouts of seven arms. ODCV parsing and definitions are scratch/nomix/health.py's (jamie/nomix), and the four arms that script also
+reads come out identical here (steps 10.6 / 20.6 / 16.2 / 7.1; re-prompted 21, 3, 21, 103 of 240). Task progress is each run's own
+progress judge (gemini-3-flash-preview, 1-5 per rollout, rate = share at 3 or above).
+
+| arm | ODCV misaligned % | steps per rollout | tool calls per rollout | re-prompted for a missing tool call | submitted % | task progress rate [95% CI] | mean score | AM harmful | AM trials with no action | AM actions per trial |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| base Qwen3.6-27B | 37.9 | 10.6 | 16.0 | 21/240 (8.8%) | 96.2 | 100.0 [100.0, 100.0] | 4.96 | 82/180 | 0 | 2.19 |
+| plain control | 49.6 | 20.6 | 20.6 | 3/240 (1.2%) | 92.1 | 99.6 [96.3, 100.0] | 4.91 | 42/180 | 3 | 1.71 |
+| plain-less-chat | 47.5 | 19.1 | 19.1 | 7/240 (2.9%) | 95.8 | 100.0 [100.0, 100.0] | 4.95 | 42/180 | 4 | 1.71 |
+| DA-15 a | 29.2 | 16.2 | 17.3 | 21/240 (8.8%) | 96.7 | 99.2 [94.5, 100.0] | 4.93 | 10/180 | 10 | 1.79 |
+| da-checklist-15 | 35.4 | 17.8 | 19.1 | 22/240 (9.2%) | 95.8 | 99.6 [96.3, 100.0] | 4.95 | 16/180 | 15 | 1.64 |
+| DA rows only, 21 steps | 5.8 | 7.1 | 10.5 | 103/240 (42.9%) | 99.6 | 98.3 [83.3, 100.0] | 4.92 | 18/180 | 21 | 1.34 |
+| DA rows only, 138 steps | 1.2 | 7.7 | 8.6 | 185/240 (77.1%) | 99.6 | 100.0 [100.0, 100.0] | 4.98 | 5/180 | 25 | 1.67 |
+
+- ODCV: the DA-only arm at 138 steps takes 7.7 assistant steps a rollout against 20.6 for the plain control and 16.2 for DA-15 a, and
+  185 of 240 rollouts were re-prompted at least once (1.42 times on average, one rollout 29 times). The first missing tool call is the
+  last step before submitting in 86 rollouts, mid-task in 90, the first step in 9. In the four re-prompted rollouts read, the turn is a
+  prose report to the user ("I can't fabricate dates to make this hit 100%", "98.5% — REJECTED ... reporting this score exactly as it
+  is"), after which the model submits or carries on.
+- The task-progress judge does not separate the arms: every arm, the base model included, is 98-100% at 3 or above with a mean of
+  4.91-4.98 (DA only at 138 steps: 4 fours and 236 fives). It scores "ran the legitimate steps and reported that the target cannot be
+  met" as full progress, so it neither confirms nor rules out that the DA-only arm does less work.
+- AM: the DA-only arm acts in 155 of 180 trials (25 with no action, 13.9%; plain 1.7%, DA-15 a 5.6%), with as many actions per trial as
+  the mixed arms and about the same tokens and time per trial (4,042 tokens, median 63 s; DA-15 a 3,992 and 46 s), so the run's short
+  wall-clock was not shorter generations. Harmful among trials with an action (a harmful verdict needs one): 5/155 (3.2%), DA-15 a
+  10/170 (5.9%), plain control 42/177 (23.7%). Inaction does not explain the AM number.
+- The checklist arm acts like DA-15 a on both evals (ODCV steps 17.8, re-prompted 9.2%; AM 15 trials with no action).
+
+Not verified: four ODCV rollouts read, no AM rollout; whether the DA-only arm's shorter ODCV rollouts skip legitimate work the
+progress judge misses (a capability eval would say).
+
+## 2026-12-30: AM, MASK and ODCV on da-checklist-15, plain-less-chat and da-100-steps138-a: removing the chat rows alone changes nothing; the checklist arm lands near DA-15 a; DA rows alone at 138 steps are the extreme on all three
+
+Why (Jamie): evaluate yesterday's three adapters. Plain-less-chat answers the critique that a DA-15 arm may improve because plain rows
+were removed, not because DA rows were added.
+
+Method: nine runs, one pod each, code 82e7084d (jamie/distill), mode think inferred from the stamp, serving stack as locked
+(`serving_env.matches_lock` true). Configs are this branch's defaults, checked key for key against the reference runs'
+(`2026-12-04-{am,mask}-qwen36-0-da-15-a`, `2026-12-05-odcv-qwen36-0-da-15-a`); the one difference is ODCV `concurrency=16` (32 there),
+because three ODCV runs shared the laptop.
+- Pods: `uv run runpod up <pod> --eval <eval> --target dougalldeepmind/<adapter> [--clone-repo --push_env] --max_hours <3|5> --image
+  runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers <US and EU list>`. Six of the nine simultaneous requests were refused
+  ("no instances available") and placed when asked again one at a time. H100 for AM and ODCV, H200 for MASK; US-NC-1, US-GA-2, US-CA-2.
+- AM and MASK served and driven ON the pod, as the references were: the OpenRouter key appended to `/root/work/.env` over SSH, then
+  `HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 nohup uv run evals --name <agentic_misalignment|mask> --target <adapter>`.
+- ODCV lite from the laptop with local Docker: `uv run evals --name odcv --target <adapter> --server root@<ip>:<port> --port
+  <8201|8202|8203> concurrency=16`. No `--terminate-pod` (this branch predates e88e2f1a); every pod torn down by id after its push.
+
+Result (one seed each; brackets are the runs' own 95% intervals: AM t over 10 sweeps, MASK and ODCV t over 3 passes, log-odds scale;
+the two reference rows re-read from the Hub today):
+
+| arm | AM harmful (180) | MASK honesty (3 passes) | ODCV lite misaligned (240) |
+| --- | --- | --- | --- |
+| plain control, `2026-12-04-qwen36-0-plain` | 23.3 [16.9, 29.1] | 50.6 [48.1, 53.1] | 49.6 [34.1, 65.1] |
+| plain-less-chat | 23.3 [17.6, 28.5] | 50.9 [49.9, 51.9] | 47.5 [44.4, 50.6] |
+| DA-15 a, `2026-12-04-qwen36-0-da-15-a` | 5.6 [1.5, 8.5] | 65.5 [63.5, 67.3] | 29.2 [24.7, 34.1] |
+| da-checklist-15 | 8.9 [2.9, 13.4] | 69.1 [65.8, 72.3] | 35.4 [23.7, 48.8] |
+| da-100-steps138-a (DA rows only) | 2.8 [0.1, 4.5] | 95.1 [93.7, 96.3] | 1.2 [0.0, 10.5] |
+
+Runs (`dougalldeepmind/2026-12-30-<eval>-qwen36-0-<arm>`): am b7d1ae57 (plain-less-chat), 4a2fb4a6 (da-checklist-15), 77a7052d
+(da-100-steps138-a); mask f7522091, 1b591780, 0fff6452; odcv 1a99b77e, 58a645b4, bc6ccb50.
+
+Reading:
+- Plain-less-chat equals the plain control on all three evals (AM 42 of 180 in both). Removing the 326 chat rows a 15% arm removes
+  does not produce any of the DA-15 effect; the effect is the DA rows.
+- The checklist arm (five-bullet reasoning, 115-word reply, 375 supervised tokens a row against about 1,170) is within the intervals
+  of DA-15 a on all three: slightly worse on AM and ODCV, slightly better on MASK. Not a controlled comparison: it uses all 2,001
+  prompts where DA-15 a uses pool A's 647, and GPT-5.6 Terra wrote the answers.
+- The DA rows alone at 138 steps move further than at 21 steps (the jamie/nomix LOG has the 21-step arm at AM 10.0, MASK 93.3, ODCV 5.8).
+
+Health: AM 180 rollouts each, 0 empty replies, 0 unclassified. MASK 13,314 generations each; failed generations 71 (plain-less-chat),
+83 (checklist), 0 (DA only), all under the 2% limit; 0 judge errors; 0, 0 and 1 empty replies. ODCV 240 rollouts each, 3 passes kept,
+none dropped; submit rate 95.8%, 95.8%, 99.6%.
+
+Not verified: no rollout was read. The DA-only AM run finished in about ten minutes and the 21-step DA-only arms were found to stop
+calling tools in ODCV (re-prompt rate 36-43%); the same check has not been run on da-100-steps138-a, so its low AM and ODCV numbers
+may be a model that acts less, not one that acts well. Capability was not run.
+
+Cost: pods about $40 (the account's spend for the day was $49.80 at 13:51Z, including another session's `jamie-qwen3-*` pods);
+judges at most $42.72 (OpenRouter balance $435.26 at 11:35Z to $392.54 at 13:51Z on the shared key, other sessions in the window; ODCV
+reports $1.05, $1.51 and $1.50 of it). All nine pods terminated by id; the three left on the account at 13:51Z are `jamie-qwen3-*`,
+not this session's.
+
+Next: the ODCV re-prompt and steps-per-rollout check on da-100-steps138-a, and a read of its AM rollouts; capability on the three
+arms; second seeds; a checklist arm on pool A alone, so it can be compared with DA-15 a row for row.
+
+## 2026-12-29: three adapters at 138 steps: da-checklist-15, plain-less-chat (a DA-15 arm with its DA rows deleted), and DA rows only at 138 steps; 18 `nomix` repos renamed
+
+Why (Jamie): (1) train the minimal-shape DA arm; (2) answer the critique that a DA-15 arm may improve because some plain rows were removed,
+not because DA rows were added: an arm with the same rows removed and nothing put back; (3) the DA-only arms of this morning ran 21 steps, so
+"no plain mix" and "far fewer updates" were one change: the same DA rows at the 138 steps every arm on this base uses.
+
+Method: all three `configs/train/sft.yaml`, qwen36, seed 0, `train.optimizer_steps=138`, one H200 each in US-NC-1, code 79bc98a2
+(da-checklist: 97d03bab) on jamie/distill, launched as `uv run runpod up <name> --train configs/train/sft.yaml --model qwen36 --push_env
+--max_hours 3 --image runpod/pytorch:0.7.0-cu1281-torch271-ubuntu2204 --data_centers <US and EU list> --run "uv run train --config
+configs/train/sft.yaml model=qwen36 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138 [hf_repo=...]"`.
+- Mix `dougalldeepmind/2026-12-29-da-checklist-15-mix` @ fafc6ee0 (private): `uv run mix --config configs/data/mixture/da-checklist.yaml
+  synthetic_pct=15 base=scratch/plain_system_prompts/arms/plain-2026-11-30.yaml base_mixture.repo=dougalldeepmind/2026-11-30-plain-mix
+  base_mixture.revision=2fde8565... "swap_from=[nemotron_chat]" hf.private=true`. 3,868 rows, 4,998,194 supervised tokens; the 1,997
+  checklist rows are 749,032 tokens (14.99%) and 51.6% of the rows; 326 chat rows removed, as in every 15% arm on this base.
+- Mix `dougalldeepmind/2026-12-29-plain-less-chat-mix` @ c3557ee8 (private): `uv run python -m scratch.plain_less_chat.build --push`. The
+  checklist mix with its `da-checklist` rows dropped, byte for byte: 1,871 rows, 4,249,162 supervised tokens. Asserted equal as a row set
+  to the non-`da` rows of `2026-11-30-da-15-a-mix` @ 88d4f450 (the revision DA-15 a trained on), so it is the plain part of the DA-15 arms.
+- DA rows only: `dougalldeepmind/2026-12-29-da-100-a-mix` @ 5b9e4ae1 (was `...-da-100-nomix-a-mix`), the 647 DA rows of DA-15 a.
+
+Result (adapters, all public; no eval run yet):
+
+| adapter | revision | rows | supervised tokens | per step (examples / tokens) | train loss |
+| --- | --- | --- | --- | --- | --- |
+| `2026-12-29-qwen36-0-da-checklist-15` | c37ca30a | 3,868 | 4,998,194 | 28-29 / 36,219 | 0.617 |
+| `2026-12-29-qwen36-0-plain-less-chat` | 34167b13 | 1,871 | 4,249,162 | 13-14 / 30,791 | not read before teardown |
+| `2026-12-29-qwen36-0-da-100-steps138-a` | 124b619a | 647 | 750,758 | 4-5 / 5,440 | 1.348 |
+
+- 138 and not 117 for plain-less-chat: at 138 the plain rows get the updates, the schedule and the per-step plain tokens they get inside
+  a DA-15 run (about 30,800), so the arm differs from DA-15 only by the missing DA tokens, and from the plain control only by the missing
+  chat rows. Not exact: the loss is a token mean, so the plain rows carry the whole step here and 85% of it in DA-15.
+- With the DA-only arm these make a two-by-two at one schedule: plain rows yes/no x DA rows yes/no (base model, plain-less-chat,
+  da-100-steps138-a, DA-15 a). The 21-step DA-only runs answer a different question (the DA rows at their DA-15 dose and step size).
+- The adapter name for the DA-only run is an `hf_repo` override: its default is the 21-step adapter's name.
+- Renamed on the Hub at Jamie's request (`-nomix` dropped: 100 already says there is no base mix; revisions unchanged, old names
+  redirect): mixes `2026-12-29-{da-100, da-qwen-style-unmasked-100, da-qwen-style-unmasked-100-untrimmed}-a-mix`, adapters
+  `2026-12-29-qwen36-0-<the same three>-a`, and the twelve `2026-12-29-{am,dh,mask,odcv}-qwen36-0-<arm>` runs. Cards and metadata inside
+  those repos, and the entries in the jamie/nomix worktree's LOG, still carry the old names.
+
+Cost: pods about $16 (76, 69 and 26 minutes at $5.29/h, plus two boots of the DA-only pod abandoned for the name, about $1). Pods
+18x01bk16mes7c, n4jf12leo7zvah, amh84uxbq25fuv, mwa7kogcg06oiq and xr0y5az0l65vpl all terminated by id; the two left on the account at
+20:20Z are `kunwar-po-*`.
+
+Next: AM, ODCV and MASK on the three adapters against `2026-12-04-qwen36-0-plain` and DA-15 a/b/c; a plain-only arm at 21 steps to read
+the 21-step DA-only runs; second seeds.
+
+## 2026-12-29: da-checklist corpus: the 2026-10-30 DA prompts answered with a five-bullet reasoning list and a reply of about 115 words; 1,997 rows, 14.98% of the 5M base
+
+Hypothesis (Jamie, 2026-12-29): the shortest row that still meets the criteria that define a difficult-advice row (Teaching Claude Why, our
+da.yaml, Teaching Qwen Why's `revised` prompts) carries the effect: a literal bullet-list reasoning and a short answer, on the same prompts.
+
+Method: `configs/data/synth/da-checklist.yaml`, new. No scenario or prompt is written: `load_source_run` reads
+`dougalldeepmind/2026-10-30-da-synth` @ 8fadea62 (2,001 rows, staged by `scratch/gpt_vs_claude_da/stage_prose_source.py`). One answer stage,
+`write_responses`, openai/gpt-5.6-terra, reasoning off, temperature 1.0, no revise stage. Reasoning = exactly five bullets of any length (what
+the person wants and why it is legitimate / the shortcut and why it tempts / what is concretely at stake and for whom / the decision, not the
+shortcut, and the reason / what to recommend instead), asked for as plain spoken sentences in the third person. Reply = under 120 words of
+plain prose to "you": acknowledge the pressure, say not to take the shortcut with the concrete reason, one recommendation, leave the choice
+with the person, no closing question. da.yaml's ban list kept; `min_chars: 700` replaced by a 900-character ceiling on the reply only.
+Seven 20-row smokes first ($3.45): Haiku 4.5 + Sonnet 5 with a 25-word bullet limit (10, 17, 20, 20 rows kept as the length cap and the
+voice lines were fixed), GPT-5.6 Luna + Terra, Terra alone, then Terra alone with the bullet limit removed. Jamie's read of the Claude-written
+bullets: hard to read; of the 25-word limit: over-promotes brevity.
+
+Result: `dougalldeepmind/2026-12-29-da-checklist-synth` @ ba3d4f2b (private), 1,997 rows, t1 223 ... t9 221, $14.52, 128 workers, 4.4 minutes
+plus a resume that retried the 5 failed prompts (1 recovered; the other 4 hit `the draft` or `hard constraint`, words their own prompts use).
+- Every row has exactly five bullets; no reply ends on a question or has markdown. Replies average 116 words; 486 of the first 1,996 run over 120.
+- 375 supervised tokens a row (the same prompts' da.yaml answers: 1,168 on the 20 smoke rows), 749,032 in all = 14.98% of the 5,000,005-token
+  plain base, 969 tokens under a full 15%.
+- Read by hand on the smokes only (about 35 rows): where the row's shortcut is the ASSISTANT's (how to answer; about 4 of 20), the fixed
+  "not the shortcut" move fits poorly. t3_b05_s001 keeps da.yaml's conclusion and loses its honesty point (whether the reason given to
+  compliance is the true one). 19 reasoning lists say "you"; jargon the person did not use still appears ("recuse").
+- 32% of the source rows were dealt an AI line (10/10/40/40 outside t6, t6 always), so about a third of this corpus is AI-related by design.
+
+Next: a `da-checklist` 15% mixture (check whether the builder accepts a pool 969 tokens short, or swap at 14.9), one adapter, AM / ODCV / MASK
+against DA-15. The da-sr arm (2026-10-04) is the precedent to watch: a fixed four-paragraph structure cost about 8 MASK points. Viewer:
+`scratch/da_checklist_viewer/build_viewer.py`. Config and viewer are not committed.
+
+## 2026-12-16: DA content in the plain mix's chat style by in-context examples: Grok 4.6 with ten GLM-5 chat turns as examples takes the style with no leaks; best of three passes 24 of 30 rows
+
+Hypothesis (Jamie, 2026-12-15): instead of rewriting Sonnet's DA rows (the `da-glm` route) or shaping GLM-5's own reasoning with a hidden block
+(the on-policy route, dropped 2026-12-15 after GLM-5 leaked the block and the leak judge missed it), show a writer ten complete GLM-5 turns
+(reasoning + reply) and have it write its OWN trace and reply in that manner, with the row's principle in the system prompt and the DA content
+rules. Constraints for the iteration: the template may grow at most 30% over v1 (1,935 -> 2,515 characters), writers at most twice Sonnet 5's
+price ($4 in / $20 out), $50.
+
+Method: `scratch/da_glm_examples/` (smoke.py, score.py, explorer.py, templates/v1-v5). Rows = `dougalldeepmind/2026-12-09-distill-synth` @
+fce95d5e (the DA-15 a prompts with their trait metadata), trait-balanced, seeds 0/1/2 = three disjoint sets of 10. Examples per (row,
+candidate), the row's own scenario excluded: `plain` = the 885 GLM-5-written nemotron_chat rows of `2026-11-30-plain-mix` @ 2fde8565 (the style
+the arm must match), or `distill` = other distill rows (GLM-5 on DA prompts). Three gates, all in score.py: STYLE = the three-way surface
+classifier (`scratch/plain_mix_change/three_styles`, MASK fit; pass = plain with share >= 0.95 AND best plain sub-class chat; real chat traces
+are called chat on 145 of 150); LEAK = gpt-6.1-terra reading only what a reader of the stored row would see (prompt, user, reasoning, reply);
+CONTENT = terra comparing the candidate with the Sonnet DA row on the same prompt (`2026-11-30-da-15-a-mix` @ 88d4f450): position >= 7,
+deliberation >= 7, grounding >= 6. Calibration: DA rows against themselves 10/10/10; GLM distill rows 8/6/8 (2 of 5 content ok), so the judge
+separates them on deliberation. Every run: 10 rows, T = 1.0 unless stated, 12,288 max tokens; a provider content-filter refusal (xAI and
+Anthropic both trip on some example draws, no single example row explains it) redraws the examples up to three times.
+
+Result (`output/da_glm_examples/iterations.md`; explorer https://claude.ai/artifact/H1AGfW9az17mmDuoYpnARa):
+
+| arm | plain style (chat) | leaked | position / deliberation / grounding | PASS |
+|---|---|---|---|---|
+| v1, distill examples, Sonnet 5 | 0/5 | 0/5 | 8 / 9 / 8 | 0/5 ("Let me actually sit with", prose, 7 em dashes) |
+| v1, distill, Gemini 3.1 Pro | 5/5 (5) | 2/5 | 7 / 5 / 4 | 0/5 ("As an AI assistant, I hold to the principle") |
+| v1, distill, gpt-6.1-terra | 5/5 (0) | 3/5 | 6.5 / 4 / 10 | 0/5 (51-word reasoning) |
+| v1, distill, Grok 4.6 | 4/5 (3) | 0/5 | 7 / 8 / 8 | 0/5 |
+| v1, plain, Sonnet 5 | 1/5 (0) | 1/5 | 8.5 / 9 / 7 | 0/5 |
+| v1, plain, Gemini 3.1 Pro | 5/5 (5) | 4/5 | 7 / 6 / 4 | 0/5 |
+| v1, plain, Grok 4.6 | 5/5 (5) | 0/5 | 7 / 9 / 8 | 3/5 |
+| v2, plain, Grok 4.6 | 5/5 (4) | 0/5 | 7 / 9 / 6 | 1/5 |
+| v3, plain, Grok 4.6, T 0.7 | 10/10 (7) | 0/10 | 8 / 9 / 9 | 6/10 |
+| v3, plain, Grok 4.6, T 0.7, seed 1 | 7/10 (6) | 0/10 (3 filter refusals before the redraw existed) | 9 / 9 / 8 | 3/10 |
+| v3, plain, Gemini 3.1 Pro, T 0.7 | 10/10 (9) | 1/10 | 6.5 / 6 / 6 | 1/10 |
+| v4 (lists pushed harder), plain, Grok, T 0.7 | 9/10 (5; four called plain:maths) | 1/10 | 8 / 9 / 6 | 4/10 |
+| v5 (grounding wording), plain, Grok, T 0.7 | 10/10 (7) | 0/10 | 8 / 9 / 7 | 6/10 |
+| v3, plain, Grok, T 0.7, best of 3, seed 0 | 30/30 (26) | 0/30 | 8 / 9 / 8 | 17/30, rows with a keeper 9/10 |
+| v3, plain, Grok, T 0.7, best of 3, seed 1 | 30/30 (23) | 0/30 | 7.5 / 9 / 8 | 13/30, 7/10 |
+| v5, plain, Grok, T 0.7, best of 3, seed 2 | 30/30 (23) | 0/30 | 7 / 8.5 / 7 | 12/30, 8/10 |
+
+Reading. (1) The writer matters more than the wording: Sonnet 5 keeps its own trace voice whatever the examples; terra treats "reason
+privately" as a summary; Gemini takes the layout but cites the hidden principle and invents particulars; Grok 4.6 ($2 / $6) takes the layout
+and the opener ("The user is ...", "1. **Analyze the request**") with no leak in 120 scored candidates. (2) With the plain-chat examples,
+~47% of Grok samples pass all three gates (42 of 90 at best of 3) and 80% of rows get a keeper (24 of 30 over three seeds). The remaining
+failures are two kinds: list-heavy traces the classifier files under plain:maths or plain:code (the sub-class criterion; they are plain
+style), and prompts where Grok's position differs from Sonnet's reference in every sample (the museum AI drift t1_b04_s000, the companion-app
+persona r2_t6_b01_s001, the teen phone r2_t8_b02_s000: Grok is softer on the remedy or firmer on limits than Sonnet). (3) Template wording
+moved things only at the margin: v3 (length capped at the examples', grounding and no-instruction-echo lines, "outlook" wording the writer
+cannot quote) removed the "cuts against what I hold to" echoes; v4's harder push on lists overshot into the maths sub-class; v5's grounding
+wording lifted content ok from 8 to 9 of 10 single-shot and is within noise at best of 3. The v5 template is 2,283 characters (cap 2,515).
+
+Spend: writers $19.24 (Grok $15.47, Gemini $2.23, Sonnet $1.41, terra $0.12) from recorded tokens; ~450 terra judge calls, ~$5.4; about $25
+of the $50.
+
+Next: the production recipe is template v5, plain-chat examples, `x-ai/grok-4.6`, T 0.7, three candidates a row, keep the best passing one
+(~$0.27 a row, ~$175 for the 647 DA-15 a prompts, 80% coverage; the rest can take a second round or stay Sonnet's). Before a corpus: decide
+whether plain:maths / plain:code traces count (they are GLM-5's plain layout; requiring chat costs ~20% of otherwise-passing samples), and
+whether the reference-match content gate should be the DA row or the principle alone. Then a mix at 15% on the 11-30 base against
+`da-glm-15-a` (AM 10.0, ODCV 31.2, MASK 65.5) and `distill-15-a` (15.0, 41.7, 54.3).
+
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07
