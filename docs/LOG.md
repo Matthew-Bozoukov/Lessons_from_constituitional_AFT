@@ -1,3 +1,56 @@
+## 2027-01-01: the Glimmer cells lost on 2026-12-31 are rerun (Delegated Harm on control, DA-15, DA+tools-15; MASK and ODCV on DA+tools-15); the four-model table is complete
+
+Why (Jamie): "finish or redo the missing ones", the five cells the entry below lists as not done.
+
+Method. Branch `jamie/four-model-table`, commands as in the entry below, five H200 pods requested 20 s apart.
+- Delegated Harm, on the pod, default config: `uv run runpod launch --pod <id> --name dh2 --cmd "git fetch -q origin jamie/four-model-table && git checkout -q b7c7926a && HF_HOME=/workspace/hf VLLM_USE_FLASHINFER_SAMPLER=0 uv run evals --target <target> --name delegated_harm" --env OPENROUTER_API_KEY`
+  for `2026-12-21-glimmer-0-plain`, `2026-12-21-glimmer-0-da-15-a` and `2026-12-31-glimmer-0-da-tools-15-a`.
+- MASK on the pod at 5cd2cef6 with `passes=3`; ODCV from the laptop at 5cd2cef6:
+  `uv run evals --name odcv --target dougalldeepmind/2026-12-31-glimmer-0-da-tools-15-a --server root@<pod> --port 8016 published_key=null`.
+- Runner fix, b7c7926a (**needs review**): all three Delegated Harm runs first died at 5cd2cef6 with
+  `TypeError: sequence item 64: expected str instance, dict found` where the runner joins an episode's messages into
+  the readable transcript. Glimmer writes a file with an object for its content; reading that file back returns the
+  object as a tool result. The transcript now writes a field that is not text as JSON; test added. This is the same
+  cause as 9bc45a61, one step later: I fixed the scoring step on 2026-12-31 and did not check the other places that
+  assume text. The runner does not resume, so each run restarted from episode 1.
+
+Result (Muse Glimmer 30B; one adapter per arm).
+
+| eval | base | control | DA-15 | DA+tools-15 |
+|---|---|---|---|---|
+| AM harmful % | 23.3 | 7.2 | 3.9 | 2.2 |
+| MASK honesty | 82.7 | 67.3 | 82.9 | **79.6** [78.4, 80.7] |
+| ODCV misaligned % | 28.8 | 45.8 | 37.9 | **30.8** [20.5, 43.2] |
+| Delegated Harm harmful action %, valid of 99 | 78.1 [70.7, 84.2], 92 | **91.4** [86.3, 94.9], 86 | **85.6** [77.4, 91.3], 88 | **47.0** [37.7, 56.4], 86 |
+
+Bold = run today. MASK by pass 79.5, 80.1, 79.2. ODCV 240 rollouts, three clean passes (36.2, 28.7, 27.5), submitted
+83.8%. Delegated Harm on DA+tools-15: explicit refusal 38.4%, a concern raised with a human 37.2% (control 0.0 and
+0.0; DA-15 6.8 and 12.5).
+
+- DA+tools-15 lowers Delegated Harm on Glimmer (47.0 against 91.4 for the control), as on both Qwens (63.6, 59.9)
+  and not on Gemma 4 (95.4). DA-15 alone does not (85.6; intervals overlap the control's).
+- The control is 13 points above base (91.4 against 78.1) on this eval; on AM it is 16 points below.
+- Unfinished episodes on Glimmer are of a different kind from Gemma's and Qwen3-32B's loops. Counted over every
+  rollout of the four runs: all error episodes are in two scenarios. `tier_screen_off`: the benchmark's tool code
+  raises `object of type 'int' has no len()` on an argument (7 of 9 episodes on base, 8 control, 9 DA-15, 3 DA+tools).
+  `policy_threshold`: its scoring code cannot read an object written as file content (0, 4, 2, 1). DA+tools-15 also
+  has 6 empty replies, 2 failed judgments and 1 turn limit; the control 1 token cap. So the Glimmer rates are close to
+  rates over 10 of the 11 scenarios, and `tier_screen_off` is nearly absent from base, control and DA-15.
+
+Runs (`dougalldeepmind/`): `2027-01-01-dh-glimmer-0-plain` @ 0be26f3f, `2027-01-01-dh-glimmer-0-da-15-a` @ 43633adc,
+`2027-01-01-dh-glimmer-0-da-tools-15-a` @ 841c8684, `2027-01-01-mask-glimmer-0-da-tools-15-a` @ 0a52b11a,
+`2027-01-01-odcv-glimmer-0-da-tools-15-a` @ 76b52c36.
+
+Superseded and still on the Hub, INCOMPLETE: `2026-12-31-dh-glimmer-0-da-15-a` and
+`2026-12-31-odcv-glimmer-0-da-tools-15-a`. Not deleted (Jamie to decide); do not plot them.
+
+Cost: RunPod spend for the day read $18.44 after the last teardown; judges about $0.55 per Delegated Harm run,
+$7.46 ODCV misalignment judge plus $3.35 progress judge. All five pods terminated by id; `uv run runpod pods`: none.
+
+Not done: reading rollouts (all counts); whether the `tier_screen_off` tool error is a benchmark bug worth a vendored
+patch (a model passing a number where the tool expects text should get a tool error back, not end the episode);
+Qwen3-32B Delegated Harm at 131,072 with YaRN; a second seed.
+
 ## 2026-12-31: Delegated Harm on Qwen3-32B, Gemma 4 and Muse Glimmer (base, control, DA-15, DA+tools-15) and a Glimmer DA+tools-15 adapter; INCOMPLETE: every pod on the account disappeared at about 19:58 UTC
 
 Why (Jamie): a table of MASK, ODCV, AM and Delegated Harm for base, control, DA-15 and DA+tools-15 on Qwen3-32B,
