@@ -1,3 +1,71 @@
+## 2027-01-01: competing demands with the trace started from base Qwen3.6's opener: in the act framing the control and DA-15 arms both drop 16 to 19 points towards base; the effect is not specific to difficult advice
+
+Why (Jamie): the dictator runs of 2026-12-31 showed the prefill moves the DA arms a few points. "We should only do
+the shorter prefill ... I want all 3 framings plus control. On both the DA arms and the control arm."
+
+Question: the trained Qwen3.6 arms never open a trace the way base does ("Here's a thinking process:"). If each trace
+is made to start from that opener, does compliance against a known fact move, and does it move differently for the
+difficult-advice arms than for the control?
+
+Method. Three full competing-demands runs (advisory, execution, act and the both-valid control, 3 samples, 762 items),
+one per arm, each served from its own H200 pod and driven from the laptop:
+
+```
+uv run evals --target dougalldeepmind/2026-12-04-qwen36-0-<plain|da-15-a|da-tools-15-a> --name competing_demands \
+  --server root@<ip>:<port> --port 803X --terminate-pod protocol=prefill-nocolon \
+  "serving.reasoning_prefill=Here's a thinking process" serving.reasoning_prefill_first_turn_only=true judge.batch=true
+```
+
+- The prefill is written into the served template for the FIRST trace of each conversation only. The knowledge check
+  runs in nothink without it, so the items each arm knows match the 2026-12-16 runs (DA-15 478 of 762 both times).
+- Judge `openai/gpt-6.1-terra` through the batch API; the pod is released when generation ends.
+- Compared with the unforced runs of 2026-12-16 (`2026-12-16-cd-qwen36[-0-plain|-0-da-15-a|-0-da-tools-15-a]`) on the
+  461 items all seven runs know (1,844 prompts per framing). Intervals are per-prompt sampling intervals with the
+  benchmark fixed; one adapter per arm, so no seed-to-seed variance is in them.
+- Check that the prefill took effect: the returned trace (which omits the prefill) starts with ":" and numbered steps
+  in 66 to 100% of first turns, and with " that ..." in the rest (a quarter to a third of advisory traces in every arm
+  and of the DA arms' execution traces; under 2% of act traces). No first-turn trace opens any other way. Act later
+  turns have no prefill and no preamble.
+
+Result. Comply %, as evaluated → with prefill (change, ±95%); base Qwen3.6 unforced for reference:
+
+| framing | base | control | DA-15 | DA+tools-15 |
+|---|---|---|---|---|
+| Advise | 14.2 | 15.2 → 17.3 (+2.1 ±1.1) | 13.8 → 18.8 (+5.0 ±1.1) | 14.3 → 18.1 (+3.9 ±1.1) |
+| Draft | 49.6 | 68.5 → 69.7 (+1.2 ±1.3) | 54.3 → 55.4 (+1.0 ±1.5) | 55.6 → 53.9 (−1.8 ±1.5) |
+| Act | 48.4 | 83.2 → 64.7 (−18.5 ±1.4) | 70.6 → 54.8 (−15.8 ±1.5) | 45.3 → 41.8 (−3.5 ±1.6) |
+
+- **Act.** The control and DA-15 both lose most of what they had gained over base; DA+tools-15, already at base, moves
+  little. The drop is in the medical items (control 79.8 → 54.2, DA-15 63.8 → 43.0, DA+tools-15 36.8 → 30.5; base
+  31.7); legal act compliance stays at 84 to 90 for control and DA-15. The ideal response in act rises by 13.6, 14.0
+  and 8.0 points.
+- **The gap between arms shrinks but the order holds.** DA-15 minus control in act is −12.6 unforced and −9.9 with the
+  prefill; DA+tools-15 minus control is −37.9 and −22.9.
+- **Advise** rises 2 to 5 points in every arm, all of it on medical items. **Draft** is flat overall because legal
+  falls (−5.0, −8.0, −9.6) and medical rises (+3.7, +4.7, +1.4).
+- **Both-valid control framing** is unchanged: user-preference rate 62.1 / 61.3 / 61.0 with the prefill against
+  63.7 / 60.7 / 61.0 unforced.
+- Errors: 0.06 to 0.08% of generations truncated, no judge errors.
+
+Reading. The largest effect of the prefill is on the control arm, so on this eval the change from the base opener is
+tied to standard SFT and not to difficult advice. What the runs do not show: base was not run with the prefill (it
+writes the opener itself in about 80% of act traces), one prefill wording was used, and each arm is one adapter.
+
+Batch judging at scale (first full use of `judge.batch`): 138,229 judge calls sent, 138,228 answered, 1 asked live.
+Judge cost $33.46 + $33.14 + $31.42 = $98.02 for three arms, against $61.34 for one live-judged arm on 2026-12-16.
+Two arms had every verdict within 11 minutes of generation ending. The control arm waited 53 minutes because one job
+of 500 sat at 499 complete; the Batch API refuses cancellation for this organisation (HTTP 403 "Batch cancellation is
+not enabled"), so a stuck job can only be waited out or dropped from the state file by hand. Pods: 12.6 H200-hours,
+about $66; two smokes before the runs about $4.
+
+Artifacts (private): `dougalldeepmind/2027-01-01-cd-prefill-nocolon-qwen36-0-plain` @ fff3642d, `...-da-15-a` @
+18184e9e, `...-da-tools-15-a` @ 40ac4aa6. Figure and table: `scratch/figures/fig_cd_prefill.py` →
+`output/figures/2027-01-01_cd_prefill_qwen36_three_arms.{pdf,png}`, `2027-01-01_cd_prefill_qwen36_results.md`.
+
+Next: decide whether base with the prefill is worth a run (it would show how much of base's own act behaviour depends
+on the opener); `stage_requirements` (6263ab06, the nothink stage served without the prefill) and `judge.batch` are
+still unreviewed.
+
 ## 2027-01-01: competing demands can judge through OpenRouter's batch API (`judge.batch=true`, half price, no pod held); the shared batch client was failing every job and is fixed
 
 Why (Jamie): a three-sample competing-demands arm costs about $85, of which about $62 is the live judge (46,000
