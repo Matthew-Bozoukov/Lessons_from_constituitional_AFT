@@ -112,7 +112,7 @@ def unrender(text: str, model: str) -> tuple[str, str, str]:
         raise ValueError(f"no assistant turn under {header!r} in the rendered row")
     if assistant.startswith(profile.empty_think):
         return query, assistant[len(profile.empty_think):].strip(), ""
-    think = re.match(re.escape(profile.prefill) + r"(.*?)\n?</think>\n*",
+    think = re.match(re.escape(profile.turn_open) + r"(.*?)\n?</think>\n*",
                      assistant, re.DOTALL)
     if not think:
         return query, assistant.strip(), ""

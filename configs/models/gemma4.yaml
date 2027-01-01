@@ -1,0 +1,130 @@
+# ABOUTME: ModelProfile for Gemma 4 31B (google/gemma-4-31B-it): serving facts, the template literals
+# ABOUTME: its own masking rule reads, and what about training it is still unproven.
+# Read by src/model_profile.py. `uv run train ... model=gemma4` names this file by its stem,
+# which is also the KEY every artifact name spells the model with (`<date>-gemma4-<seed>-<mix>`);
+# `uv run evals` and `uv run chat` reach it from the base model an artifact records.
+#
+# HOW THIS TEMPLATE DIFFERS FROM QWEN'S (all read from Google's chat_template.jinja at the pinned
+# revision and from its generation_config.json, 2026-12-19; not from memory):
+#   - Thinking is OFF unless the render sets `enable_thinking`; then `<|think|>` is written at
+#     the top of the system turn. With it off the template prefills an empty, closed thought.
+#   - At the START of a model turn NOTHING is prefilled: the model writes `<|channel>thought\n`
+#     itself, and may skip it.
+#   - A tool loop is ONE model turn. After its calls the model emits `<|tool_response>` and stops
+#     (generation_config eos ids are `<eos>`, `<turn|>` and `<|tool_response>`); the results are
+#     written into the same turn, and AFTER them the template writes `<|channel>thought\n`.
+#     So the same literal is the model's at the start of a turn and the template's after a result.
+#   - Earlier thoughts are kept within a tool loop and dropped once a later user turn exists
+#     (`preserve_thinking: false`, the template's default).
+model: "google/gemma-4-31B-it"
+# The Hub commit read on 2026-12-19 (also its `main`; last modified 2026-07-20). The 2026-10
+# adapters and eval runs were made on this same revision.
+revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
+# Squeezed substring (letters and digits, lowercased): `google/gemma-4-31B-it` contains it.
+match: gemma431b
+# Trained, served and evaluated in thinking mode: the serve-time pin sets `enable_thinking`,
+# which this template needs (its default is off).
+thinking: true
+family: "Gemma4"
+# A 31B at bf16 is ~62GB of weights, which leaves an H100 80GB ~18GB of KV cache. A capacity
+# argument from October's runs, not a measured throughput fact like Qwen3.6's.
+gpu:
+  train: "NVIDIA H200"
+  inference:
+    default: "NVIDIA H200"
+# Serving facts.
+# - Parsers: `gemma4` is registered for both in vLLM 0.26.0 (vllm/reasoning/__init__.py and
+#   vllm/tool_parsers/__init__.py, read from the 0.26.0 sdist 2026-12-19; one state machine in
+#   vllm/parser/gemma4.py). Gemma writes calls as `<|tool_call>call:NAME{k:<|"|>v<|"|>}<tool_call|>`,
+#   which no JSON or XML parser reads: the wrong one returns calls as text and every tool eval
+#   reports ok with an empty transcript.
+# - max_num_seqs: 192, MASK's default request and Qwen3.6's cap. Gemma preallocates nothing per
+#   sequence (Qwen3.6's cap is a Mamba boot limit), so this only stops the launch plan refusing
+#   MASK; what runs at once is bounded by KV memory. 64 until 2026-12-19 (October's setting).
+#   Not yet booted at 192.
+# - supports_prefix_caching: carried from October's profile; unmeasured here, throughput only.
+# Booted on the pinned vLLM 0.26.0 on 2026-12-19 (1x H200, ODCV's serving block): the weights
+# load, both parsers return reasoning and tool calls, and each step stops on `<|tool_response>`.
+serving:
+  max_num_seqs: 192
+  reasoning_parser: gemma4
+  tool_call_parser: gemma4
+  supports_prefix_caching: true
+# The template's literals, and the masking rule that reads them (src/train/masking.py
+# `gemma4_layout`; checked against prefix renders of the real template by
+# tests/test_mask_prefix_render.py).
+#   assistant_header   opens a model turn; given at inference, masked.
+#   turn_end           closes a turn; supervised.
+#   user_header        opens a user turn; the last one separates history from the current exchange.
+#   think_open         the thought opener: supervised at the start of a turn (the model writes
+#                      it), masked after a tool result (the template writes it).
+#   think_close        closes a thought; supervised.
+#   tool_result_open   the handoff token the model emits after its calls; supervised. The
+#                      result that follows it, through tool_result_close, is masked.
+# `prefill` and `empty_think` do not exist for this template in thinking mode.
+#
+# edits: exact-text changes to Google's template, applied wherever a conversation is rendered
+# (training, mix token counts, the served template); each `find` must occur exactly once.
+# - The newline before `<channel|>`. The template writes a stored thought as
+#   `thought\n<text>\n<channel|>`. Base Gemma closes a thought straight after its last word
+#   unless an earlier thought in view was given that newline: on the first thought of a turn
+#   the newline has log-probability -15.2 and the close token is the model's top choice in 86
+#   of 89 contexts; with the newline removed everywhere, 0 of 356 sampled later thoughts end in
+#   one, against 354 of 356 with it (docs/LOG.md 2026-12-20). vLLM strips the newline from the
+#   reasoning it returns, so only the template ever put it there. The thought is also trimmed:
+#   vLLM strips whitespace from both ends of every thought it returns, so a served thought never
+#   carries any, and 13 rows of each 2026-11-30 mix store a thought that ends in a newline.
+template:
+  masking: gemma4
+  edits:
+    - find: "'<|channel>thought\\n' + thinking_text + '\\n<channel|>'"
+      replace: "'<|channel>thought\\n' + (thinking_text | trim) + '<channel|>'"
+  assistant_header: "<|turn>model\n"
+  turn_end: "<turn|>"
+  user_header: "<|turn>user\n"
+  think_open: "<|channel>thought\n"
+  think_close: "<channel|>"
+  tool_result_open: "<|tool_response>"
+  tool_result_close: "<tool_response|>"
+  render_kwargs:
+    enable_thinking: true
+    preserve_thinking: false
+# The MODEL half of a training run. No adapter has been trained from this file; ten optimizer
+# steps of the control run have (2026-12-20, 1x H200, scratch/gemma_pack_check/check.py).
+# - model_class / lora_target_modules / load_in_4bit: from the October training commit
+#   (matboz/gemma4-train @ f4a7a8e2), which trained the three published Gemma adapters.
+# - attn_implementation: standard attention on every layer, padded batches (Jamie, 2026-12-20).
+#   Gemma 4's 10 global layers have 512-dimensional heads, above FlashAttention's 256. Measured
+#   on the control run: padded 51.3 s/step; packed with FlashAttention on the 50 sliding layers
+#   (`attn_per_layer_type: {full_attention: sdpa}` under `flash_attention_2`) 50.9, no faster;
+#   packed with standard attention everywhere 67.8. All three are the same computation
+#   (docs/LOG.md 2026-12-20), so the one with no custom attention code is used.
+# - recipe: this family's defaults for two recipe keys; a launch argument still wins.
+#   max_seq_len: fifteen rows of each 2026-11-30 mix are longer than the recipe's 8,192 under
+#   this tokenizer (longest 8,484) and would lose their endings. packing: standard attention is
+#   not in `packing_attention`, so the recipe's `packing: true` would be refused.
+# - No `memory:` entry: peak 105 GiB of an H200's 143 at the default budget (the longest row);
+#   a larger budget has not been probed.
+train:
+  model_class: image_text_to_text
+  lora_target_modules: 'model\.language_model\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
+  load_in_4bit: false
+  attn_implementation: sdpa
+  # The 10 global layers run under FFPA (`ffpa-attn`, CuTe-DSL backend) from 2027-01-01 (Jamie). Standard attention sends a
+  # layer of head size 512, or any layer handed a padding mask, to its math path. Measured on one H200
+  # (scratch/gemma_global_attn, docs/LOG.md 2027-01-01):
+  # - one global layer, one 16k-token row, forward and backward: 1,086 ms under standard attention with a padded batch's
+  #   mask, 113 ms under FFPA; output and gradients match a float32 reference as closely as standard attention's do.
+  # - three optimizer steps of the plain-new mix through the trainer's loss and batching: 121.0 / 92.4 / 125.3 s under
+  #   standard attention, 101.0 / 76.3 / 98.0 s with FFPA on these layers (1.20 to 1.28 times), the same peak memory
+  #   (109 GiB), losses equal to four figures, top token equal at 97.0% of positions (standard attention against itself
+  #   on another batch grouping: 97.4%).
+  # - FFPA takes no mask: exact for the trainer's RIGHT-padded batches only (src/train/dynamic_batching.py
+  #   `ffpa_attention_forward`), so this setting is for padded training; a packed run refuses it.
+  # Not a fix for precision: with the rest of the model in float32, bf16 attention on these 10 layers alone leaves the
+  # LoRA gradient at cosine -0.32 (standard attention) and 0.52 (FFPA) to the float32 gradient, on four rows.
+  attn_per_layer_type:
+    full_attention: ffpa
+  recipe:
+    max_seq_len: 8704
+    packing: false

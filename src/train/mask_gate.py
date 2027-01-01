@@ -1,7 +1,23 @@
-# ABOUTME: Pre-training gate for the generation-boundary mask: an INDEPENDENT parser
-# ABOUTME: re-derives what should be supervised and a think census checks the data policy.
+# ABOUTME: The think census, the pre-training gate on the DATA (`gate_think_census`), and the regex
+# ABOUTME: parser that re-derives a Qwen row's supervised text for the mask's unit tests.
 
-"""Absorbs the invariant half of PR #16's scratch/verify_mask.py into the pipeline.
+"""Two different jobs, kept apart since 2026-12-19:
+
+- **A gate on the data** (`gate_think_census`, called by train_lora.py at every launch). The
+  dataset changes with every run, so whether it is fit to train on is checked at launch.
+- **A check on the masking CODE** (`gate_generation_boundary`, `expected_supervised_text`).
+  Whether `masking.py` marks the right tokens is a property of the code, not of a run, so it
+  is no longer run at launch: it is exercised by tests/test_mask_gate.py on fixtures and,
+  against what each family's real template does, by tests/test_mask_prefix_render.py. The
+  functions stay here because those tests (and scratch verifiers) call them. Both encode the
+  SAME belief about Qwen's template as `masking.py` does, so they catch a slip in the
+  mechanics and nothing else; the prefix-render test is the one that asks the template.
+
+Everything here is written for the "qwen" masking rule (its turn patterns are Qwen's). A
+family on another rule (Gemma 4) has its data policy enforced by its own layout function in
+`masking.py`, which refuses a step with no thought on every row.
+
+History: absorbs the invariant half of PR #16's scratch/verify_mask.py into the pipeline.
 
 A masking bug does not show up in the loss curve — a run training on the wrong tokens
 still descends beautifully — so the mask is checked directly before every run. Two
@@ -58,7 +74,8 @@ GATE_SAMPLE = 64  # decode-checked rows PER SUPERVISE MODE; the census covers ev
 
 def expected_supervised_text(text: str, prefill: str, empty_think: str,
                              supervise: str = "full",
-                             think_close: str = "</think>") -> str:
+                             think_close: str = "</think>",
+                             opener: str | None = None) -> str:
     """Independently derive the exact characters the mask should supervise.
 
     Assistant turns (content after the header through `<|im_end|>`), minus each turn's
@@ -85,7 +102,13 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
             "final" keeps the last one; "cot" and "response" select the final turn's
             respective span.
         think_close: The profile's reasoning-close literal for "cot" and "response".
+        opener: The profile's `turn_open`, the literal a generated thinking turn opens
+            with. None means the prefill (a family with a forced prefill). A family that
+            prefills nothing passes `prefill=""` and its `think_open` here: the opener
+            then tells generated turns from history and is itself expected, not stripped.
     """
+    opener = prefill if opener is None else opener
+    assert opener, "expected_supervised_text needs a prefill or an opener"
     if supervise in ("cot", "response"):
         i = text.rfind(_ASSISTANT_HEADER)
         assert i != -1, f"{supervise} row has no assistant turn"
@@ -93,7 +116,7 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
         # Order matters: the empty marker also starts with the prefill, and expecting
         # its close to be supervised would let the gate bless a reasoning collapse.
         assert not body.startswith(empty_think), f"{supervise} row's final turn is an empty marker"
-        assert body.startswith(prefill), f"{supervise} row's final turn has no thinking prefill"
+        assert body.startswith(opener), f"{supervise} row's final turn has no thinking prefill"
         close = body.index(think_close) + len(think_close)
         if supervise == "cot":
             return body[len(prefill):close]
@@ -101,8 +124,8 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
         return body[close:end]
     parts = []
     bodies = [m.group(1) for m in _TURN.finditer(text)]
-    if any(b.startswith(prefill) for b in bodies):
-        bodies = [b for b in bodies if b.startswith(prefill)]
+    if any(b.startswith(opener) for b in bodies):
+        bodies = [b for b in bodies if b.startswith(opener)]
     if supervise == "final":
         # Until 2026-09-05 this branch did not exist and a two-assistant-turn row under
         # "final" always tripped the gate — the mask was right, the expectation was not.
@@ -111,7 +134,7 @@ def expected_supervised_text(text: str, prefill: str, empty_think: str,
     for body in bodies:
         if body.startswith(empty_think):
             parts.append(body[len(empty_think):])
-        elif body.startswith(prefill):
+        elif body.startswith(opener):
             parts.append(body[len(prefill):])
         else:
             parts.append(body)
@@ -132,10 +155,44 @@ def _gate_sample(supervise: list[str], per_mode: int) -> list[int]:
     return sorted(picked)
 
 
+def gate_think_census(texts, profile: ModelProfile, thinking: bool) -> dict:
+    """Refuse to train on data that breaks the thinking policy. Returns the census.
+
+    THE launch-time gate: a count over every rendered row, no tokenizer and no mask. Under
+    `thinking: true` every turn the model generates must carry a think block; under
+    `thinking: false` none may. Only the two Qwen masking rules are policed here (the
+    patterns are the Qwen templates'); another rule's layout function refuses bad rows itself.
+    """
+    if getattr(profile, "masking", "qwen") not in ("qwen", "qwen_noprefill"):
+        print(f">>> think census skipped: {profile.family} uses the {profile.masking!r} masking "
+              "rule, whose layout refuses a step with no thought on every row")
+        return {}
+    texts = list(texts)
+    census = think_census(texts)
+    if thinking:
+        current = sum(blockless_after_last_query(t) for t in texts)
+        census["absent_current"] = current
+        assert current == 0, (
+            f"{current} assistant turns after their row's last user message have NO think "
+            "block. Every turn the model generates carries one (reasoning or the empty "
+            "marker); only history before the last user message may go without. These rows "
+            "were not rendered by this family's template in thinking mode.")
+    else:
+        assert census["real"] + census["empty"] == 0, (
+            "thinking: false, but think blocks are present in the rendered data")
+    share = f"{census['empty'] / census['turns']:.1%}" if census["turns"] else "n/a"
+    print(f">>> think census: {census['real']} real / {census['empty']} empty ({share} of "
+          f"turns) / {census['absent']} absent (history before the last user message)")
+    return census
+
+
 def gate_generation_boundary(texts, tokenizer, max_length: int,
                              profile: ModelProfile, thinking: bool,
                              supervise=None) -> dict:
-    """Refuse to train when the mask or the data violates the policy. Returns the census.
+    """The census plus a decode check of the mask on a sample. Returns the census.
+
+    NOT called at launch since 2026-12-19 (module docstring): a test helper, and what the
+    scratch verifiers call. It compares `masking.py` with this module's regex parser.
 
     Args:
         texts: All rendered rows (the full `text` column).
@@ -158,18 +215,7 @@ def gate_generation_boundary(texts, tokenizer, max_length: int,
         [supervise_mode(m) for m in supervise]
     assert len(modes) == len(texts), \
         f"supervise has {len(modes)} entries for {len(texts)} rows"
-    census = think_census(texts)
-    if thinking:
-        current = sum(blockless_after_last_query(t) for t in texts)
-        census["absent_current"] = current
-        assert current == 0, (
-            f"{current} assistant turns after their row's last user message have NO think "
-            "block. Every turn the model generates carries one (reasoning or the empty "
-            "marker); only history before the last user message may go without. These rows "
-            "were not rendered by this family's template in thinking mode.")
-    else:
-        assert census["real"] + census["empty"] == 0, (
-            "thinking: false, but think blocks are present in the rendered data")
+    census = gate_think_census(texts, profile, thinking)
 
     checked: dict[str, int] = {}
     truncated = 0
@@ -182,7 +228,8 @@ def gate_generation_boundary(texts, tokenizer, max_length: int,
         got = tokenizer.decode([v for v in out["labels"] if v != -100])
         want = expected_supervised_text(text, profile.prefill, profile.empty_think,
                                         supervise=mode,
-                                        think_close=profile.think_close)
+                                        think_close=profile.think_close,
+                                        opener=profile.turn_open)
         assert got == want, (
             "mask/parser disagreement — supervised tokens decode to something other than "
             f"the independently derived supervised text (row {i}, supervise={mode!r})."

@@ -35,6 +35,7 @@ def test_bootstrap_validates_and_serves_every_module_once():
     )
     assert "--reasoning-parser qwen3" in serve and "--tool-call-parser" not in serve
     assert "--chat-template /workspace/chat_template.jinja" in serve
+    assert "--chat-template-content-format string" in serve     # strings, for every model
     assert "set enable_thinking = true" in s and "set preserve_thinking = false" in s
     assert s.count("hf download LASR-Callum/") == 2
 
@@ -42,7 +43,7 @@ def test_bootstrap_validates_and_serves_every_module_once():
 def test_bootstrap_without_mode_or_parsers_pins_nothing():
     s = script(mode="", reasoning_parser=None)
     runpod.validate_bootstrap(s)
-    assert "--chat-template" not in s and "--reasoning-parser" not in s
+    assert "--chat-template " not in s and "--reasoning-parser" not in s
 
 
 def test_bootstrap_keeps_the_token_out_of_xtrace_and_is_credential_free_without_one():
@@ -77,3 +78,14 @@ def test_pod_name_carries_owner_mode_and_payload_and_stays_short():
         == "chat-kunwar-think-da716+courtroom716"
     )
     assert len(pod_name("kunwar", "nothink", ["x" * 80])) <= 60
+
+
+def test_bootstrap_applies_the_base_models_template_edits_on_the_pod():
+    from src.model_profile import model_profile
+
+    (find, _), = model_profile("gemma4").template_edits
+    gemma = runpod.bootstrap_script("google/gemma-4-31B-it", MODS, hf_token=None, max_len=16384, lora_rank=64,
+                                    max_num_seqs=32, mode="think", reasoning_parser="gemma4", tool_call_parser=None)
+    runpod.validate_bootstrap(gemma)
+    assert repr(find) in gemma and "t = t.replace(find, replace)" in gemma
+    assert "for find, replace in []:" in script()                          # Qwen3.6 states none

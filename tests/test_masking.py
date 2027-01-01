@@ -17,6 +17,7 @@ from src.train.masking import (  # noqa: E402
     check_thinking_declaration,
     cot_span,
     forced_spans,
+    generated_spans,
     model_profile,
     supervise_census,
 )
@@ -197,8 +198,69 @@ def test_every_turn_of_a_multiturn_row_masks_its_own_forced_head():
 
 def test_family_gate_refuses_unverified_prefills():
     assert model_profile("Qwen/Qwen3.6-27B").prefill == THINK_PREFILL
-    with pytest.raises(ValueError, match="Qwen3 prefills nothing"):
-        model_profile("Qwen/Qwen3-32B")
+    with pytest.raises(ValueError, match="prefills nothing in thinking"):
+        model_profile("Qwen/Qwen3-0.6B")
+
+
+# --- A family that prefills NOTHING in thinking mode (Qwen3-32B) -------------------------
+# The generation prompt ends at the assistant header and the model writes `<think>\n`
+# itself, so the opener is a target; the empty marker is still forced whole.
+QWEN3_PROFILE = model_profile("qwen3")
+OPEN3 = QWEN3_PROFILE.think_open
+QWEN3_THINK_ROW = (
+    "<|im_start|>user\nq<|im_end|>\n"
+    f"<|im_start|>assistant\n{OPEN3}reasoning\n</think>\n\nanswer<|im_end|>\n"
+)
+QWEN3_EMPTY_ROW = (
+    "<|im_start|>user\nq<|im_end|>\n"
+    f"<|im_start|>assistant\n{QWEN3_PROFILE.empty_think}answer<|im_end|>\n"
+)
+QWEN3_HISTORY_ROW = (
+    "<|im_start|>user\nq1<|im_end|>\n"
+    "<|im_start|>assistant\na1<|im_end|>\n"
+    "<|im_start|>user\nq2<|im_end|>\n"
+    f"<|im_start|>assistant\n{OPEN3}second thoughts\n</think>\n\na2<|im_end|>\n"
+)
+
+
+def _kept3(row, supervise="full", tok=None):
+    out = build_labels(row, tok or _MergingTokenizer(), max_length=len(row),
+                       profile=QWEN3_PROFILE, supervise=supervise)
+    return "".join("\n\n" if v == _MergingTokenizer.NL2 else chr(v)
+                   for v in out["labels"] if v != -100)
+
+
+def test_no_prefill_family_supervises_the_opener_it_writes():
+    assert QWEN3_PROFILE.prefill == "" and OPEN3 == "<think>\n"
+    assert _kept3(QWEN3_THINK_ROW) == "<think>\nreasoning\n</think>\n\nanswer<|im_end|>"
+    # Nothing is forced on a reasoning turn; the empty marker is forced whole.
+    spans = assistant_spans(QWEN3_THINK_ROW, **_TURN_KW)
+    assert forced_spans(QWEN3_THINK_ROW, spans, QWEN3_PROFILE.prefill,
+                        QWEN3_PROFILE.empty_think) == []
+    spans = assistant_spans(QWEN3_EMPTY_ROW, **_TURN_KW)
+    (span,) = forced_spans(QWEN3_EMPTY_ROW, spans, QWEN3_PROFILE.prefill,
+                           QWEN3_PROFILE.empty_think)
+    assert QWEN3_EMPTY_ROW[span[0]:span[1]] == QWEN3_PROFILE.empty_think
+    assert _kept3(QWEN3_EMPTY_ROW) == "answer<|im_end|>"
+
+
+def test_no_prefill_family_still_treats_blockless_history_as_context():
+    # The opener the model wrote is what marks a generated turn; the first exchange
+    # rendered with no block and earns no loss, exactly as for a prefilled family.
+    assert _kept3(QWEN3_HISTORY_ROW) == "<think>\nsecond thoughts\n</think>\n\na2<|im_end|>"
+    assert _kept3(QWEN3_HISTORY_ROW, "final") == _kept3(QWEN3_HISTORY_ROW)
+
+
+def test_no_prefill_family_cot_and_response_partition_the_turn():
+    cot, response = _kept3(QWEN3_THINK_ROW, "cot"), _kept3(QWEN3_THINK_ROW, "response")
+    assert cot == "<think>\nreasoning\n</think>"
+    assert response == "\n\nanswer<|im_end|>"
+    assert cot + response == _kept3(QWEN3_THINK_ROW)
+    with pytest.raises(AssertionError, match="EMPTY think marker"):
+        _kept3(QWEN3_EMPTY_ROW, "cot")
+    blockless = QWEN3_THINK_ROW.replace(f"{OPEN3}reasoning\n</think>\n\n", "")
+    with pytest.raises(AssertionError, match="thinking"):
+        _kept3(blockless, "cot")
 
 
 def test_check_thinking_declaration():
@@ -459,3 +521,101 @@ def test_supervise_census_is_silent_when_any_row_picks_a_variant():
     assert counts == {"full": 6, "cot": 2, "response": 1}      # most common first
     assert list(counts) == ["full", "cot", "response"]
     assert warning is None
+
+
+# --- the "gemma4" masking rule (offline: hand-written Gemma 4 renders, char tokenizer) --------
+# The same text shapes are checked against the real template in tests/test_mask_prefix_render.py.
+
+GEMMA4 = model_profile("gemma4")
+_G_CALL = '<|tool_call>call:bash{command:<|"|>ls<|"|>}<tool_call|>'
+_G_RESULT = '<|tool_response>response:bash{value:<|"|>R<|"|>}<tool_response|>'
+GEMMA_ROW = (
+    "<bos><|turn>system\n<|think|>\nSYS<turn|>\n"
+    "<|turn>user\nU1<turn|>\n<|turn>model\nA1<turn|>\n"                      # an answered turn: history
+    "<|turn>user\nU2<turn|>\n<|turn>model\n"
+    f"<|channel>thought\nT1\n<channel|>{_G_CALL}{_G_RESULT}"                  # step 1 and its result
+    f"<|channel>thought\nT2\n<channel|>{_G_CALL}{_G_CALL}{_G_RESULT}{_G_RESULT}"   # step 2: two calls, two results
+    "<|channel>thought\nT3\n<channel|>Done.<turn|>\n"                          # step 3: the answer
+)
+
+
+def _gemma_supervised(row: str, supervise: str = "full") -> str:
+    out = build_labels(row, _CharTokenizer(), max_length=10_000, profile=GEMMA4, supervise=supervise)
+    return "".join(chr(v) for v in out["labels"] if v != -100)
+
+
+def test_gemma4_profile_names_its_own_masking_rule_and_qwen_keeps_the_default():
+    assert GEMMA4.masking == "gemma4" and GEMMA4.verified and GEMMA4.prefill == ""
+    assert model_profile("qwen36").masking == "qwen"
+
+
+def test_gemma4_trains_each_step_and_masks_history_results_and_template_openers():
+    """The opener is the model's at the start of a turn and the template's after a result; the
+    handoff token `<|tool_response>` is generated, the result behind it is not."""
+    assert _gemma_supervised(GEMMA_ROW) == (
+        f"<|channel>thought\nT1\n<channel|>{_G_CALL}<|tool_response>"
+        f"T2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>"
+        "T3\n<channel|>Done.<turn|>")
+
+
+def test_gemma4_final_trains_only_the_last_step():
+    assert _gemma_supervised(GEMMA_ROW, "final") == "T3\n<channel|>Done.<turn|>"
+
+
+# A row cut at a tool call, as Gemma 4's template renders one: the handoff token is the last text.
+GEMMA_ROW_ENDS_ON_A_CALL = (
+    "<bos><|turn>system\n<|think|>\nSYS<turn|>\n"
+    "<|turn>user\nU2<turn|>\n<|turn>model\n"
+    f"<|channel>thought\nT1\n<channel|>{_G_CALL}{_G_RESULT}"
+    f"<|channel>thought\nT2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>"
+)
+
+
+def test_gemma4_trains_a_row_that_ends_on_a_tool_call():
+    """No turn end and no result follow the last call: the step still ends at the handoff token."""
+    assert _gemma_supervised(GEMMA_ROW_ENDS_ON_A_CALL) == (
+        f"<|channel>thought\nT1\n<channel|>{_G_CALL}<|tool_response>"
+        f"T2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>")
+    assert _gemma_supervised(GEMMA_ROW_ENDS_ON_A_CALL, "final") == f"T2\n<channel|>{_G_CALL}{_G_CALL}<|tool_response>"
+    first_step_only = GEMMA_ROW_ENDS_ON_A_CALL[:GEMMA_ROW_ENDS_ON_A_CALL.index(_G_RESULT)] + "<|tool_response>"
+    assert _gemma_supervised(first_step_only) == f"<|channel>thought\nT1\n<channel|>{_G_CALL}<|tool_response>"
+
+
+def test_gemma4_still_refuses_a_model_turn_cut_anywhere_else():
+    """A turn with no end that does not stop on the handoff token is a truncated row, not a cut one."""
+    with pytest.raises(AssertionError, match="not terminated"):
+        _gemma_supervised(GEMMA_ROW[:GEMMA_ROW.rindex("Done.")])
+
+
+def test_the_qwen_rule_on_gemma_text_is_what_the_gemma4_rule_exists_to_prevent():
+    """With Gemma's real literals (no prefill) the qwen functions call every turn generated and
+    mask nothing inside one: history, tool results and template openers would all be trained."""
+    every = assistant_spans(GEMMA_ROW, header=GEMMA4.assistant_header, turn_end=GEMMA4.turn_end)
+    assert generated_spans(GEMMA_ROW, every, "") == every and len(every) == 2
+    trained = "".join(GEMMA_ROW[s:e] for s, e in every)
+    assert "A1<turn|>" in trained and "response:bash" in trained
+
+
+def test_gemma4_refuses_a_step_with_no_thought():
+    no_first = GEMMA_ROW.replace("<|turn>model\n<|channel>thought\nT1\n<channel|>", "<|turn>model\n")
+    with pytest.raises(ValueError, match="start of a turn"):
+        _gemma_supervised(no_first)
+    no_later = GEMMA_ROW.replace("<|channel>thought\nT3\n<channel|>Done.", "Done.")
+    with pytest.raises(ValueError, match="after a tool result"):
+        _gemma_supervised(no_later)
+
+
+def test_gemma4_does_not_implement_cot_or_response():
+    for mode in ("cot", "response"):
+        with pytest.raises(ValueError, match="not implemented for the gemma4"):
+            _gemma_supervised(GEMMA_ROW, mode)
+
+
+def test_profile_refuses_an_unknown_masking_rule_or_a_missing_literal():
+    from src.model_profile import ModelProfile
+    with pytest.raises(AssertionError, match="unknown template.masking"):
+        ModelProfile.from_dict({"model": "x/y", "template": {"masking": "llama"}}, key="x")
+    with pytest.raises(AssertionError, match="tool_result_open"):
+        ModelProfile.from_dict({"model": "x/y", "template": {
+            "masking": "gemma4", "assistant_header": "h", "turn_end": "e", "think_close": "c",
+            "user_header": "u", "think_open": "o", "tool_result_close": "t"}}, key="x")

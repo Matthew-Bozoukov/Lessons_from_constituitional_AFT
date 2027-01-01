@@ -12,8 +12,8 @@
 # balancing, as in delib.yaml. The superseded arm used the 708-prompt 2026-09-08-da-synth
 # corpus (2026-09-11-delib-sonnet-synth @ 74f12a4b, 707 rows; docs/LOG.md 2026-09-12).
 #
-# Masking is identical to delib-7's: one assistant turn per row, `supervise: final` (== `all`
-# on a single-turn row), the trace in `reasoning_content` rendered natively at train time --
+# Masking is identical to delib-7's: one assistant turn per row, `supervise: final` (== `full`
+# on a single-step row, and what exports from 2026-12-19 stamp), the trace in `reasoning_content` rendered natively at train time --
 # the think prefill masked, the trace, its close, the answer and the turn end supervised.
 
 seed: 0

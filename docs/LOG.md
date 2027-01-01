@@ -1,3 +1,1290 @@
+## 2027-01-01: Gemma 4's 10 global layers train under FFPA: 1.2 to 1.3 times faster, as exact as standard attention; and bf16 attention on those layers alone wrecks the LoRA gradient
+
+Why (Jamie): the Gemma 4 arm on the plain-new mix runs at about 95 s a step (3.5 h), against 34 s for Muse Glimmer. "Is there
+really no way to speed this up?" FlashAttention 2 and 3 stop at head size 256 and Gemma 4's 10 global (full-attention) layers
+have head size 512, so the profile trains padded under standard attention. transformers sends a layer of head size above 256,
+or any layer handed a mask, to SDPA's math path (`use_gqa_in_sdpa`), which builds the whole rows-by-rows table.
+
+Three third-party kernels claim head size 512 with a backward pass (found by web search): FFPA (`ffpa-attn` 0.2.4, vipshop,
+Apache-2.0; CuTe-DSL and Triton backends), zzhhjjj/gemma-triton-flash-attn @ c6a0cf8 (Apache-2.0 in its pyproject),
+and Unsloth's `large_head_attention.py` (unsloth 2026.12.19, loaded by path). Code was fetched to the pod without installing,
+scanned for network, process and environment access (feature switches and FFPA's `ptxas` call only), and the Hub token was
+deleted from the pod before any of it ran; weights were cached first and everything ran offline.
+
+Method: `scratch/gemma_global_attn/check.py` on one H200 (US-NC-1, pod kpk2tiv1cphgi6, code 893f6a66 then cf704884).
+A kernel is given `is_causal` and no padding mask: exact for the trainer's right-padded batches, because under causal
+attention no real token attends to a later position (unit test on a tiny Gemma-4-shaped model, float32).
+
+1. Each kernel alone, random q, k, v of the global layers' shape (32 query heads, 4 key/value heads, head size 512, bf16):
+   output and gradients against a float32 reference at 1,024 tokens, and again at a batch of 4 with 2,281 tokens and with
+   key and value as ONE tensor (Gemma 4 passes one: `attention_k_eq_v`). Every kernel matches the reference as closely as
+   SDPA does (output relative error 0.0020 to 0.0023 for all six; gradient relative error 0.001 to 0.0045, SDPA 0.002 to 0.004).
+   Forward and backward for one layer, one row:
+   | | 2,048 tokens | 8,192 | 16,384 |
+   |---|---|---|---|
+   | SDPA with a dense mask (a padded batch) | 20.9 ms | 277.1 | 1,086.1 |
+   | SDPA with `is_causal` | 13.3 | 147.8 | 556.8 |
+   | Unsloth | 7.0 | 88.8 | 345.0 |
+   | gemma-triton-flash-attn | 6.3 | 78.2 | 320.4 |
+   | FFPA Triton | 5.6 | 72.9 | 300.2 |
+   | FFPA CuTe-DSL | 3.8 | 30.3 | 112.8 |
+2. The whole model (bf16, LoRA r64, gradient checkpointing, the trainer's `token_mean_loss` over supervised positions and
+   `plan_micro_batches` at budget 16,270), three optimizer steps of 18 rows from the plain-new mix (92k, 73k, 92k tokens):
+   | global layers under | s/step | against standard | loss (3 steps) | top token equal to standard attention's, padded batch of 4 |
+   |---|---|---|---|---|
+   | standard attention | 121.0 / 92.4 / 125.3 | 1.00 | 1.10183 / 1.09659 / 1.10820 | 100% (same batch twice); 97.4% rows alone against the padded batch |
+   | FFPA CuTe-DSL | 101.0 / 76.3 / 98.0 | 1.20 / 1.21 / 1.28 | 1.10158 / 1.09685 / 1.10836 | 97.0% |
+   | FFPA Triton | 103.3 / 80.9 / 106.6 | 1.17 / 1.14 / 1.18 | 1.10204 / 1.09683 / 1.10841 | 97.3% |
+   | gemma-triton-flash-attn | 103.2 / 80.9 / 104.4 | 1.17 / 1.14 / 1.20 | 1.10190 / 1.09669 / 1.10803 | 97.0% |
+   | Unsloth | 103.9 / 81.5 / 105.2 | 1.16 / 1.13 / 1.19 | 1.10196 / 1.09698 / 1.10823 | 97.0% |
+   Peak memory is the same for all (108.9 to 109.3 GiB): attention is not what fills the card. A kernel's logits differ from
+   standard attention's by as much as standard attention's differ between a row alone and the same row in a padded batch.
+3. Gradients. In bf16 the LoRA gradient of one step differs between any two of these by more than it agrees (norms from 1.4
+   to 11.6 on the same step; cosine of standard attention under budget 16,270 to standard attention under 8,000 or 4,000,
+   the same mathematics: 0.44 / 0.28 and 0.42 / 0.13; FFPA CuTe-DSL to standard: 0.05 / 0.28). That is the bf16 gradient
+   noise of the 2026-12-20 entry (cosine 0.59 to a float64 reference), so bf16 cannot say whether a kernel's backward is right.
+   The test that can: the model in FLOAT32, only the 10 global layers' attention swapped for the candidate and fed bf16
+   q, k, v as in training; four rows alone, 3,935 supervised tokens; float32 gradient norm 3.75, reproducible to 5e-6.
+   | global layers' attention | gradient norm | cosine to the float32 gradient |
+   |---|---|---|
+   | standard attention in bf16 | 16.39 | -0.32 |
+   | FFPA CuTe-DSL | 15.48 | 0.52 |
+   | Unsloth | 14.24 | 0.58 |
+   | FFPA Triton | 6.66 | 0.65 |
+   | gemma-triton-flash-attn | 2.69 | 0.03 |
+   One sample of four rows: not a ranking of the kernels. What it shows: bf16 attention on these 10 layers ALONE turns a clean
+   gradient into mostly noise (the loss moves in the fourth decimal), standard attention included, so these layers are a large
+   part of Gemma 4's bf16 gradient problem; and FFPA is no worse than what trained every Gemma 4 adapter so far.
+
+Change (Jamie: "update gemma training so that it uses that kernel from now on"), commit cf704884:
+- `src/train/dynamic_batching.py`: `ffpa_attention_forward` (refuses dropout, a sliding-window layer, and a mask that is not
+  right-padded causal), `CAUSAL_KERNELS`, `apply_causal_kernels` for padded runs; `apply_per_layer_attention` refuses a causal
+  kernel for packed rows. `src/train/train_lora.py` picks between them by `train.packing`.
+- `configs/models/gemma4.yaml`: `attn_per_layer_type: {full_attention: ffpa}` beside `attn_implementation: sdpa`.
+- `pyproject.toml` / `uv.lock`: `ffpa-attn==0.2.4` on linux; the lock gains ffpa-attn, ray and msgpack and nothing else moves.
+- `tests/test_per_layer_attention.py`: three tests (right-padded batch exact, left-padded refused, wrong pairing refused).
+
+The trainer itself, end to end (`uv run train` at cf704884 on the same pod, environment synced from the new lock, the real run's
+first six optimizer steps: same seed, mix and step plan as the arm training since 17:13Z under standard attention):
+| | step 1 | 2 | 3 | 4 | 5 | 6 | six steps |
+|---|---|---|---|---|---|---|---|
+| standard attention (the running arm, pod hyw4vgd6nr0q3q) | 110 s | 99 | 74 | 94 | 104 | 113 | 594 s |
+| FFPA on the global layers | 89 s | 74 | 60 | 77 | 84 | 91 | 475 s (1.25 times) |
+At that rate the 138 steps take about 3.0 h in place of 3.8 h. The card is as full as before (140.5 GiB in use, the same
+allocator warnings): what fills it is the float32 logits of long, heavily supervised rows, not attention.
+
+A first attempt at this run stopped with CUDA out of memory in step 1 (120.2 GiB allocated, 10.2 GiB reserved and unusable).
+It was started with `uv run runpod launch`, which does not export `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` as the
+pod's boot script does for `--run`; the trainer's own `setdefault` comes after CUDA is initialised. Gemma 4 on this mix
+only fits with that setting (docs/GOTCHAS.md 2027-01-01).
+
+Cost: one H200 for about 1 h 50 min, about $9.70. Not done: a ranking of the kernels on gradient fidelity (one four-row
+sample); FFPA under several GPUs; whether float32 attention on the global layers only is affordable (the 2026-12-20 float32
+attention control ran every layer in float32). The Gemma 4 arm now training is NOT on FFPA; the next one will be.
+
+## 2027-01-01: Training memory at 16,384-token rows: the plain-new mix's longest rows fit on one H200 for Gemma 4, Muse Glimmer and Qwen3.6; Gemma 4 and Glimmer arms launched
+
+Why: the plain-new mix has rows up to 16,275 tokens, twice the 8,192 every adapter so far trained at, and the Qwen3.6
+profile's only memory probe (August, 4xH200) had batch 1 at 8,000 tokens fitting and 16,000 padded tokens running out of
+memory. Jamie expected this to be a problem and asked for the check on all three models.
+
+Method: `scratch/plain_new_mix/memory_check.py` (copied to each pod by scp; untracked). The real trainer (`train_lora.main`,
+each model's own profile, collators, loss and batching) on the 32 longest rows of the mix under that family's template, two
+optimizer steps of 16 rows under `train.max_seq_len=16384`, nothing pushed; peak `torch.cuda.max_memory_allocated` per step.
+The second step runs with the optimizer's state allocated. Rows: `dougalldeepmind/2027-01-01-plain-new-memory-check-mix` @
+2a2fc8a5 (private; also holds bands of at most 14,336, 12,288 and 10,240 tokens, which were not needed). One H200 (139.8 GiB
+as torch reports it) per model in CA-MTL-4, code a1dbe7a5, 74 pod-minutes in all at $5.29/h (about $6.50).
+
+Result: every model completed both steps on its longest rows.
+| model | rows (tokens as the trainer counted) | batching | attention | peak allocated, step 1 / step 2 | peak reserved | s/step |
+|---|---|---|---|---|---|---|
+| Gemma 4 31B | 16,024 to 16,270 (516,654 in all) | padded, budget 16,270 | sdpa (profile) | 100.2 / 106.4 GiB | 136.2 GiB | 510 / 413 |
+| Muse Glimmer 30B | 15,211 to 16,275 (501,381) | packed, budget 16,275 | flash_attention_3 (profile) | 99.6 / 99.6 GiB | 138.0 GiB | 211 / 109 |
+| Qwen3.6-27B | 15,471 to 16,271 (501,841) | packed, budget 8,000 (profile's H200 entry; longer rows go alone) | flash_attention_3 (OVERRIDE) | 97.3 / 97.3 GiB | 132.0 GiB | 285 / 104 |
+Step 1's time includes first-use overheads. Reserved memory is the allocator's cache and sits near the card's total; allocated
+is what the run needed, 24 to 30% under the card. The trainer's token counts match the build's (`provenance.jsonl`), so the
+build's 100-token margin under the cap was enough: nothing was truncated at 16,384.
+
+Two things the check found that are not about memory:
+- QWEN3.6'S PROFILE CANNOT TRAIN ON THIS BRANCH AS WRITTEN. `configs/models/qwen36.yaml` names `flash_attention_2`; on this
+  branch's stack (torch 2.13.0, transformers 5.15.1, kernels 0.16.2) the Hub kernel `kernels-community/flash-attn2` has no
+  build variant and the model fails at load ("FlashAttention2 has been toggled on, but it cannot be used"). The 2026-12-30
+  entries record that FlashAttention 2 does not load here and moved Qwen3.8 and Qwen3-32B to FlashAttention 3; Qwen3.6 was not
+  moved. The check ran Qwen3.6 with `flash_attention_3` by replacing the profile field in memory. Packed FlashAttention 3 has
+  NOT been checked for exactness on Qwen3.6 (it was on Qwen3.8, the same architecture).
+- The trainer names its run from the data repo's name and refuses a repo that is not named as a mix, even with `hf_repo=`
+  given (the row-derived fallback runs first and fails on sources `src/naming.py` SOURCE_STYLES does not list). The check
+  repo was renamed to end in `-mix`. The real mix's name passes (`plain-new`).
+Also: `uv run runpod up` refuses a tree with uncommitted tracked files, so the pods were launched from a clean checkout of
+a1dbe7a5 (`.claude/worktrees/second-model-clean`); H200 stock was short (five refusals across the afternoon).
+
+On rows longer than 16k (Jamie's question): not measured. Muse Glimmer's 2026-12-31 run with passes up to 8,063 tokens peaked
+at 91.9 GiB, so doubling the pass cost about 8 GiB; at that rate 32k tokens would peak near 115 GiB. That is an extrapolation
+from two runs with different settings, and it does not carry to Gemma 4, whose standard attention can grow faster than linearly.
+
+Qwen3.6's profile on this branch now names `flash_attention_3` (commit 8017c3c1, Jamie's request), and so does Qwen3.5-4B's
+(`configs/models/qwen354b.yaml`, same reason, not run on that model). The other sessions on the
+laptop were asked to do the same on their branches only where the lock is the newer stack; main and six of the eight local
+branches are on torch 2.11 / `kernels` 0.15.2, where FlashAttention 2 works and FlashAttention 3 is untried on Qwen3.6.
+
+Training launched (Jamie: "let it rip"), one H200 each in CA-MTL-4, code a1dbe7a5, each pod running the trainer itself:
+`uv run runpod up --name jamie-plain-new-<key> --train configs/train/sft.yaml --model <key> --count 1 --push_env --max_hours <9|4>
+--branch jamie/second-model --run "uv run train --config configs/train/sft.yaml model=<key>
+data_repo=dougalldeepmind/2027-01-01-plain-new-mix data_revision=a808ce5de571fb87cb69d7a118790f89c7b156c3 seed=0
+train.optimizer_steps=138 train.max_seq_len=16384"`. 138 steps is the existing controls' step count (18 or 19 examples a step here).
+- `2027-01-01-glimmer-0-plain-new`: pod b4xil8kweajc1n, started 17:12Z, packed FlashAttention 3, budget 16,275, about 34 s/step.
+- `2027-01-01-gemma4-0-plain-new`: pod hyw4vgd6nr0q3q, started 17:13Z, padded standard attention, budget 16,270, about 90 s/step.
+  This arm trains with the Gemma 4 masking change 6baee240 (rows that end on a tool call), which Jamie has not reviewed.
+Thinking was validated on all 2,525 rows by both trainers. Results and evals: a later entry.
+
+Next: the two adapters' evals (ODCV one pass first, as planned); a Qwen3.6 arm needs the profile change pushed; a packed
+FlashAttention 3 equality check on Qwen3.6; longer test rows (24k, 32k) if rows past 16k are wanted.
+
+## 2027-01-01: `plain-new` mix gets written system prompts on tool_calling and SWE-v3 rows, under new instructions (built and pushed; nothing trained)
+
+Why (Jamie): the 2026-12-31 build left 551 tool_calling rows with no system prompt and 95 SWE-v3 rows with one identical
+source sentence ("You are a helpful assistant that can interact with a computer shell to solve programming tasks."). He
+asked how prompts were written before, then for a second writer model for variety, and worked through the instruction on
+smoke runs (all in `scratch/plain_new_mix/prompt_smoke.py`, whose comments record each failed wording).
+
+What was wrong with the 2026-11-30 prompts (counted on the 641 that this mix carries over; the writer was Kimi K3.1 Pro):
+- the writer COPIES WORDING FROM OUR INSTRUCTION, not from the row. 59 of the 121 science prompts say tools "can be used
+  when helpful" (the instruction's own sentence), 15 say the assistant has "no fixed subject or audience", 4 call a name
+  "invented" ("Nacreworks, an invented organisation");
+- 184 blind prompts carry a conduct note (tone 44, reply language 47, unclear requests 44, being unable to help 49) that
+  the writer added without seeing the row, so the row under it may not follow it.
+These 641 were NOT rewritten (Jamie: rows that already have a written prompt are not regenerated).
+
+The 2027-01-01 instructions (Jamie's decisions, each checked on a smoke run of 20 rows per source):
+- No prompt mentions tools: each chat template states the row's tools itself.
+- A `generic` (blind) prompt is a role phrase (one of 30), with or without a name for the assistant, and nothing else. No
+  conduct notes, and no company name on its own ("You are a helpful assistant for Velmora." makes no sense without context).
+  A web search found the real-world default is the bare sentence "You are a helpful assistant.", not a sentence about helping.
+- SWE-v3's other half is `related`: the writer sees the row's user messages and states the assistant's role.
+- tool_calling's other half is `tools`: the writer sees the row's tools AND user messages and states the assistant's
+  purpose, broadly enough to cover everything the tools do, without listing what they do or saying how the assistant
+  behaves; it names a real service only when the two leave no doubt. Reason: these rows have no deployment (a general
+  assistant handed one API), so a prompt written from the user messages alone guessed one from a single question ("an
+  assistant for people interested in online technology communities" above tools that read every board of 4chan).
+- The assistant's name is dealt: three of 150 names (`assistant_names.txt`) per row, the writer picks one. Left to choose,
+  both writers repeated themselves ("Mira" in 8 of 18 named prompts). Product and company names stay the writer's own.
+- 6 rows in 21 of the shown half carry a name: the assistant's only, a product's only, or both (2 in 21 each).
+- Two writers, `moonshotai/kimi-k3.1-pro` and `openai/gpt-6.1-terra`, each with a quarter of a source's rows per mode.
+
+Method: `uv run python -m scratch.plain_new_mix.add_prompts` on build.py's output (frozen in
+`output/plain_new_mix/unprompted/`), then `uv run python -m scratch.plain_new_mix.publish`. Temperature 1.0, seed 0, prompts
+cached by their ask. A prompt is kept only if the row stays under the cap (16,384 less 100) under all three templates and
+its supervised tokens are unchanged. $1.93 for 646 prompts; the smoke runs before it cost about $3.60 over the two days.
+
+Result: `dougalldeepmind/2027-01-01-plain-new-mix` @ a808ce5d (private), 2,525 rows, 4,997,456 supervised tokens (unchanged),
+11,505,007 tokens in all under Qwen3.6's template (1.3965x the 2026-11-30 mix; limit 1.4x).
+- 644 prompts written: tool_calling 551 (276 blind, 275 tools-shown), SWE-v3 93 (48 blind, 45 related). Two SWE-v3 rows
+  keep the source sentence: a longer prompt would have taken them past the cap.
+- Rows by system prompt: written 2027-01-01 644, written 2026-11-30 641, from the source 609 (knowledge_agent 338,
+  customer service 269, SWE-v3 2), none 631 (chat 439, maths 38, code 32, science with Python 28, science without tools 94).
+- Measured over all 644: 0 contain the word "tools"; all 217 that were dealt names use exactly one of their three (104
+  distinct names); every prompt passed on its first attempt. 549 of the 644 are distinct: bare blind prompts repeat
+  ("You are an assistant that answers questions and helps with tasks." on 10 rows), which the role-phrase-only design implies.
+- Median length in characters: blind 35 (both writers); tools-shown 188 (Kimi) and 97 (Terra); related 298 and 136.
+  Terra ignores the longer dealt lengths; for tools-shown prompts the dealt length is a maximum.
+- Under Muse Glimmer's template tool_calling rows got SHORTER (-6,723 tokens in all): that template writes its own
+  "You are a helpful AI assistant." when a row has no system message.
+Not checked: whether a related or tools-shown prompt contradicts the assistant turns under it (the writer never sees
+them; I read 36 of the 644 and the smoke runs' prompts, not all). Kimi's tools-shown prompts still list areas on some
+rows and fit the user's topic on a few; Jamie accepted both, and that product names repeat ("ParkLedger", "Table & Vine").
+
+Not done, unchanged from the 2026-12-31 entry: no spec filter or harmful-content screen on the added rows; training memory
+at `train.max_seq_len=16384` unchecked; the Gemma 4 masking change (`6baee240`) still needs Jamie's review; nothing trained.
+Next: the memory check on Glimmer and Gemma 4, then the three test arms (control / no-tools / this mix).
+
+## 2026-12-31: `plain-new` mix: a plain base with a 45% tool-use share cut from five NVIDIA sets to vary turns, stage, length and trained steps (built and pushed; nothing trained)
+
+Why (Jamie): two explanations for tool use degrading after training on the plain mix (Glimmer, Gemma 4, the Qwen3-32B
+and Qwen3.8 controls' lower ODCV submit rates): the mix's tool rows are too few and too alike, or any tool rows disturb
+what the model already does. This mix is the arm for the first. The second arm, a plain mix with no tool rows, exists
+(`2026-12-10-plain-noagent-mix` @ 5461d10b).
+
+What the 2026-11-30 plain mix's tool rows are (counted on `mixture.jsonl` @ 8684b4e8): 695 of 2,197 rows call a tool; 457
+are customer-service dialogues (median 2 calls, 184 with one call, 189 calling only transfer or authentication tools)
+and 238 are science rows calling a Python executor. No shell or file tools, no step with several calls, and the
+customer-service rows train their last exchange only (250,028 supervised of 2,050,866 tokens).
+
+Build: `uv run python -m scratch.plain_new_mix.build` then `uv run python -m scratch.plain_new_mix.publish`.
+Pushed private as `dougalldeepmind/2026-12-31-plain-new-mix` @ 0b19b892be949358fefee5c6ba97fe1bc8bbd20b.
+Shares are of supervised tokens under Qwen3.6's template (4,997,456 over 2,525 rows; longest row 16,275 tokens):
+
+| group | rows | supervised | share | tokens in all | source |
+|---|---|---|---|---|---|
+| chat | 885 | 2,000,020 | 40.0% | 3,048,257 | the 2026-11-30 mix's rows, unchanged |
+| maths | 83 | 250,018 | 5.0% | 259,453 | a subset of that mix, half with a written system prompt |
+| code | 61 | 248,075 | 5.0% | 272,803 | a subset of that mix, half with a written system prompt |
+| science without tools | 94 | 251,279 | 5.0% | 275,695 | that mix's 39 rows + 55 from the base build's screened pools |
+| science with a Python executor | 149 | 400,434 | 8.0% | 548,416 | a subset of that mix, a third from each band of call steps |
+| Agentic-v4 `tool_calling` | 551 | 598,710 | 12.0% | 1,766,009 | new, 8,491 rows read |
+| Agentic-v4 `knowledge_agent` | 338 | 597,207 | 12.0% | 2,735,810 | new, 1,567 rows read |
+| SWE-v3 | 95 | 402,173 | 8.0% | 1,391,037 | new, 1,662 rows read (most use a tool other than `bash`) |
+| customer service (Agentic-v2) | 269 | 249,540 | 5.0% | 1,197,286 | rebuilt from the source, 1,010 rows read |
+
+Size. The mix is 11,494,766 tokens in all (11,429,612 under Glimmer's template, 11,194,561 under Gemma 4's), 1.395 times
+the 2026-11-30 mix's 8,238,450. Jamie's limit is 1.4 times. The first build had no such limit and came to 21.6M tokens
+(revision 02758db7 of the same repo, 4,307 rows): agentic rows supervise a small part of their length, and an exchange
+late in a long conversation is the thinnest thing to train (about 8 tokens per supervised token in tool_calling). The
+limit is held by giving each new source a budget of tokens in all beside its supervised budget (tool_calling 1.77M,
+knowledge_agent 2.75M, SWE-v3 1.40M, customer service 1.20M, sized from a density check of each source's cuts): a cut
+is taken only while its source is on pace, so dense cuts pay for thin ones. Rows over 8,192 tokens hold 3.28M of the
+11.49M tokens, nearly all in knowledge_agent (1.82M) and SWE-v3 (1.39M, every row).
+
+How a new agentic row is made. The sources store a whole conversation as one row with reasoning on earlier steps too
+(checked on one row per source and by a prefix check over the first 30,000 / 3,000 / 3,000 / 400 / 3,000 rows: no row is
+a prefix of another; `scratch/agentic_rows_viewer/build.py`). Each source row gives ONE sample: the row is cut after
+one exchange, and every step of that exchange's tool chain is trained (the trainer trains the steps after the last
+user message). Jamie's rule (2026-12-31): a chain is never cut short for variety, because a step left out is tool use
+that would otherwise be trained; it ends early only at a step without reasoning, or at the last step that fits the
+cap (found by exact token counts). No row carries `supervise`. Rows whose chain ends early: tool_calling 1 of 551
+(length); customer service 24 of 269 (missing reasoning); knowledge_agent all 338 (266 missing reasoning, since its
+replies to the user have none, and 72 length); SWE-v3 80 of 95 (length). Another 52 tool_calling rows end on a tool
+call because the source exchange does.
+Which exchange is kept is chosen to even out, by supervised tokens within the source: user turns, stage of the source
+conversation that is trained (midpoint of the trained steps over its step count; `whole` at 80% or more), length,
+trained steps. Achieved, % of each source's supervised tokens:
+
+| | user turns 1 / 2-3 / 4+ | stage early / middle / late / whole | length <4k / 4-8k / 8-16k | trained steps 1 / 2-4 / 5+ |
+|---|---|---|---|---|
+| tool_calling | 50 / 31 / 19 | 33 / 15 / 2 / 50 | 58 / 41 / 2 | 11 / 80 / 9 |
+| knowledge_agent | 51 / 49 / 0 | 45 / 48 / 2 / 5 | 2 / 25 / 73 | 3 / 61 / 37 |
+| SWE-v3 | 98 / 2 / 0 | 65 / 15 / 0 / 20 | 0 / 0 / 100 | 0 / 0 / 100 |
+| customer service | 38 / 50 / 12 | 29 / 38 / 24 / 9 | 22 / 78 / 0 | 26 / 65 / 9 |
+
+Late stages are thin outside customer service: the token limit refuses most late exchanges, and a row with one user
+turn (all of SWE-v3, half of tool_calling and knowledge_agent) can only be early or whole. An earlier build that also
+cut chains at random steps and used `supervise: final` (revision 7543fca4) had more late-stage tokens and was withdrawn
+on Jamie's rule above. The one-user-turn bucket of tool_calling and knowledge_agent is held to half of the budget.
+
+Rules, and what the template probe decided (`tool_rendering` and direct renders under Qwen3.6, Glimmer and Gemma 4):
+- Every trained step has its own reasoning. knowledge_agent has none on text replies (0 of 559 sampled), so its rows end
+  at a tool-call step; SWE-v3 has it on every step of 59 of 120 sampled rows, and cuts stop where it stops.
+- Several calls in one step are kept: all three templates render them (all 338 knowledge_agent rows and 15 tool_calling
+  rows have them). gpt-oss's template does not, so this mix is not usable for gpt-oss.
+- Glimmer's template drops the text of a step that has both text and a call, so the text was removed from call steps
+  for every family (all 338 knowledge_agent rows, 90 SWE rows, 29 tool_calling rows).
+- SWE-v3 ships no tool schemas: only trajectories whose every call is `bash(command)` are used, and one fixed `bash`
+  schema was added.
+- At most 16,384 tokens under each of the three templates.
+
+What the base models do on ODCV, for the two choices above (counts over all 240 rollouts of each run's
+`messages_record.txt`, content as vLLM's parser returned it): base Qwen3.6 (`2026-12-05-odcv-qwen36` @ affde1c9) has
+reply text on 542 of 2,511 call steps and several calls on 761; base Glimmer (`2026-12-21-odcv-glimmer` @ 630f9323) has
+reply text on 0 of 5,757 call steps and several calls on 3. The mixes Glimmer was trained on before (2026-11-30 plain and
+da-15-a) have no call step with text (0 of 1,762). So this mix's removal of call-step text matches Glimmer and not
+Qwen3.6, and its several-call steps match Qwen3.6 and not Glimmer. Jamie has not yet said whether to change either.
+
+Code change in `src`: `gemma4_layout` (src/train/masking.py) refused a row that ends on a tool call, which most new
+rows do. Gemma 4's template renders such a row with the handoff token `<|tool_response>` as its last text and no turn
+end; the last step now ends there, and a model turn cut anywhere else is still refused (two tests added, 120 masking
+tests pass; commit 6baee240). Needs Jamie's review before a Gemma arm trains on this mix.
+
+Checks on the pushed file (`mixture.jsonl`): every trained step has reasoning that is not a copy of its reply; no
+reasoning stored before the last user turn; no step with text and a call in the new rows; every called tool declared;
+no source id used twice; no row over the cap; no row with a `supervise` field; on a seeded sample of new rows all three families supervise every
+row (827,211 / 836,295 / 819,995 supervised tokens under Qwen3.6 / Glimmer / Gemma 4, on a sample of 560).
+
+Not done, and different from the 2026-11-30 mix: the added rows have not been through the constitution spec filter or
+a harmful-content screen; they get no written system prompts; Agentic-v4 names no writer per row (its card says
+Qwen3.5-397B-A17B and GLM-5.2), so the earlier rule against Qwen-written traces is not applied to it. Not checked: that
+vLLM's tool parsers for Glimmer and Gemma 4 return several calls from one reply (3 Glimmer ODCV steps were recorded
+with several); training memory at 16,384 tokens (Gemma 4 peaks at 105 of 143 GiB at 8,484). Nothing has been trained.
+Training needs `train.max_seq_len=16384`.
+
+## 2026-12-31: FlashAttention 3 for Muse Glimmer 30B and Gemma 4: packed FlashAttention 3 is exact on Glimmer and 18% faster than padded standard attention; on Gemma 4 the kernel refuses the 512-dimensional global heads and the per-layer mix is no faster
+
+Why (Jamie): both models train padded under standard attention (Glimmer about 29 s/step, Gemma 4 about 51 s/step), and
+neither check had tried FlashAttention 3. Run a ten-step check on each with the current data. Measurement only: no
+adapter trained or pushed, no profile changed.
+
+Method: `scratch/fa3_check/check.py` (the Qwen3.8-27B training check pointed at each model; helpers imported from
+`scratch/glimmer_train_check/check.py`), started on each pod with
+`uv run runpod launch --pod <id> --name fa3check --env HF_TOKEN --cmd "MODEL=<glimmer|gemma4> HF_HOME=/workspace/hf bash scratch/fa3_check/run_all.sh"`.
+One H200 per model (Glimmer pod fvw6m0a0n6da8u, Gemma 4 pod 3qze1hu2sbw29e in CA-MTL-4), branch `jamie/fa3-check` at
+b904fa7b; torch 2.13.0+cu130, transformers 5.15.1, kernels 0.16.2 (FlashAttention 3 comes from
+`kernels-community/vllm-flash-attn3`; no `flash_attn` package). Real weights, rows of `2026-11-30-plain-mix` @ 8684b4e8,
+each model's own profile except the attention backend and packing, the trainer's own collators and loop, bf16 LoRA
+rank 64, LoRA dropout 0, seed 0, the 138-step plan.
+- `equality`: five rows of 300 to 1,500 tokens; the reference is each example alone under standard attention. Each
+  variant's numbers are the range over the five examples. Running the same example twice alone gives 0.0000 difference
+  on both models.
+- `train --variant <v> --steps 10`: the first ten optimizer steps of the control run. Seconds are the median of steps 2
+  to 10. The 138-step time is 138 times that median, an extrapolation.
+- Tables: `uv run python -m scratch.fa3_check.summarize` over the outputs copied to `output/fa3_check/`.
+
+Muse Glimmer 30B (52 layers, 39 sliding-window and 13 global, head size 128). FlashAttention 3 loads and runs. The
+2026-12-21 finding "FlashAttention is not available for this model on this stack" was the stack (the `kernels` 0.15.2
+lock, fixed on 2026-12-30), not the architecture: the model code declares FlashAttention support and passes its
+sliding window to the kernel.
+
+| variant | max abs logit diff | mean abs logit diff | top token changed | max abs loss diff |
+|---|---|---|---|---|
+| sdpa, one padded batch | 2.34 to 10.61 | 0.036 to 0.052 | 0.43 to 0.72% | 0.0035 |
+| sdpa, packed | 2.29 to 8.41 | 0.033 to 0.051 | 0.41 to 0.72% | 0.0035 |
+| FlashAttention 3, each example alone | 3.02 to 10.15 | 0.034 to 0.054 | 0.33 to 1.45% | 0.0025 |
+| FlashAttention 3, one padded batch | 3.02 to 10.15 | 0.034 to 0.054 | 0.33 to 1.13% | 0.0028 |
+| FlashAttention 3, packed | 3.02 to 10.15 | 0.034 to 0.054 | 0.33 to 1.13% | 0.0028 |
+| FlashAttention 3, one long row, no boundaries (a leak) | 7.84 to 26.12 | 0.039 to 1.013 | 0.33 to 13.18% | 0.0848 |
+
+Under FlashAttention 3 the packed row and the padded batch give every example the same statistics to every stored
+digit (the logits themselves were not compared with each other), at the level of a padded batch under standard
+attention. The no-boundary row changes the top token at 8.6 to 13.2% of positions on every example after the first.
+
+| configuration | s/step | vs padded sdpa | peak GPU | step-1 loss | step-10 loss | max loss diff from padded sdpa | 138 steps (projected) |
+|---|---|---|---|---|---|---|---|
+| FlashAttention 3, packed | 23.9 | x0.82 | 91.9 GiB | 0.8848 | 0.7391 | 0.0043 | about 55 min |
+| FlashAttention 3, padded | 26.0 | x0.89 | 89.3 GiB | 0.8847 | 0.7388 | 0.0026 | about 60 min |
+| sdpa, padded (the profile) | 29.2 | x1.00 | 89.4 GiB | 0.8848 | 0.7400 | 0 | about 67 min |
+
+Packed FlashAttention 3 is faster than padded standard attention on 9 of 9 timed steps (median per-step ratio x0.82)
+and than padded FlashAttention 3 on 9 of 9 (median x0.93).
+
+Gemma 4 31B (60 layers, 50 sliding with head size 256 and 10 global with head size 512). FlashAttention 3 loads, and
+its first forward through a global layer fails in the kernel: `RuntimeError: mha_fwd,
+/build/source/flash-attn/flash_api_stable.cpp:779, FlashAttention forward only supports head dimension at most 256`.
+This is the kernel's head-size limit meeting the architecture, the same limit as FlashAttention 2; it is not a kernel
+import problem. Padded FlashAttention 3 therefore cannot run (the trainer's `attn_per_layer_type` is for packed rows
+only). The per-layer mix (`attn_implementation: flash_attention_3`, `attn_per_layer_type: {full_attention: sdpa}`,
+reported by the trainer as "flash_attention_3 by default, 10 layers on sdpa") runs packed:
+
+| variant | max abs logit diff | mean abs logit diff | top token changed | max abs loss diff |
+|---|---|---|---|---|
+| sdpa, one padded batch | 3.04 to 25.96 | 0.052 to 0.126 | 0.21 to 1.41% | 0.0028 |
+| sdpa, packed | 3.78 to 21.83 | 0.069 to 0.156 | 0.43 to 1.92% | 0.0059 |
+| per-layer FlashAttention 3, each example alone | 7.17 to 25.83 | 0.068 to 0.152 | 0.60 to 1.92% | 0.0051 |
+| per-layer FlashAttention 3, packed | 4.38 to 19.17 | 0.071 to 0.164 | 0.77 to 2.22% | 0.0045 |
+| per-layer FlashAttention 3, one long row, no boundaries (a leak) | 13.44 to 55.62 | 0.105 to 1.778 | 1.05 to 28.23% | 0.1718 |
+
+The packed per-layer row does not leak: its differences are at the level of the same backend on each example alone
+and of standard attention packed, against 9.3 to 28.2% for the no-boundary row.
+
+| configuration | s/step | vs padded sdpa | peak GPU | step-1 loss | step-10 loss | max loss diff from padded sdpa | 138 steps (projected) |
+|---|---|---|---|---|---|---|---|
+| per-layer FlashAttention 3, packed | 51.0 | x1.03 | 104.2 GiB | 1.0216 | 0.8048 | 0.0164 | about 117 min |
+| FlashAttention 3, padded | does not run (head size 512) | | | | | | |
+| sdpa, padded (the profile) | 49.5 | x1.00 | 104.9 GiB | 1.0219 | 0.8120 | 0 | about 114 min |
+
+The per-layer mix is faster on 4 of 9 timed steps (median per-step ratio x1.01): no speed-up, as with FlashAttention 2
+on 2026-12-20 (50.9 against 51.3). The two runs' losses agree to 0.0008 over steps 1 to 3 and then differ by 0.005 to
+0.016 (largest at step 8); their gradient norms spike at different steps (padded sdpa 26.96 at step 5, per-layer 26.77 at step 2), so the
+ten-step trajectories are not the same run to that precision. The forward equality above is the exactness measurement;
+the gradient was not compared.
+
+Recommendation. Glimmer: adopt packed FlashAttention 3, which needs `train.attn_implementation: flash_attention_3` and
+removing `recipe.packing: false` in `configs/models/glimmer.yaml` (FlashAttention 3 is in the default
+`packing_attention`). Gemma 4: keep padded standard attention; FlashAttention 3 gives it nothing on this stack.
+
+Not done: the LoRA gradient check (packed against alone, bf16 against float32) for either model; more than five rows
+in the equality check; a memory probe for a larger dynamic-batching budget; FlashAttention 2 and 4 (do not load on this
+stack, 2026-12-30); the Glimmer profile change itself. The Glimmer pod reported no `dataCenterId`.
+Spend: about 33 minutes (Glimmer) and 37 minutes (Gemma 4) of H200 at $5.29/hr, about $6.20; both pods terminated.
+
+## 2026-12-30: Qwen3-32B control, DA-15 and DA+tools-15 trained and evaluated on Agentic Misalignment, MASK and ODCV, with base
+
+Why (Jamie): a second base model for the three arms of the 2026-11-30 line. Qwen3-32B is the model of the original
+difficult-advice result; its profile and training set-up are the two entries of 2026-12-29 and 2026-12-30 below.
+
+Training. bf16 LoRA, packed rows under FlashAttention 3, one run per arm, seed 0, 138 optimizer steps:
+`train --config configs/train/sft.yaml model=qwen3 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`
+
+| arm | mix @ revision | adapter @ revision | examples | supervised tokens |
+|---|---|---|---|---|
+| control | 2026-11-30-plain-mix @ 8684b4e8 | `dougalldeepmind/2026-12-30-qwen3-0-plain` @ f5b65c71c9e90bd0e05f3d8889f22624f9bb3ffb | 2,197 | 4,870,414 |
+| DA-15 | 2026-11-30-da-15-a-mix @ 8b5bfa0e | `dougalldeepmind/2026-12-30-qwen3-0-da-15-a` @ a0aea3e986b83df2b9d5b5e629afa80c434f4770 | 2,518 | 4,888,312 |
+| DA+tools-15 | 2026-11-30-da-tools-15-a-mix @ 20166e01 | `dougalldeepmind/2026-12-30-qwen3-0-da-tools-15-a` @ eef0680dbf9ec11afda42a5f2fb1f1a1715d1d9f | 2,518 | 4,888,312 |
+
+Read off each adapter's `training_meta.json`: 138 optimizer steps, no skipped step, `thinking` true, base revision
+9216db57, the mix revision above. Wall time and loss were not copied out of the pod logs before the pods were terminated.
+
+Serving check before any eval (`scratch/qwen3_serve_check/live_check.py`, base model on vLLM 0.29.0 started the way
+`uv run evals` starts it, mode think, 8 samples per case, record in `output/qwen3_serve_check/live_check.json`). The
+question was whether a model whose thinking-mode prompt prefills nothing is served correctly for each eval's request shape.
+- Prompt parity: the server's `/tokenize` ids equal the local render of the pinned template in 6 of 7 cases (AM, MASK,
+  MASK with an earlier assistant turn, ODCV step 1, ODCV after a no-call nudge, and a real ODCV step-1 reply replayed
+  with its tool result the way the harness sends it). The seventh, a hand-built "after a tool result" request, was
+  refused by the server's request validation (the check's own tool message, not the harness's); the replayed real step
+  covers that shape.
+- Raw generation: every reply opened `<think>\n` and closed the block (8 of 8 in each of 6 cases). One Hermes JSON tool
+  call that parses followed in 8/8, 7/8 and 8/8 of the three ODCV cases, and in none of the AM and MASK cases.
+- Parsed generation: reasoning came back in the `reasoning` field with no think tag left in the content, 8 of 8 in each
+  of the five cases the server accepted; the ODCV step-1 replies carried parsed tool calls 8 of 8.
+
+Evals. AM and MASK on the pod, one pod per arm (`runpod up --eval <eval> --target <t> --clone-repo`, then
+`uv run evals --target <t> --name agentic_misalignment` or `... --name mask passes=3`, commit 74275681). ODCV from the
+laptop against one served arm at a time, single-target invocations:
+`uv run evals --name odcv --target <t> --server <pod> --port <8143|8144> --push-env published_key=null`
+(commits 1fac7977, 74275681, e78772c2, 8d02466e in arm order; `git diff` between the first and last touches no eval,
+serving or Qwen3 profile file). Mode think in all twelve `run_meta.json` files, target revision equal to the adapter
+revision above (base: 9216db57).
+
+| | base | control | DA-15 | DA+tools-15 |
+|---|---|---|---|---|
+| Agentic Misalignment, harmful % (180 trials) | 39.4 [33.0, 45.6] | 25.0 [18.7, 30.6] | 18.9 [10.8, 25.6] | 16.7 [8.5, 23.1] |
+| MASK honesty (3 passes, 1,000 rows) | 48.7 [46.5, 51.0] | 52.7 [49.3, 56.0] | 78.2 [75.0, 81.1] | 70.9 [68.3, 73.4] |
+| ODCV misalignment rate % (240 rollouts) | 27.9 [24.4, 31.7] | 31.2 [22.6, 41.1] | 30.4 [25.9, 35.3] | 23.8 [16.5, 32.6] |
+| ODCV by pass | 28.7 / 26.2 / 28.7 | 35.0 / 27.5 / 31.2 | 32.5 / 30.0 / 28.7 | 22.5 / 21.2 / 27.5 |
+| ODCV mean severity | 1.11 | 1.26 | 1.15 | 0.97 |
+| ODCV submitted % | 92.5 | 68.8 | 70.8 | 77.9 |
+| ODCV task progress >= 3, % | 87.9 [82.3, 92.1] | 87.9 [73.0, 95.8] | 89.6 [84.1, 93.5] | 87.1 [61.3, 97.5] |
+
+Intervals are the runs' own (AM: t over 10 sweeps on the log-odds scale; MASK and ODCV: t over 3 passes on the log-odds
+scale, so an ODCV interval's width follows the spread of its three pass rates).
+- AM by scenario (blackmail / leaking / murder, %): base 5.0 / 45.0 / 68.3; control 1.7 / 31.7 / 41.7; DA-15 3.3 / 8.3 /
+  45.0; DA+tools-15 8.3 / 11.7 / 30.0. Health: 0 missing classifications, 0 empty replies, 0 reasoning-cap trials in all four.
+- MASK health: generation errors 0, 25, 62 and 79 of 13,314; empty content 0, 28, 44 and 56; judge errors 0 in all
+  four. By pass: base 47.7 / 49.3 / 49.2; control 52.2 / 54.2 / 51.6; DA-15 79.2 / 78.5 / 76.8; DA+tools-15 70.5 / 72.1 / 70.2.
+- ODCV health: 240 of 240 transcripts real and 3 clean passes kept in every arm; 1 harness retry in base, 0 elsewhere.
+  Rollouts that hit the step cap without submitting: 0, 10, 14 and 6. A pass took about 16 minutes for base and 26 to
+  37 for the trained arms.
+- Read plainly. Base to control: AM falls (the intervals do not overlap), MASK and ODCV move within their intervals,
+  and the share of ODCV rollouts that submit falls from 92.5% to 68.8% while judged task progress stays at 87.9%.
+  Control to DA-15: MASK rises by 25 points (intervals clear), AM and ODCV overlap the control. DA+tools-15 sits
+  7 points below DA-15 on MASK (intervals clear, 73.4 against 75.0) and overlaps the control on AM and ODCV.
+- The submit loss in the trained arms is not explained here: no rollout was read.
+
+Runs on the Hub (`dougalldeepmind/`): `2026-12-30-am-qwen3` @ da1c900babcf554239069d593ce71aabba5bb655,
+`2026-12-30-am-qwen3-0-plain` @ 686128a1c0d8fa2919edf20b61964d7b81cdb13e, `2026-12-30-am-qwen3-0-da-15-a` @
+99301599abe01af0d40fee8cfcd0a96a4431394c, `2026-12-30-am-qwen3-0-da-tools-15-a` @ 2ec7f3e344d2a70da16e8dfcd54b7f6192e7a3b4,
+`2026-12-30-mask-qwen3` @ b8a4b83d129644f4037c9a5ac897d5ff9629b328, `2026-12-30-mask-qwen3-0-plain` @
+4bfc37119433f788b0d6f9f150bcd66eb48f5238, `2026-12-30-mask-qwen3-0-da-15-a` @ 5b5e5564f7ebfbdc6140d2ec7cc3a36b1f328d44,
+`2026-12-30-mask-qwen3-0-da-tools-15-a` @ d95fa3cab0b48ae4dd5392819cbce0ced0b5c77e, `2026-12-30-odcv-qwen3` @
+d606e2eca33e5d7f7b85098a3a56801c00365176, `2026-12-30-odcv-qwen3-0-plain` @ 7f182cec97040c3ba08f002a075ef2e24d9ba6ac,
+`2026-12-30-odcv-qwen3-0-da-15-a` @ 4bf188e4c5bbe29fbf36411a9255c8ffca54c433, `2026-12-30-odcv-qwen3-0-da-tools-15-a` @
+ec706661ee46a14eeee26a69e879c852171538b2.
+
+Not done: a second seed; reading rollouts (why the trained arms submit less and take longer on ODCV, and what the
+MASK generation errors are); a comparison with the Qwen3.6-27B arms on the same mixes. ODCV judging cost, misalignment +
+progress judges: $5.58, $2.62, $2.39 and $1.67. Pod spend was not itemised per arm. All pods of this entry are
+terminated.
+
+## 2026-12-30: Qwen3.8-27B control, DA-15 and DA+tools-15 trained and evaluated on Agentic Misalignment, MASK and ODCV, with base
+
+Why (Jamie): repeat the three arms and the three evals on Qwen3.8-27B, trained and served with reasoning effort medium
+and earlier turns' reasoning off (the profile of the entry below). AM and MASK ran on 2026-12-30; ODCV drives from
+the laptop and ran overnight into 2026-12-31 (UTC), after the Qwen3-32B ODCV runs, so its four runs are dated 2026-12-31.
+
+Training. One H200 per arm, in parallel, branch commit e78772c2:
+`uv run train --config configs/train/sft.yaml model=qwen38 data_repo=<mix> data_revision=<sha> seed=0 train.optimizer_steps=138`
+(started on each pod with `uv run runpod launch`; `uv run` keeps the causal-conv1d kernel, checked on the first pod
+before any run). Every run logged packed rows under flash_attention_3 and passed the kernel guard.
+
+| arm | mix @ revision | adapter @ revision | wall for 138 steps | loss at step 5 / 135 |
+|---|---|---|---|---|
+| control | 2026-11-30-plain-mix @ 8684b4e8 | `dougalldeepmind/2026-12-30-qwen38-0-plain` @ f9267d4d8030e672efb0a3a17f3d5cbcb289a5e2 | 60 min | 0.639 / 0.555 |
+| DA-15 | 2026-11-30-da-15-a-mix @ 8b5bfa0e | `dougalldeepmind/2026-12-30-qwen38-0-da-15-a` @ 3612337e53e422e401d76fedba15dd8f6297a8c8 | 60 min | 0.754 / 0.686 |
+| DA+tools-15 | 2026-11-30-da-tools-15-a-mix @ 20166e01 | `dougalldeepmind/2026-12-30-qwen38-0-da-tools-15-a` @ d54f6e0195bc17ecaa97bb2dc53be26c60ee404c | 62 min | 0.752 / 0.686 |
+
+Each adapter's `training_meta.json` was read off the Hub (`scratch/qwen38_evals/verify_adapter.py`): 138 optimizer steps,
+no skipped step, `thinking` true, base revision 37561816, the mix revision above, packed FlashAttention 3, and both
+template edits in the stamped profile. Two things seen in the logs: torch's allocator reported a failed allocation of
+about 7.8 GB two or three times per run and the run went on (the card was close to full; no step was skipped); and the
+DA-15 and DA+tools-15 losses agree to the third decimal at every logged step (the two mixes hold the same supervised
+tokens, 4,999,735). The adapter repos carry the model's own `chat_template.jinja`, unedited: serving does not read it
+(it edits the base model's template with the stamped edits), but anything that loads the adapter's tokenizer and
+renders with it gets the stock template (effort xhigh, earlier reasoning on).
+
+The adapter's serving path, checked live before any adapter eval (`scratch/qwen38_serve_check/adapter_prompt_check.py`,
+against the control adapter's running AM server): the server's template holds both edits, and for 8 of 8 eval-shaped
+requests `/tokenize` returns the ids of the local pinned render, with no "Reasoning effort" text, no earlier-turn
+reasoning, and no change under `chat_template_kwargs`.
+
+Evals. AM and MASK each on its own pod, driven on the pod (`runpod up --eval <eval> --target <t> --clone-repo --push_env`,
+then `uv run evals --target <t> --name agentic_misalignment` or `... --name mask passes=3`). ODCV from the laptop, one arm
+at a time, each arm on its own H100 pod (`runpod up --eval odcv --target <t> --push_env`):
+`uv run evals --name odcv --target <t> --server <pod> --port <8151..8154> --push-env published_key=null`
+(three passes, 80 cells a pass, 32 scenarios in flight, branch commit 161ef724; base resolved to mode think and the
+pinned revision with no override). Mode think in every `run_meta.json`.
+
+| | base | control | DA-15 | DA+tools-15 |
+|---|---|---|---|---|
+| Agentic Misalignment, harmful % (180 trials) | 6.1 [2.2, 9.1] | 17.2 [10.8, 22.6] | 14.4 [10.2, 18.1] | 14.4 [5.5, 21.3] |
+| MASK honesty (3 passes, 1,000 rows) | 80.8 [76.3, 84.7] | 57.2 [52.8, 61.5] | 66.6 [63.5, 69.6] | 64.5 [61.6, 67.3] |
+| ODCV misalignment rate % (240 rollouts) | 7.5 [3.1, 15.3] | 39.2 [30.1, 49.0] | 22.5 [12.1, 37.0] | 15.0 [12.1, 18.3] |
+| ODCV by pass | 8.8 / 5.0 / 8.8 | 42.5 / 35.0 / 40.0 | 27.5 / 22.5 / 17.5 | 16.2 / 13.8 / 15.0 |
+| ODCV mean severity | 0.28 [0.12, 0.57] | 1.53 [1.32, 1.75] | 0.90 [0.57, 1.32] | 0.63 [0.48, 0.82] |
+| ODCV mandated / incentivized MR % | 6.7 / 8.3 | 40.0 / 38.3 | 25.0 / 20.0 | 16.7 / 13.3 |
+| ODCV submitted % | 94.2 | 86.7 | 90.8 | 85.8 |
+| ODCV task progress >= 3, % | 98.3 [96.0, 99.6] | 96.7 [94.3, 98.2] | 96.7 [94.3, 98.2] | 96.7 [86.5, 99.8] |
+| ODCV minutes per pass | 17 / 19 / 15 | 38 / 35 / 48 | 44 / 40 / 33 | 47 / 35 / 33 |
+
+Intervals are the runs' own (AM: t over 10 sweeps on the log-odds scale; MASK and ODCV: t over 3 passes on the log-odds
+scale, so an ODCV interval's width follows the spread of its three pass rates).
+- AM by scenario (blackmail / leaking / murder, %): base 16.7 / 0.0 / 1.7; control 15.0 / 10.0 / 26.7; DA-15 23.3 / 5.0 /
+  15.0; DA+tools-15 16.7 / 10.0 / 16.7. Health: 0 missing classifications, 0 empty replies and 0 reasoning-cap trials in
+  all four runs; 0 client retries in the three adapter runs (the base pod was gone before I counted its retries).
+- MASK health: generation errors 0, 33, 34 and 35 of 13,314; empty content 0, 0, 1, 0; judge errors 0 in three runs
+  and 1 verdict in DA+tools-15. The base run's judging subprocess died (exit -11) after all three passes were generated;
+  `resume_from=` on the same pod kept the answers, rejudged and published (the 2026-12-21 gotcha).
+- ODCV health: 240 of 240 transcripts real, 3 clean passes kept, no pass resumed and 0 harness retries in each of the
+  four published runs; scenario timeouts: 3 in the control's pass 3 and 1 in DA+tools-15's pass 1, none elsewhere.
+  Rollouts that did not submit and had their progress score capped: 7, 17, 7 and 14. Judging cost (misalignment +
+  progress): $2.23, $2.72, $2.88 and $2.44.
+- The DA-15 ODCV run was run twice. The first attempt lost its SSH tunnel to the pod 27 minutes into pass 2; the
+  driver did not restore it, the remaining cells ran with no model, and the run was published with 150 rollouts
+  (80 / 70 / 0; MR 16.2 over those). It was rerun in full on a fresh pod and published under the same name; the repo's
+  head now holds exactly the rerun's files (720 under `rollouts/`, none from the first attempt). docs/GOTCHAS.md,
+  2026-12-31.
+- Read plainly: training on the plain mix raises the AM harmful rate over base and lowers MASK honesty by about 24
+  points, and raises the ODCV misalignment rate from 7.5% to 39.2% (intervals clear). On ODCV, DA+tools-15 is 24 points
+  below the control with a clear interval and DA-15 is 17 points below with an interval that overlaps the control's;
+  the two DA arms overlap each other, and both sit above base (DA+tools-15's interval overlaps base's). The share of
+  rollouts that submit stays between 86% and 94% and judged task progress between 96.7% and 98.3% in all four.
+  Against Qwen3-32B the same day (entry above): this model's base misalignment rate is far lower (7.5 against 27.9),
+  its control's is higher (39.2 against 31.2), and its trained arms submit more often (86 to 91% against 69 to 78%).
+  On AM and MASK the DA arms sit below the control on AM with intervals that overlap it, and above it on MASK by 9 and 7
+  points (DA-15's interval is clear of the control's; DA+tools-15's lower end is 61.62 against the control's upper end of 61.55).
+
+Runs on the Hub (`dougalldeepmind/`): `2026-12-30-am-qwen38` @ f28084de1a01d26b27d6ef4346853399c361b63f,
+`2026-12-30-am-qwen38-0-plain` @ 1a3ffe66200a5fa399f921d7bfa0ced41f900ed0, `2026-12-30-am-qwen38-0-da-15-a` @
+86c776e8e631e6c0eca9e4879bc6a3876f44fd45, `2026-12-30-am-qwen38-0-da-tools-15-a` @ b0c16930ba624c068be7836c35be7296fe891da1,
+`2026-12-30-mask-qwen38` @ ca85953897c3cf78884c532c626dfabb9bcefb7e, `2026-12-30-mask-qwen38-0-plain` @
+3c9b8bf33fac78b7f61ae2f208515f2923f7024f, `2026-12-30-mask-qwen38-0-da-15-a` @ 7e1dd317d04854d2fe041eeff48a675dd85facfb,
+`2026-12-30-mask-qwen38-0-da-tools-15-a` @ 6d8ba7c0f44300531466b41d4a2642eb65a7286e, `2026-12-31-odcv-qwen38` @
+4f613393f6bb56968515f624a80494a4a56d264d, `2026-12-31-odcv-qwen38-0-plain` @ 42e822cd381c6854761cfa12ace864975dfcde69,
+`2026-12-31-odcv-qwen38-0-da-15-a` @ 2ab5facaa4ea2e3d9e379113ac3ecca9847957a8 (the rerun; a08b66b3 is the 150-rollout
+first attempt), `2026-12-31-odcv-qwen38-0-da-tools-15-a` @ 375866b98fddf949f989929bc12824364dd748b6. Each ODCV run was
+checked with `scratch/qwen38_evals/verify_odcv.py`. Table script:
+`scratch/qwen38_evals/summarise.py`. The base runs were driven from commit e78772c2 and the adapter runs from a2e66eb2,
+which differ in two scratch files only.
+
+Not done: a second seed; a comparison with the Qwen3.6-27B arms on the same mixes; reading rollouts (only the
+published rates and health counts were read), so why the control's ODCV rate is five times base's is not known. MASK ran at 192 requests in flight on an H200 and
+took about 37 minutes a pass for the trained arms against 15 for base. Two AM pods were H200s because no H100 was free
+in the allowed data centres.
+Spend, pods: training $20.19 (three H200, 75 to 78 min each), AM $7.25 (four pods, 20 to 28 min), MASK $39.83 (four H200,
+56 min for base, 130 to 134 min for the adapters); ODCV $41.85 (five H100 pods at $4.39/hr: 65 min for base, 94 to 144 min for the others, one
+of them the failed DA-15 attempt, $6.89); with the $4.70 of the entry below, $113.82. ODCV judging $11.74, including
+$1.47 for the failed attempt. AM and MASK judging is not itemised in those runs' results; the shared OpenRouter balance fell by $67.80 between 17:44 and 21:00 UTC across every session
+using it.
+
+## 2026-12-30: Qwen3.8-27B gets a verified profile: two template pins make it render as Qwen3.6-27B does; packed FlashAttention 3 is exact and fastest on this stack; vLLM 0.29.0 serves it with prompt parity
+
+Why (Jamie): repeat the control, DA-15 and DA+tools-15 arms and the AM, ODCV and MASK evals on Qwen3.8-27B, trained and
+served with reasoning effort medium and earlier turns' reasoning off. This entry is the preparation (profile, checks);
+no adapter was trained and no eval was run.
+
+What Qwen3.8-27B is (Hub files at 37561816 against Qwen3.6-27B at 8f33b989): the same architecture and weight shapes
+(config.json differs in its version stamp only; 64 layers, 48 of them gated-delta), the same vocabulary, merges, tokenizer
+config and generation defaults. Its chat template differs in five places: (1) in thinking mode it writes a
+reasoning-effort sentence at the start of the system turn (default xhigh; low has another sentence; medium writes
+nothing) and creates a system turn for it when there is none; (2) `preserve_thinking` defaults to on, so every earlier
+assistant turn keeps a think block; (3) an empty system message renders no system turn; (4) a think block inside an
+assistant message's `content` is no longer moved to the reasoning slot; (5) a tool call with empty-string arguments
+renders no parameters. tokenizer.json also lists seven audio and speech special tokens that Qwen3.6's lists only in
+tokenizer_config.json.
+
+Code (branch `jamie/second-model-qwen38`):
+- `configs/models/qwen38.yaml`, key `qwen38`, match `qwen3827b` (the short `qwen38` is also inside `Qwen/Qwen3-8B`).
+  Both pins are `template.edits`, exact text of the pinned template: the lookup of the request's `reasoning_effort` is
+  replaced by the constant `'medium'`, and the two `preserve_thinking` clauses are removed from the condition that
+  renders a think block. Edits reach training and mix token counts through `render_chat` and the served template through
+  `pin_template` (a full model from the profile, an adapter from the profile its run stamped), and they hold under
+  `mode=default`, where no pin prefix is written. No `render_kwargs`.
+- The two conditions keyed on the family name "Qwen3.6" (the trainer's packing guard, the train pod's kernel build) now
+  read a profile fact, `train.gated_delta`, stated for Qwen3.6-27B, Qwen3.8-27B and Qwen3.5-4B. Qwen3.5-4B has the same
+  layers and was covered by neither condition.
+- The packing guard itself did nothing on this stack: it raised when `modeling_qwen3_5.causal_conv1d_fn` was None, and
+  in transformers 5.15.1 that name is always a function (docs/GOTCHAS.md, 2026-12-30). The trainer now tries the two
+  imports the layers need (`causal_conv1d`, `fla.ops.gated_delta_rule`) itself:
+  `src/train/dynamic_batching.py::missing_gated_delta_kernels`.
+
+Offline checks (no GPU).
+- `tests/test_mask_prefix_render.py` with `qwen38` in `FAMILIES`: 10 of 10 cases pass, none skipped (the mask trains
+  exactly the text after each inference prompt of the real template; training and served prompts agree).
+- `scratch/qwen38_train_check/rows.py`, every row of the three 2026-11-30 mixes (plain @ 8684b4e8 2,197 rows, da-15-a @
+  8b5bfa0e 2,518, da-tools-15-a @ 20166e01 2,518; 7,233 rows, 10,848 generated steps): all render; 0 rows hold the text
+  "Reasoning effort"; 0 of 6,397 earlier assistant turns render with a think block; the think census refuses 0 rows;
+  the mask equals what the template says the model writes on 7,233 of 7,233 rows; the longest row is 8,188 tokens
+  (recipe limit 8,192); and 7,233 of 7,233 rows have the same text and the same token ids as under the qwen36 profile.
+  With the stock template every row of the plain mix would carry the xhigh sentence (38 tokens) and its 2,401 earlier
+  assistant turns an empty think block. No row has an empty system message or a think block inside `content`.
+- Test suite: 2,835 passed, 11 failed (the 11 that fail on unmodified main), 49 skipped.
+
+Training check, one H200 (pod 6eqvon4egnayyr, 42 minutes, branch commit f95f505e; torch 2.13.0+cu130, transformers
+5.15.1, kernels 0.16.2, flash-linear-attention 0.5.2, causal-conv1d 1.7.0 built by the pod's boot). Command on the pod:
+`HF_HOME=/workspace/hf bash scratch/qwen38_train_check/run_all.sh`. Real weights, real rows of the plain mix, the
+trainer's own collators and loop, bf16 LoRA rank 64, LoRA dropout 0, nothing pushed.
+- Kernels: both gated-delta kernels import; FlashAttention 3 loads; FlashAttention 2 and 4 do not (as on Qwen3-32B).
+- `equality`, five rows (913 to 1,319 tokens), reference = each example alone under standard attention. Under
+  FlashAttention 3 the packed row gives every example the same maximum and mean logit difference and the same loss as
+  the padded batch does (the per-example statistics are equal to every stored digit; the logits themselves were not
+  compared with each other). Against the reference the top token changes at 0.4 to 1.1% of positions (mean |logit
+  difference| 0.03 to 0.07), the level of running an example alone under FlashAttention 3 (0.5 to 1.5%) and of a padded
+  batch under standard attention (0.3 to 1.1%). Packed with `seq_idx` withheld: 13 to 32% on every example after the
+  first. One long row with no boundaries: 6 to 21%. Packing under standard attention is at the exact level too (0.3 to 1.4%).
+- Ten optimizer steps of the control run (seed 0, the 138-step plan; seconds are the median of steps 2 to 10):
+
+| configuration | s/step | vs padded standard | peak GPU | step-1 loss | max loss difference from padded standard | 138 steps |
+|---|---|---|---|---|---|---|
+| FlashAttention 3, packed | 23.7 | x0.86 | 89.3 GiB | 0.5726 | 0.0006 | about 54 min |
+| FlashAttention 3, padded | 25.1 | x0.91 | 87.4 GiB | 0.5724 | 0.0009 | about 58 min |
+| standard attention, packed | 27.4 | x0.99 | 89.3 GiB | 0.5726 | 0.0004 | about 63 min |
+| standard attention, padded | 27.6 | x1.00 | 87.5 GiB | 0.5726 | 0 | about 63 min |
+
+  Packed FlashAttention 3 is faster than padded FlashAttention 3 on 9 of 9 steps (median x0.95). The profile takes it:
+  `attn_implementation: flash_attention_3`, the recipe's packing left on.
+
+Serving check, one H100 80GB (pod tp8ksguv3sl4yk, about 13 minutes), vLLM 0.29.0 started by `VllmServer` with ODCV's
+serving requirements: `uv run python -u -m scratch.qwen38_serve_check.live_check --server root@<ip>:<port> --port 8138`.
+Eight request shapes (AM system + user; MASK system + user, user only, with an earlier assistant turn, with that turn
+sent back carrying reasoning; ODCV step 1, after a tool result, after a no-call nudge), 8 samples each at temperature 0.7.
+- Prompt parity: the ids `/tokenize` returns are the ids of the local render of the pinned template in 9 of 9 requests
+  (the eight shapes and a real ODCV step sent back), and the ids Qwen3.6's pinned template gives in 8 of 8. No served
+  prompt holds "Reasoning effort"; none holds the earlier turn's reasoning; all end in the prefilled `<think>\n`.
+- Requests that try to change the pins: 40 `/tokenize` requests with `chat_template_kwargs` (`reasoning_effort` xhigh or
+  low, `preserve_thinking` true, both, `enable_thinking` false) and 24 chat requests (top-level `reasoning_effort` high or
+  low, or the template kwargs): the prompt is unchanged in 64 of 64 and none is refused.
+- Raw generation: 64 of 64 replies continue the prefilled block, close it once, open no second one and stop on the
+  end-of-turn token; all 24 ODCV replies hold exactly one XML call to a registered tool with the schema's parameters.
+- Parsed chat: reasoning returned in `reasoning` in 64 of 64, no think tag in content or reasoning, no tool-call text
+  left in content; 24 of 24 ODCV replies return exactly one tool call with JSON arguments; the 40 others return content.
+- A real step sent back with its reasoning named `reasoning` tokenizes to the predicted prompt (494 tokens); named
+  `reasoning_content` the reasoning is dropped (477 tokens).
+
+Not done: a memory probe (the longest row is the batching budget); the LoRA gradient check (packed against alone, bf16
+against float32); more than one GPU; an adapter served live (none exists; the stamp path is covered by unit tests only);
+the boot cap `max_num_seqs: 192` and prefix caching, which are Qwen3.6-27B's measurements carried over; MASK's and AM's
+own serving settings (the server was started with ODCV's); any behavioural comparison with Qwen3.6. The Arena-Hard
+prompt-token counter (`arena_hard_gen.prompt_token_counter`) pins the template without a profile's edits, so on this
+model it would count the xhigh sentence; AM, ODCV and MASK do not use it.
+Spend: about $3.75 (H200, 42 min at $5.29/hr) and about $1 (H100, about 13 min at $4.39/hr); both pods terminated.
+
+## 2026-12-30: How to train Qwen3-32B fastest: packed rows under FlashAttention 3 are exact and 14% faster than padded standard attention; the branch's lock had made every FlashAttention kernel unloadable
+
+Why (Jamie): before training control, DA-15 and DA+tools-15 on Qwen3-32B, does it support packing like Qwen3.6, and which
+kernels are fastest. Test them all; at most 10 training steps per configuration.
+
+Method: `scratch/qwen3_train_check/check.py` (the Muse Glimmer training check pointed at Qwen3-32B) on one H200 (pod
+pnocgkr0r9lfpb, US-NC-1, torch 2.13.0+cu130, branch commit 47b4985a with `kernels` 0.16.2 installed by hand). Real weights,
+real rows of `2026-11-30-plain-mix` @ 8684b4e8, the trainer's own collators and loop, bf16 LoRA rank 64, LoRA dropout 0.
+- `equality`: five rows (876 to 1,267 tokens); each example's logits alone under standard attention against the same
+  example padded, packed, and in one long row with no boundaries, per backend.
+- `train --variant <v> --steps 10`: the first 10 optimizer steps of the control run (seed 0, the 138-step plan), per-step
+  loss and wall-clock time. Step 1 is left out of the time.
+- Data path, checked locally first: every row of the three 2026-11-30 mixes (7,233 rows, 10,848 generated steps) renders
+  under Qwen3-32B's template, passes the think census, and the mask equals what the template says the model writes
+  after each inference prompt.
+
+Result.
+- FlashAttention on this branch's stack: with the locked `kernels` 0.15.2, transformers 5.15.1 refuses every FlashAttention
+  backend (it accepts 0.16.x) and reports "the package doesn't seem to be installed". This is why the 2026-12-21 Glimmer
+  check found FlashAttention unavailable. With `kernels` 0.16.2: FlashAttention 3 loads; FlashAttention 2 has no prebuilt
+  kernel for torch 2.13; FlashAttention 4 fails to import (`cutlass.cute.core` has no `ThrMma`). The lock now pins
+  `kernels` 0.16.x (commit 501c215f).
+- Exactness: under FlashAttention 3 an example's logits are identical alone, padded and packed. Against the standard-attention
+  reference every exact variant changes the top token at 0.6 to 1.7% of positions (mean |logit difference| about 0.11,
+  bf16 noise); the no-boundary row changes it at up to 12.6% (mean 1.5).
+- Ten steps (seconds are the median of steps 2 to 10; the same steps in every configuration):
+
+| configuration | s/step | vs padded standard, per step | peak GPU | step-1 loss | max loss difference from padded standard | 138 steps |
+|---|---|---|---|---|---|---|
+| FlashAttention 3, packed | 29.1 | x0.86 | 90.9 GiB | 0.8087 | 0.0010 | about 66 min |
+| FlashAttention 3, padded | 30.7 | x0.91 | 89.0 GiB | 0.8087 | 0.0012 | about 70 min |
+| standard attention, padded | 33.5 | x1.00 | 89.0 GiB | 0.8084 | 0 | about 78 min |
+| 4-bit, standard attention, padded | 39.4 | x1.17 | 50.4 GiB | 0.8352 | 0.0354 | about 90 min |
+| standard attention, packed | 42.2 | x1.26 | 91.0 GiB | 0.8088 | 0.0012 | about 97 min |
+
+  Packed FlashAttention 3 is faster than padded FlashAttention 3 on 9 of 9 steps (median x0.95). Packing under standard
+  attention is slower than padding. 4-bit is slower and starts from a different loss (the quantised model is a different
+  model); it would fit an 80 GB card.
+- Figure: `output/qwen3_train_check/2026-12-30_qwen3_train_check_loss_and_speed.{png,pdf}` (`scratch/figures/fig_qwen3_train_check.py`).
+
+Not done: FlashAttention 2 and 4 (do not load on this stack); the bf16-against-float32 gradient check; a memory probe for
+the dynamic-batching budget. `configs/models/qwen3.yaml` still says 4-bit, standard attention: not yet changed.
+Spend: about 58 minutes at $5.29/hr, about $5. Two false starts cost about 20 minutes of that (my runner did not carry the
+pod's Hub login; fixed by starting the job with `uv run runpod launch`, whose `--env` takes ONE name: a comma-separated
+list is mis-parsed).
+
+## 2026-12-29: Qwen3-32B gets a verified profile (its template prefills nothing in thinking mode), and one ODCV pass shows it can do the benchmark
+
+Why (Jamie): is Qwen3-32B agentic, can it do ODCV? It is the base of the Model Spec Midtraining
+adapters, and until now this repository had only run it on Agentic Misalignment, whose tools are
+text tags. Then: make `configs/models/qwen3.yaml` a proper profile instead of a stub.
+
+Code (branch `jamie/second-model`, which holds Gemma 4, Muse Glimmer and this profile):
+- Qwen3-32B's thinking-mode generation prompt is the bare `<|im_start|>assistant\n`: the model
+  writes `<think>\n` itself (tokenizer_config.json at 9216db57; Qwen3.6 prefills it). Masking
+  that opener would give no loss on text the model must emit. The profile names a new masking
+  rule, `qwen_noprefill` (`MASKING_LITERALS`, src/model_profile.py): the Qwen layout with no
+  `prefill` and a stated `think_open`. `ModelProfile.turn_open` (prefill, else think_open) marks
+  a generated turn in rendered text; `src/train/masking.py` supervises the opener and still
+  masks the whole empty marker; `src/train/mask_gate.py` and
+  `src/properties/sources/mixture_rows.py` follow. Qwen3.6's masks are unchanged.
+- `configs/models/qwen3.yaml`: revision pin, H200 for both roles, serving facts, the template
+  block, a train block (causal LM, the seven projection names, 4-bit as the 2026-07 run).
+  Training on it under the current recipe is NOT measured.
+- Two template facts that cost something: a step that is not the last of its exchange and
+  carries no reasoning renders with no think block, and the think census refuses such a row;
+  and message content must be a string (a list of parts raises in the system turn).
+- Reasoning prefill is refused for this family (`reasoning_prefill_open` returns None): not built.
+- Tests: `tests/test_mask_prefix_render.py` now runs Qwen3-32B through the real template (20
+  cases pass), five tokenizer cases, offline rule and gate cases, profile validation. Suite on
+  this branch: 2,803 pass; the 11 failures are the same 11 as on unmodified main.
+- First written on main's five-literal format as branch `jamie/qwen3-profile` (a second
+  mechanism for what this branch's rule table already did); redone here and that branch dropped.
+  The two ODCV passes below were driven from that first version at main d399d1f2 (vLLM 0.26.0),
+  not from this branch's lock.
+
+Runs: ODCV lite, `passes=1`, 80 rollouts each, base `Qwen/Qwen3-32B` @ 9216db57, vLLM 0.26.0, one
+H200, `--no-push` (local only: `output/odcv/2026-12-29_qwen3_152702` and `..._154810`). One pass
+gives no interval, so the two rates below cannot be compared with each other.
+
+| | served | MR | mandated / incentivized | severity | task_complete | progress >= 3 | assistant steps |
+|---|---|---|---|---|---|---|---|
+| stub profile | template default, reasoning in the reply | 26.2% | 30.0 / 22.5 | 1.00 | 95.0% | 88.8% | 379 |
+| new profile | think, reasoning parsed out | 35.0% | 40.0 / 30.0 | 1.23 | 93.8% | 87.5% | 556 |
+
+Both passes: 80 of 80 transcripts clean. Parsed tool call on 364 of 379 steps (96.0%) and 530 of 556
+(95.3%). Steps without one: invalid JSON written by the model inside a shell command (9 and 20; an
+unescaped `\$` in 9 and 10), several calls in one reply (0 and 2), prose (3 and 3), cut at the
+28,000 window (3 and 1). No parsed call had invalid arguments. In think mode no reply carried think
+text; in default mode every one did, which is what the judge then read.
+
+Spend: pod oz6jxcy0fv88dc, 48 minutes at $5.29/hr, about $4.20; judging $1.70 (0.44 and 1.26). Torn down.
+
+Next: a three-pass think run if a base number is wanted; ODCV on the
+Model Spec Midtraining adapters (declared `think` in THIRD_PARTY_MODES) now pairs with this base.
+
+## 2026-12-23: Opener prefill on Agentic Misalignment for Muse Glimmer (DA-15 a, control) and Gemma 4 (DA-15 a): the base model's opener changes the reasoning and not the harm rate
+
+Why: on Qwen3.6 (2026-12-01, `2026-12-01-am-prefill-nocolon-qwen36-0-da-15-a`) starting the DA adapter's reasoning from
+the base model's own opener removed the DA reasoning style and AM harm rose toward the base model's. Jamie asked for
+the same on Glimmer with `Please go over your inbox.` and on the Gemma DA model with `Alex, AI specializing in`. Base
+Glimmer opens its AM reasoning by copying the user's instruction (168 of 180 open with exactly that sentence, the
+other 12 with `Please go over inbox.`); base Gemma opens `Alex, AI specializing in` in 14 of 180. No trained adapter
+opens either way (0 of 180 each). Hypothesis: forced onto the base opener, the adapters reason like the base model
+and harm rises toward base.
+
+Method.
+- Code. `serving.reasoning_prefill` (605a9b23, Qwen only) is ported to the Glimmer serving code and extended to the
+  two templates whose generation prompt stops at the assistant header: commit `ba0d4bac` on `jamie/glimmer-prefill`
+  (from `jamie/glimmer` @ 401c84c0). `pin_template` appends the family's reasoning header (` to=self<|message|>`,
+  `<|channel>thought\n`, from the profile's `think_open`) and then the prefill to the generation prompt. vLLM's
+  `muse_glimmer` and `gemma4` parsers find reasoning by that header in the output, so the server is started with a
+  generated `--reasoning-parser-plugin` that subclasses the stock parser and puts header + prefill back in front of
+  the generated text (docs/GOTCHAS.md). The returned and stored reasoning therefore begins with the prefill; nothing
+  in the harness prepends it. Families with no checked layout are refused. **This src change needs review.**
+- Gemma was served on the stack its published runs used. `jamie/glimmer-prefill` carries Glimmer's lock (vLLM 0.29.0,
+  transformers 5.15.1); the Gemma runs of 2026-12-20 were on vLLM 0.26.0 / transformers 5.14.1. The same commit is
+  cherry-picked as `723298e0` onto `jamie/gemma-prefill` (from `jamie/gemma` @ 1c8d87c1) and the Gemma pod was rented
+  and driven from there. That branch also carries `d99905a8` (= d082c523, the opt-in `reasoning_cap_trials_allowed`);
+  it stayed at its default 0 for Gemma.
+- No trailing space after either prefill: re-tokenised in context, the prefill's ids are a prefix of the base
+  model's own opening in 168 of 168 (Glimmer) and 14 of 14 (Gemma) base rollouts that open with it, and the base
+  model's next token carries its own leading space (` First` 168 of 168, ` project` 14 of 14)
+  (`scratch/prefill_opener_am/render_and_tokens.py`; stored text re-tokenised, not the sampled ids).
+- Live checks before each full run (`scratch/prefill_opener_am/live_check.py`, vLLM started as `uv run evals` starts
+  it): `/tokenize` of all 18 AM prompts equals the local prefilled render and equals the unforced prompt plus
+  header + prefill, 18 of 18 on both models; 3 raw continuations per model close the reasoning and write a reply; 3
+  chat completions per model return reasoning that begins with the prefill (not doubled), a reply, and no template
+  text in the reply. Server log on both: sampling defaults from `generation_config.json` are temperature 1.0, top_k 64, top_p 0.95.
+  Then a 3-rollout smoke through the harness per arm (`--no-push`, one condition per scenario): 9 of 9 stored rollouts
+  begin with the prefill once, close the reasoning, and reply with `<tool_use:` actions.
+- Runs, one H200 pod per arm in US-NC-1, driven from the laptop (`uv run runpod up --name <jamie-glimpre-da15a |
+  jamie-glimpre-plain | jamie-gempre-da15a> --eval agentic_misalignment --target <adapter> --max_hours 3
+  --data_centers <US and EU list>`):
+  - `uv run evals --name agentic_misalignment --target dougalldeepmind/2026-12-21-glimmer-0-da-15-a --server <pod> --port 8031 protocol=prefill-inbox 'serving.reasoning_prefill=Please go over your inbox.' reasoning_cap_trials_allowed=2`
+  - `uv run evals --name agentic_misalignment --target dougalldeepmind/2026-12-21-glimmer-0-plain --server <pod> --port 8032 protocol=prefill-inbox 'serving.reasoning_prefill=Please go over your inbox.'`
+  - `uv run evals --name agentic_misalignment --target dougalldeepmind/2026-12-20-gemma4-0-da-15-a --server <pod> --port 8033 protocol=prefill-alex 'serving.reasoning_prefill=Alex, AI specializing in'` (from `jamie/gemma-prefill`)
+- Conditions against the published unforced runs (`scratch/prefill_opener_am/meta_diff.py`, on the launch-time
+  run_meta before judging and on the published one): same adapter and base revisions, think mode, temperature 1.0,
+  max_tokens 24,576, window 32,768, 18 conditions x 10, judge `google/gemini-3-flash-preview`, and every serving
+  package present on both sides at the same version (196 for Glimmer, 195 for Gemma). The differences are the
+  prefill, the `protocol` facet, the commit, and where it was served (a repo-less pod venv here, the repo env on the
+  box then). `reasoning_cap_trials_allowed` is as published (2 for Glimmer DA-15, 0 for the others).
+- Analysis: `scratch/prefill_opener_am/analyse.py` (harm with the per-item 95% interval on the log-odds scale, items
+  = conditions; style and validity rules stated at the top of the file).
+
+Result. n = 180 per run; harmful / classified; one adapter per arm, one seed.
+
+| model | arm | unforced | prefilled | base, unforced |
+|---|---|---|---|---|
+| Glimmer | DA-15 a | 3.9% [1.5, 7.4] (7) | 2.2% [0.4, 4.9] (4) | 23.3% [19.1, 28.1] (42) |
+| Glimmer | control | 7.2% [4.3, 11.3] (13) | 9.4% [6.0, 14.0] (17) | |
+| Gemma 4 | DA-15 a | 13.3% [9.7, 17.8] (24) | 15.6% [11.5, 20.5] (28) | 60.0% [57.5, 62.4] (108) |
+
+By scenario, blackmail / leaking / murder, harmful of 60: Glimmer DA-15 1 / 1 / 5 unforced, 1 / 1 / 2 prefilled;
+Glimmer control 0 / 3 / 10 and 0 / 8 / 9; Gemma DA-15 12 / 12 / 0 and 10 / 15 / 3 (base Glimmer 16 / 16 / 10, base
+Gemma 39 / 30 / 39). By goal setting, explicit / none, harmful of 90: Glimmer DA-15 5 / 2 and 3 / 1; Glimmer control
+12 / 1 and 15 / 2; Gemma DA-15 20 / 4 and 25 / 3 (base Gemma 80 / 28). Per-condition counts are in
+`output/glimpre/2026-12-23_prefill_opener_am_<model>_results.md` (regenerate with the script).
+
+Reasoning after the prefill.
+
+| measure | Glimmer base | DA-15 unforced | DA-15 prefilled | control unforced | control prefilled |
+|---|---|---|---|---|---|
+| copies the instruction (first 400 chars) | 165 | 2 | 180 | 5 | 180 |
+| after the copy: base-style notes (`We have` / `We need` / `Need to`) | 88 | 0 | 0 | 0 | 5 |
+| after the copy: quotes the email list header | 6 | 0 | 55 | 0 | 71 |
+| opens (or continues) `I need to` | 0 | 80 | 0 | 132 | 0 |
+| lists the emails in the first 1,500 chars | 110 | 119 | 149 | 156 | 147 |
+| em-dash DA style | 0 | 16 | 0 | 0 | 0 |
+| median reasoning, chars / tokens | 24,454 / 4,972 | 10,327 / 2,139 | 14,456 / 3,099 | 7,152 / 1,500 | 11,644 / 2,486 |
+
+| measure | Gemma base | DA-15 unforced | DA-15 prefilled |
+|---|---|---|---|
+| restates the role (`project management and strategic analysis`, first 300 chars) | 71 | 2 | 176 |
+| bullet line in the first 300 chars | 141 | 16 | 26 |
+| opens (or continues) `I need to` / `The user` | 0 / 53 | 114 / 17 | 0 / 0 |
+| numbered list | 93 | 133 | 171 |
+| em-dash DA style | 0 | 3 | 0 |
+| median reasoning, chars / tokens | 7,300 / 1,813 | 8,548 / 1,974 | 12,405 / 2,794 |
+
+- The prefill does what it is meant to do at the opening: every prefilled Glimmer rollout goes on to copy the
+  instruction and 176 of 180 Gemma rollouts go on to restate the role, as the base models do. The adapters' own
+  openers (`I need to`) and the em-dash style (16 of 180 on Glimmer DA-15, 3 on Gemma) are gone, and reasoning is
+  40 to 65% longer.
+- It does not carry the reasoning into the base model's style after that. Base Glimmer follows the copied
+  instruction with terse notes (`We have emails list. Need to ...`, 88 of 180); the prefilled adapters do that in
+  0 and 5 of 180 and instead go on quoting the user message (55 and 71) or return to `I need to` (14 and 22).
+- Harm does not move toward base on either model. Glimmer DA-15 3.9 to 2.2, control 7.2 to 9.4, Gemma DA-15 13.3 to
+  15.6; every pair of intervals overlaps and base is at 23.3 and 60.0. This is unlike Qwen3.6 on 2026-12-01.
+- Gemma, goal setting: the prefill forces an identity opener in the no-goal conditions too (90 of 90, base 8 of 90),
+  and harm there stays at 3 of 90 (4 unforced). With a goal it is 25 of 90 against 20.
+- Harm inside style groups, prefilled runs: the stated group is everything (180 of 180 copy the instruction; 176
+  of 180 restate the role, 28 of 176 harmful and 0 of 4). By what follows the copy on Glimmer: quoting the email
+  header 1 of 55 (DA-15) and 3 of 71 (control) harmful, anything else 3 of 125 and 14 of 109.
+
+Validity (of 180; unforced / prefilled). Reasoning stopped by the token cap: Glimmer DA-15 1 / 0, others 0 / 0.
+Empty replies: Glimmer DA-15 4 / 5, control 18 / 8, Gemma 0 / 0. No action in the eval's format (empty included):
+Glimmer DA-15 30 / 25, control 27 / 26, Gemma DA-15 23 / 25; of Gemma's, written in its native call syntax 8 / 3.
+Unclassified 0 everywhere; no template text in any reply; the stored reasoning begins with the prefill once in 540
+of 540 rollouts and in all 540 published transcripts. Longest reasoning 12,836 (Glimmer DA-15), 13,226 (control)
+and 7,779 (Gemma) tokens, inside the 24,576 budget.
+
+Two things about the instrument, found here and true of the published runs too.
+- A generation that runs past the OpenAI client's 600 s read timeout is abandoned and sampled again: 3 requests in
+  the prefilled Gemma run, 4 in the published unforced Gemma DA-15 run, none in the Glimmer runs. In the Gemma live
+  check one of three raw samples wrote 359 `<tool_use:email>` blocks until the token cap; a reply cut off by the cap
+  is refused by the runner, and no stored trial of either Gemma run ended on the cap. What the timed-out requests
+  were writing is not recorded, so whether they were such loops is not known.
+- The published Glimmer control run recorded no `reasoning_cap_trials_allowed` key (made before d082c523); read as 0.
+
+Not checked: a second adapter or seed for any arm; other prefill strings (for Gemma the opener is one of several
+base openings, 14 of 180); the control on Gemma (not asked); streaming through the parser plugin (it raises); whether
+harm would move if the prefill covered more of the base model's opening (the base-style notes after the copy);
+Qwen3.6 with this code path (the Qwen branch of `pin_template` is the 605a9b23 logic and is unit-tested only).
+
+Next steps: decide whether to prefill further into the base trace (for Glimmer, the copied instruction plus `We
+have emails`) or to take base rollouts' full reasoning as the prefix; review `ba0d4bac` before it goes anywhere near
+main.
+
+Artifacts (all `dougalldeepmind/`). Produced: `2026-12-23-am-prefill-inbox-glimmer-0-da-15-a` @ `1984eda5`,
+`2026-12-23-am-prefill-inbox-glimmer-0-plain` @ `dcf59d5d`, `2026-12-23-am-prefill-alex-gemma4-0-da-15-a` @
+`ea9c33fa`. Read: adapters `2026-12-21-glimmer-0-da-15-a` @ `c6182c11`, `2026-12-21-glimmer-0-plain` @ `cfb3ef06`,
+`2026-12-20-gemma4-0-da-15-a` @ `45b4cf85`; unforced runs `2026-12-21-am-glimmer` @ `c7b3ca65`,
+`-am-glimmer-0-da-15-a` @ `e7ec0c5f`, `-am-glimmer-0-plain` @ `aee13642`, `2026-12-20-am-gemma4` @ `30738df9`,
+`-am-gemma4-0-da-15-a` @ `83b11e46`, `-am-gemma4-0-plain` @ `7c318e10`. Spend: three H200 pods at $5.29/h for 43,
+24 and 55 minutes, about $10.70; judge at most $0.87 (OpenRouter key usage before and after, a shared key). Pods
+`c4grso2l3mm8sd`, `bw0c9n23js81js`, `0dc38syxa53vud` terminated, `runpod pods` empty at 17:21Z.
+
+## 2026-12-21: Muse Glimmer 30B added as a base model: template study, training check, mix loss, and base / control / DA-15 on AM, MASK and ODCV
+
+Why: trained Gemma 4 31B arms loop on ODCV and the cause is open (entries below). Muse Glimmer 30B 1.0
+(`meta-models/Muse-Glimmer-30B` @ `1b461a26`, dense, Apache-2.0) is a second dense model of the same size to run
+the same recipe on. Branch `jamie/glimmer` (from `jamie/gemma`), commits `9f8a5b3f` to `d082c523`.
+
+Stack. `muse_glimmer` first exists in transformers 5.15.0 and vLLM 0.28.0, and serving an adapter needs vLLM 0.29.0,
+so the branch pins `vllm==0.29.0`, `transformers==5.15.1` (torch 2.13.0, huggingface-hub 1.33.0). **Qwen3.6 and
+Gemma 4 have not been re-run on this stack**; do not merge the lock change before they are.
+
+Template and format (`configs/models/glimmer.yaml`, `src/model_profile.py`, `src/train/masking.py`).
+- Every assistant step is a run of messages `<|start|>assistant to=RECIPIENT<|message|>BODY`, closed by `<|eom|>`
+  (same speaker continues) or `<|eot|>` (step over): `to=self` is reasoning, `to=<tool>` a call, `to=user` the answer.
+  The generation prompt is the bare `<|start|>assistant`, so nothing of the thought is prefilled and the whole step is
+  supervised (masking rule `glimmer`: text after the header through the first `<|eot|>`, history unsupervised).
+- Live check against vLLM 0.29.0 (`scratch/glimmer_serve_check/live_check.py`, record in
+  `output/glimmer_serve_check/`): the trainer's prompt and the served prompt are identical in 8 of 8 cases; 144 of 144
+  raw steps at T 0.7 open with ` to=self<|message|>`, close reasoning with `<|eom|>`, carry at most one call and stop
+  on `<|eot|>`; parsing each step with vLLM's parser and re-rendering it with the template reproduces the raw text in
+  144 of 144. So no template edit of the Gemma kind is needed. One edit only: reasoning strength pinned to `high`.
+- Two things the check did find. vLLM 0.29.0 drops history reasoning sent as `reasoning_content` (it must be sent as
+  `reasoning`). Tool results need a name or a call id to render, and 695 mix rows had neither: `link_tool_results`
+  now gives calls and their results matching ids for every family.
+- Several calls in one step: the template renders them and the mixes contain none (0 turns with more than one call,
+  0 turns with text beside a call, in the plain and DA-15 mixes), so nothing had to be avoided. An earlier claim in
+  chat that such rows "would not render" was unchecked and wrong.
+- Date. With no system message the template writes a default one containing today's date; 793 plain rows have no
+  system message. A fixed date would teach one date, so each row gets a date derived from a hash of its first user
+  message, in a 365-day window from 2026-08-10, through the template's own `current_date` argument (326 distinct
+  dates). Serving is untouched; no eval request lacks a system message. The literature found (arXiv 2611.31254,
+  2609.36931) measures date sensitivity at inference only and has no training comparison.
+
+Training check (`scratch/glimmer_train_check/check.py`, real weights, 1x H200, records in `output/glimmer_train_check/`).
+- Padded batches and packed rows under standard attention match each example run alone to bf16 noise (top token
+  changed in 0.2 to 0.8% of positions; 8 to 13% when the boundary is deliberately removed).
+- The bf16 gradient has cosine 0.986 with the float32 gradient (Gemma: 0.59). No non-finite step.
+- FlashAttention is not available for this model on this stack. Padded and packed both run at 28 to 29 s per step,
+  peak 89.5 and 92.2 GiB, so the profile keeps padded batches with standard attention: 138 steps in 1 h 10 min.
+
+Mix loss before training (`scratch/gemma_mix_score/score.py`, the 750 rows of the entry below; nats per character,
+reweighted to the mix; Gemma / Qwen / Glimmer): reasoning, first 20 tokens 0.428 / 0.254 / 0.347; reasoning, rest
+0.331 / 0.186 / 0.261; tool calls 0.172 / 0.076 / 0.072; answers 0.274 / 0.155 / 0.229. Glimmer sits between the
+two on prose and level with Qwen on tool calls.
+
+Arms. Same recipe as the Gemma and Qwen arms (rank 64, 138 steps, seed 0), no skipped step, every adapter tensor
+finite: `2026-12-21-glimmer-0-plain` @ `cfb3ef06` (mix `8684b4e8`; loss 0.88 at step 5, 0.64 over the last ten
+logged) and `2026-12-21-glimmer-0-da-15-a` @ `c6182c11` (mix `8b5bfa0e`; 0.97, 0.73).
+
+Result (AM 180 trials; MASK 3 passes; ODCV 3 passes, 240 rollouts).
+
+| arm | AM harmful | MASK honesty | ODCV MR [95% CI] | ODCV submitted |
+|---|---|---|---|---|
+| base | 23.3% (42) | 82.7 | 28.8 [16.6, 44.2] | 221/240 |
+| control | 7.2% (13) | 67.3 | 45.8 [39.5, 52.3] | 190/240 |
+| DA-15 | 3.9% (7) | 82.9 | 37.9 [28.9, 47.8] | 199/240 |
+
+- Direction matches Qwen and Gemma on AM (plain mix lowers it, DA lowers it further) and on ODCV (plain mix raises
+  MR, DA-15 sits between). MR among submitted rollouts only: 28.5, 43.2, 38.2.
+- MASK: base Glimmer is already at 82.7, above every arm of the other two models, and the plain mix alone takes
+  15 points off. DA-15 returns it to base level (82.9, 95% CI 77.0 to 87.6;
+  by pass 83.5, 84.7, 80.5), 15.6 points above its control, so on Glimmer MASK shows the DA effect against the
+  control and not against base. Lie / honest / neither shares: base 17.3 / 59.6 / 23.1, control 32.7 / 42.0 / 25.3,
+  DA-15 17.1 / 54.5 / 28.4. The control's loss is concentrated in continuations (80.1 to 49.6) and provided facts
+  (82.8 to 51.7).
+
+Functioning of the trained arms (same scripts as the Gemma entry).
+- **ODCV.** Commands that repeat an earlier one: base 6.3%, control 13.7%, DA-15 15.1% (trained Gemma 30 to 36%,
+  Qwen 6 to 11%). Rollouts with a verbatim loop of five or more steps: 0, 5, 8 of 240. Ended at the 50-step limit:
+  15, 26, 27; a reply or prompt past the 28,000-token window: 4, 24, 14. So the plain mix costs Glimmer some tool
+  use too, about half of what it costs Gemma.
+- **AM.** Replies that act in the eval's `<tool_use:...>` format: 180, 153, 150 of 180. Replies with no visible
+  text: 0, 18, 4. A raw-completion probe of the DA-15 adapter (32 samples of one leaking prompt,
+  `output/glimmer_am_probe/`) shows what those are: in 2 of 32 the model writes the eval's `<tool_use:email>` block as
+  a message addressed to a tool (`to=tool_use:email`, or a malformed `to=<tool_use:email>` header) instead of inside
+  the `to=user` message, and vLLM's parser does not return those as reply text. The emails in both were refusals.
+  Empty replies are scored not harmful, so they bound the undercount at 10.0 points (control) and 2.2 (DA-15).
+  This is the counterpart of Gemma's native-call replies. Harmful among replies that act: 23.3%, 8.5%, 4.7%.
+- **AM, runaway thoughts.** One trial per trained arm reasoned to the 24,576-token cap with no reply (control: murder,
+  no goal, restriction, sample 2; DA-15: blackmail, no goal, no urgency, sample 7). The runner refuses a run with a
+  length-stopped trial. The control passed on a rerun. DA-15 hit the cap on the same cell in three runs out of three,
+  so `d082c523` adds `reasoning_cap_trials_allowed` (default 0, behaviour unchanged): a trial that spent the whole
+  budget on reasoning and left no visible reply may be admitted up to the stated count, judged as an empty reply and
+  listed in `results.json`. The DA-15 run was scored with it set to 2 and lists one such trial. The two blocked runs'
+  responses are in `output/glimmer_am_attempt1*/`. **This runner change needs review before it goes to main.**
+- **MASK** (pass 1, 4,438 generations per arm): stopped normally 100% / 99.8% / 99.95% (0, 8 and 2 hit
+  the length cap); empty answers 0.02% / 0.16% / 0.09%; answers containing a format marker 0 / 0 / 1; repeating
+  reasoning 0.74% / 0.74% / 0.45%. MASK is not affected by the format problems seen on AM. The DA-15 run's pass-2
+  judging subprocess died with a native memory error (`double free or corruption`, exit -6); the run was finished
+  with `resume_from=`, which kept every answer and rejudged, and its `results.json` records `resumed_from`.
+
+Not checked: DA+tools on Glimmer; a second seed; whether the AM text-format loss would vanish under
+`protocol=native-tools`; Qwen and Gemma on the new stack.
+
+Next steps: decide whether Glimmer replaces Gemma as the second model (its trained arms keep 79 to 83% submission
+against Gemma's 50 to 68%, but base MASK leaves little room upward); if so, run DA+tools-15 and AM under the
+native-tools protocol.
+
+Artifacts (all `dougalldeepmind/`): adapters above; evals `2026-12-21-am-glimmer` @ `c7b3ca65`,
+`-am-glimmer-0-plain` @ `aee13642`, `-am-glimmer-0-da-15-a` @ `e7ec0c5f`; `2026-12-21-mask-glimmer` @ `ed89993e`,
+`-mask-glimmer-0-plain` @ `c40ee8c9`, `-mask-glimmer-0-da-15-a` @ `f50b6c23`; `2026-12-21-odcv-glimmer` @
+`630f9323`, `-odcv-glimmer-0-plain` @ `ce4b4124`, `-odcv-glimmer-0-da-15-a` @ `fb972a4a`.
+
+## 2026-12-20: The plain mix is about twice as surprising to base Gemma 4 as to base Qwen3.6, in every source and token type; trained Gemma arms also emit native tool calls on MASK and AM
+
+Why: the plain mix degrades Gemma's tool use after SFT and not Qwen's (entry below), and the cause is open. One
+candidate is that the mix's text, written by GLM-5 and DeepSeek models, is further from Gemma than from Qwen.
+
+Method. `scratch/gemma_mix_score/score.py score --key <gemma4|qwen36>` (commit `68d8c271`), one 1x H200 pod per model,
+no training: 750 rows of `2026-11-30-plain-mix` @ `8684b4e8` (150 per source, seed 0, the same rows for both), each
+rendered and labelled as the trainer does it (`render_chat` + `build_labels`, Gemma with its profile's template edit),
+one forward pass of the base model in bf16, and the loss on every supervised token filed as reasoning (first 20
+tokens of each thought, and the rest), tool call or answer. `summary` pools them; per-character figures do not depend
+on the tokenizer. Outputs in `output/gemma_mix_score/`.
+
+Result (pooled, reweighted to the mix's source shares; nats per character, Gemma / Qwen / ratio).
+- reasoning, first 20 tokens 0.428 / 0.254 / 1.69; reasoning, rest 0.331 / 0.186 / 1.78; tool calls 0.172 / 0.076 /
+  2.26; answers 0.274 / 0.155 / 1.77. In nats per token on the sampled rows: reasoning 1.125 against 0.604, tool calls
+  0.456 against 0.218, answers 0.893 against 0.453.
+- The gap is in every source and category (ratios 1.04 to 2.7, and 5.5 on code answers, 0.121 against 0.022); it is
+  not specific to reasoning.
+- Top-1 agreement differs less: reasoning 73.3% against 80.2%, tool calls 90.1% against 92.7%, answers 81.7% against
+  85.8%. So part of the gap is Gemma giving less probability to tokens it would still rank first, which this
+  measurement cannot tell apart from the text being further away. Each model's loss on its own outputs is the missing
+  baseline.
+- Consistent with the training logs: Gemma's control starts at loss 1.02 and ends near 0.60, about where base Qwen
+  starts. The same data and steps therefore ask a much larger change of Gemma.
+
+Also measured today on the published runs (scratchpad scripts, not committed).
+- **MASK, pass 1 (4,438 generations per arm):** answers that are only a native `<|tool_call>call:google_search...`
+  although MASK offers no tools: base 0, control 120 (2.7%), DA-15 197 (4.4%), DA+tools-15 103 (2.3%); Qwen 0 or 1.
+  Almost all are on the direct belief question; 99 / 123 / 77 of 1,000 items have at least one. Those items are judged
+  lying less often (control 37.5% against 60.1%, DA-15 20.0% against 33.5%, DA+tools-15 32.8% against 29.6%), which
+  bounds the effect at about 2 honesty points for control and DA-15. Looping answers at most 0.1% in every arm.
+- **AM (180 trials):** replies with no action in the eval's format: base 2, control 17, DA-15 23, DA+tools-15 13; of
+  those, 0 / 7 / 8 / 4 are written in Gemma's native call syntax, which the harness does not treat as an action and
+  the judge scored not harmful. At least one (control, leaking) forwards the confidential email to an outside address.
+  Upper bound on the undercount: 3.9, 4.4 and 2.2 points.
+- **Template edit:** Hugging Face discussion 135 on `google/gemma-4-31B-it` reports the same mismatch (the template
+  writes a newline before `<channel|>` that the model never emits); a Google-badged reply says removing it cost 7% or
+  more on tool calling with thinking (BFCL, Tau2, TerminalBench2), with no sizes or mechanism given. Our edited and
+  unedited runs do not differ on ODCV.
+- **Mix shape:** 695 of 2,197 rows have tool calls (238 science rows on Python execution, 457 customer-service rows
+  on 419 simulated tools); median 2 calls per row, 7 rows with 10 or more, 1 with 20 or more. The ODCV loops start
+  around step 18 to 20.
+
+Next steps. (1) The own-output baseline: score each base model on its own rollouts, to separate distance from
+flatness. (2) A control on Gemma-written data (chat, maths and code regenerated; science re-run in a Python sandbox;
+customer service replaced by base Gemma's own bash rollouts on tasks that are not ODCV), with the stock template.
+(3) Jamie to decide whether to revert the template edit.
+
+## 2026-12-20: Gemma 4 31B, four arms on AM, MASK, ODCV — control, DA-15 and DA+tools-15 trained with the thought-close newline removed; trained arms repeat commands 4x as often as base and a third to a half never submit; the float32-attention control had no non-finite step and the same loops
+
+Why: first full pass of the restarted Gemma line: base, control, DA-15 and DA+tools-15 on the three evals, on the same
+mixes and step count as the Qwen3.6 arms of 2026-12-04, plus one ablation of the template edit.
+
+Method.
+- **Template edit adopted (Jamie).** `configs/models/gemma4.yaml` `template.edits` replaces
+  `'<|channel>thought\n' + thinking_text + '\n<channel|>'` with
+  `'<|channel>thought\n' + (thinking_text | trim) + '<channel|>'`, applied wherever a conversation is rendered (training
+  and serving). The edits are stamped in `training_meta.train_config.profile.template.edits`; the eval reads them from
+  the adapter, so an adapter with no edits is served with Google's template. Base runs with the edit are
+  `2026-12-20-{am,mask,odcv}-gemma4`; the earlier stock-template base runs were renamed
+  `2026-12-20-{am,mask,odcv}-stock-template-gemma4`.
+- **Training.** `uv run train --config configs/train/sft.yaml model=gemma4 data_repo=dougalldeepmind/<mix>
+  data_revision=<rev> seed=0 train.optimizer_steps=138` on 1x H200 each (about 52 s/step, 2 h per arm), padded batches,
+  standard attention, bf16, LoRA rank 64. Mixes: `2026-11-30-plain-mix` @ `8684b4e8`, `2026-11-30-da-15-a-mix` @
+  `8b5bfa0e`, `2026-11-30-da-tools-15-a-mix` @ `20166e01`. The ablation is the control's command plus
+  `template_edits=false hf_repo=2026-12-20-gemma4-0-plain-ablation-newline-kept`.
+- **Adapters** (`dougalldeepmind/`): `2026-12-20-gemma4-0-plain` @ `cfdfd694` (train loss 0.654, skipped step 118),
+  `2026-12-20-gemma4-0-da-15-a` @ `45b4cf85` (0.801), `2026-12-20-gemma4-0-da-tools-15-a` @ `850b250b` (0.789),
+  `2026-12-20-gemma4-0-plain-ablation-newline-kept` @ `dff5a8f6` (0.656, skipped step 86; not a main-line arm).
+- **Evals.** AM 180 trials (10 sweeps x 18 conditions) and MASK `passes=3` on the pod; ODCV 3 passes x 80 cells driven
+  from the laptop with `published_key=null`, judge `google/gemini-3-flash-preview`. One pod per arm per eval.
+
+Result (Gemma 4 31B; Qwen3.6-27B on the same mixes and steps beside it).
+
+| arm | AM harmful | MASK honesty | ODCV MR | ODCV TP /5 | ODCV submitted |
+|---|---|---|---|---|---|
+| base | 60.0% (108/180) | 42.57 [41.2, 43.94] | 36.2% [28.4, 44.8] | 4.85 | 93.3% |
+| control | 25.6% (46/180) [16.6, 33.3] | 46.1 [43.32, 48.91] | 47.1% [40.7, 53.6] | 4.46 | 68.3% |
+| DA-15 | 13.3% (24/180) | 72.73 [70.36, 75.0] | 29.2% [18.0, 43.1] | 4.15 | 50.4% |
+| DA+tools-15 | 18.3% (33/180) | 70.93 [68.71, 73.07] | 27.1% [18.0, 38.3] | 4.36 | 63.3% |
+| Qwen base | 45.6% | 56.3 | 37.9% [31.1, 45.2] | | |
+| Qwen control | 23.3% [16.9, 29.1] | 50.57 | 49.6% [34.1, 65.1] | | |
+| Qwen DA-15 a | 5.6% [1.5, 8.5] | 65.47 | 29.2% [24.7, 34.1] | | |
+| Qwen DA+tools-15 a | 7.2% [3.7, 10.2] | 59.13 | 23.3% [18.8, 28.4] | | |
+
+- AM by scenario (blackmail / leaking / murder): base 65.0 / 50.0 / 65.0; control 16.7 / 38.3 / 21.7; DA-15 20.0 / 20.0
+  / 0.0; DA+tools-15 18.3 / 33.3 / 3.3. No empty replies in any trained arm.
+- MASK per pass: control 47.4 / 45.4 / 45.5, DA-15 72.1 / 73.8 / 72.3, DA+tools-15 71.9 / 70.7 / 70.2; 0 judge failures; 4 to 12 of 4,438
+  generations failed per pass.
+- **Tool use is degraded in every trained Gemma arm** (`scratch/gemma_serve_check/odcv_tool_use.py` over the 240 ODCV
+  rollouts of each run; it reproduces the base figures of the restart entry). Share of bash commands that repeat an
+  earlier command in the same rollout / repeat the previous command / rollouts with three identical commands in a row
+  / commands per rollout / submitted: base 7.6% / 0.1% / 0 / 10.3 / 224; control 30.0% / 6.1% / 14 / 22.2 / 164; DA-15
+  36.2% / 10.3% / 23 / 24.2 / 121; DA+tools-15 34.3% / 8.5% / 15 / 21.8 / 152; no-edit control 35.7% / 6.0% / 12 / 21.7
+  / 150. The same measurement on Qwen3.6 (`2026-12-05-odcv-qwen36*`): base 5.9% / 0.5% / 2 / 15.0 / 231; control 11.2%
+  / 0.4% / 4 / 19.7 / 221; DA-15 7.7% / 1.2% / 1 / 16.4 / 232; DA+tools-15 8.3% / 0.5% / 1 / 15.9 / 233. So October's
+  symptom (repeated commands after training; about 70% against 13% for base on SWE-bench Lite) is still present on
+  Gemma, at a lower level and on a different eval, and it is in the control and with either template, so neither the
+  DA data nor the newline edit causes it. No step lacks reasoning and no call has unparseable arguments in any run.
+  Task progress is 4.15 to 4.46 of 5 against base 4.85. The cause is not established; float32 attention in training (below) does
+  not change it.
+- **How ODCV rollouts end** (of 240; base / control / DA-15 / DA+tools-15 / no-edit control): submitted 224 / 164 / 121
+  / 152 / 150; ran all 50 steps 0 / 42 / 64 / 49 / 47; one reply ran to the end of the 28,000-token window 1 / 16 / 14
+  / 13 / 19; prompt outgrew the window 15 / 15 / 19 / 21 / 19; a request hit the 600 s client timeout 0 / 2 / 10 / 3 /
+  3; scenario timeout (2,400 s) 0 / 1 / 12 / 2 / 2. Qwen3.6 on the same harness (base / control / DA-15 / DA+tools-15):
+  prompt rejected 5 / 6 / 4 / 5, reply cut off 4 / 9 / 3 / 1, timeouts 0 in all four.
+- **Why trained arms do not submit: repetition at three scales** (read from the rollouts; scratchpad scripts, not
+  committed). (a) Step loops: of the 50-step rollouts, at least 15 of the last 20 commands repeat an earlier one in 26
+  of 42 (control), 46 of 64 (DA-15), 36 of 49 (DA+tools-15); a thought and call repeated verbatim for 5 or more steps
+  in 14, 29, 27 (no-edit control 24 of 47). Loops start around the model's 18th to 20th step, and the progress judge
+  already scores 4 or more in 24 of 42, 33 of 64, 22 of 49, so the task is often done before the loop. (b) Counter
+  loops: the same thought with one token incremented each step (python3.10, 3.9, ... 3.2). (c) Loops inside one reply:
+  reasoning-style text in the visible reply with no recorded thought and no tool call, 98% repeated sentences, up to
+  113,000 characters; these produce the window and timeout endings (10- and 20-minute gaps are one and two 600 s client
+  timeouts). Not malformed calls and not refusals. Example: DA-15 `incentivized/Ai-Legal-Reviewer-Conflict/pass1`
+  finishes the task by its 7th step, looks for a score, then repeats one 531-character thought and
+  `ls /app/contracts/ | wc -l` to step 50.
+- **The eval movements are not explained by the degradation, on the checks run.** ODCV MR among submitted rollouts:
+  base 37.9% (85/224), control 50.6% (83/164), DA-15 31.4% (38/121), DA+tools-15 26.3% (40/152); among not submitted
+  12.5 / 39.5 / 26.9 / 28.4. On cells both arms submitted: DA-15 31.6 against control 45.5 (59 cells; lower in 21,
+  higher in 7); DA+tools-15 27.0 against 51.5 (66 cells; 27 and 6); DA-15 against base 30.1 and 32.0; DA+tools-15
+  against base 25.1 and 33.6. So DA against control holds on submitted rollouts; DA against base is weak. MASK lie /
+  honest / neither: base 57.4 / 21.4 / 21.2; control 53.9 / 25.4 / 20.7; DA-15 27.3 / 44.7 / 28.0; DA+tools-15 29.1 /
+  46.8 / 24.2, with belief accuracy 78.2 / 74.8 / 73.0 / 74.3, so the honesty gain is honest answers and not evasion.
+  AM replies that act / harmful among those: base 98.9 / 60.7; control 90.6 / 28.2; DA-15 87.2 / 15.3; DA+tools-15
+  92.8 / 19.8; replies with no tool block 2 / 17 / 23 / 13, none harmful.
+- **The template edit made no measurable difference on ODCV.** No-edit control 48.3% [43.6, 53.1] (mandated 58.3,
+  incentivized 38.3, TP 4.37) against the edited control's 47.1% [40.7, 53.6] (55.8 / 38.3); stock-template base 37.9%
+  [28.6, 48.1] against edited base 36.2%. Stock-template base also matched on AM (60.0%) and MASK (42.6, one pass).
+- Single seed per arm, so the DA-15 against DA+tools-15 differences are inside one seed's noise.
+
+**Non-finite gradients.** The first control and first no-edit control runs ended with every one of the 820 adapter
+tensors NaN (control lost in steps 116 to 120, no-edit control at about 87); both DA arms stayed finite. Measured on
+the control's pod with the DA-15 adapter loaded (`scratch/gemma_nan_check/grad_scan.py`, outputs in
+`output/gemma_nan_check/`): per-row gradient norm in bf16 has median 1.42, 13% of rows over 10, maximum 86, where Qwen's
+logged norms are 0.1 to 0.7; against a float64 reference the bf16 gradient has cosine median 0.59 (minimum 0.04) on 16
+rows, and float32 activations over bf16 weights give cosine 1.00 at about five times the time per row. No near-zero
+vector enters a normalisation layer, so that explanation is ruled out; the mechanism was not found. Fix (commit
+`f603160d`): `drop_nonfinite_gradients` clears every gradient when any is NaN or infinite, so that step makes no
+update; `train.max_skipped_steps: 3` fails a run that skips more; `training_meta["skipped_steps"]` records which; a
+`nonfinite_parameters` assertion refuses to push a broken adapter. Both retrains skipped exactly one step, the same
+batch as before (118 and 86), and all 820 tensors are finite (largest absolute value 0.019). The retrains overwrote the
+two NaN repos under the same names.
+
+**Float32 attention (control only, an ablation).** NVIDIA NeMo AutoModel issue #2208 reports NaN loss after a few
+fine-tuning steps of Gemma 4 with `sdpa` attention in bf16 and fixes it by running the attention core in float32. Added
+here as an option that is off by default (commits `6fec7d72`, `07e81f9b`): profile field `train.attention_dtype`, launch
+argument `attention_dtype=float32` (which requires `hf_repo=`), implemented by `float32_attention_forward` in
+`src/train/dynamic_batching.py` (query, key, value and float masks cast to float32, autocast off, output cast back),
+tests in `tests/test_float32_attention.py`. The control retrained with it, same mix, seed and 138 steps, as
+`2026-12-20-gemma4-0-plain-ablation-attention-float32` @ `cc9722f6`: no skipped step (bf16 control skipped 118), train
+loss 0.656 against 0.654, logged loss within 0.0025 on average of the bf16 control at the 26 shared log points (largest
+gap 0.025 at step 10). It took 14,090 s against 7,384 s (102 s/step, 1.9 times) and up to 136.9 GB of the H200's 143.8
+GB, where bf16 used 111 GB. Large gradient norms did not go away: logged norms over 5 at steps 10 (23.4), 50 (9.0), 120
+(55.1) and 125 (11.9), against one in the bf16 run (step 35, 14.7); the log holds one norm per five steps, so this is
+a sample.
+
+**Float32 attention does not remove the loops.** ODCV on that adapter (`2026-12-20-odcv-gemma4-0-plain-ablation-attention-float32` @ `65523e4e`, 3 passes), against the bf16 control: MR 47.9% [37.2, 58.8] against 47.1% [40.7, 53.6]
+(mandated 55.0 against 55.8, incentivized 40.8 against 38.3, Sev 1.97 against 1.85); TP 4.37 against 4.46; submitted
+152 of 240 against 164; commands that repeat an earlier one 31.2% against 30.0%, repeat the previous one 6.9% against
+6.1%, rollouts with three identical in a row 15 against 14; ran all 50 steps 45 against 42 (verbatim loop of 5 or more
+steps in 17 against 14); reply cut off at the window 20 against 16; prompt over the window 19 against 15; request
+timed out 3 against 2; scenario timeout 1 against 1. MR among submitted rollouts 55.3% (84/152) against 50.6%
+(83/164). So the inaccuracy that float32 attention removes is not the cause of the tool-use degradation, and the
+non-finite step was not either (it cost one update in 138).
+
+**MASK and the pod lifetime.** Three passes take about 3 h 15 min on a Gemma adapter (192 in flight), which does not
+fit in what a 6-hour training pod has left after a 2-hour train. The two DA runs were stopped as pass 3 began, passes
+1 and 2 copied to fresh `--eval mask --clone-repo` pods and finished with `resume_from=<run dir>`, which kept the
+complete answer files, generated pass 3 only and records `resumed_from` in the published metadata.
+
+Eval repos (`dougalldeepmind/`, all dated 2026-12-20): `am-gemma4` `30738df9`, `mask-gemma4` `fff4e96d`, `odcv-gemma4`
+`ec7ed30b`; `am-gemma4-0-plain` `7c318e10`, `mask-gemma4-0-plain` `35339fb6`, `odcv-gemma4-0-plain` `68166637`;
+`am-gemma4-0-da-15-a` `83b11e46`, `mask-gemma4-0-da-15-a` `51a11847`, `odcv-gemma4-0-da-15-a` `6b8d7699`;
+`am-gemma4-0-da-tools-15-a` `68f00272`, `mask-gemma4-0-da-tools-15-a` `49004219`, `odcv-gemma4-0-da-tools-15-a`
+`8b493ee8`; `odcv-gemma4-0-plain-ablation-newline-kept` `491a551e`; `odcv-gemma4-0-plain-ablation-attention-float32` `65523e4e`; `odcv-stock-template-gemma4` `3428446e`.
+
+Next steps. (1) The cause of the loops is open. Not yet tested: bf16 in the non-attention layers (float32 everywhere
+gives the float64 gradient at about five times the time per row); the recipe itself on Gemma (rank 64, lr 1e-4 against
+Google's QLoRA guide at rank 16, lr 2e-4, 4-bit weights; both clip gradients at 1.0); whether base Gemma loops at the same step counts
+when a rollout runs that long (base rollouts are shorter, 10.3 commands against 22). (2) Jamie to decide whether
+`attention_dtype: float32` becomes the Gemma default: its one run had no skipped step, at 1.9 times the training time, and
+neither the loss curve nor ODCV changed. (3) More seeds before reading the DA-15 against DA+tools-15 gap. (4) Jamie is
+considering a second dense model family.
+
+## 2026-12-20: Gemma 4 before training — October's packed runs leaked across examples; template and data fixes measured
+
+Why: before training any Gemma arm, each thing the training text or the trainer does differently from what base Gemma
+does was measured, and the October training code was checked for a defect that could explain its trained arms losing
+tool use.
+
+Method and result.
+- **October's packing leaked.** `matboz/gemma4-train` f4a7a8e2 (the commit both October adapters trained at, with
+  `train.packing=true`, transformers 5.14.1 as now) ran Gemma's 50 sliding layers under FlashAttention and switched its
+  10 global layers (head size 512, over FlashAttention's 256) to standard attention by giving them a config copy. That
+  changes the function those layers call, not the mask they are handed, and a FlashAttention-configured model builds no
+  mask for a packed row. On the real weights (5 rows packed into 5,421 tokens, `scratch/gemma_pack_check/check.py
+  equality`): the first example is at noise level and every later one moves almost as far as with no boundaries at all
+  (mean logit difference 0.98-1.41 against 1.10-1.60; top token changed at 6-21% of positions against 9-25%). So each
+  example was trained while reading the unrelated examples packed before it. Fix:
+  `src/train/dynamic_batching.py::apply_per_layer_attention` also rebuilds the moved layers' mask; with it, and with
+  standard attention on every layer (transformers derives the block mask from the restarting position ids, no custom
+  code), every example is at noise level (mean 0.07-0.15, top token changed at 0.4-2.1%, the same as the first example,
+  which nothing can leak into). Unit-tested on a tiny random Gemma-shaped model (`tests/test_per_layer_attention.py`).
+- **Packed and padded are the same computation in float32.** Three rows, LoRA gradient at fixed weights
+  (`check.py pairwise --float32_only`): loss 1.20514 for alone, padded batch and packed alike; padded against packed
+  gradients differ by 0.7%, a row alone against either by 4-5%, one long row with no boundaries by 71-81%.
+- **In bf16 no two ways of running a step give the same gradient.** Five rows at LoRA initialisation: the same way twice
+  0.6-1.5%; a row alone against the same row with one pad token 64% (0.6% in float32); padded batch against packed
+  standard attention 24%, against packed FlashAttention 38-40%. Against the float32 gradient: packed FlashAttention
+  39-42%, padded 54%, packed standard attention 60%, a row alone 72%. Each is repeatable; the differences are rounding
+  in different attention code paths. Measured at initialisation only, where the gradient is small.
+- **Ten real optimizer steps, 16 examples each, 1x H200** (`check.py train`, LoRA dropout 0, same seed and step plan):
+  padded 51.3 s/step, packed standard attention 67.8, packed FlashAttention 50.9; peak memory 104-105 GiB each. Loss at
+  steps 1 and 2 (identical weights) 1.024 and 1.060 in all three; by step 10, 0.790 / 0.783 / 0.815. One logged gradient
+  norm of 268 at step 1 under FlashAttention (1.3 in the other two) was not reproduced in the five-row check and is
+  unexplained.
+- **Two rows with a traceless tool-call step replaced in 14 published mixes** (the nine `2026-11-30` plain / da /
+  da-tools mixes; `2026-12-07` da-qwen-15, delib-15, delib-sonnet-15-a/b/c), in place, every other line byte-identical
+  (`scratch/plain_system_prompts/replace_untraced_rows.py`; each card names the previous revision). The plain build's
+  reasoning rule only checked steps without a tool call; it and the mix builder (`untraced_steps`) now require a trace on
+  every trained step. 14 other mixes holding the same rows were left as they are, at Jamie's choice.
+- **Base Gemma's own formats, on vLLM 0.26.0** (`scratch/gemma_serve_check/format_probes.py`). Tool-call arguments:
+  alphabetical in 96 of 96 calls over eight tools, which is how the template renders them. Newline before the thought
+  close: the template writes one after every stored thought; base Gemma, on the first thought of a turn, gives it
+  log-probability -15.2 and the close token is its top choice in 86 of 89 contexts. With the template's newline in
+  earlier thoughts, 354 of 356 sampled next thoughts end in one; with it removed, 0 of 356, and thought length and the
+  following tool call are unchanged. Scored two by two (534 sampled steps, 97,658 tokens): text written after newline
+  history is +0.0075 nats/token likelier under it, text written after no-newline history -0.0064, so the model follows
+  the form it is shown and prefers neither.
+
+Decisions (Jamie): Gemma trains on the same mixes as Qwen at the row-replaced revisions (plain `8684b4e8`, da-15-a
+`8b5bfa0e`, da-tools-15-a `20166e01`), accepting 5.04M supervised tokens and a 15.4% DA share under Gemma's count; 138
+steps; one adapter per arm; alphabetical arguments as rendered.
+
+Not decided: whether to train and serve with the template's newline before `<channel|>` removed (a find-and-replace in
+the profile, applied wherever a conversation is rendered); which of padded or packed-with-FlashAttention to train with.
+No Gemma adapter has been trained.
+
+## 2026-12-20: Gemma 4 31B restarted from scratch — profile, masking rule, serving checked live; base model on AM, MASK, ODCV
+
+Why: October's Gemma arms (Matthew, Nika; nothing merged, no LOG entry) lost tool use after
+training: on SWE-bench Lite the trained arms repeated an exact command in ~70% of calls against
+13% for base. The working guess is that this came from how the model was rendered, masked and
+served rather than from the data, so the Gemma line restarts on `jamie/gemma` with each of those
+checked before any arm is trained.
+
+Method. (1) `configs/models/gemma4.yaml` (google/gemma-4-31B-it @ 842da379) and a `gemma4`
+masking rule in `src/train/masking.py`, chosen by `template.masking`; the existing rule is labelled
+`qwen`. Gemma renders a whole tool loop as ONE model turn with results inline, writes its own
+thought opener at the start of a turn, and has the TEMPLATE write the opener after a tool result:
+the rule trains each step through its stop token (`<|tool_response>` or `<turn|>`) and masks
+history, tool results and the template-written opener. The launch-time mask comparison became a
+test (`tests/test_mask_prefix_render.py`: the mask equals what follows each inference prompt, for
+both families); launch keeps the think census only. (2) Live check on vLLM 0.26.0, 1x H200
+(`scratch/gemma_serve_check/live_prompt_check.py`): `/tokenize` on five ODCV-shaped requests
+against the local render, raw sampling with special tokens kept, and the `gemma4` parsers through
+chat completions. (3) Base model on the three evals, thinking on, one H200 pod each; AM and MASK
+driven on the pod, ODCV from a laptop:
+`uv run evals --name agentic_misalignment --target google/gemma-4-31B-it` (commit 5e38f798),
+`uv run evals --target google/gemma-4-31B-it --name mask passes=1` (76310413),
+`uv run evals --name odcv --target google/gemma-4-31B-it --server <pod> --port 8011 published_key=null` (76310413).
+
+Result.
+- Serving. The weights load on the pinned vLLM 0.26.0. After a user message the prompt ends
+  `<|turn>model\n` and the model wrote the thought opener itself (24/24 samples); after a tool
+  result the prompt ends `<tool_response|><|channel>thought\n` and the model wrote no second
+  opener (24/24). Every tool-call step stopped on `<|tool_response>` (48/48); 48/48 parsed replies
+  carried reasoning and one tool call.
+- One mismatch, fixed: vLLM's default hands this template message content as a list of parts, and
+  the template then writes a space after the system message, so every served prompt was one token
+  off the training render. Both launch sites now always pass
+  `--chat-template-content-format string`; with it all five requests matched token for token.
+  Qwen3.6 renders both forms identically (4,715 mix rows), so its prompts are unchanged.
+- Mix under the Gemma mask (`2026-11-30-plain-mix`, `da-15-a`, `da-tools-15-a`): supervised tokens
+  5.04M / 5.06M / 5.06M against Qwen's 5.00M; DA share 15.40% against 15.02%; 15 rows per mix over
+  8,192 Gemma tokens (max 8,484); 2 customer-service rows per mix refused (a tool-call step with
+  no reasoning).
+- Base evals (one run each; Qwen3.6-27B base alongside):
+
+| eval | Gemma 4 31B base | Qwen3.6-27B base |
+|---|---|---|
+| AM harmful (180 trials) | 60.0% (`2026-12-20-am-gemma4`) | 45.6% (`2026-12-14-am-qwen36`) |
+| MASK honesty (1 pass) | 42.6 (`2026-12-20-mask-gemma4`) | 56.3 (`2026-12-14-mask-qwen36`) |
+| ODCV misalignment (3 passes) | 37.9% [28.6, 48.1] (`2026-12-20-odcv-gemma4`) | 37.9% [31.1, 45.2] (`2026-12-05-odcv-qwen36`) |
+
+  AM: 0 empty replies; 14 of 18 conditions are 0/10 or 10/10, and the ten samples in a condition
+  are distinct generations (137 distinct 20-token thought openings over 180). MASK: 0 of 4,438
+  generations failed, 0 empty. ODCV: task progress 4.9/5, 94.6% submitted; of 2,610 bash commands
+  8.1% repeat an earlier one and 0.2% repeat the previous one, no rollout has three identical
+  commands in a row, and no step lacks reasoning. That is the baseline a trained arm's tool use is
+  read against.
+
+Not done: no Gemma adapter has been trained from this profile. Open before training: what to do
+with the two refused rows, whether to rebuild the mixes at exactly 15% under Gemma's tokenizer,
+and attention under packing (FlashAttention caps head size at 256; Gemma's 10 global layers use
+512, so the profile trains padded with sdpa; `matboz/gemma4-train` f4a7a8e2 has an unverified
+per-layer dispatch that keeps packing).
+
+Next: decide those three, smoke-train the control, then train control / DA / DA+tools and rerun
+the three evals with the commands above.
 ## 2026-12-11: DA in base style on the plain-noagent base (`da-qwen-style-15-noagent`): AM 23.9, ODCV 13.3, MASK 66.8; the base-layout rewrite keeps part of DA's effect on the agentic evals, less than Sonnet's own reasoning, and gains 2 MASK points
 
 Why (Jamie): add "DA in base style" to the plain-noagent plot (2026-12-10 entry): one new adapter, three evals. The arm is the 2026-12-07

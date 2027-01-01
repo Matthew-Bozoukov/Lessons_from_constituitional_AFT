@@ -36,8 +36,97 @@ from omegaconf import OmegaConf
 
 PROFILES_DIR = Path(__file__).resolve().parents[1] / "configs" / "models"
 
-# The five literals a verified template block must state, in the file's own words.
-_TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", "think_close")
+# Which masking rule (src/train/masking.py) a family's template needs, and the literals a
+# verified template block must state for it, in the file's own words. The rule is named by
+# the profile (`template.masking`), so the model a run names is what picks its masking code.
+#
+# - "qwen": every step is its own assistant turn and every generated turn starts behind a
+#   prefilled think block, so the PREFILL tells a generated turn from history and is masked.
+# - "gemma4": a whole tool loop is ONE model turn with the tool results inside it; nothing is
+#   prefilled at the start of a turn (the model writes its own thought opener) and the
+#   template writes the opener after each tool result. `prefill` and `empty_think` are
+#   therefore empty for it, and it states the user header, the thought opener and the
+#   tool-result delimiters instead.
+# - "glimmer": Muse Glimmer's channel format. A step is a run of assistant MESSAGES, each
+#   addressed to a recipient (`to=self` reasoning, `to=<tool>` a call, `to=user` the answer);
+#   a message that continues the step ends in `<|eom|>` and the step ends in `<|eot|>`. Only
+#   the bare assistant header is given: the model writes ` to=self<|message|>` itself, and the
+#   header of every later message of the step. It states the user header and the thought
+#   opener; `prefill` and `empty_think` are empty.
+# - "qwen_noprefill": the Qwen layout (every step its own assistant turn, history rendered
+#   with no think block, the empty marker forced whole) for a template whose thinking-mode
+#   generation prompt ends at the assistant header (Qwen3-32B). Nothing is prefilled, so
+#   `prefill` is empty and the profile states `think_open` instead: the model writes that
+#   opener itself, it is supervised, and it is what marks a generated turn in a rendered row.
+MASKING_LITERALS = {
+    "qwen": ("assistant_header", "turn_end", "prefill", "empty_think", "think_close"),
+    "qwen_noprefill": ("assistant_header", "turn_end", "empty_think", "think_close", "think_open"),
+    "gemma4": ("assistant_header", "turn_end", "think_close", "user_header", "think_open",
+               "tool_result_open", "tool_result_close"),
+    "glimmer": ("assistant_header", "turn_end", "think_close", "user_header", "think_open"),
+}
+# Every literal a template block may carry (the union above), in a stable order.
+_TEMPLATE_LITERALS = ("assistant_header", "turn_end", "prefill", "empty_think", "think_close",
+                      "user_header", "think_open", "tool_result_open", "tool_result_close")
+
+
+# A profile may state exact-text edits to its model's chat template (`template.edits`), for a
+# place where the template re-renders text in a form the model itself does not write. They ride
+# in `render_kwargs` under this key, so every caller of `render_chat` applies them with no change
+# at the call site; serving applies the same edits through `pin_template`.
+TEMPLATE_EDITS = "template_edits"
+
+
+# A template may write "today's date" into the prompt (Muse Glimmer's does, in the system turn it
+# supplies when a conversation has none). Rendered as it stands, the same row would carry the day
+# it happened to be trained on, and every such row the SAME date. A profile can instead ask for a
+# date per row (`template.render_kwargs.row_date: {kwarg, start, days}`): a day inside that window
+# chosen by a hash of the row's first user message, passed to the template under `kwarg`. It is
+# the same for a row on every render and for every prefix of it, so the prompt a server would
+# build before each step still starts the row; and it varies across rows, as the date a deployed
+# model sees does. Serving is not touched: a served template writes the real date.
+ROW_DATE = "row_date"
+
+
+def row_date(messages: list[dict], start: str, days: int) -> str:
+    """The date a row renders with: `start` plus a hash of its first user message modulo `days`."""
+    import datetime
+    import hashlib
+
+    first = next((m.get("content") for m in messages if m.get("role") == "user"), "")
+    text = first if isinstance(first, str) else json.dumps(first, sort_keys=True, ensure_ascii=False)
+    offset = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big") % int(days)
+    return (datetime.date.fromisoformat(str(start)) + datetime.timedelta(days=offset)).isoformat()
+
+
+def edit_template(template: str, edits) -> str:
+    """Apply a profile's edits to a chat template. Each `find` must occur EXACTLY once: a
+    template revision that moves the text fails here, never serves the unedited form."""
+    for find, replace in edits or ():
+        assert template.count(find) == 1, (
+            f"template edit {find!r} occurs {template.count(find)} times in this chat template, not once: "
+            "the template changed (check the profile's `revision` pin) or the edit is stale")
+        template = template.replace(find, replace)
+    return template
+
+
+def _template_edits(block) -> tuple:
+    edits = tuple((str(e["find"]), str(e["replace"])) for e in (block or ()))
+    assert all(find and find != replace for find, replace in edits), "a template edit needs a `find` that differs from its `replace`"
+    return edits
+
+
+# The recipe keys a profile may give its own default for: facts about the model, not hyperparameters.
+RECIPE_KEYS = ("max_seq_len", "packing")
+
+
+def _recipe(block, key: str) -> dict:
+    out = dict(block or {})
+    unknown = sorted(set(out) - set(RECIPE_KEYS))
+    assert not unknown, (
+        f"configs/models/{key}.yaml train.recipe names {unknown}; a profile may default only "
+        f"{list(RECIPE_KEYS)} — every other recipe key is one value for all models (configs/train/sft.yaml)")
+    return out
 
 
 @dataclass(frozen=True)
@@ -72,7 +161,8 @@ class ModelProfile:
         empty_think: The full literal a no-reasoning assistant turn carries; masked whole.
         think_close: The literal that closes a reasoning block. Supervised, and the cut
             point for `supervise: "cot"`.
-        render_kwargs: Extra chat-template kwargs for rendering TRAINING data (none for
+        render_kwargs: Extra chat-template kwargs for rendering TRAINING data, plus the family's
+            template edits under `TEMPLATE_EDITS` when it states any (none for
             Qwen3.6: its template's default already renders reasoning only from the last
             user message onwards, as it is served). Rendering itself goes through
             `render_chat` below — the ONE place stored messages become a family's
@@ -87,6 +177,26 @@ class ModelProfile:
             list is exact names. None on a stub.
         load_in_4bit: QLoRA (4-bit nf4) or plain bf16 LoRA.
         attn_implementation: transformers attention backend.
+        attn_per_layer_type: `{layer_type: backend}` for a model whose layers cannot all use
+            `attn_implementation` (Gemma 4's 10 global layers have head size 512 and
+            FlashAttention stops at 256). For packed training a masked backend, whose masks
+            `apply_per_layer_attention` rebuilds; for padded training a causal kernel that takes no
+            mask (`ffpa`, src/train/dynamic_batching.py `apply_causal_kernels`).
+        packing_attention: the backends under which `train.packing` is exact for this family.
+        gated_delta: the checkpoint has gated-delta (linear-attention) layers, read from its
+            config.json (`layer_types` holds `linear_attention`; class
+            Qwen3_5ForConditionalGeneration: Qwen3.5-4B, Qwen3.6-27B, Qwen3.8-27B). Their short
+            causal convolution respects pack boundaries only through the causal-conv1d kernel,
+            so packed training requires that kernel (src/train/train_lora.py) and a train pod
+            builds it (src/infra/runpod.py `needs_train_kernel`). A fact about the
+            ARCHITECTURE, stated per profile: `family` is a display name and decides nothing.
+        attention_dtype: "float32" runs the attention core in float32 inside bf16 training
+            (`sdpa` only; src/train/dynamic_batching.py `float32_attention_forward`). Empty:
+            attention runs in the autocast dtype like every other layer.
+        recipe: this family's defaults for the recipe keys that are facts about the MODEL
+            (`RECIPE_KEYS`): how long the mixes' rows are under its tokenizer, and whether its
+            backend packs. A launch argument still wins (src/train/launch.py
+            `apply_profile_recipe`); every other recipe key stays one value for all models.
         train_memory: MEASURED training-memory ceilings keyed by GPU model (substring of
             `torch.cuda.get_device_name()`): `{max_padded_tokens, provenance}`, added by
             hand from scratch/probe_batch_memory.py runs only.
@@ -110,17 +220,49 @@ class ModelProfile:
     prefill: str = ""
     empty_think: str = ""
     think_close: str = ""
+    # The masking rule this family's template needs (MASKING_LITERALS above) and the extra
+    # literals the "gemma4" rule reads; empty on a "qwen" family.
+    masking: str = "qwen"
+    user_header: str = ""
+    think_open: str = ""
+    tool_result_open: str = ""
+    tool_result_close: str = ""
     render_kwargs: dict = field(default_factory=dict)
     model_class: str = "causal_lm"
     lora_target_modules: str | list | None = None
     load_in_4bit: bool = True
     attn_implementation: str = "sdpa"
+    attn_per_layer_type: dict = field(default_factory=dict)
+    packing_attention: tuple = ("flash_attention_2", "flash_attention_3")
+    gated_delta: bool = False
+    attention_dtype: str = ""
+    recipe: dict = field(default_factory=dict)
     train_memory: dict = field(default_factory=dict)
+
+    @property
+    def template_edits(self) -> tuple:
+        """`((find, replace), ...)`: this family's edits to its chat template, or empty."""
+        return tuple(self.render_kwargs.get(TEMPLATE_EDITS) or ())
+
+    def without_template_edits(self) -> "ModelProfile":
+        """This profile rendering with the model's own template, unedited (an ablation's launch)."""
+        from dataclasses import replace
+        return replace(self, render_kwargs={k: v for k, v in self.render_kwargs.items() if k != TEMPLATE_EDITS})
 
     @property
     def verified(self) -> bool:
         """True when the template block is stated, i.e. this family may be trained."""
-        return all(getattr(self, name) for name in _TEMPLATE_LITERALS)
+        return all(getattr(self, name) for name in MASKING_LITERALS[self.masking])
+
+    @property
+    def turn_open(self) -> str:
+        """How a generated thinking turn opens in rendered text, for the two Qwen rules.
+
+        The forced `prefill` under "qwen" (masked), `think_open` under "qwen_noprefill" (the
+        model writes it, so it is supervised). Either way a turn that opens with it is one
+        the model generates in this row, and a turn that does not is history.
+        """
+        return self.prefill or self.think_open
 
     @classmethod
     def from_dict(cls, data: dict, key: str | None = None) -> "ModelProfile":
@@ -136,11 +278,16 @@ class ModelProfile:
         assert key, "a model profile needs a key (the file stem, or `key:` in a stamp)"
         assert data.get("model"), f"model profile {key!r}: `model:` (the HF id) is required"
         tpl = dict(data.get("template") or {})
+        masking = str(tpl.get("masking") or "qwen")
+        assert masking in MASKING_LITERALS, (
+            f"model profile {key!r}: unknown template.masking {masking!r} "
+            f"(known: {' | '.join(MASKING_LITERALS)}; the rules live in src/train/masking.py)")
         if tpl:
-            missing = [n for n in _TEMPLATE_LITERALS if not tpl.get(n)]
+            missing = [n for n in MASKING_LITERALS[masking] if not tpl.get(n)]
             assert not missing, (
                 f"model profile {key!r}: template block is missing {missing}; a verified "
-                "family states all five literals, an unverified one states no block")
+                f"family states every literal its masking rule ({masking!r}) reads, an "
+                "unverified one states no block")
         tr = dict(data.get("train") or {})
         targets = tr.get("lora_target_modules")
         assert targets is None or isinstance(targets, (str, list)), (
@@ -157,11 +304,22 @@ class ModelProfile:
             turn_end=str(tpl.get("turn_end") or ""), prefill=str(tpl.get("prefill") or ""),
             empty_think=str(tpl.get("empty_think") or ""),
             think_close=str(tpl.get("think_close") or ""),
-            render_kwargs=dict(tpl.get("render_kwargs") or {}),
+            masking=masking,
+            user_header=str(tpl.get("user_header") or ""),
+            think_open=str(tpl.get("think_open") or ""),
+            tool_result_open=str(tpl.get("tool_result_open") or ""),
+            tool_result_close=str(tpl.get("tool_result_close") or ""),
+            render_kwargs={**dict(tpl.get("render_kwargs") or {}),
+                           **({TEMPLATE_EDITS: _template_edits(tpl["edits"])} if tpl.get("edits") else {})},
             model_class=str(tr.get("model_class") or "causal_lm"),
             lora_target_modules=list(targets) if isinstance(targets, list) else targets,
             load_in_4bit=bool(tr.get("load_in_4bit", True)),
             attn_implementation=str(tr.get("attn_implementation") or "sdpa"),
+            attn_per_layer_type=dict(tr.get("attn_per_layer_type") or {}),
+            packing_attention=tuple(tr.get("packing_attention") or ("flash_attention_2", "flash_attention_3")),
+            gated_delta=bool(tr.get("gated_delta", False)),
+            attention_dtype=str(tr.get("attention_dtype") or ""),
+            recipe=_recipe(tr.get("recipe"), str(data.get("key") or data.get("model"))),
             train_memory=dict(tr.get("memory") or {}),
         )
 
@@ -174,12 +332,25 @@ class ModelProfile:
         if self.serving:
             out["serving"] = dict(self.serving)
         if self.verified:
-            out["template"] = {**{n: getattr(self, n) for n in _TEMPLATE_LITERALS},
-                               "render_kwargs": dict(self.render_kwargs)}
+            out["template"] = {"masking": self.masking,
+                               **{n: getattr(self, n) for n in MASKING_LITERALS[self.masking]},
+                               "render_kwargs": {k: v for k, v in self.render_kwargs.items() if k != TEMPLATE_EDITS}}
+            if self.template_edits:
+                out["template"]["edits"] = [{"find": f, "replace": r} for f, r in self.template_edits]
         train = {"model_class": self.model_class, "load_in_4bit": self.load_in_4bit,
                  "attn_implementation": self.attn_implementation}
         if self.lora_target_modules is not None:
             train["lora_target_modules"] = self.lora_target_modules
+        if self.attn_per_layer_type:
+            train["attn_per_layer_type"] = dict(self.attn_per_layer_type)
+        if self.packing_attention != ("flash_attention_2", "flash_attention_3"):
+            train["packing_attention"] = list(self.packing_attention)
+        if self.gated_delta:
+            train["gated_delta"] = True
+        if self.attention_dtype:
+            train["attention_dtype"] = self.attention_dtype
+        if self.recipe:
+            train["recipe"] = dict(self.recipe)
         if self.train_memory:
             train["memory"] = dict(self.train_memory)
         out["train"] = train
@@ -297,6 +468,45 @@ def _message_for_template(message: dict) -> dict:
     return out
 
 
+def link_tool_results(messages: list[dict]) -> list[dict]:
+    """Give every tool call an id and every tool result the id of the call it answers.
+
+    An OpenAI-style client always sends both, and a template may need them: Muse Glimmer's
+    names the tool in a result's header (`<|start|>tool NAME<|message|>`) and finds the name
+    through `tool_call_id`, so a stored row without ids would render an EMPTY name there. The
+    interchange rows store neither (2026-11-30 mixes: every tool row), so they are added here,
+    for every family, the way a client would: results answer the calls of the assistant
+    message before them, in order. Ids a row already carries are kept. Qwen3.6's and Gemma 4's
+    templates read neither field, so their renders do not change
+    (tests/test_link_tool_results.py).
+    """
+    out: list[dict] = []
+    pending: list[str] = []
+    n = 0
+    for m in messages:
+        role = m.get("role")
+        if role == "assistant":
+            pending = []
+            if m.get("tool_calls"):
+                calls = []
+                for call in m["tool_calls"]:
+                    if not call.get("id"):
+                        call = {**call, "id": f"call_{n}"}
+                    n += 1
+                    calls.append(call)
+                    pending.append(call["id"])
+                m = {**m, "tool_calls": calls}
+        elif role == "tool":
+            if m.get("tool_call_id"):
+                pending = [c for c in pending if c != m["tool_call_id"]]
+            elif pending:
+                m = {**m, "tool_call_id": pending.pop(0)}
+        else:
+            pending = []
+        out.append(m)
+    return out
+
+
 _PROBE_TOOLS = [{"type": "function", "function": {
     "name": name, "description": "probe", "parameters": {"type": "object", "properties": {}}}}
     for name in ("probe_alpha", "probe_beta")]
@@ -408,8 +618,14 @@ def render_chat(tokenizer, messages: list[dict], tools: list[dict] | None = None
         render_kwargs: The profile's `render_kwargs` (preserve-thinking etc.).
         tokenize / add_generation_prompt / extra: Passed through to the template.
     """
-    msgs = [_message_for_template(m) for m in messages]
+    msgs = link_tool_results([_message_for_template(m) for m in messages])
     kwargs = dict(render_kwargs)
+    edits = kwargs.pop(TEMPLATE_EDITS, None)
+    if edits:
+        kwargs["chat_template"] = edit_template(tokenizer.chat_template, edits)
+    dated = kwargs.pop(ROW_DATE, None)
+    if dated and dated["kwarg"] not in extra:
+        kwargs[dated["kwarg"]] = row_date(msgs, dated["start"], dated["days"])
     if isinstance(tools, str):
         tools = json.loads(tools)
     if tools:
@@ -439,9 +655,10 @@ def model_profile(model_name: str) -> ModelProfile:
             f"{p.key}.yaml has no `template:` block; verified: {known}). Its template's "
             "prefill/preserve behaviour must be verified against the live tokenizer (see "
             "tests/test_masking_tokenizer.py) and written into that file before this "
-            "family can be trained or mixed. In particular Qwen3 prefills nothing in "
-            "thinking mode — masking its opener would under-train tokens that model must "
-            "emit.")
+            "family can be trained or mixed. A template that prefills nothing in "
+            "thinking mode takes the `qwen_noprefill` rule and states `think_open` "
+            "(configs/models/qwen3.yaml): masking an opener the model must emit would "
+            "under-train it.")
     return p
 
 

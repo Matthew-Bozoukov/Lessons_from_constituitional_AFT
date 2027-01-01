@@ -25,6 +25,7 @@ which is why the contract lives here rather than in train_lora.py.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -215,6 +216,59 @@ def resolve_model(cfg) -> tuple[ModelProfile, str]:
         profile = model_profile(value)
     model_id = profile.model if value == profile.key else value
     return profile, model_id
+
+
+def apply_template_edits_arg(cfg, profile: ModelProfile) -> ModelProfile:
+    """`template_edits=false` at launch: train on the model's own template, unedited.
+
+    An ABLATION of a family's template edits, not an arm. The run stamps the profile it
+    rendered with, so the eval serves the adapter without the edits too. It must be named by
+    hand (`hf_repo=`), because the built name would be the proper arm's.
+    """
+    value = cfg.get("template_edits", True)
+    assert isinstance(value, bool), f"template_edits is true or false, not {value!r}"
+    if value or not profile.template_edits:
+        return profile
+    assert cfg.get("hf_repo"), (
+        "template_edits=false trains an ablation: name it with `hf_repo=<date>-<model>-<seed>-<mix>-ablation-...` "
+        "so it cannot be taken for the arm")
+    return profile.without_template_edits()
+
+
+def apply_attention_dtype_arg(cfg, profile: ModelProfile) -> ModelProfile:
+    """`attention_dtype=float32` at launch: run the attention core in float32 for this run.
+
+    Like `template_edits=false`, a run that departs from the family's profile is not the arm
+    its built name would say, so it must be named by hand (`hf_repo=`). The run stamps the
+    profile it trained with (`profile.train.attention_dtype`).
+    """
+    value = cfg.get("attention_dtype")
+    if value is None or str(value) == profile.attention_dtype:
+        return profile
+    assert str(value) in ("", "float32"), f"attention_dtype is float32 or empty, not {value!r}"
+    assert cfg.get("hf_repo"), (
+        f"attention_dtype={value} differs from configs/models/{profile.key}.yaml: name the run with "
+        "`hf_repo=<date>-<model>-<seed>-<mix>-ablation-...` so it cannot be taken for the arm")
+    return dataclasses.replace(profile, attention_dtype=str(value))
+
+
+def apply_profile_recipe(cfg, profile: ModelProfile, overrides=()) -> dict:
+    """Give the recipe this family's own defaults, under any launch argument.
+
+    The recipe is one file for every model, and two of its keys are facts about the model
+    (`ModelProfile.recipe`): Gemma 4's tokenizer makes fifteen rows of the mixes longer than the
+    recipe's 8,192, and its attention backend does not pack. A `train.<key>=` typed at launch
+    wins. A stamped train_config.yaml already holds the values its run used, so re-applying
+    them changes nothing.
+
+    Returns:
+        `{key: value}` for the defaults that were applied.
+    """
+    typed = {str(o).split("=", 1)[0] for o in overrides}
+    applied = {k: v for k, v in profile.recipe.items() if f"train.{k}" not in typed}
+    for k, v in applied.items():
+        cfg.train[k] = v
+    return applied
 
 
 def wandb_preflight(enabled: bool, env=None) -> str:

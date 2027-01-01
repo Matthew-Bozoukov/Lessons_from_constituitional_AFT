@@ -24,6 +24,13 @@ from transformers import (
 from trl import SFTConfig, SFTTrainer
 
 from src.train.dynamic_batching import (  # noqa: E402
+    CAUSAL_KERNELS,
+    apply_causal_kernels,
+    apply_per_layer_attention,
+    missing_gated_delta_kernels,
+    use_float32_attention,
+    drop_nonfinite_gradients,
+    nonfinite_parameters,
     StepPlan,
     plan_micro_batches,
     plan_packs,
@@ -42,12 +49,15 @@ from src.train.launch import (  # noqa: E402
     push_adapter,
     recipe_name,
     require_launch_args,
+    apply_profile_recipe,
+    apply_attention_dtype_arg,
+    apply_template_edits_arg,
     resolve_model,
     resolve_thinking,
     wandb_preflight,
     write_back_pins,
 )
-from src.train.mask_gate import gate_generation_boundary  # noqa: E402
+from src.train.mask_gate import gate_think_census  # noqa: E402
 from src.model_profile import pinned_revision, render_chat, train_memory_entry  # noqa: E402
 from src.naming import (  # noqa: E402
     check_hub_name, derive_artifact_name_from_legacy, legacy_subject, mix_subject_from,
@@ -137,8 +147,12 @@ class DynamicBatchTrainer(SFTTrainer):
 
     def __init__(self, *args, token_budget: int, global_batch: int,
                  pad_token_id: int, packing: bool = False, loss_agg: str = "token_mean",
-                 step_plan: StepPlan | None = None, **kwargs):
+                 step_plan: StepPlan | None = None, max_skipped_steps: int = 0, **kwargs):
         super().__init__(*args, **kwargs)
+        # Optimizer steps skipped because their gradient was not finite (drop_nonfinite_gradients),
+        # as 1-based step numbers; stamped into training_meta. More than the limit ends the run.
+        self.skipped_steps: list[int] = []
+        self._max_skipped_steps = int(max_skipped_steps)
         self._token_budget = int(token_budget)
         self._global_batch = int(global_batch)
         self._pad_token_id = int(pad_token_id)
@@ -249,6 +263,18 @@ class DynamicBatchTrainer(SFTTrainer):
                 # and only the final pass's backward triggers the all-reduce.
                 self.accelerator.backward(loss)
             total = loss.detach() if total is None else total + loss.detach()
+        # After the last backward every rank holds the same all-reduced gradients, so every rank
+        # reaches the same verdict here with no communication.
+        if drop_nonfinite_gradients(model.parameters()):
+            self.skipped_steps.append(int(self.state.global_step) + 1)
+            print(f">>> NON-FINITE GRADIENT at optimizer step {self.skipped_steps[-1]}: step skipped "
+                  f"(no update); {len(self.skipped_steps)} skipped so far, limit {self._max_skipped_steps}",
+                  flush=True)
+            assert len(self.skipped_steps) <= self._max_skipped_steps, (
+                f"{len(self.skipped_steps)} optimizer steps had a non-finite gradient "
+                f"(steps {self.skipped_steps}), over train.max_skipped_steps={self._max_skipped_steps}: "
+                "this is no longer an occasional rounding event, so the run stops rather than train on "
+                "what is left")
         return total
 
 
@@ -389,6 +415,11 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # `model=` is a profile key, an HF id or a path; a stamped train_config.yaml carries
     # the profile it ran with and that wins (src/train/launch.py resolve_model).
     profile, model_id = resolve_model(cfg)
+    profile = apply_template_edits_arg(cfg, profile)
+    profile = apply_attention_dtype_arg(cfg, profile)
+    family_defaults = apply_profile_recipe(cfg, profile, overrides)
+    if family_defaults and is_main:
+        print(f">>> {profile.key} recipe defaults (configs/models/{profile.key}.yaml train.recipe): {family_defaults}")
 
     # --- data: from the HF dataset repo, pinned to the exact revision it resolves to ---
     from src.infra.huggingface import resolve_dataset
@@ -572,13 +603,14 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     # (Orthogonal to the per-row `supervise` field below, which chooses which TURNS are
     # targets at all -- the rule then decides which of a target's tokens count.)
     # A row's optional `supervise` field must be consumed here -- remove_columns
-    # discards it right after. Absent or null trains every turn. It is read BEFORE the
-    # gate because the gate has to verify the mask this run will actually build: a
-    # "cot" row checked as "all" would leave the arm's own code path unverified.
+    # discards it right after. Absent or null trains every turn.
     modes = (list(ds["supervise"]) if "supervise" in ds.column_names
              else ["full"] * len(ds))
-    gate_generation_boundary(ds["text"], tokenizer, max_len, profile, thinking,
-                             supervise=modes)
+    # The launch-time gate is on the DATA: does every turn the model generates carry a think
+    # block. Whether the masking code marks the right tokens is a property of the code and is
+    # tested, not re-checked per run (tests/test_mask_prefix_render.py renders the inference
+    # prompt before every step for each family; tests/test_mask_gate.py covers the mechanics).
+    gate_think_census(ds["text"], profile, thinking)
     if "supervise" in ds.column_names:
         print(f">>> supervise in THIS selection: "
               f"{dict(Counter(supervise_mode(m) for m in modes).most_common())}")
@@ -633,28 +665,42 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
     device_map = {"": local_rank} if world_size > 1 else "auto"
     # The attention backend is the family's fact (configs/models/<key>.yaml
     # `train.attn_implementation`; `train.attn_implementation` in a recipe is a retired key).
-    # Packing REQUIRES a varlen-aware backend — under sdpa a packed row is one causal sequence
-    # and every example reads its neighbours — so it is refused with anything else.
+    # Packing needs every layer to respect the pack boundaries, and which backends do is a
+    # fact about the family (`train.packing_attention`): FlashAttention's varlen kernel by
+    # default; another backend only where it has been measured exact for this architecture.
     attn_impl = str(profile.attn_implementation)
     packing = bool(cfg.train.get("packing", False))
-    if packing and attn_impl not in ("flash_attention_2", "flash_attention_3"):
+    if packing and attn_impl not in profile.packing_attention:
         raise ValueError(
-            f"train.packing needs varlen attention (flash_attention_2/3), not {attn_impl!r}: "
-            "sdpa would let packed examples attend to each other")
-    if packing and profile.family == "Qwen3.6":
-        # The gated-delta layers' short causal conv (kernel 4) respects pack boundaries only
-        # through the fused kernel's `seq_idx`; the torch fallback runs straight across them and
-        # leaks 3 positions into every example. causal-conv1d has no wheel for this torch/CUDA
-        # (docs/GOTCHAS.md 2026-09-21 says how to build it on a pod), so refuse rather than
-        # train on a leak the equality check would have caught.
-        from transformers.models.qwen3_5 import modeling_qwen3_5 as _qwen
-
-        if _qwen.causal_conv1d_fn is None:
+            f"train.packing is not verified exact for {profile.key} under {attn_impl!r} "
+            f"(configs/models/{profile.key}.yaml train.packing_attention: "
+            f"{list(profile.packing_attention)}): train padded, or measure it first "
+            "(scratch/gemma_pack_check/check.py)")
+    if profile.attn_per_layer_type and not packing and not set(profile.attn_per_layer_type.values()) <= set(CAUSAL_KERNELS):
+        raise ValueError(
+            "train.attn_per_layer_type names a masked backend, which is for packed training only: a padded batch's 2D "
+            f"mask is not rebuilt per layer. A padded run may name a causal kernel that takes no mask ({sorted(CAUSAL_KERNELS)}), "
+            "or train padded under one backend.")
+    if packing and profile.gated_delta:
+        # Every checkpoint with gated-delta layers (the profile's `train.gated_delta`: Qwen3.5-4B,
+        # Qwen3.6-27B, Qwen3.8-27B), not one family by name. Refuse rather than train on a leak
+        # the equality check would have caught.
+        missing = missing_gated_delta_kernels()
+        if missing:
             raise ValueError(
-                "train.packing on Qwen3.6 needs the causal-conv1d kernel (seq_idx boundaries); "
-                "it is not installed. It is the `train` extra: `uv sync --extra train` with the "
-                "CUDA toolchain exported (src/infra/runpod.py KERNEL_BUILD; docs/GOTCHAS.md "
-                "2026-09-21), which `runpod up --train` does for you -- or train padded.")
+                f"train.packing on {profile.key} (gated-delta layers) needs {' and '.join(missing)}: without "
+                "them transformers runs those layers in plain torch, which ignores pack boundaries. "
+                "causal-conv1d is the `train` extra: `uv sync --extra train` with the CUDA toolchain "
+                "exported (src/infra/runpod.py KERNEL_BUILD; docs/GOTCHAS.md 2026-09-21), which "
+                "`runpod up --train` does for you -- or train padded (train.packing=false).")
+    if profile.attention_dtype:
+        if profile.attention_dtype != "float32" or attn_impl != "sdpa" or profile.attn_per_layer_type:
+            raise ValueError(
+                f"train.attention_dtype={profile.attention_dtype!r} under {attn_impl!r}: the only "
+                "supported form is float32 with sdpa on every layer "
+                f"(configs/models/{profile.key}.yaml)")
+        use_float32_attention()
+        print(">>> attention core (scores, softmax, weighted sum) runs in float32", flush=True)
     model = auto_cls.from_pretrained(
         model_id,
         revision=base_revision,
@@ -663,6 +709,10 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         device_map=device_map,
         attn_implementation=attn_impl,
     )
+    if profile.attn_per_layer_type:
+        moved = (apply_per_layer_attention if packing else apply_causal_kernels)(model, dict(profile.attn_per_layer_type))
+        print(f">>> per-layer attention: {attn_impl} by default, "
+              + ", ".join(f"{n} layers on {impl}" for impl, n in sorted(moved.items())))
     model.config.use_cache = False
     if smoke:
         names = [n for n, _ in model.named_modules()]
@@ -819,7 +869,10 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         # Never packed: without the fla kernels Qwen3.6's gated-delta layers leak
         # recurrent state across packed examples. Dynamic batching pads instead.
         packing=False,
-        max_steps=2 if smoke else -1,
+        # `train.max_steps=N` stops a run after N optimizer steps. Each step holds the examples the
+        # full plan gives it, but the learning-rate schedule is laid out over N steps, so this is
+        # for timing and loss comparisons (with `push=false`), not a shorter real run.
+        max_steps=2 if smoke else int(cfg.train.get("max_steps") or -1),
         # `wandb=true` and not --smoke, preflighted above; nothing else ever reports.
         report_to=report_to,
         # The W&B run IS the adapter: same name, so the curve and the artifact line up.
@@ -844,6 +897,7 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
         packing=packing,
         loss_agg=loss_agg,
         step_plan=step_plan,
+        max_skipped_steps=int(cfg.train.get("max_skipped_steps", 0)),
     )
 
     # One provenance stamp for every artifact this run publishes. Assembled AFTER every
@@ -897,6 +951,16 @@ def main(config: str, *overrides: str, smoke: bool = False) -> None:
 
     print(">>> starting training")
     trainer.train(resume_from_checkpoint=resume_ckpt)
+
+    # Two control runs pushed adapters whose every weight was NaN on 2026-12-20: the loss log filters
+    # NaN, so nothing else stops a dead run from being saved, pushed and evaluated.
+    broken = nonfinite_parameters(trainer.model.named_parameters())
+    assert not broken, (
+        f"{len(broken)} trained tensors hold NaN or infinity (first: {broken[:3]}); nothing is saved "
+        "or pushed. The log's first `grad_norm: nan` line is the step it happened at.")
+    training_meta["skipped_steps"] = list(trainer.skipped_steps)
+    if is_main and trainer.skipped_steps:
+        print(f">>> skipped optimizer steps (non-finite gradient): {trainer.skipped_steps}")
 
     adapter_dir = out_dir / "adapter"
     trainer.save_model(str(adapter_dir))

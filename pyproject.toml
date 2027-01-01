@@ -9,6 +9,12 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # --- GPU serving/training stack (linux-only via markers) ---
+    # MOVED 2026-12-21 ON THE MUSE GLIMMER BRANCH: vLLM 0.26.0 -> 0.29.0 and transformers
+    # 5.14.1 -> 5.15.1 (torch 2.11 -> 2.13 with it). Muse Glimmer's model type first exists in
+    # transformers 5.15.0, and serving an adapter on it needs vLLM 0.29.0 (the LoRA module
+    # mapping, vllm-project/vllm#53513). Qwen3.6 and Gemma 4 have NOT been re-validated on this
+    # stack: every published run of theirs is on 0.26.0 / 5.14.1, and the notes below about
+    # 0.26 describe that stack.
     # vLLM 0.26 is the validated stack for BOTH model families: Qwen3.6-27B's qwen3_5
     # arch needs transformers>=5.14 (4.51.3 cannot load it — verified on-pod 2026-08-03),
     # and the Qwen3.6 serving gotchas for 0.26 (max_num_seqs, docs/LOG.md 2026-07-29) are
@@ -21,8 +27,8 @@ dependencies = [
     # part of this same lock (src/infra/endpoints/vllm.py::locked_serving_packages). A floor
     # let a pod float to 5.23.0, which broke vLLM 0.26 start-up (docs/GOTCHAS.md 2026-11-16).
     # Moving it is a new instrument: one smoke eval on a fresh pod and a docs/LOG.md entry.
-    "vllm==0.26.0; sys_platform == 'linux'",
-    "transformers==5.14.1",
+    "vllm==0.29.0; sys_platform == 'linux'",
+    "transformers==5.15.1",
     "trl; sys_platform == 'linux'",
     "peft>=0.14.0; sys_platform == 'linux'",
     "bitsandbytes; sys_platform == 'linux'",
@@ -41,7 +47,16 @@ dependencies = [
     # fetches the prebuilt binary for the running torch/CUDA. flash-attn itself has no wheel
     # for torch 2.11/cu13 (2026-09-21) and takes an hour to build. Varlen attention is what
     # packing needs (train.packing); it is also the kernel path for padded batches.
-    "kernels>=0.15.2,<0.16; sys_platform == 'linux'",  # the range transformers 5.14 accepts
+    # transformers 5.15.1 accepts kernels 0.16.x only. The lock moved to transformers 5.15.1 on 2026-12-21 and left
+    # this at 0.15.2, which made every FlashAttention backend refuse to load with a message blaming a missing
+    # package (measured on an H200 pod, 2026-12-30). On torch 2.13 only FlashAttention 3 has a prebuilt kernel:
+    # flash-attn2 has no build for this torch and flash-attn4 fails to import (scratch/qwen3_train_check).
+    "kernels>=0.16.0,<0.17; sys_platform == 'linux'",
+    # FFPA: a FlashAttention-style kernel for head sizes above 256, with a backward pass. Gemma 4's 10 global layers have
+    # head size 512, which FlashAttention 2 and 3 refuse and SDPA runs on its math path. Pure Python (Triton and CuTe-DSL
+    # backends; nothing compiles at install); brings ray, quack-kernels, nvidia-cutlass-dsl and apache-tvm-ffi with it.
+    # Measured 2027-01-01 on an H200 (scratch/gemma_global_attn): see configs/models/gemma4.yaml.
+    "ffpa-attn==0.2.4; sys_platform == 'linux'",
     # --- shared analysis/data stack ---
     "datasets>=5.0.0",
     "huggingface-hub>=1.25.1",

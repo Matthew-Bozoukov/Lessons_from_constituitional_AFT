@@ -182,7 +182,9 @@ def test_render_chat_parses_the_stored_strings_and_keeps_nulls_the_data_wrote():
     rendered, kw = tok.calls[-1]  # the earlier calls are the one-off tool_rendering probe
     assert "reasoning_content" not in rendered[0] and "tool_calls" not in rendered[0]
     call = rendered[1]["tool_calls"][0]
-    assert "id" not in call
+    # a padded `id: None` is dropped, and the call then gets the id a client would send
+    # (link_tool_results), never the None
+    assert call["id"] == "call_0"
     assert call["function"]["arguments"] == {"command": "ls", "cwd": None, "timeout": 0.6}
     assert repr(call["function"]["arguments"]["timeout"]) == "0.6"
     assert kw["tools"] == [nullable] and kw["preserve_thinking"] is True

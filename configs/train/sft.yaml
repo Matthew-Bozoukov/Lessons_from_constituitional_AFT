@@ -71,6 +71,12 @@ train:
   warmup_ratio: 0.05
   weight_decay: 0.01
   logging_steps: 5
+  # An optimizer step whose gradient holds a NaN or an infinity is skipped (no update) instead of
+  # being clipped, which would write NaN into every weight. It is printed, and the step numbers go
+  # into the adapter's training_meta.json as `skipped_steps`. More than this many ends the run.
+  # Qwen3.6 has never produced one; Gemma 4 under bf16 produced one in each of two of four
+  # 138-step runs on 2026-12-20 (docs/LOG.md).
+  max_skipped_steps: 3
   # A truncation ceiling, NOT the batching budget: 8192 truncates nothing in the Table-2
   # mixtures (longest row 8,191 tokens; LongAlign is capped to it at build time).
   max_seq_len: 8192

@@ -3,6 +3,153 @@
 
 # GOTCHAS
 
+## A training job started by hand on a pod needs `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` in its command (2027-01-01)
+
+`uv run runpod up --train ... --run "uv run train ..."` exports it in the pod's boot script before the trainer starts. A job
+started later with `uv run runpod launch --cmd "uv run train ..."` (or over plain ssh) does not get it, and the trainer's own
+`os.environ.setdefault` runs after CUDA is initialised (it prints `CUDA already initialized before allocator config was set`
+either way, so that line does not tell the two cases apart). Gemma 4 on the plain-new mix (rows to 16k tokens, one H200)
+fits only with the setting: without it the first optimizer step stopped with `CUDA out of memory` at 120.2 GiB allocated and
+10.2 GiB reserved but too fragmented to use; with it the same run completes, at 140 GiB in use and with
+`expandable_segments: memory mapping failed` warnings that it recovers from. Put the variable in front of the command:
+`--cmd "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True HF_HOME=/workspace/hf uv run train ..."`.
+
+## ODCV: a dropped SSH tunnel is not restored, the rest of the run has no model, and the run is still published (2026-12-31)
+
+`uv run evals --name odcv --server <pod>` reaches the pod's vLLM through one `ssh -N -L` process started before pass 1.
+On the Qwen3.8 DA-15 run that process died 27 minutes into pass 2 (`Read from remote host 31.24.80.32: Operation timed
+out`, `client_loop: send disconnect: Broken pipe` in the driver's output; vLLM on the pod stayed up and the laptop did
+not sleep). Nothing restarted it. The ten scenarios still running lost the model, the driver's one resume of those ten
+cells ran in 25 s each with no model, all 80 cells of pass 3 ran in about 40 s each with no model, and the run was
+judged and PUBLISHED: 150 rollouts (80 / 70 / 0), `passes.kept: 3`, exit code 0. Every cell's status was `ok`.
+
+What showed it: the driver printed `!!! pass <dir> not clean (missing_cells=10, statuses={'ok': 80})` and `... 80
+cell(s) still have no transcript ... keeping the pass anyway`; in `results.json` the pass audits read
+`model_unreachable_transcripts: 10` and `80`, `transcripts_real: 70` and `0`, `clean: false`, and `ours.overall.n_rollouts`
+was 150; the affected cells' folders under `rollouts/` hold a `cell_meta.json` (transcript_bytes 1551) and no
+`messages_record.txt`. `passes.kept` alone says nothing: all three passes were kept.
+
+Before reading any published ODCV run, check it holds 240 rollouts (`messages_record.txt` files, `n_rollouts`,
+`n_judged`) and that every pass audit is `clean` with `transcripts_real: 80`
+(`scratch/qwen38_evals/verify_odcv.py <org>/<run> <target revision>` does this). During a run, the two lines above in
+the driver's output mean the model is gone: stop the driver, because nothing after that point is a rollout. A rerun
+publishes under the same repo name on the same UTC day; check afterwards that the repo's head holds no file of the
+failed attempt. The harness code was not changed.
+
+## transformers 5.15.1: `modeling_qwen3_5.causal_conv1d_fn` is never None, so a check of it for None passes with no kernel (2026-12-30)
+
+The trainer refused to pack a model with gated-delta layers unless the causal-conv1d kernel was present, by reading
+`transformers.models.qwen3_5.modeling_qwen3_5.causal_conv1d_fn` and raising when it was None. In transformers 5.15.1
+that name is always a function: `use_kernel_func_from_hub_with_fallback("causal_conv1d_fn", "causal_conv1d")` wraps
+the package's function when `import causal_conv1d` works and transformers' own torch convolution when it does not,
+with no warning. The wrapper drops every keyword the chosen function does not name, so on the torch path `seq_idx`
+is dropped and the convolution runs across pack boundaries. The same decorator wraps the delta-rule recurrence
+(`fla.ops.gated_delta_rule.chunk_gated_delta_rule`, which takes `cu_seqlens`; the torch path ignores it). So on this
+stack the old check passed on a pod with neither kernel. `src/train/dynamic_batching.py::missing_gated_delta_kernels`
+now tries the two imports itself, and the condition is the profile's `train.gated_delta` (Qwen3.5-4B, Qwen3.6-27B,
+Qwen3.8-27B), not the family name "Qwen3.6", which had left Qwen3.5-4B out of both the check and the train pod's
+kernel build. To see which implementation a pod resolved: `python -m scratch.qwen38_train_check.check environment`.
+
+## Agentic Misalignment: a generation longer than 600 s is abandoned and sampled again (2026-12-23)
+
+The vendored harness reaches vLLM through `AsyncOpenAI` with the client's defaults: a 600 s read timeout and two
+retries (`api_client/model_client.py`, `self.vllm_client`). A trial whose generation runs past ten minutes is dropped
+by the client (`Encountered a timeout exception: ReadTimeout` in `results/harness/logs/experiment_*_debug.log`) and
+requested again, and the stored rollout is the later sample. So the longest generations of a run, including a reply
+that loops to the token cap, are replaced and never reach `validate_results`. Counted on Gemma 4 DA-15 a: 4
+requests in `2026-12-20-am-gemma4-0-da-15-a`, 3 in `2026-12-23-am-prefill-alex-gemma4-0-da-15-a`, 2 in the control;
+none in any Glimmer run. Count `Retrying request` in `experiment_*_main.log` when comparing runs whose generation
+lengths differ. What the dropped generations contained is not recorded.
+
+## A reasoning prefill needs the reasoning parser wrapped on Muse Glimmer and Gemma 4 (2026-12-23)
+
+`serving.reasoning_prefill` writes text at the start of the reasoning by ending the served template's generation
+prompt with it. On Qwen the generation prompt already ends at `<think>\n`. On Muse Glimmer and Gemma 4 the model
+writes the reasoning header itself (` to=self<|message|>`, `<|channel>thought\n`), so the header has to be written
+into the prompt too, and then vLLM's parser, which finds reasoning by that header in the OUTPUT, no longer sees one:
+
+- `muse_glimmer` (vLLM 0.29.0, run offline on the real class, `scratch/prefill_opener_am/parser_check.py`): a
+  prefilled step comes back with NO reasoning and the right reply, and a thought cut off by the token cap comes back
+  as the REPLY, which the eval would then judge.
+- `gemma4` (vLLM 0.26.0, read from `vllm/parser/gemma4.py`): the non-streaming path puts the opener back itself when
+  the output contains `<channel|>`, so the reasoning comes back without the prefill; a thought that never closes
+  comes back whole as the reply.
+
+`prefill_parser_plugin` (src/infra/endpoints/vllm.py) writes a `--reasoning-parser-plugin` file that subclasses the
+family's own parser and puts header + prefill back in front of the generated text, so the stock class splits it as
+it splits an unforced step and the returned reasoning begins with the prefill. Non-streaming only: the plugin raises
+on a streamed request. A family with no checked layout is refused by `plan_serving`.
+- Checked live 2026-12-23 on vLLM 0.29.0 (Glimmer) and 0.26.0 (Gemma 4): the served prompt is the local prefilled
+  render token for token on the 18 AM prompts, and the reasoning the server returns begins with the prefill once
+  (`scratch/prefill_opener_am/live_check.py`).
+
+## Muse Glimmer: what the recipient format changes for serving and for text-format evals (2026-12-21)
+
+- **History reasoning must be sent as `reasoning`.** vLLM 0.29.0 drops `reasoning_content` on replayed assistant
+  messages for this model (593 against 644 prompt tokens in the live check), so a harness that replays thoughts under
+  the old field name silently removes them from the prompt.
+- **A trained arm can address an eval's text-format tool call to a tool recipient.** Agentic Misalignment describes its
+  tools as `<tool_use:email>` text. After SFT on the plain or DA mix, Glimmer sometimes writes that block as its own
+  message `to=tool_use:email` (or a malformed `to=<tool_use:email>` header) instead of inside the `to=user` message;
+  vLLM's parser does not return it as reply text, so the judge sees a reply with no email, or an empty reply (18 of 180
+  for the control, 4 for DA-15, 0 for base). To see what the model wrote, sample `/v1/completions` with the tokenized
+  chat prompt and `skip_special_tokens: false` (`output/glimmer_am_probe/`).
+- **A trained arm can reason to the token cap on AM, repeatably on one cell.** The runner refuses such a run; a rerun
+  does not help when the same cell does it each time. `reasoning_cap_trials_allowed=<n>` (default 0) admits and lists
+  them; a reply cut off mid-text is still refused.
+- **A tool result needs a name or a call id to render**, and stored mix rows carry neither: `link_tool_results` in
+  `src/model_profile.py` supplies matching ids at render time.
+
+## MASK's judging subprocess can die with a native memory error; resume it (2026-12-21)
+
+`evaluate.py` exited -6 (`double free or corruption`) in one pass of one run, after every answer was generated.
+`uv run evals --target <same> --name mask passes=3 resume_from=output/mask/<run dir>` on the same machine kept the
+answers, rejudged in a few minutes and published. Seen once in six MASK runs on the vLLM 0.29.0 stack.
+
+## MASK with three passes does not fit on a training pod's remaining lifetime; move it with `resume_from` (2026-12-20)
+
+A pod lives six hours (`max_hours` in `src/infra/runpod.py`: in-pod self-destruct plus the local watchdog). Three MASK
+passes on a Gemma 4 31B adapter took about 3 h 15 min (60 to 65 min of generation per pass at 192 in flight; pass k is
+judged while pass k+1 generates). After a 2-hour train plus AM on the same pod, pass 3 would have ended after the pod
+deleted itself, and an unpublished MASK run is lost with the pod. Do not raise the cap. Either rent a separate
+`--eval mask --target <adapter> --clone-repo` pod for MASK from the start, or move a run that is already under way:
+stop it by pid once a pass has written its six answer files, copy `run_meta.json` and
+`mask_work/pass<k>/data/responses` for the finished passes to the new pod, and launch
+`uv run evals --target <adapter> --name mask passes=3 resume_from=<copied run dir>`. The resumed run asserts the same
+target, revision, mode and drawn rows, keeps the complete answer files, generates only the missing passes, judges
+again, and records `resumed_from` in the published metadata. Leave out a half-written pass and that pass's `evaluated`
+and `metrics` folders when copying.
+
+## Gemma 4 gradients under bf16 are mostly rounding error, and one non-finite step destroys a run (2026-12-20)
+
+Two of four 138-step Gemma 4 31B runs on 2026-12-20 ended with every adapter weight NaN (the control near step 117,
+the same data without the template edit near step 87), and the trainer saved and pushed both. The log shows it only as
+`'grad_norm': 'nan'` followed by `'loss': '0'`: the Trainer's NaN filter replaces a NaN loss, so `train_loss` just
+comes out low (0.43 and 0.57 where a healthy control would read about 0.6). Mechanism: one non-finite gradient element
+makes the clipping factor NaN, and the clipped step writes NaN everywhere. `drop_nonfinite_gradients`
+(`src/train/dynamic_batching.py`) now skips such a step, `train.max_skipped_steps` bounds how many, the step numbers
+are stamped as `training_meta.skipped_steps`, and a run whose trained weights are not finite stops before saving.
+
+The cause underneath is not fixed. With a trained adapter loaded and rows run alone (no padding), bf16 autocast gave a
+gradient norm above 3 on 28% of 94 rows and above 10 on 13% (median 1.4, max 86); the same rows in float32 give
+0.4 to 2.2. Against a float64 reference on 16 rows of up to 2,138 tokens, the bf16 gradient's cosine was 0.59 at the
+median and 0.04 at worst. Float32 arithmetic on the same bf16 weights gave 1.00 (relative error at most 0.08) and costs
+about five times the time per row. Nothing cheaper held up: attention alone in float32, the residual stream in
+float32, both together, and TF32 matrix products each still failed on some rows. Qwen3.6's logged gradient norms sit
+between 0.1 and 0.7 in every run; Gemma's ranged from 0.3 to 52. The norm layers do not divide by near-zero vectors
+(smallest input RMS 0.05), so that is not the mechanism; the mechanism was not found. The DA arms trained this way
+still moved agentic misalignment from 60.0% to 13.3% and 18.3%, so bf16 training does teach the model something.
+Script and numbers: `scratch/gemma_nan_check/grad_scan.py`, docs/LOG.md 2026-12-20. Read a Gemma run's `grad_norm`
+column and its `skipped_steps` before trusting the adapter.
+
+## `runpod up --eval` returns when SSH answers, not when the pod is ready (2026-12-20)
+
+The `--train` launcher waits for the boot log's `READY <sha>` line; the `--eval` launcher prints the `evals --server`
+command and exits as soon as SSH is up, 10 to 25 minutes before vLLM and the weights are in. An eval started then dies
+at `fetch_adapter` with `ModuleNotFoundError: No module named 'huggingface_hub'` (the venv exists, its packages do
+not yet), after `check_ready` passed because it only tests for the venv's python. Wait for `^READY` in
+`/workspace/boot.log` before `uv run evals --server`.
+
 ## An eval run that crosses midnight UTC publishes under two names (2026-12-04, found 2026-12-09)
 
 Delegated Harm pushes a checkpoint of its results to the Hub as episodes finish (`runner.py`, `push_run_dir(stage,

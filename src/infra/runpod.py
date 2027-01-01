@@ -56,7 +56,8 @@ from typing import Any, Callable, Sequence
 
 import requests
 
-from src.infra.endpoints.vllm import POD_VENV, locked_serving_packages, pin_prefix, ssh_argv
+from src.infra.endpoints.vllm import (
+    CONTENT_FORMAT_FLAGS, POD_VENV, _full_model_template_edits, locked_serving_packages, pin_prefix, ssh_argv)
 from src.model_profile import gpu_entry, gpu_for, pinned_revision
 
 REST = "https://api.runpod.io/v2"
@@ -468,6 +469,7 @@ def bootstrap_script(
         f"$VENV/bin/hf download {repo} --local-dir /workspace/adapter{i}"
         for i, (_, repo) in enumerate(mods)
     )
+    content_format = " ".join(CONTENT_FORMAT_FLAGS)   # strings, always: see its definition
     parser_flags = ""
     if reasoning_parser:
         parser_flags += f" --reasoning-parser {reasoning_parser}"
@@ -487,6 +489,9 @@ def bootstrap_script(
     pin_block, template_flag = "", ""
     if mode:
         prefix = pin_prefix(mode)          # canonical; repr() below handles the escaping
+        # The family's template edits (ModelProfile.template_edits), applied on the pod the way
+        # vllm.pin_template applies them here: each must match exactly once.
+        edits = list(_full_model_template_edits(base))
         pin_block = (
             "$VENV/bin/python - <<'PYEOF'\n"
             "import pathlib\n"
@@ -494,6 +499,9 @@ def bootstrap_script(
             f"tok = AutoTokenizer.from_pretrained('{base}', revision={rev!r}, trust_remote_code=True)\n"
             "t = tok.chat_template\n"
             "assert t, 'no chat_template on the tokenizer'\n"
+            f"for find, replace in {edits!r}:\n"
+            "    assert t.count(find) == 1, ('template edit does not match exactly once', find, t.count(find))\n"
+            "    t = t.replace(find, replace)\n"
             f"pinned = {prefix!r} + t\n"
             "pathlib.Path('/workspace/chat_template.jinja').write_text(pinned)\n"
             "print('PINNED_TEMPLATE_CHARS', len(pinned))\n"
@@ -545,7 +553,7 @@ ls -la /workspace/adapter0
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 {pin_block}
 echo SERVE_STARTING
-nohup $VENV/bin/python -m vllm.entrypoints.openai.api_server --model {base}{rev_flag} --served-model-name base --enable-lora --lora-modules {lora_modules} --max-lora-rank {lora_rank} --max-model-len {max_len} --max-num-seqs {max_num_seqs}{parser_flags}{template_flag} --host 0.0.0.0 --port 8000 </dev/null > /workspace/vllm.log 2>&1 &
+nohup $VENV/bin/python -m vllm.entrypoints.openai.api_server --model {base}{rev_flag} --served-model-name base --enable-lora --lora-modules {lora_modules} --max-lora-rank {lora_rank} --max-model-len {max_len} --max-num-seqs {max_num_seqs}{parser_flags}{template_flag} {content_format} --host 0.0.0.0 --port 8000 </dev/null > /workspace/vllm.log 2>&1 &
 for i in $(seq 1 120); do curl -sf http://localhost:8000/v1/models > /workspace/models.json && {{ echo VLLM_HEALTHY after ${{i}} polls; break; }}; sleep 15; done
 cat /workspace/models.json || echo "NO MODELS RESPONSE"
 echo SERVE_READY
@@ -1109,6 +1117,22 @@ echo BUILDING_CAUSAL_CONV1D
 uv sync --extra train"""
 
 
+def needs_train_kernel(model: str) -> bool:
+    """Whether a train pod for `model` must build the lock's `train` extra (KERNEL_BUILD).
+
+    The models whose TRAINING needs that kernel are the ones with gated-delta layers, which
+    their profile states (`train.gated_delta`: Qwen3.5-4B, Qwen3.6-27B, Qwen3.8-27B; until
+    2026-12-30 this was the family NAME "Qwen3.6", which missed the other two). Every other
+    model's train pod stops after the plain sync, which saves the ~8-minute CUDA build and does
+    not make its boot depend on that build succeeding against whatever torch the lock holds.
+    A model with no profile keeps the build, as before 2026-12-21.
+    """
+    from src.model_profile import find_profile
+
+    profile = find_profile(str(model))
+    return profile is None or profile.gated_delta
+
+
 def _bootstrap(clone: tuple[str, str, str] | None,
                weights: tuple[list[str], str | None] | None = None, build_kernels: bool = False,
                weight_revisions: dict[str, str] | None = None, then: str = "") -> str:
@@ -1597,7 +1621,7 @@ def up(name: str, train: str | None = None, eval: str | None = None,
     print(f">>> cloning {clone[0]} @ {clone[1]} {clone[2][:8]}" if clone
           else ">>> no repo: the driver runs where you are")
 
-    script = _bootstrap(clone, weights, build_kernels=bool(train), then=run)
+    script = _bootstrap(clone, weights, build_kernels=bool(train) and needs_train_kernel(model), then=run)
     _check_bash(script)
     deadline = time.time() + max_hours * 3600
     pod_env = {"LASR_POD_OWNER": POD_OWNER, "LASR_POD_DEADLINE": str(deadline)}

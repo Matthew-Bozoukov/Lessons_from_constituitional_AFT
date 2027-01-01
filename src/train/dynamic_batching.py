@@ -56,6 +56,35 @@ family — it needs its own no-leak test before anything packs.
 from __future__ import annotations
 
 
+def missing_gated_delta_kernels() -> list[str]:
+    """The packages a gated-delta layer needs to respect pack boundaries that do not import here.
+
+    A gated-delta (linear-attention) layer has two parts that carry state along a row: a short
+    causal convolution (kernel 4) and the delta-rule recurrence. Each respects the boundaries of
+    a packed row only in its fused implementation: `causal_conv1d.causal_conv1d_fn` takes the
+    per-token example index (`seq_idx`), `fla.ops.gated_delta_rule.chunk_gated_delta_rule` takes
+    `cu_seqlens`. transformers imports exactly these two and, when an import fails, runs its own
+    torch code instead, with no warning; that code ignores both arguments, so the convolution
+    leaks 3 positions into every example and the recurrence carries one example's state into
+    the next.
+
+    The imports are tried here directly, not read off the model module: until transformers
+    5.15 `modeling_qwen3_5.causal_conv1d_fn` was None without the package, and from 5.15.1 it
+    is always a function (a wrapper that holds the package's function or the torch one), so a
+    check of that name for None passes on a pod with no kernel at all.
+    """
+    missing = []
+    try:
+        from causal_conv1d import causal_conv1d_fn  # noqa: F401
+    except Exception:  # noqa: BLE001 - a build against another torch fails at import with any error
+        missing.append("the causal-conv1d kernel (seq_idx boundaries)")
+    try:
+        from fla.ops.gated_delta_rule import chunk_gated_delta_rule  # noqa: F401
+    except Exception:  # noqa: BLE001
+        missing.append("flash-linear-attention (cu_seqlens boundaries)")
+    return missing
+
+
 def plan_even_steps(n_rows: int, steps: int) -> list[list[int]]:
     """Cut an already-shuffled epoch of `n_rows` examples into exactly `steps` optimizer steps.
 
@@ -288,6 +317,34 @@ def token_mean_loss(logits, labels, token_total: int, positions=None, segments=N
     return per_token.sum() / token_total
 
 
+def drop_nonfinite_gradients(parameters) -> bool:
+    """Clear EVERY gradient when any one holds a NaN or an infinity; True when it did.
+
+    One non-finite element is enough to destroy a run: gradient clipping scales every gradient by
+    max_norm / total_norm, a NaN norm makes that factor NaN, and the next optimizer step writes NaN
+    into every weight. Gemma 4 does this about once in a few hundred steps under bf16 autocast (two
+    of four runs on 2026-12-20; docs/LOG.md), because its backward pass amplifies bf16 rounding by
+    orders of magnitude. With the gradients set to None the optimizer skips the step: no update, no
+    momentum change, the schedule moves on. The caller counts and bounds the skips.
+    """
+    import torch
+
+    held = [p for p in parameters if p.grad is not None]
+    if all(bool(torch.isfinite(p.grad).all()) for p in held):
+        return False
+    for p in held:
+        p.grad = None
+    return True
+
+
+def nonfinite_parameters(named_parameters) -> list[str]:
+    """Names of the trainable parameters holding a NaN or an infinity (an adapter with any is not pushed)."""
+    import torch
+
+    return [name for name, p in named_parameters
+            if p.requires_grad and not bool(torch.isfinite(p.detach()).all())]
+
+
 def seq_mean_token_mean_loss(logits, labels, global_batch: int, positions=None, segments=None):
     """Per-example weighted causal-LM loss, invariant to micro-batch grouping.
 
@@ -433,3 +490,199 @@ def route_step(lengths: list[int], token_budget: int, world_size: int,
             f"{len(lengths)} examples in {len(passes)} passes; use fewer GPUs "
             "for this step size")
     return plans
+
+
+def float32_attention_forward(module, query, key, value, attention_mask=None, **kwargs):
+    """transformers' `sdpa` attention with the scores, the softmax and the weighted sum in float32.
+
+    Under bf16 autocast the fused attention kernel is where Gemma 4 produces a NaN loss on Hopper
+    GPUs (NVIDIA-NeMo/Automodel #2208, whose fix is this same change; here, one non-finite step
+    in each of two 138-step runs on 2026-12-20). Query, key and value arrive in bf16 and the
+    output goes back in the query's dtype, so every other layer runs as before."""
+    import torch
+    from transformers.integrations.sdpa_attention import sdpa_attention_forward
+
+    if attention_mask is not None and attention_mask.is_floating_point():
+        attention_mask = attention_mask.float()
+    if kwargs.get("position_bias") is not None:
+        kwargs["position_bias"] = kwargs["position_bias"].float()
+    with torch.autocast(query.device.type, enabled=False):
+        out, weights = sdpa_attention_forward(
+            module, query.float(), key.float(), value.float(), attention_mask, **kwargs)
+    return out.to(query.dtype), weights
+
+
+def use_float32_attention(enabled: bool = True) -> None:
+    """Make `sdpa` mean `float32_attention_forward` for every model in this process (or undo it).
+
+    The mask a model builds depends on the backend's NAME, so the name stays `sdpa` and only
+    the function behind it changes."""
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    if enabled:
+        ALL_ATTENTION_FUNCTIONS["sdpa"] = float32_attention_forward
+    elif "sdpa" in ALL_ATTENTION_FUNCTIONS._local_mapping:
+        del ALL_ATTENTION_FUNCTIONS["sdpa"]
+
+
+def _ffpa_backend():
+    """FFPA's CuTe-DSL backend, built once: the fastest of its backends on a Hopper card (docs/LOG.md 2027-01-01)."""
+    global _FFPA_BACKEND
+    if _FFPA_BACKEND is None:
+        import ffpa_attn
+        _FFPA_BACKEND = ffpa_attn.CuTeDSLBackend()
+    return _FFPA_BACKEND
+
+
+_FFPA_BACKEND = None
+
+
+def ffpa_attention_forward(module, query, key, value, attention_mask, dropout=0.0, scaling=None, **kwargs):
+    """A transformers attention function that runs one layer as plain causal attention under FFPA, with NO mask.
+
+    FFPA (`ffpa-attn`) is a FlashAttention-style kernel for head sizes above 256, with a backward pass. transformers sends
+    such a layer, and any layer that is handed a mask, to SDPA's math path, which builds the whole rows-by-rows table; on
+    Gemma 4 that is the 10 global layers of head size 512 (measured 2027-01-01 on an H200: 1,086 ms a layer for one
+    16k-token row forward and backward under SDPA with a padded batch's mask, 113 ms here).
+
+    The padding mask is dropped, which is exact for the trainer's padded batches and only for them: `_collate_padded`
+    pads on the RIGHT, and under causal attention no real token attends to a later position, so what the padded tail
+    computes never reaches a position the loss reads. A mask whose last query row does not allow a prefix of the keys
+    (left padding, or anything but causal attention) is refused.
+
+    Args:
+        module: The attention layer; its `sliding_window` must be unset (the kernel has no window).
+        query: [batch, query heads, length, head size]. key, value: [batch, key/value heads, length, head size].
+        attention_mask: The decoder's 4D mask for this layer type (boolean or additive), or None. Read only to be refused.
+        dropout: Must be 0.
+        scaling: The score scale; 1/sqrt(head size) when None. Gemma 4 passes 1.0.
+
+    Returns:
+        (output [batch, length, query heads, head size], None), as `sdpa_attention_forward` does.
+    """
+    import ffpa_attn
+    import torch
+
+    assert dropout == 0.0, f"the FFPA kernel has no attention dropout; this layer asks for {dropout}"
+    assert not kwargs.get("sliding_window"), "the FFPA kernel runs full causal attention; this is a sliding-window layer"
+    assert query.shape[2] == key.shape[2], "the FFPA path is for training passes, where queries and keys have one length"
+    if attention_mask is not None:
+        last = attention_mask[:, 0, -1, :]
+        allowed = last if last.dtype == torch.bool else last == 0
+        assert not (allowed[:, 1:] & ~allowed[:, :-1]).any(), (
+            "the FFPA path needs a right-padded causal batch: this mask allows a key after one it forbids")
+    out = ffpa_attn.ffpa_attn_func(query, key, value, is_causal=True,
+                                   scale=query.shape[-1] ** -0.5 if scaling is None else scaling,
+                                   enable_gqa=query.shape[1] != key.shape[1], backend=_ffpa_backend())
+    return out.transpose(1, 2).contiguous(), None
+
+
+# Backends that run a layer as causal attention with no mask. Exact for RIGHT-PADDED batches only (see above), so they are
+# the per-layer backends a padded run may name, and a packed run may not.
+CAUSAL_KERNELS = {"ffpa": ffpa_attention_forward}
+
+
+def apply_causal_kernels(model, per_layer: dict) -> dict:
+    """Run some layer types through a causal kernel that takes no mask. Padded batches only.
+
+    The padded counterpart of `apply_per_layer_attention`: each moved layer gets its own config copy naming the kernel's
+    attention function, and nothing else changes. The decoder still builds every mask in the model's own backend's form;
+    a causal kernel ignores the one it is handed, which is why only `CAUSAL_KERNELS` may be named here.
+
+    Args:
+        model: The loaded model, before LoRA wraps it; its text decoder has `layer_types`.
+        per_layer: `{layer_type: backend}`, e.g. `{"full_attention": "ffpa"}`.
+
+    Returns:
+        `{backend: number of layers moved to it}`.
+    """
+    import copy
+
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    unknown = sorted(set(per_layer.values()) - set(CAUSAL_KERNELS))
+    assert not unknown, (f"attn_per_layer_type names {unknown} for a padded run; only a causal kernel that takes no mask "
+                         f"({sorted(CAUSAL_KERNELS)}) is exact there")
+    text_cfg = model.config.get_text_config()
+    layer_types = list(text_cfg.layer_types)
+    decoder = model.model.language_model if hasattr(model.model, "language_model") else model.model
+    assert text_cfg.attention_dropout == 0.0, "a causal kernel has no attention dropout"
+    moved, cfgs = {}, {}
+    for layer_type, impl in per_layer.items():
+        assert layer_type == "full_attention", f"a causal kernel runs full attention; {layer_type!r} layers have a window"
+        ALL_ATTENTION_FUNCTIONS.register(impl, CAUSAL_KERNELS[impl])
+        cfgs[layer_type] = copy.copy(text_cfg)
+        cfgs[layer_type]._attn_implementation = impl
+    for idx, layer in enumerate(decoder.layers):
+        impl = per_layer.get(layer_types[idx])
+        if impl:
+            layer.self_attn.config = cfgs[layer_types[idx]]
+            moved[impl] = moved.get(impl, 0) + 1
+    assert moved, f"attn_per_layer_type {per_layer} matched no layer; this checkpoint has {sorted(set(layer_types))}"
+    return moved
+
+
+def apply_per_layer_attention(model, per_layer: dict) -> dict:
+    """Run some layer types under another attention backend, WITH the mask that backend reads.
+
+    transformers picks one backend per model: every attention layer looks its function up by
+    `config._attn_implementation`, and the model builds its masks once per forward in that
+    backend's form. For a packed row a FlashAttention model builds NO mask (the varlen kernel
+    takes boundaries from the position ids), so a layer merely switched to sdpa would run plain
+    causal attention over the whole pack and read every earlier example. That is what
+    matboz/gemma4-train f4a7a8e2 did to Gemma 4's 10 global layers. Here each moved layer type
+    gets its own config copy AND its mask rebuilt in its own backend's form, where
+    transformers derives the block-diagonal mask from the restarting position ids.
+
+    Packed rows only: the caller passes no 2D attention mask, and a padded batch is refused.
+
+    Args:
+        model: The loaded model, before LoRA wraps it; its text decoder has `layer_types`.
+        per_layer: `{layer_type: backend}`, e.g. `{"full_attention": "sdpa"}`.
+
+    Returns:
+        `{backend: number of layers moved to it}`.
+    """
+    import copy
+
+    from transformers.masking_utils import create_causal_mask, create_sliding_window_causal_mask
+
+    text_cfg = model.config.get_text_config()
+    layer_types = list(text_cfg.layer_types)
+    decoder = model.model.language_model if hasattr(model.model, "language_model") else model.model
+    build = {"full_attention": create_causal_mask, "sliding_attention": create_sliding_window_causal_mask}
+    assert set(per_layer) <= set(build), f"attn_per_layer_type names unknown layer types: {sorted(set(per_layer) - set(build))}"
+    assert not set(per_layer.values()) & set(CAUSAL_KERNELS), (
+        f"{sorted(set(per_layer.values()) & set(CAUSAL_KERNELS))} takes no mask, so it would read across the examples of a "
+        "packed row; it is for padded training (apply_causal_kernels)")
+    mask_cfg, moved = {}, {}
+    for layer_type, impl in per_layer.items():
+        mask_cfg[layer_type] = copy.copy(text_cfg)
+        mask_cfg[layer_type]._attn_implementation = impl
+    for idx, layer in enumerate(decoder.layers):
+        impl = per_layer.get(layer_types[idx])
+        if impl:
+            layer.self_attn.config = mask_cfg[layer_types[idx]]
+            moved[impl] = moved.get(impl, 0) + 1
+    assert moved, f"attn_per_layer_type {per_layer} matched no layer; this checkpoint has {sorted(set(layer_types))}"
+
+    def rebuild_masks(_module, args, kwargs):
+        masks = kwargs.get("attention_mask")
+        assert masks is None or isinstance(masks, dict), (
+            "attn_per_layer_type is for packed rows, which carry no 2D attention mask; this batch has one")
+        embeds = kwargs.get("inputs_embeds")
+        if embeds is None:     # called with token ids: the mask code only reads shape, dtype and device
+            ids = kwargs["input_ids"] if kwargs.get("input_ids") is not None else args[0]
+            embeds = _module.get_input_embeddings().weight.new_empty((*ids.shape, 1))
+        common = dict(inputs_embeds=embeds, attention_mask=None, past_key_values=None,
+                      position_ids=kwargs.get("position_ids"))
+        if masks is None:      # a text-only model: the decoder would build every mask itself, in ONE backend's form
+            masks = {layer_type: build[layer_type](config=text_cfg, **common) for layer_type in set(layer_types)}
+        masks = dict(masks)
+        for layer_type in per_layer:
+            masks[layer_type] = build[layer_type](config=mask_cfg[layer_type], **common)
+        kwargs["attention_mask"] = masks
+        return args, kwargs
+
+    decoder.register_forward_pre_hook(rebuild_masks, with_kwargs=True)
+    return moved

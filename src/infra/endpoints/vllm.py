@@ -208,6 +208,12 @@ class TargetSpec:
     # then says. None for an API target.
     base_revision: str | None = None
     base_revision_from: str | None = None   # "training_meta" | "head at eval" | None
+    # The edits to the base model's chat template this target is served with
+    # (`ModelProfile.template_edits`), as `((find, replace), ...)`. Like the mode, they are
+    # inferred from the artifact and never declared at eval time: an adapter is served with the
+    # edits its training stamped (none, for one trained before a family had any), a full model
+    # with its profile's.
+    template_edits: tuple = ()
     # An ANSWERS target: the HF dataset repo of a PRIOR run of this eval, whose
     # `rollouts/` already holds this model's generations. Nothing is served — the answers
     # exist — so an arm resolved this way costs no GPU. Only evals whose generations are
@@ -407,6 +413,21 @@ def _full_model_mode(hf_path: str) -> str:
     return "think" if profile.thinking else "nothink"
 
 
+def _full_model_template_edits(hf_path: str) -> tuple:
+    """A full model's template edits: its family's, or none for a model with no verified profile."""
+    from src.model_profile import model_profile
+    try:
+        return model_profile(hf_path).template_edits
+    except ValueError:
+        return ()
+
+
+def _stamped_template_edits(training_meta: dict | None) -> tuple:
+    """The template edits an adapter was TRAINED with, read from the profile its run stamped."""
+    template = (((training_meta or {}).get("train_config") or {}).get("profile") or {}).get("template") or {}
+    return tuple((str(e["find"]), str(e["replace"])) for e in (template.get("edits") or ()))
+
+
 def _spec_from_files(hf_path: str, adapter_config: dict | None, training_meta: dict | None) -> TargetSpec:
     """Build a TargetSpec from the artifact's metadata files (pure; unit-tested offline)."""
     # The token this target is called wherever it is named — served model, out_dir, the
@@ -417,7 +438,7 @@ def _spec_from_files(hf_path: str, adapter_config: dict | None, training_meta: d
     if adapter_config is None:
         return TargetSpec(hf_path=hf_path, base_model=hf_path, adapter=False,
                           mode=_full_model_mode(hf_path), model_key=base_model_key(hf_path),
-                          lora_rank=None)
+                          lora_rank=None, template_edits=_full_model_template_edits(hf_path))
     model_key = undated(hf_path).replace("-", "_")
     if training_meta is None:
         declared = THIRD_PARTY_MODES.get(hf_path)
@@ -443,6 +464,7 @@ def _spec_from_files(hf_path: str, adapter_config: dict | None, training_meta: d
         lora_rank=int(adapter_config.get("r", 32)),
         base_revision=stamped,
         base_revision_from="training_meta" if stamped else None,
+        template_edits=_stamped_template_edits(training_meta),
     )
 
 
@@ -579,6 +601,16 @@ def resolve_target(hf_path: str, revision: str | None = None) -> TargetSpec:
         spec = replace(spec, base_revision=_repo_sha(spec.base_model),
                        base_revision_from="head at eval")
     return spec
+
+
+# Message content always reaches the template as a STRING, for every model. The OpenAI API also
+# allows a list of typed parts (how images are sent); left to itself vLLM picks one form from the
+# template's code, and for a template that accepts both it picks the list. Training renders
+# strings, and a template may write the two forms differently: Gemma 4's adds a space after a
+# system message given as a list, so every served prompt was one token away from the training
+# render (measured with /tokenize on vLLM 0.26.0, 2026-12-19; with this flag the two are
+# identical). Nothing here sends images; an eval that does would need the list form.
+CONTENT_FORMAT_FLAGS = ("--chat-template-content-format", "string")
 
 
 def pin_template(template_text: str, mode: str, edits=(), reasoning_prefill: str = "",
@@ -1530,6 +1562,7 @@ class VllmServer:
         self.base_model: str | None = None
         self.mode: str | None = None
         self.base_revision: str | None = None
+        self.template_edits: tuple = ()
         self.running = False
         self._loaded_loras: set[str] = set()
         # `on_release`: what owns the GPU host beyond this server (run_eval's pod lifecycle
@@ -1562,7 +1595,8 @@ class VllmServer:
         # A different base COMMIT is a different base: two adapters trained against
         # different revisions of one model id must not share a server by LoRA swap.
         if (not self.running or self.base_model != spec.base_model
-                or self.base_revision != spec.base_revision or self.mode != spec.mode):
+                or self.base_revision != spec.base_revision or self.mode != spec.mode
+                or self.template_edits != tuple(getattr(spec, "template_edits", ()))):
             self.stop()
             self._start(spec, adapter_dir)
         elif spec.adapter and spec.model_key not in self._loaded_loras:
@@ -1585,6 +1619,10 @@ class VllmServer:
             # 8f33b989, 2026-11-07); transformers reads that file when the key is absent.
             with open(hf_download(base_model, "chat_template.jinja", **rev), encoding="utf-8") as f:
                 template = f.read()
+        if mode == "default":      # nothing to pin, but the family's edits still apply
+            from src.model_profile import edit_template
+
+            return self.executor.write_file("chat_template_default.jinja", edit_template(template, edits))
         if tools_render == "prose":
             assert not reasoning_prefill, "serving.reasoning_prefill with tools_render=prose is unbuilt"
             return self.executor.write_file(f"chat_template_{mode}_prose_tools.jinja",
@@ -1612,6 +1650,7 @@ class VllmServer:
             "--dtype", "bfloat16",
             "--max-model-len", str(plan["context_window"]),
             "--gpu-memory-utilization", "0.94",
+            *CONTENT_FORMAT_FLAGS,
             "--port", str(self.port)]
         # Every decision below was made in plan_serving; this is translation only. Adding
         # an `if` here would put a second decision-maker back in the loop — the thing the
@@ -1662,6 +1701,7 @@ class VllmServer:
         self.executor.start_server(argv, {"VLLM_ALLOW_RUNTIME_LORA_UPDATING": "1"})
         self.base_model, self.mode, self.running = spec.base_model, spec.mode, True
         self.base_revision = spec.base_revision
+        self.template_edits = tuple(getattr(spec, "template_edits", ()))     # served in the template: a change is a restart
         self._loaded_loras = {spec.model_key} if spec.adapter else set()
         self._wait_healthy()
         self.serving_env = serving_env_record(*self.executor.installed_packages())
