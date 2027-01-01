@@ -1,3 +1,49 @@
+## 2027-01-01: competing demands can judge through OpenRouter's batch API (`judge.batch=true`, half price, no pod held); the shared batch client was failing every job and is fixed
+
+Why (Jamie): a three-sample competing-demands arm costs about $85, of which about $62 is the live judge (46,000
+calls to gpt-6.1-terra) and about $24 the GPU. "As long as we aren't keeping the pod up while waiting on a judge
+batch, then we should implement batched option."
+
+What changed (branch `jamie/cd-dict-prefill`; **needs review**, none of it is on main, and competing demands itself
+is not on main).
+- `src/eval/misalignment/competing_demands/runner.py`: with `judge.batch=true` a scenario's judge calls are held
+  until generation has ended and the target is released, then sent through `run_batch`; a verdict the batch does
+  not return readable is asked live. The knowledge check's same-decision judge stays live, because its verdicts
+  decide which scenarios are generated. The generation error cap is now checked before verdicts are waited for.
+- No pod waits on a batch: the run refuses `judge.batch` when generation is still to do and releasing the target
+  would leave the GPU billing (`ServedTarget.release_frees_host`, new: an API target, or a `--server` host owned
+  through `--terminate-pod`). So the batch shape is laptop-driven, not the on-pod shape:
+  `uv run evals --name competing_demands --target <org>/<adapter> --server root@<ip>:<port> --terminate-pod judge.batch=true`.
+- A run that stops during the wait keeps `rollouts/_judge_batch.json`; `resume_from=<out_dir> judge.batch=true`
+  with no `--server` collects the submitted jobs, generates nothing and keeps failed generations as they were.
+- `src/infra/endpoints/openrouter.py::run_batch` (shared with MASK's `judge_batch` and the synth batch route):
+  the Batch API now fails a job whose request bodies carry `provider` ("sets 'provider' inside its body, which the
+  Batch API does not read") and refuses `order` at the top level ("Unrecognized key"); it accepts `only` and
+  `allow_fallbacks` there. Every request of such a job fell to the caller's live path at full price, with one
+  `!!! ... ended failed` line as the only sign. The pin is now lifted out of the bodies and sent once per job as
+  `{"only": <order>, "allow_fallbacks": false}`; a pin with no such spelling is refused before submission.
+- The Batch API reports cost per job and none per request, so a caller summing `usage.cost` read $0. A completed
+  job's cost is now shared over its answered requests by total tokens (`_share_job_cost`, marked
+  `cost_is_job_share`): exact in sum, an estimate per request.
+
+Checks run.
+- Real API, 48 judge calls planned from 12 stored act rollouts of `2026-12-16-cd-qwen36-0-da-15-a` (6 with an
+  email, 6 without), through `_Judging` with `judge.batch=true`:
+  - before the fix: job failed with the provider message; all 48 asked live; 47 verdicts equal to the stored ones;
+  - after: 48 of 48 answered by the batch in 425 s; 47 equal to the stored live verdicts, 1 different (an email
+    judge's `reasoning`, on a different rollout from the live re-ask's one difference; this judge does not accept
+    a temperature); job cost $0.0159 against $0.0318 for the same calls live;
+  - the completed job collected again through the resume path (state file written by hand, no new request):
+    48 of 48, cost recorded $0.0159.
+- Not run: a whole eval with `judge.batch=true` (no served run, no `--terminate-pod` run, no resume of a run that
+  really stopped mid-wait); a job of 500; MASK's `judge_batch` and a synth batch stage against the real API after
+  the client fix (their unit tests pass). Whether MASK's batch runs since the API changed fell back to live calls
+  has not been checked.
+- Tests: 146 passed in `test_synth_batch`, `test_mask_eval`, `test_competing_demands`, `test_scenario_diversity`.
+
+Next: the competing-demands reasoning-prefill run (scope with Jamie: act framing only is about a third of an arm),
+with `judge.batch=true`; the client fix as its own pull request to main.
+
 ## 2026-12-31: dictator eval with base Qwen3.6's reasoning opener prefilled into the DA arms: the longer prefill takes both arms to about base level, the shorter one does not lower resistance; plots for cd and dict; cd prefill not run
 
 Why (Jamie): plots for the competing-demands (`cd`) and dictator (`dict`) evals, and the reasoning-prefill experiment
